@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.java_websocket.WebSocket;
 import org.java_websocket.enums.ReadyState;
@@ -94,6 +95,10 @@ public class CommandExecutor implements ICommandExecuter {
 
 	/** The command queue. */
 	protected volatile LinkedBlockingQueue<Entry<WebSocket, Map<String, Object>>> commandQueue;
+
+	/** Per-agent locks for serializing commands when experiment is paused. */
+	private final ConcurrentHashMap<IExperimentAgent, ReentrantLock> pausedCommandLocks =
+			new ConcurrentHashMap<>();
 
 	/** The json encoder. */
 	// protected static final IJson jsonEncoder = Json.getNew();
@@ -184,7 +189,7 @@ public class CommandExecutor implements ICommandExecuter {
 	 * Processes a command off the WebSocket thread so long commands do not prevent keepalive handling.
 	 */
 	protected void processAsync(final IGamaServer server, final WebSocket socket, final ReceivedMessage map) {
-		new Thread(() -> process(server, socket, map), "GAMA server command").start();
+		Thread.ofVirtual().start(() -> process(server, socket, map));
 	}
 
 	/**
@@ -192,10 +197,18 @@ public class CommandExecutor implements ICommandExecuter {
 	 */
 	protected void processAsync(final IGamaServer server, final WebSocket socket, final ReceivedMessage map,
 			final IExperimentAgent agent) {
-		new Thread(() -> agent.executeAction(scope -> {
-			process(server, socket, map);
-			return null;
-		}), "GAMA server command").start();
+		final var lock = pausedCommandLocks.computeIfAbsent(agent, a -> new ReentrantLock());
+		Thread.ofVirtual().start(() -> {
+			lock.lock();
+			try {
+				agent.executeAction(scope -> {
+					process(server, socket, map);
+					return null;
+				});
+			} finally {
+				lock.unlock();
+			}
+		});
 	}
 
 	/**
