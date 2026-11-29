@@ -28,6 +28,7 @@ import java.util.zip.DataFormatException;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.Inflater;
 
+import javax.xml.XMLConstants;
 import javax.xml.parsers.SAXParser;
 import javax.xml.parsers.SAXParserFactory;
 
@@ -1671,7 +1672,13 @@ public class GamaOsmFile extends GamaGisFile {
 					break;
 			}
 			try (InputStream stream = inputStream) {
-				final SAXParser parser = SAXParserFactory.newInstance().newSAXParser();
+				final SAXParserFactory factory = SAXParserFactory.newInstance();
+				factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+				factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+				factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+				factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+				factory.setXIncludeAware(false);
+				final SAXParser parser = factory.newSAXParser();
 				parser.parse(stream, new OsmHandler(sink, false));
 			}
 		} catch (final Exception e) {
