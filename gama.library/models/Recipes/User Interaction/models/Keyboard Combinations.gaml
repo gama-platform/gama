@@ -10,6 +10,7 @@
 *   macOS users migrating from CTRL-based camera gestures must use CMD instead; CTRL-click still opens the menu.
 * Tags: gui, event, keyboard, modifiers, ctrl, cmd, shift, alt, interaction
 */
+@no_warning
 model keyboard_combinations
 
 global {
