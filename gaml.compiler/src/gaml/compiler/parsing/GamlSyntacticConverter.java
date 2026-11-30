@@ -527,7 +527,7 @@ public class GamlSyntacticConverter {
 		Function function = switch (exp) {
 			case Function f -> f;
 			case Access access when ".".equals(access.getOp()) && access.getRight() instanceof Function f -> f;
-			default -> null;
+			case null, default -> null;
 		};
 		boolean hasWith = EGAML.hasFacet(stm, IKeyword.WITH);
 		if (hasWith && function == null) {
