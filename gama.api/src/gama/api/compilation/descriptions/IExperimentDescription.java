@@ -119,10 +119,13 @@ public interface IExperimentDescription extends ISpeciesDescription {
 
 	/** Whether a directly declared action uses the experiment's selected simulation as its execution context. */
 	static boolean actionsUseSimulation(final IDescription action) {
-		return !action.isBuiltIn() && action.getName() != null
-				&& !action.getName().startsWith(IInternalFacets.SYNTHETIC)
-				&& action.getEnclosingDescription() instanceof IExperimentDescription experiment
-				&& IKeyword.SIMULATION.equals(experiment.getLitteral(ACTIONS_CONTEXT));
+		// Structural checks come first: getName() may lazily generate a name, which is unsafe while the action is
+		// still being constructed (e.g. anonymous block actions in experiments, see #1340).
+		if (action.isBuiltIn() || !(action.getEnclosingDescription() instanceof IExperimentDescription experiment)
+				|| !IKeyword.SIMULATION.equals(experiment.getLitteral(ACTIONS_CONTEXT)))
+			return false;
+		final String name = action.getName();
+		return name != null && !name.startsWith(IInternalFacets.SYNTHETIC);
 	}
 
 	/** Keeps experiment parameters separate from simulation parameters with the same target name. */
