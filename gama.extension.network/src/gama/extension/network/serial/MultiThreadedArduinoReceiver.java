@@ -56,11 +56,11 @@ public class MultiThreadedArduinoReceiver extends Thread {
 
 	@Override
 	public void run() {
-		DEBUG.LOG("START OF THE THREAD");
+		DEBUG.OUT("START OF THE THREAD");
 
 		// Successfully created Server Socket. Now wait for connections.
 		while (!closed) {
-			DEBUG.LOG("enter while");
+			DEBUG.OUT("enter while");
 
 			try {
 				if (myAgent.dead()) { this.interrupt(); }

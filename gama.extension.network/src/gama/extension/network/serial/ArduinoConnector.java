@@ -50,9 +50,9 @@ public class ArduinoConnector extends Connector {
 
 		// cu.usbmodem1441012
 		for (int i = 0; i < portList.getItemCount(); i++) {
-			DEBUG.LOG(portList.getItemAt(i));
+			DEBUG.OUT(portList.getItemAt(i));
 			if (portList.getItemAt(i).contains("cu.usbmodem")) {
-				DEBUG.LOG(portList.getItemAt(i));
+				DEBUG.OUT(portList.getItemAt(i));
 				PORT = portList.getItemAt(i);
 			}
 		}
@@ -72,7 +72,7 @@ public class ArduinoConnector extends Connector {
 			GAMA.reportError(agent.getScope(),
 					GamaRuntimeException.warning("Cannot connect Arduino to Port: " + PORT, agent.getScope()), false);
 			return;
-		} else if (arduino.openConnection()) { DEBUG.LOG("CONNECTION OPENED"); }
+		} else if (arduino.openConnection()) { DEBUG.OUT("CONNECTION OPENED"); }
 
 		ssThread = new MultiThreadedArduinoReceiver(agent, 100, arduino);
 		ssThread.start();
@@ -96,7 +96,7 @@ public class ArduinoConnector extends Connector {
 		if (ssThread != null) { ssThread.interrupt(); }
 		if (arduino != null) {
 			arduino.closeConnection();
-			DEBUG.LOG("CONNECTION CLOSED");
+			DEBUG.OUT("CONNECTION CLOSED");
 		}
 
 	}

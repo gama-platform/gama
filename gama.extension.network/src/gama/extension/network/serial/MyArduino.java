@@ -203,7 +203,7 @@ public class MyArduino {
 		for (int i = 0; i < s.length(); i += noOfChars) {
 			pout.write(s.substring(i, i + noOfChars));
 			pout.flush();
-			DEBUG.LOG(s.substring(i, i + noOfChars));
+			DEBUG.OUT(s.substring(i, i + noOfChars));
 			THREADS.WAIT(delay);
 
 		}

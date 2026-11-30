@@ -235,7 +235,7 @@ public class GamlModelBuilder implements IGamlModelBuilder {
 	@Override
 	public void loadURLs(final List<URL> URLs) {
 		if (URLs == null || URLs.isEmpty()) {
-			DEBUG.LOG("No URLs to load");
+			DEBUG.OUT("No URLs to load");
 			return;
 		}
 		for (final URL url : URLs) {

@@ -183,7 +183,7 @@ public class AbstractGraphNodeAgent extends GamlAgent implements IGraphAgent {
 					optional = false,
 					type = IType.AGENT) })
 	public Boolean relatedTo(final IScope scope) {
-		DEBUG.LOG("Should never be called !");
+		DEBUG.OUT("Should never be called !");
 		return false;
 	}
 
