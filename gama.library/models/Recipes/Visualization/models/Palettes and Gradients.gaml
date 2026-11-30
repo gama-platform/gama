@@ -43,7 +43,7 @@ experiment Palettes mode: gui {
 		
 
 		display "Texture " renderer: 3d { 
-			mesh cells texture: file("includes/Texture.jpg") triangulation: true border: #black smooth: true;
+			mesh cells texture: file("../includes/Texture.jpg") triangulation: true border: #black smooth: true;
 			
 		}
 		display "Simple gradient" renderer: 3d { 
