@@ -206,6 +206,8 @@ inheritance, virtual classes and other examples.
 
 #### Compiler diagnostics, dates and expression semantics
 
+- Facets after parenthesized `do` or `invoke` calls now cause a compilation error instead of being
+  silently ignored. Put action arguments inside the parentheses (#1342).
 - Functional creation supports `create species_name(attribute: value, ...) number: ...;`;
   legacy `create ... with:` is deprecated. **Migration:** the former `set variable value: ...`
   assignment syntax is removed; use `variable <- ...`. The

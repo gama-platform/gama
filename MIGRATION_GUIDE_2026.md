@@ -1755,10 +1755,12 @@ create people(age: 20) number: 10; // preferred; review before changing
 ```
 
 `do move;` still parses with a warning; `do move();` is preferred. Direct argument facets such as
-`do move distance: 2;` also warn: use `do move(distance: 2);`. The converter marks remaining
-facet-based calls for review rather than rewriting `with:` automatically. The functional call and
-generic list forms were already available in 2025-06. Arguments now evaluate in the caller's scope;
-do not rely on an evaluation order between argument expressions with side effects.
+`do move distance: 2;` also warn: use `do move(distance: 2);`. Facets after a parenthesized `do` or
+`invoke` call, such as `do move() distance: 2;`, now cause a compilation error because they were
+ignored. Move action arguments inside the parentheses, separating them with commas. The converter
+marks remaining facet-based calls for review rather than rewriting `with:` automatically. The
+functional call and generic list forms were already available in 2025-06. Arguments now evaluate in
+the caller's scope; do not rely on an evaluation order between argument expressions with side effects.
 
 Some explicit default facets accepted by the 2025-06 grammar are no longer accepted in those
 positions. The converter flags these for manual correction when found:
