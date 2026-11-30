@@ -29,6 +29,8 @@ import gama.api.gaml.types.Types;
 import gaml.compiler.EGaml;
 import gaml.compiler.expressions.ActionCallOperator;
 import gaml.compiler.expressions.GamlExpressionCompiler;
+import gaml.compiler.gaml.Function;
+import gaml.compiler.gaml.S_Do;
 
 /**
  * Description of a {@code do} / {@code invoke} / {@code .} statement.
@@ -221,6 +223,12 @@ public class DoDescription extends StatementDescription {
 	 */
 	@Override
 	public IDescription validate() {
+		if (getUnderlyingElement() instanceof S_Do call && call.getExpr() instanceof Function
+				&& !call.getFacets().isEmpty()) {
+			error("Facets cannot follow a parenthesized action call. Put action arguments inside the parentheses.",
+					IGamlIssue.GENERAL, call.getFacets().get(0));
+			return null;
+		}
 		final IExpressionDescription functionFacet = getFacet(INTERNAL_FUNCTION);
 		if (functionFacet == null) {
 			error("Action " + getAction() + " does not exist in " + getLookupContextName(), IGamlIssue.UNKNOWN_ACTION);
