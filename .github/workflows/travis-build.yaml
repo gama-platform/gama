@@ -125,10 +125,9 @@ jobs:
       # ╚═════╝  ╚═════╝ ╚═╝╚══════╝╚═════╝ ╚═╝╚═╝  ╚═══╝ ╚═════╝
       #
 
-      - name: Disable dev logging for public release
+      - name: Disable debug output for public release
         if: "${{ inputs.GITHUB_ONLY }}"
         run: |
-          sed -i 's/-Denable_logging=true/-Denable_logging=false/g' ./gama.product/*product
           sed -i 's/-Denable_debug=true/-Denable_debug=false/g' ./gama.product/*product
 
       - uses: ./.github/actions/maven-build-cache
