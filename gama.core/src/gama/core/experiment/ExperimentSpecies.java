@@ -624,7 +624,7 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 	public synchronized IExecutionResult open(final Double seed) {
 
 		createAgent(seed);
-		final IParameter seedParameter = parameters.get(IKeyword.SEED);
+		final IParameter seedParameter = parameters.get(IExperimentDescription.parameterKey(IKeyword.SEED, true));
 		// Default parameters can carry values from the previous agent across reloads.
 		if (seed != null && seedParameter != null) { seedParameter.setValue(myScope, agent.getSeed()); }
 

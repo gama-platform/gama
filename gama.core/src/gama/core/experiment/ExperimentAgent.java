@@ -28,6 +28,7 @@ import gama.annotations.experiment;
 import gama.annotations.species;
 import gama.annotations.constants.IKeyword;
 import gama.api.GAMA;
+import gama.api.compilation.descriptions.IExperimentDescription;
 import gama.api.constants.Generators;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.GAML;
@@ -253,7 +254,8 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	 */
 	public String getDefinedRng() {
 		if (GamaPreferences.Runtime.CORE_RND_EDITABLE.getValue())
-			return (String) ((ExperimentSpecies) getSpecies()).parameters.get(IKeyword.RNG).value(ownScope);
+			return (String) ((ExperimentSpecies) getSpecies()).parameters
+					.get(IExperimentDescription.parameterKey(IKeyword.RNG, true)).value(ownScope);
 		return GamaPreferences.External.CORE_RNG.getValue();
 	}
 
@@ -265,7 +267,8 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	public Double getDefinedSeed() {
 		if (GamaPreferences.Runtime.CORE_RND_EDITABLE.getValue()) {
 			final IParameter.Batch p =
-					(IParameter.Batch) ((ExperimentSpecies) getSpecies()).parameters.get(IKeyword.SEED);
+					(IParameter.Batch) ((ExperimentSpecies) getSpecies()).parameters
+					.get(IExperimentDescription.parameterKey(IKeyword.SEED, true));
 			return p.isDefined() ? (Double) p.value(ownScope) : null;
 		}
 		return GamaPreferences.External.CORE_SEED_DEFINED.getValue() ? GamaPreferences.External.CORE_SEED.getValue()
