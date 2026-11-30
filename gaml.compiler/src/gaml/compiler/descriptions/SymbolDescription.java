@@ -703,7 +703,9 @@ public abstract class SymbolDescription extends DescriptionStateManager {
 	@Override
 	public void setName(final String name) {
 		this.name = name;
-		if (getArtefact().getPossibleFacets().containsKey(IKeyword.NAME)) {
+		final SymbolArtefact a = getArtefact();
+		// The artefact may not be assigned yet when the name is computed during construction
+		if (a != null && a.getPossibleFacets().containsKey(IKeyword.NAME)) {
 			setFacetExprDescription(IKeyword.NAME, GAML.getExpressionDescriptionFactory().createLabel(name));
 		}
 	}
