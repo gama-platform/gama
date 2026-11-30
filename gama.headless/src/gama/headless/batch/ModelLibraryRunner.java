@@ -76,12 +76,12 @@ public class ModelLibraryRunner extends AbstractModelLibraryRunner {
 		final Map<String, Exception> errors = new HashMap<>();
 		allURLs.forEach(u -> validateAndRun(builder, errors, count, code, u, true, 1));
 
-		DEBUG.OUT("" + count[0] + " GAMA models compiled in built-in library and plugins. " + code[0]
+		System.out.println("" + count[0] + " GAMA models compiled in built-in library and plugins. " + code[0]
 				+ " compilation errors found");
 
 		DEBUG.SECTION("SUMMARY");
 
-		errors.forEach((name, ex) -> DEBUG.OUT(name + " = " + ex.toString()));
+		errors.forEach((name, ex) -> System.out.println(name + " = " + ex.toString()));
 
 		DEBUG.SECTION("SUMMARY");
 
@@ -117,7 +117,7 @@ public class ModelLibraryRunner extends AbstractModelLibraryRunner {
 
 		countOfModelsValidated[0]++;
 		errors.stream().filter(GamlCompilationError::isError).forEach(e -> {
-			DEBUG.OUT("Error in " + e.uri() + ":\n " + e.toString() + " \n " + e.source().toString() + "\n");
+			System.err.println("Error in " + e.uri() + ":\n " + e.toString() + " \n " + e.source().toString() + "\n");
 			returnCode[0]++;
 		});
 

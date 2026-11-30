@@ -32,7 +32,6 @@ import gama.api.kernel.species.IModelSpecies;
 import gama.api.utils.tests.TestState;
 import gama.core.experiment.TestAgent;
 import gama.core.experiment.parameters.ParametersSet;
-import gama.dev.DEBUG;
 import gama.headless.runtime.HeadlessApplication;
 import gaml.compiler.validation.GamlModelBuilder;
 
@@ -53,9 +52,7 @@ public class ModelLibraryTester extends AbstractModelLibraryRunner {
 	/**
 	 * Instantiates a new model library tester.
 	 */
-	private ModelLibraryTester() {
-		DEBUG.ON();
-	}
+	private ModelLibraryTester() {}
 
 	@Override
 	public int start() throws IOException {
@@ -100,8 +97,8 @@ public class ModelLibraryTester extends AbstractModelLibraryRunner {
 
 		allURLs.forEach(u -> test(builder, count, code, u));
 
-		DEBUG.OUT("" + count[0] + " tests executed in built-in library and plugins. " + code[0] + " failed or aborted");
-		DEBUG.OUT(code[0]);
+		System.out.println("" + count[0] + " tests executed in built-in library and plugins. " + code[0] + " failed or aborted");
+		System.out.println(code[0]);
 		return code[0];
 	}
 
@@ -127,11 +124,11 @@ public class ModelLibraryTester extends AbstractModelLibraryRunner {
 			if (!compilationErrors.isEmpty()) {
 				// A test model that does not compile cannot be run: it is reported and counted as aborted, so
 				// that its tests do not silently disappear from the run (see #1250)
-				DEBUG.OUT("----------------------------------------------------------------");
-				DEBUG.OUT("aborted: " + p.getFile() + " does not compile");
-				DEBUG.OUT("----------------------------------------------------------------");
-				compilationErrors.forEach(e -> DEBUG.OUT("error: " + e.toString()));
-				DEBUG.OUT("");
+				System.out.println("----------------------------------------------------------------");
+				System.out.println("aborted: " + p.getFile() + " does not compile");
+				System.out.println("----------------------------------------------------------------");
+				compilationErrors.forEach(e -> System.out.println("error: " + e.toString()));
+				System.out.println("");
 				count[0]++;
 				code[0]++;
 				return;
@@ -158,18 +155,18 @@ public class ModelLibraryTester extends AbstractModelLibraryRunner {
 					if (agent.getSummary().countTestsWith(TestState.FAILED) > 0
 							|| agent.getSummary().countTestsWith(TestState.ABORTED) > 0) {
 
-						DEBUG.OUT(agent.getSummary().toString());
+						System.out.println(agent.getSummary().toString());
 					}
 				}
 			}
 		} catch (final Exception ex) {
 			// The experiment stopped before producing its summary: it is counted as aborted rather than ignored
 			System.setOut(original);
-			DEBUG.OUT("----------------------------------------------------------------");
-			DEBUG.OUT("aborted: " + p.getFile() + " stopped on an exception");
-			DEBUG.OUT("----------------------------------------------------------------");
-			DEBUG.OUT("error: " + ex.getMessage());
-			DEBUG.OUT("");
+			System.out.println("----------------------------------------------------------------");
+			System.out.println("aborted: " + p.getFile() + " stopped on an exception");
+			System.out.println("----------------------------------------------------------------");
+			System.out.println("error: " + ex.getMessage());
+			System.out.println("");
 			count[0]++;
 			code[0]++;
 		}

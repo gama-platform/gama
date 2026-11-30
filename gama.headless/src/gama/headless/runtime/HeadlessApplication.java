@@ -232,9 +232,7 @@ public class HeadlessApplication implements IApplication {
 	 * Show version.
 	 */
 	private static void showVersion() {
-		DEBUG.ON();
-		DEBUG.LOG("Welcome to Gama-platform.org version " + SystemInfo.VERSION + "\n");
-		DEBUG.OFF();
+		System.out.println("Welcome to Gama-platform.org version " + SystemInfo.VERSION + "\n");
 	}
 
 	/**
@@ -242,8 +240,7 @@ public class HeadlessApplication implements IApplication {
 	 */
 	private static void showHelp() {
 		showVersion();
-		DEBUG.ON();
-		DEBUG.LOG("gama-headless[.bat|.sh] [Options]\n" + "\nList of available options:"
+		System.out.println("gama-headless[.bat|.sh] [Options]\n" + "\nList of available options:"
 				+ "\n\t=== General Options ==="
 				+ "\n\t\t-m [mem]                      -- allocate memory (ex 2048m)"
 				+ "\n\t\t-ws [./path/to/ws]            -- manually set a workspace" + "\n\t\t" + CONSOLE_PARAMETER
@@ -286,7 +283,6 @@ public class HeadlessApplication implements IApplication {
 				+ "\n\t\t                              -- default usage of GAMA headless"
 				+ PackageCommand.help());
 		// + "\n\t\t" + WRITE_XMI + " -- write scope provider resource files to disk");
-		DEBUG.OFF();
 	}
 
 	/**
@@ -404,10 +400,7 @@ public class HeadlessApplication implements IApplication {
 	 * @return true, if successful
 	 */
 	private static boolean showError(final int errorCode, final String path) {
-		DEBUG.ON();
-		DEBUG.ERR(HeadLessErrors.getError(errorCode, path));
-		DEBUG.OFF();
-
+		System.err.println(HeadLessErrors.getError(errorCode, path));
 		return false;
 	}
 
@@ -434,8 +427,7 @@ public class HeadlessApplication implements IApplication {
 		try {
 			packageCommand = PackageCommand.kindOf(args).isPresent();
 		} catch (final IllegalArgumentException e) {
-			DEBUG.ON();
-			DEBUG.ERR(e.getMessage());
+			System.err.println(e.getMessage());
 			System.exit(PackageCommands.USAGE);
 			return null;
 		}
@@ -556,8 +548,7 @@ public class HeadlessApplication implements IApplication {
 	public void buildXML(final List<String> arg)
 			throws ParserConfigurationException, TransformerException, IOException, GamaHeadlessException {
 		if (arg.size() < 3) {
-			DEBUG.ON();
-			DEBUG.ERR("Check your parameters!");
+			System.err.println("Check your parameters!");
 			showHelp();
 			return;
 		}
@@ -576,8 +567,7 @@ public class HeadlessApplication implements IApplication {
 		final File output = new File(argXMLFile);
 		final StreamResult result = new StreamResult(output);
 		transformer.transform(source, result);
-		DEBUG.OFF();
-		DEBUG.LOG("Parameter file saved at: " + output.getAbsolutePath());
+		System.out.println("Parameter file saved at: " + output.getAbsolutePath());
 	}
 
 	/**
@@ -613,8 +603,7 @@ public class HeadlessApplication implements IApplication {
 		output.createNewFile();
 		final StreamResult result = new StreamResult(output);
 		transformer.transform(source, result);
-		DEBUG.ON();
-		DEBUG.LOG("Parameter file saved at: " + output.getAbsolutePath());
+		System.out.println("Parameter file saved at: " + output.getAbsolutePath());
 	}
 
 	/**
@@ -721,7 +710,7 @@ public class HeadlessApplication implements IApplication {
 		final IModelSpecies mdl = builder.compile(uri, errors);
 
 		if (mdl == null) {
-			DEBUG.LOG(
+			System.err.println(
 					"GAMA couldn't compile your input file. Please verify that the input file path is correct and ensure that there are no errors in the GAML model.");
 			System.exit(1);
 			return;
@@ -779,7 +768,7 @@ public class HeadlessApplication implements IApplication {
 			if (job.getExperimentName().equals(experimentName)) return job;
 		}
 		final List<String> names = jobs.stream().map(IExperimentJob::getExperimentName).distinct().toList();
-		DEBUG.ERR("Experiment '" + experimentName
+		System.err.println("Experiment '" + experimentName
 				+ "' was not found among the non-batch experiments in model '" + modelPath + "'. Verify its name.\n"
 				+ "Available non-batch experiments: " + (names.isEmpty() ? "(none)" : String.join(", ", names))
 				+ ".\nIf you want to run a Batch experiment, please check the \"-batch\" flag.");
@@ -795,7 +784,7 @@ public class HeadlessApplication implements IApplication {
 	 */
 	private void assertIsAModelFile(final String pathToModel) {
 		if (!GamlFileExtension.isGaml(pathToModel)) {
-			DEBUG.LOG("The file " + pathToModel + " is not a GAML model or experiment file.");
+			System.err.println("The file " + pathToModel + " is not a GAML model or experiment file.");
 			System.exit(-1);
 		}
 	}
@@ -810,7 +799,7 @@ public class HeadlessApplication implements IApplication {
 	 */
 	private void assertIsExperiment(final String experimentName, final IExperimentSpecies expPlan) {
 		if (expPlan == null) {
-			DEBUG.LOG("Experiment " + experimentName + " does not exist. Verify its name.");
+			System.err.println("Experiment " + experimentName + " does not exist. Verify its name.");
 			System.exit(-1);
 		}
 	}
