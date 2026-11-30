@@ -690,7 +690,7 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 		return filterWithAmong(scope, verifyMin(scope, verifyMax(scope, type.cast(scope, val, null, false))));
 	}
 
-	/** Editing a live simulation must not replace the configuration of future simulations. */
+	/** Applies a Parameters view edit to its live target and retains it for reload and new simulations. */
 	public void setAgentValue(final IScope scope, final Object val) {
 		final ITopLevelAgent target = isExperiment ? scope.getExperiment()
 				: scope.getRoot() instanceof ISimulationAgent simulation ? simulation : null;
@@ -700,8 +700,8 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 			scope.push(this);
 			final Object newValue = verifiedValue(scope, val);
 			scope.setAgentVarValue(target, getName(), newValue);
+			value = newValue;
 			for (final ParameterChangeListener listener : listeners) { listener.changed(scope, newValue); }
-			if (isExperiment) { value = newValue; }
 		} finally {
 			scope.pop(this);
 		}
