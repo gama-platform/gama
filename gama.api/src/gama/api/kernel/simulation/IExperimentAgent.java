@@ -117,7 +117,7 @@ import gama.api.utils.tests.WithTestSummary;
 						value = "Read-only experiment scheduler pause state, equivalent to status = 'PAUSED'. Change it with pause or play, not assignment.",
 						comment = "Does not include a simulation's user hold. A cycle already executing may still finish. Returns false when no active controller exists (status = 'NONE').",
 						examples = @example (
-								value = "if experiment.is_paused { ask experiment { do play; } }",
+								value = "if experiment.is_paused { ask experiment { do play(); } }",
 								isExecutable = false),
 						see = { "status", "pause", "play", "is_on_user_hold" })),
 		@variable (

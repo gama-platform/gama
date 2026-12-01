@@ -77,7 +77,7 @@ import gama.api.types.misc.IContainer;
  * matrix data <- matrix(data_file);
  *
  * // Save to file
- * save agent_list to: "output.csv" type: csv;
+ * save agent_list to: "output.csv" format: csv;
  *
  * // Image file
  * file img <- image_file("background.png");

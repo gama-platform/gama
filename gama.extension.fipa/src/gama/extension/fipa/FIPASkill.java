@@ -50,7 +50,7 @@ import gama.core.util.messaging.GamaMessage;
 import gama.core.util.messaging.MessagingSkill;
 
 /**
- * Agents capable of communicate are equipped with this skill. The CommunicatingSkill supplies the communicating agents
+ * Agents capable of communication are equipped with this skill. The FIPA skill supplies agents
  * with primitives to manipulate the Conversation and Message objects.
  */
 @doc (

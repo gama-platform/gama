@@ -165,7 +165,7 @@ import gama.api.annotations.validator;
 						value = "display my_display {",
 						isExecutable = false),
 						@example (
-								value = "   field a_filename lines: #black position: { 0.5, 0 } size: {0.5,0.5} triangulated: true texture: anothe_file;",
+								value = "   field a_filename border: #black position: { 0.5, 0 } size: {0.5,0.5} triangulated: true texture: anothe_file;",
 								isExecutable = false),
 						@example (
 								value = "}",

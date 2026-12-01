@@ -118,7 +118,7 @@ import gama.api.types.misc.IContainer;
  *     reflex manage {
  *         // Access all direct members
  *         ask members {
- *             do work;
+ *             do work();
  *         }
  *         
  *         // Access specific micro-population

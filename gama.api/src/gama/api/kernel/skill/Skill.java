@@ -40,18 +40,18 @@ import gama.api.types.topology.ITopology;
  * <li><b>moving:</b> Navigation and path-following (do goto, do wander, etc.)</li>
  * <li><b>grid:</b> Grid-specific operations for grid agents</li>
  * <li><b>3d:</b> 3D geometric operations</li>
- * <li><b>driving:</b> Road network navigation</li>
  * <li><b>graph:</b> Graph-based operations</li>
- * <li><b>messaging:</b> Inter-agent communication (FIPA)</li>
+ * <li><b>messaging:</b> Generic inter-agent message delivery</li>
  * </ul>
  * 
  * <h3>Extension Skills</h3>
  * <ul>
- * <li><b>advanced_driving:</b> Advanced road navigation</li>
+ * <li><b>driving:</b> Road network navigation</li>
+ * <li><b>fipa:</b> Agent conversations using FIPA interaction protocols</li>
  * <li><b>pedestrian:</b> Pedestrian-specific movement</li>
  * <li><b>physics:</b> Physical simulation</li>
  * <li><b>bdi:</b> Belief-Desire-Intention cognitive modeling</li>
- * <li><b>skill_road:</b> Road network skills</li>
+ * <li><b>road_skill:</b> Road network skills</li>
  * </ul>
  * 
  * <h3>Usage in GAML</h3>
@@ -61,11 +61,11 @@ import gama.api.types.topology.ITopology;
  * <pre>
  * <code>
  * species animal skills: [moving] {
- *     // Gets attributes: speed, heading, destination
+ *     // Gets attributes: speed, heading, and location
  *     // Gets actions: goto, wander, follow, etc.
  *     
  *     reflex move {
- *         do wander amplitude: 120;
+ *         do wander(amplitude: 120);
  *     }
  * }
  * </code>
@@ -75,17 +75,16 @@ import gama.api.types.topology.ITopology;
  * 
  * <pre>
  * <code>
- * species communicating_agent skills: [moving, messaging] {
+ * species communicating_agent skills: [moving, fipa] {
  *     // Has both movement and communication capabilities
  *     
  *     reflex move {
- *         do goto target: target_location;
+ *         do goto(target: target_location);
  *     }
  *     
  *     reflex communicate {
- *         do start_conversation with: other_agents 
- *            protocol: 'fipa-request' 
- *            contents: ['Give me your position'];
+ *         do start_conversation(to: other_agents, protocol: 'fipa-request',
+ *             contents: ['Give me your position']);
  *     }
  * }
  * </code>
@@ -152,11 +151,11 @@ import gama.api.types.topology.ITopology;
  *     // Gets consume_energy and recharge actions
  *     
  *     reflex work {
- *         do consume_energy amount: 5.0;
+ *         do consume_energy(amount: 5.0);
  *     }
  *     
  *     reflex rest when: energy < 20 {
- *         do recharge amount: 10.0;
+ *         do recharge(amount: 10.0);
  *     }
  * }
  * </code>

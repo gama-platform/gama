@@ -37,7 +37,7 @@
  * <p>GAMA provides several built-in skills:</p>
  * <ul>
  *   <li><strong>moving:</strong> Movement and navigation capabilities</li>
- *   <li><strong>communicating:</strong> Agent communication protocols</li>
+ *   <li><strong>fipa:</strong> Agent communication protocols</li>
  *   <li><strong>perception:</strong> Sensing and perception abilities</li>
  *   <li><strong>grid:</strong> Grid-specific behaviors</li>
  * </ul>
@@ -56,10 +56,10 @@
  * 
  * <pre>{@code
  * // In GAML model
- * species my_species skills: [moving, communicating] {
+ * species my_species skills: [moving, fipa] {
  *     // Species can now use actions from these skills
  *     reflex move {
- *         do wander;  // From moving skill
+ *         do wander();  // From moving skill
  *     }
  * }
  * }</pre>

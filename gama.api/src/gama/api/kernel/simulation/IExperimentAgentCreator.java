@@ -71,7 +71,7 @@ import gama.api.kernel.agent.IPopulation;
  * );
  * 
  * // Now available in GAML:
- * // experiment my_exp type: my_experiment_type { ... }
+ * // experiment my_exp mode: my_experiment_type { ... }
  * </code>
  * </pre>
  * 
@@ -103,7 +103,7 @@ import gama.api.kernel.agent.IPopulation;
  * 
  * <pre>
  * <code>
- * experiment myExp type: gui {
+ * experiment myExp mode: gui {
  *     // Experiment parameters and outputs
  * }
  * </code>

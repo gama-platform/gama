@@ -208,7 +208,7 @@ public class MovingSkill3D extends MovingSkill {
 							optional = true,
 							doc = @doc ("the geometry (the localized entity geometry) that restrains this move (the agent moves inside this geometry")) },
 			doc = @doc (
-					examples = { @example ("do move speed: speed - 10 heading: heading + rnd (30) bounds: agentA;") },
+					examples = { @example ("do move(speed: speed - 10, heading: heading + rnd (30), bounds: agentA);") },
 					value = "moves the agent forward, the distance being computed with respect to its speed and heading. The value of the corresponding variables are used unless arguments are passed."))
 	public IPath primMoveForward(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);

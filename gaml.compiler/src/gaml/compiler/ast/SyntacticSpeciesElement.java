@@ -52,7 +52,7 @@ import gama.api.gaml.symbols.Facets;
  *   int energy <- 100;
  *   
  *   reflex move {
- *     do wander;
+ *     do wander();
  *   }
  *   
  *   aspect default {

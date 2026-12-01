@@ -80,7 +80,7 @@ import java.lang.annotation.Target;
  * 			doc = @doc (
  * 					value = "Vehicle agent for traffic simulation",
  * 					examples = { @example ("create vehicle number: 50;"),
- * 							&#64;example ("ask vehicle { do move speed: 10 heading: 90; }") }))
+ * 							&#64;example ("ask vehicle { do move(speed: 10, heading: 90); }") }))
  * 	public class Vehicle extends AbstractAgent {
  * 
  * 		@variable (
@@ -96,7 +96,7 @@ import java.lang.annotation.Target;
  * 	// Abstract base species for inheritance hierarchies
  * 	&#64;species (
  * 			name = "social_agent",
- * 			skills = { "moving", "communicating" },
+ * 			skills = { "moving", "fipa" },
  * 			concept = { IConcept.SPECIES, IConcept.SOCIAL },
  * 			internal = true, // Base class, not directly instantiated
  * 			doc = @doc ("Abstract base for agents with social capabilities"))
@@ -251,7 +251,7 @@ public @interface species {
 	 * </p>
 	 * <ul>
 	 * <li><strong>Mobile Agents:</strong> {@code {"moving", "perception"}}</li>
-	 * <li><strong>Social Agents:</strong> {@code {"moving", "communicating", "social"}}</li>
+	 * <li><strong>Social Agents:</strong> {@code {"moving", "fipa", "social"}}</li>
 	 * <li><strong>Predators:</strong> {@code {"moving", "hunting", "perception", "energy"}}</li>
 	 * <li><strong>Vehicles:</strong> {@code {"moving", "traffic", "pathfinding"}}</li>
 	 * </ul>
@@ -374,7 +374,7 @@ public @interface species {
 	 *     value = "Predator agent that hunts prey in ecological simulations",
 	 *     examples = {
 	 *         &#64;example("create predator number: 10;"),
-	 *         &#64;example("ask predator { do hunt; }")
+	 *         &#64;example("ask predator { do hunt(); }")
 	 *     },
 	 *     see = { "prey", "moving", "hunting" }
 	 * )

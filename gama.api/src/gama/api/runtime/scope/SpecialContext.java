@@ -345,7 +345,7 @@ class SpecialContext {
 	 * loop agent over: agents {
 	 *     // "each" variable is stored here
 	 *     ask each {
-	 *         do something;
+	 *         do something();
 	 *     }
 	 * }
 	 * </pre>

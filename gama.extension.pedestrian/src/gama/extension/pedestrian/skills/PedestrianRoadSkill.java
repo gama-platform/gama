@@ -336,7 +336,7 @@ public class PedestrianRoadSkill extends Skill {
 							doc = @doc ("the status (int) of the road: 1 (default) for roads where agent move on a continuous 2D space and 0 for 1D roads with queu-in queu-out like movement")), },
 			doc = @doc (
 					value = "action to initialize the free space of roads",
-					examples = { @example ("do initialize distance: 10.0 obstacles: [building];") }))
+					examples = { @example ("do initialize(distance: 10.0, obstacles: [building]);") }))
 	@SuppressWarnings ("unchecked")
 	public boolean primInitialize(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
@@ -455,7 +455,7 @@ public class PedestrianRoadSkill extends Skill {
 					doc = @doc ("The pedestrian network from which to find connected corridors")) },
 			doc = @doc (
 					value = "Build intersection areas with connected roads",
-					examples = { @example ("do build_intersection_areas pedestrian_graph: pedestrian_network;") }))
+					examples = { @example ("do build_intersection_areas(pedestrian_graph: pedestrian_network);") }))
 	public boolean primIntersectionAreas(final IScope scope) {
 		final IAgent agent = getCurrentAgent(scope);
 		if (!agent.isInstanceOf(PEDESTRIAN_ROAD_SKILL, true)) throw GamaRuntimeException
@@ -518,7 +518,7 @@ public class PedestrianRoadSkill extends Skill {
 			doc = @doc (
 					value = "Add exit hub to pedestrian corridor to reduce angular distance between node of the network",
 					examples = {
-							@example ("do build_exit_hub pedestrian_graph: pedestrian_network distance_between_targets: 10.0;") }))
+							@example ("do build_exit_hub(pedestrian_graph: pedestrian_network, distance_between_targets: 10.0);") }))
 	public boolean primExitHubEscape(final IScope scope) {
 
 		// TODO : Exit hub should probably be symmetric ...

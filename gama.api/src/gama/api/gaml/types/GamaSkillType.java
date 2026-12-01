@@ -58,14 +58,14 @@ import gama.api.types.map.IMap;
  * // Assign skills to a species
  * species person skills: [moving] {
  *     reflex move {
- *         do wander;  // Action from moving skill
+ *         do wander();  // Action from moving skill
  *     }
  * }
  *
  * // Multiple skills
- * species communicating_agent skills: [moving, messaging] {
+ * species communicating_agent skills: [moving, fipa] {
  *     reflex send_message {
- *         do start_conversation to: [other_agent] protocol: 'fipa-request';
+ *         do start_conversation(to: [other_agent], protocol: 'fipa-request');
  *     }
  * }
  *

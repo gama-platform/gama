@@ -76,7 +76,7 @@ import gaml.compiler.expressions.SpeciesConstantExpression;
  * </p>
  * <ul>
  * <li><strong>Species:</strong> Agent type definition with state (attributes) and behavior (actions/reflexes)</li>
- * <li><strong>Skills:</strong> Reusable behavior modules attached to species (e.g., moving, communicating)</li>
+ * <li><strong>Skills:</strong> Reusable behavior modules attached to species (e.g., moving, fipa)</li>
  * <li><strong>Control Architecture:</strong> Behavioral control system (reflex, FSM, BDI, task-based)</li>
  * <li><strong>Micro-species:</strong> Species nested within other species for hierarchical modeling</li>
  * <li><strong>Grid:</strong> Specialized species with fixed spatial organization</li>
@@ -103,7 +103,7 @@ import gaml.compiler.expressions.SpeciesConstantExpression;
  *   float speed <- 5.0;
  *
  *   reflex fly {
- *     do wander speed: speed;        // Uses moving skill
+ *     do wander(speed: speed);       // Uses moving skill
  *   }
  * }
  *
@@ -133,7 +133,7 @@ import gaml.compiler.expressions.SpeciesConstantExpression;
  * Skills provide reusable behaviors that can be attached to multiple species:
  * </p>
  * <ul>
- * <li><strong>Built-in Skills:</strong> moving, communicating, grid, graph, etc.</li>
+ * <li><strong>Built-in Skills:</strong> moving, fipa, grid, graph, etc.</li>
  * <li><strong>Control Skills:</strong> reflex (default), fsm, task_based, user_only, parallel</li>
  * <li><strong>Custom Skills:</strong> Defined via {@code @skill} annotation in Java</li>
  * <li><strong>Skill Inheritance:</strong> Species inherit skills from parent species</li>

@@ -104,7 +104,7 @@ import gama.core.outputs.layers.ImageLayerStatement.ImageLayerValidator;
 						value = "display my_display {",
 						isExecutable = false),
 						@example (
-								value = "   image image_file [additional options];",
+								value = "   picture image_file [additional options];",
 								isExecutable = false),
 						@example (
 								value = "}",
@@ -115,7 +115,7 @@ import gama.core.outputs.layers.ImageLayerStatement.ImageLayerValidator;
 								value = "display my_display {",
 								isExecutable = false),
 								@example (
-										value = "   image \"../images/my_backgound.jpg\";",
+										value = "   picture \"../images/my_backgound.jpg\";",
 										isExecutable = false),
 								@example (
 										value = "}",
@@ -126,7 +126,7 @@ import gama.core.outputs.layers.ImageLayerStatement.ImageLayerValidator;
 								value = "display my_display {",
 								isExecutable = false),
 								@example (
-										value = "   image my_image_matrix;",
+										value = "   picture my_image_matrix;",
 										isExecutable = false),
 								@example (
 										value = "}",
@@ -137,7 +137,7 @@ import gama.core.outputs.layers.ImageLayerStatement.ImageLayerValidator;
 								value = "display my_display {",
 								isExecutable = false),
 								@example (
-										value = "   image testGIS gis: \"../includes/building.shp\" color: rgb('blue');",
+										value = "   picture testGIS gis: \"../includes/building.shp\" color: rgb('blue');",
 										isExecutable = false),
 								@example (
 										value = "}",
@@ -148,13 +148,13 @@ import gama.core.outputs.layers.ImageLayerStatement.ImageLayerValidator;
 								value = "display my_display {",
 								isExecutable = false),
 								@example (
-										value = "  image \"../images/image1.jpg\";",
+										value = "  picture \"../images/image1.jpg\";",
 										isExecutable = false),
 								@example (
-										value = "  image \"../images/image2.jpg\";",
+										value = "  picture \"../images/image2.jpg\";",
 										isExecutable = false),
 								@example (
-										value = "  image \"../images/image3.jpg\" position: {0,0,0.5};",
+										value = "  picture \"../images/image3.jpg\" position: {0,0,0.5};",
 										isExecutable = false),
 								@example (
 										value = "}",

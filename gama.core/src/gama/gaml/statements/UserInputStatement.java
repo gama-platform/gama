@@ -103,7 +103,7 @@ import gama.api.types.color.IColor;
 								value = "	user_input \"Location\" returns: loc type: point <- {0,0};",
 								isExecutable = false),
 						@example (
-								value = "	create cells number: 10 with: [location::loc];",
+								value = "	create cells number: 10 with: (location: loc);",
 								isExecutable = false),
 						@example (
 								value = "}",

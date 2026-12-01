@@ -221,7 +221,7 @@ import gama.gaml.statements.CreateStatement.CreateValidator;
 										model batchtests
 										import "explorationBatches.gaml" as exploration
 
-										experiment Batchtests type: gui {
+										experiment Batchtests mode: gui {
 										    init {
 										        create exploration.Simple returns: child_experiments;
 										        ask child_experiments {

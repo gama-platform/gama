@@ -73,8 +73,8 @@ import gama.gaml.operators.spatial.SpatialPunctal;
  * </p>
  * <ul>
  * <li><b>location</b>: Current position (IPoint)</li>
- * <li><b>speed</b>: Desired speed in meters/second</li>
- * <li><b>real_speed</b>: Actual speed achieved in last move</li>
+ * <li><b>speed</b>: Speed used to determine the movement distance</li>
+ * <li><b>real_speed</b>: Actual speed achieved during the last movement step</li>
  * <li><b>heading</b>: Direction in degrees (0-360)</li>
  * <li><b>current_path</b>: Active path being followed</li>
  * <li><b>current_edge</b>: Current edge on graph/path</li>
@@ -91,11 +91,11 @@ import gama.gaml.operators.spatial.SpatialPunctal;
  * <pre>
  * species my_agent skills: [moving] {
  *     reflex move_around {
- *         do wander amplitude: 90.0 speed: 2.0;
+ *         do wander(amplitude: 90.0, speed: 2.0);
  *     }
  *
  *     reflex go_home when: hungry {
- *         do goto target: home speed: 5.0 on: road_network;
+ *         do goto(target: home, speed: 5.0, on: road_network);
  *     }
  * }
  * </pre>
@@ -136,7 +136,7 @@ import gama.gaml.operators.spatial.SpatialPunctal;
 				name = IKeyword.REAL_SPEED,
 				type = IType.FLOAT,
 				init = "0.0",
-				doc = @doc ("Represents the actual speed of the agent (in meter/second)")), })
+				doc = @doc ("Actual speed achieved during the last movement step (in meter/second)")), })
 @skill (
 		name = IKeyword.MOVING_SKILL,
 		concept = { IConcept.SKILL, IConcept.AGENT_MOVEMENT })
@@ -588,7 +588,7 @@ public class MovingSkill extends Skill {
 							optional = true,
 							doc = @doc ("When the agent moves on a graph, the probability to choose another edge. If not defined, each edge has the same probability to be chosen")) },
 			doc = @doc (
-					examples = { @example ("do wander speed: speed - 10 amplitude: 120 bounds: agentA;") },
+					examples = { @example ("do wander(speed: speed - 10, amplitude: 120, bounds: agentA);") },
 					value = "Moves the agent towards a random location at the maximum distance (with respect to its speed). The heading of the agent is chosen randomly if no amplitude is specified. This action changes the value of heading."))
 	public boolean primMoveRandomly(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
@@ -680,7 +680,7 @@ public class MovingSkill extends Skill {
 	 * </p>
 	 * <ul>
 	 * <li>If destination is unreachable, agent turns 180 degrees</li>
-	 * <li>Updates real_speed with actual distance traveled</li>
+	 * <li>Updates real_speed with the actual distance traveled</li>
 	 * </ul>
 	 *
 	 * @param scope
@@ -709,7 +709,7 @@ public class MovingSkill extends Skill {
 
 			},
 			doc = @doc (
-					examples = { @example ("do move speed: speed - 10 heading: heading + rnd (30) bounds: agentA;") },
+					examples = { @example ("do move(speed: speed - 10, heading: heading + rnd (30), bounds: agentA);") },
 					value = "moves the agent forward, the distance being computed with respect to its speed and heading. The value of the corresponding variables are used unless arguments are passed."))
 
 	public IPath primMoveForward(final IScope scope) throws GamaRuntimeException {
@@ -801,7 +801,7 @@ public class MovingSkill extends Skill {
 			doc = @doc (
 					value = "moves the agent along a given path passed in the arguments.",
 					returns = "optional: the path followed by the agent.",
-					examples = { @example ("do follow speed: speed * 2 path: road_path;") }))
+					examples = { @example ("do follow(speed: speed * 2, path: road_path);") }))
 	public IPath primFollow(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		final double dist = computeDistance(scope, agent);
@@ -917,7 +917,7 @@ public class MovingSkill extends Skill {
 					value = "moves the agent towards the target passed in the arguments.",
 					returns = "optional: the path followed by the agent.",
 					examples = {
-							@example ("do goto target: (one_of road).location speed: speed * 2 on: road_network;") }))
+							@example ("do goto(target: (one_of road).location, speed: speed * 2, on: road_network);") }))
 	public IPath primGoto(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		final IPoint source = agent.getLocation().copy(scope);

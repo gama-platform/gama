@@ -64,7 +64,7 @@ import gama.api.gaml.expressions.IExpression;
  * species my_agent {
  *     int energy <- 100;
  *     
- *     action test {
+ *     action test() {
  *         // energy: asField=true returns VarExpression
  *         // world_time: asField=false returns GlobalVarExpression
  *     }

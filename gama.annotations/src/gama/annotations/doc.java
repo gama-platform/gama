@@ -30,7 +30,7 @@ import java.lang.annotation.RetentionPolicy;
  *         value = "Moves the agent to the specified target location",
  *         returns = "true if movement was successful, false otherwise",
  *         examples = {
- *             @example("do move_to target: {10, 20};"),
+ *             @example("do move_to(target: {10, 20});"),
  *             @example("bool success <- move_to({50, 30});")
  *         }
  *     )

@@ -131,7 +131,7 @@ import gama.dev.DEBUG;
  * <pre>{@code
  * species MySpecies {
  *     int health <- 100 on_change: {
- *         if (health <= 0) { do die; }
+ *         if (health <= 0) { do die(); }
  *     };
  * }
  * }</pre>

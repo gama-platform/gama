@@ -186,7 +186,7 @@ import gama.gaml.statements.draw.DrawStatement.DrawValidator;
 						value = "aspect geometryAspect {",
 						isExecutable = false),
 						@example (
-								value = "	draw circle(1.0) empty: !hasFood color: #orange ;",
+								value = "	draw circle(1.0) wireframe: !hasFood color: #orange ;",
 								isExecutable = false),
 						@example (
 								value = "}",
@@ -208,7 +208,7 @@ import gama.gaml.statements.draw.DrawStatement.DrawValidator;
 				@usage (
 						value = "Arrows can be drawn with any kind of geometry, using " + DrawStatement.BEGIN_ARROW
 								+ " and " + DrawStatement.END_ARROW
-								+ " facets, combined with the empty: facet to specify whether it is plain or empty",
+								+ " facets, combined with the wireframe: facet to specify whether it is drawn as a wireframe",
 						examples = { @example (
 								value = "aspect arrowAspect {",
 								isExecutable = false),
@@ -216,10 +216,10 @@ import gama.gaml.statements.draw.DrawStatement.DrawValidator;
 										value = "	draw line([{20, 20}, {40, 40}]) color: #black begin_arrow:5;",
 										isExecutable = false),
 								@example (
-										value = "	draw line([{10, 10},{20, 50}, {40, 70}]) color: #green end_arrow: 2 begin_arrow: 2 empty: true;",
+										value = "	draw line([{10, 10},{20, 50}, {40, 70}]) color: #green end_arrow: 2 begin_arrow: 2 wireframe: true;",
 										isExecutable = false),
 								@example (
-										value = "	draw square(10) at: {80,20} color: #purple begin_arrow: 2 empty: true;",
+										value = "	draw square(10) at: {80,20} color: #purple begin_arrow: 2 wireframe: true;",
 										isExecutable = false),
 								@example (
 										value = "}",

@@ -69,10 +69,10 @@ import gama.gaml.statements.UserCommandStatement;
 								value = "	user_input 'Number' returns: number type: int <- 10;",
 								isExecutable = false),
 						@example (
-								value = "	ask (number among list(cells)){ do die; }",
+								value = "	ask (number among list(cells)){ do die(); }",
 								isExecutable = false),
 						@example (
-								value = "	transition to: \"Advanced Control\" when: every (10);",
+								value = "	transition \"Advanced Control\" when: every (10);",
 								isExecutable = false),
 						@example (
 								value = "}",
@@ -87,7 +87,7 @@ import gama.gaml.statements.UserCommandStatement;
 								value = "	user_input \"Location\" returns: loc type: point <- {0,0};",
 								isExecutable = false),
 						@example (
-								value = "	create cells number: 10 with: [location::loc];",
+								value = "	create cells number: 10 with: (location: loc);",
 								isExecutable = false),
 						@example (
 								value = "}",

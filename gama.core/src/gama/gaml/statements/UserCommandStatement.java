@@ -125,7 +125,7 @@ import gama.gaml.statements.UserCommandStatement.UserCommandValidator;
 		usages = { @usage (
 				value = "The general syntax is for example:",
 				examples = @example (
-						value = "user_command kill_myself action: some_action with: [arg1::val1, arg2::val2, ...];",
+						value = "user_command kill_myself action: some_action with: (arg1: val1, arg2: val2, ...);",
 						isExecutable = false)) },
 		see = { IKeyword.USER_INIT, IKeyword.USER_PANEL, IKeyword.USER_INPUT })
 @validator (UserCommandValidator.class)

@@ -66,7 +66,7 @@ import java.lang.annotation.Target;
  *
  * 	// Communication skill with automatic attachment
  * 	&#64;skill (
- * 			name = "communicating",
+ * 			name = "fipa",
  * 			attach_to = { "agent", "social_agent" },
  * 			concept = { IConcept.COMMUNICATION },
  * 			doc = @doc ("Enables agents to send and receive messages"))
@@ -105,7 +105,7 @@ import java.lang.annotation.Target;
  * </p>
  * Skills can be attached to species in multiple ways:
  * <ul>
- * <li><strong>Explicit:</strong> {@code species my_agent skills: [moving, communicating]}</li>
+ * <li><strong>Explicit:</strong> {@code species my_agent skills: [moving, fipa]}</li>
  * <li><strong>Automatic:</strong> Using the {@code attach_to} property</li>
  * <li><strong>Inheritance:</strong> Inherited from parent species</li>
  * </ul>

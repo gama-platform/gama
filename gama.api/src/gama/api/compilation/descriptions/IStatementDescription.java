@@ -176,8 +176,8 @@ public interface IStatementDescription extends IDescription {
 	 *
 	 * <pre>{@code
 	 * species child parent: parent_species {
-	 *     action move {
-	 *         invoke move; // super invocation
+ *     action move() {
+ *         invoke move(); // super invocation
 	 *         // Additional child-specific behavior
 	 *     }
 	 * }

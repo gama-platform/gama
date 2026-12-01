@@ -45,7 +45,7 @@ import gama.api.utils.collections.GamaNode;
  *
  * <p><strong>Example (GAML):</strong></p>
  * <pre>{@code
- * experiment "My Experiment" type: gui {
+ * experiment My_Experiment title: "My Experiment" mode: gui {
  *     // Horizontal split: display 0 takes 60%, display 1 takes 40%
  *     layout horizontal([0::60, 1::40]);
  * }

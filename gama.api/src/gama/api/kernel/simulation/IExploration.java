@@ -105,7 +105,7 @@ import gama.api.runtime.scope.IScope;
  *
  * <pre>
  * <code>
- * experiment batch_exploration type: batch {
+ * experiment batch_exploration mode: batch {
  *     parameter "Population" var: nb_people among: [100, 500, 1000];
  *     parameter "Threshold" var: threshold min: 0.1 max: 0.9 step: 0.2;
  *
@@ -123,7 +123,7 @@ import gama.api.runtime.scope.IScope;
  *
  * <pre>
  * <code>
- * experiment optimize type: batch {
+ * experiment optimize mode: batch {
  *     parameter "Resource allocation" var: resources min: 0.0 max: 1.0;
  *     parameter "Growth rate" var: growth min: 0.01 max: 0.1;
  *
@@ -142,7 +142,7 @@ import gama.api.runtime.scope.IScope;
  *
  * <pre>
  * <code>
- * experiment factorial_design type: batch {
+ * experiment factorial_design mode: batch {
  *     parameter "Factor A" var: factorA among: [low, medium, high];
  *     parameter "Factor B" var: factorB among: [0, 1];
  *
@@ -157,7 +157,7 @@ import gama.api.runtime.scope.IScope;
  *
  * <pre>
  * <code>
- * experiment custom_scenarios type: batch {
+ * experiment custom_scenarios mode: batch {
  *     parameter "Config" var: config_name among: ["scenario1", "scenario2", "scenario3"];
  *
  *     method explicit

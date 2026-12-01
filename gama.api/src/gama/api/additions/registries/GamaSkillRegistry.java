@@ -42,7 +42,7 @@ import gama.api.utils.JavaUtils;
  * 
  * <h2>Skills vs. Control Architectures</h2>
  * <ul>
- *   <li><b>Skills</b> - Reusable capabilities (e.g., moving, communicating) added via the 'skills:' facet</li>
+ *   <li><b>Skills</b> - Reusable capabilities (e.g., moving, fipa) added via the 'skills:' facet</li>
  *   <li><b>Control Architectures</b> - Execution strategies (e.g., fsm, reflex, user_only) specified via 'control:'</li>
  * </ul>
  * 

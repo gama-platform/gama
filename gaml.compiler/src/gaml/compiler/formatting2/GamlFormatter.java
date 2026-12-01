@@ -263,7 +263,7 @@ public class GamlFormatter extends AbstractJavaFormatter {
 	}
 
 	/**
-	 * Formats an {@link S_Experiment} declaration (e.g. {@code experiment my_exp type: gui { … }}).
+	 * Formats an {@link S_Experiment} declaration (e.g. {@code experiment my_exp mode: gui { … }}).
 	 *
 	 * <p>
 	 * Rules applied:
@@ -644,7 +644,7 @@ public class GamlFormatter extends AbstractJavaFormatter {
 	}
 
 	/**
-	 * Formats an {@link S_Display} statement (e.g. {@code display my_disp type: java2D { … }}).
+	 * Formats an {@link S_Display} statement (e.g. {@code display my_disp renderer: 2d { … }}).
 	 *
 	 * <p>
 	 * Rules applied:

@@ -300,7 +300,7 @@ public class GamlHoverDocumentationProvider extends GamlSwitch<IGamlDescription>
 
 	@Override
 	public IGamlDescription caseFacet(final Facet facet) {
-		// CASE do run_thread interval: 2#s;
+		// Legacy case: do run_thread interval: 2#s;
 		if (facet.eContainer() instanceof S_Do sdo && sdo.getExpr() instanceof VariableRef vr) {
 			String key = EGaml.getInstance().getKeyOf(facet);
 			// if (!ArtefactRegistry.getDoFacets().contains(key)) {
@@ -331,7 +331,7 @@ public class GamlHoverDocumentationProvider extends GamlSwitch<IGamlDescription>
 	// public IGamlDescription caseArgumentPair(final ArgumentPair pair) {
 	// if (pair.eContainer() instanceof ExpressionList el && el.eContainer() instanceof Array array
 	// && array.eContainer() instanceof Facet facet) {
-	// // CASE do run_thread with: [interval::2#s];
+	// // Legacy case: do run_thread with: [interval::2#s];
 	// if (facet.eContainer() instanceof S_Do sdo && sdo.getExpr() instanceof VariableRef vr) {
 	// String key = pair.getOp();
 	// if (!DoStatement.DO_FACETS.contains(key)) {
@@ -341,7 +341,7 @@ public class GamlHoverDocumentationProvider extends GamlSwitch<IGamlDescription>
 	// return new Result(title, doc);
 	// }
 	// } else
-	// // CASE create xxx with: [var::yyy]
+	// // CASE create xxx with: (var: yyy)
 	// if (facet.eContainer() instanceof Statement sdo && IKeyword.CREATE.equals(sdo.getKey())) {
 	// String key = pair.getOp();
 	// IGamlDescription species = documenter.getGamlDocumentation(sdo.getExpr());
@@ -358,7 +358,7 @@ public class GamlHoverDocumentationProvider extends GamlSwitch<IGamlDescription>
 
 	@Override
 	public IGamlDescription caseVariableRef(final VariableRef var) {
-		// CASE do run_thread with: (interval::2#s);
+		// Legacy case: do run_thread with: [interval::2#s];
 		if (var.eContainer() instanceof Parameter pair && pair.eContainer() instanceof ExpressionList el
 				&& el.eContainer() instanceof Facet facet && facet.eContainer() instanceof S_Do sdo
 				&& sdo.getExpr() instanceof VariableRef v) {
@@ -425,7 +425,7 @@ public class GamlHoverDocumentationProvider extends GamlSwitch<IGamlDescription>
 
 	/**
 	 * Last chance to build a documentation in case we have a reference to a variable which is not documented itself
-	 * (like in create xxx with: [var: yyy])
+	 * (like in create xxx with: (var: yyy))
 	 *
 	 * @param vr
 	 * @return

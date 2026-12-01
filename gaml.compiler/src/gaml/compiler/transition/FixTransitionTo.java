@@ -11,8 +11,9 @@ import java.util.regex.Pattern;
  *   transition  to:   next_state  →  transition next_state
  * </pre>
  *
- * @deprecated FSM transitions still require {@code to:}; this transformer can produce invalid models.
- *             The default {@link GamlFileProcessor} preserves these statements.
+ * @deprecated This transformer is excluded from the default migration pipeline, although the GAMA 2026-11 syntax
+ *             removes {@code to:} and {@code from:} from FSM transitions. Reconcile the transformer with the active
+ *             migration before using it.
  */
 @Deprecated
 public class FixTransitionTo implements IFileTransformer {

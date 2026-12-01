@@ -60,7 +60,7 @@ import gama.api.types.graph.IPath;
  * path agent_shape_path <- path(my_agent);
  * 
  * // Use path for movement
- * do follow path: route speed: 5.0;
+ * do follow(path: route, speed: 5.0);
  * 
  * // Path properties
  * float path_length <- route.distance;

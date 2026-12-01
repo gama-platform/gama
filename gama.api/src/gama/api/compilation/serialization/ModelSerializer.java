@@ -82,7 +82,7 @@ import gama.api.utils.StringUtils;
  * //     // Global attributes of world
  * //     int counter <- 0;
  * //     // Global actions of world
- * //     action init { ... }
+ * //     action init() { ... }
  * //     ...
  * // }
  * // species my_agent { ... }
@@ -186,7 +186,7 @@ public class ModelSerializer extends SpeciesSerializer {
 	 *     int counter <- 0;
 	 *     
 	 *     // Global actions of world
-	 *     action step { ... }
+ *     action step() { ... }
 	 *     
 	 *     // Behaviors of world
 	 *     reflex update { ... }
@@ -197,7 +197,7 @@ public class ModelSerializer extends SpeciesSerializer {
 	 * 
 	 * species my_agent { ... }
 	 * 
-	 * experiment main type: gui { ... }
+	 * experiment main mode: gui { ... }
 	 * </pre>
 	 * 
 	 * @param d

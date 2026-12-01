@@ -137,7 +137,7 @@ import gama.api.runtime.scope.IScope;
  * 
  * <pre>
  * <code>
- * experiment batch_exp type: batch {
+ * experiment batch_exp mode: batch {
  *     parameter "population" among: [100, 500, 1000];
  *     parameter "threshold" among: [0.1, 0.5, 0.9];
  *     

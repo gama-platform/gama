@@ -79,8 +79,8 @@ import gama.api.utils.json.IJsonable;
  * <pre>
  * <code>
  * experiment myExp {
- *     action restore_from_file {
- *         do restore_simulation from: "saves/state_1000.json";
+ *     action restore_from_file() {
+ *	    restore simulation from: file("saves/state_1000.json");
  *     }
  * }
  * </code>

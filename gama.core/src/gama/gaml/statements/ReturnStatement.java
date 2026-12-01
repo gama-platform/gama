@@ -55,7 +55,7 @@ import gama.api.runtime.scope.IScope;
 		usages = { @usage (
 				value = "Example:",
 				examples = { @example (
-						value = "string foo {",
+						value = "string foo() {",
 						isExecutable = false),
 						@example (
 								value = "     return \"foo\";",
@@ -81,7 +81,7 @@ import gama.api.runtime.scope.IScope;
 								value = "// In Species A:",
 								isExecutable = false),
 								@example (
-										value = "string foo_different {",
+									value = "string foo_different() {",
 										isExecutable = false),
 								@example (
 										value = "     return \"foo_not_same\";",
@@ -99,7 +99,7 @@ import gama.api.runtime.scope.IScope;
 										value = "reflex writing {",
 										isExecutable = false),
 								@example (
-										value = "    string temp <- some_agent_A.foo_different []; 	// temp is now equals to \"foo_not_same\" ",
+								value = "    string temp <- some_agent_A.foo_different(); 	// temp is now equals to \"foo_not_same\" ",
 										isExecutable = false),
 								@example (
 										value = "}",

@@ -138,8 +138,8 @@
  * </p>
  * <pre>{@code
  * // In GAML
- * save my_data to: "output/results.csv" type: csv;
- * save my_agents to: "output/locations.shp" type: shp;
+ * save my_data to: "output/results.csv" format: csv;
+ * save my_agents to: "output/locations.shp" format: shp;
  * }</pre>
  * 
  * <h2>Extension Points</h2>

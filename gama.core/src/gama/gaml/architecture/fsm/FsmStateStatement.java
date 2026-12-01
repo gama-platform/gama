@@ -105,7 +105,7 @@ import gama.gaml.architecture.fsm.FsmStateStatement.StateValidator;
 								value = "",
 								isExecutable = false),
 						@example (
-								value = "	transition to: s1 when: (cycle > 2) {",
+								value = "	transition s1 when: (cycle > 2) {",
 								isExecutable = false),
 						@example (
 								value = "		write \"transition s_init -> s1\";",

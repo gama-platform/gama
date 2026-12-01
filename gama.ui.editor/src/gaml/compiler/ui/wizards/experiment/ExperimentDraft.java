@@ -7,8 +7,9 @@ import gaml.compiler.ui.wizards.species.SpeciesDraft;
 import gaml.compiler.ui.wizards.species.SpeciesDraft.Facet;
 
 /**
- * Detached experiment settings. {@code name} is the plain label (adapters quote it when it is not an identifier);
- * {@code type} is gui, batch or test (absent in source means gui); {@code facets} are the other header facets with raw
+ * Detached experiment settings. {@code name} is the human-readable label; adapters should emit a valid identifier and
+ * use {@code title:} when the label is not an identifier. {@code type} stores the execution mode (gui, batch or test);
+ * the GAML header uses {@code mode:} and omits it for the default GUI mode. {@code facets} are the other header facets with raw
  * GAML values, in source order; {@code init} is the text of the init block only. Statements not represented here
  * (displays, methods, tests, reflexes, actions...) belong to the adapters, which preserve them.
  */
@@ -171,7 +172,7 @@ public record ExperimentDraft(String name, String type, List<Facet> facets, List
 		return List.copyOf(result);
 	}
 
-	/** The header (gui mode implicit), e.g. {@code experiment "My exp" mode: batch repeat: 2}. */
+	/** The header (GUI mode implicit), e.g. {@code experiment My_exp title: "My exp" mode: batch repeat: 2}. */
 	public String header() {
 		StringBuilder result = new StringBuilder("experiment ").append(quoteName(name));
 		if (!GUI.equals(type)) result.append(" mode: ").append(type);

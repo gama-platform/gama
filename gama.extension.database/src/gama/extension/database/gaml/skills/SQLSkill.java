@@ -58,11 +58,9 @@ public class SQLSkill extends Skill {
 	 * @return true, if successful
 	 */
 	/*
-	 * Make a connection to BDMS
+	 * Test a connection to the DBMS.
 	 *
-	 * @syntax: do action: connectDB { arg params value:[ "dbtype":"SQLSERVER", //MySQL/sqlserver/sqlite
-	 * "url":"host address", "port":"port number", "database":"database name", "user": "user name", "passwd": "password"
-	 * ]; }
+	 * @syntax: do testConnection(params: PARAMS); // PARAMS is a map of connection settings.
 	 */
 	@action (
 			name = "testConnection",
@@ -78,7 +76,7 @@ public class SQLSkill extends Skill {
 					examples = { @example ("""
 							if (!first(DB_Accessor).testConnection(PARAMS)) {\r
 										write "Connection impossible";\r
-										do pause;\r
+										do pause();\r
 									}\r
 							""") }))
 	public boolean testConnection(final IScope scope) {
@@ -99,13 +97,9 @@ public class SQLSkill extends Skill {
 	 *             the gama runtime exception
 	 */
 	/*
-	 * - Make a connection to BDMS - Executes the SQL statement in this PreparedStatement object, which must be an SQL
-	 * INSERT, UPDATE or DELETE statement; or an SQL statement that returns nothing, such as a DDL statement.
+	 * Execute an SQL update statement.
 	 *
-	 * @syntax: do action: executeUpdate { arg params value:[ "dbtype":"MSSQL", "url":"host address",
-	 * "port":"port number", "database":"database name", "user": "user name", "passwd": "password", ], arg updateComm
-	 * value: " SQL statement string with question marks" arg values value [List of values that are used to replace
-	 * question marks] }
+	 * @syntax: do executeUpdate(params: PARAMS, updateComm: "SQL statement string with question marks", values: values);
 	 */
 	@action (
 			name = "executeUpdate",
@@ -130,9 +124,9 @@ public class SQLSkill extends Skill {
 			doc = @doc (
 					value = "Action used to execute any update query (CREATE, DROP, INSERT...) to the database (query written in SQL).",
 					examples = {
-							@example ("do executeUpdate params: PARAMS updateComm: \"DROP TABLE IF EXISTS registration\";"),
-							@example ("do executeUpdate params: PARAMS updateComm: \"INSERT INTO registration \" + \"VALUES(100, 'Zara', 'Ali', 18);\";"),
-							@example ("do executeUpdate params: PARAMS updateComm: \"INSERT INTO registration \" + \"VALUES(?, ?, ?, ?);\" values: [101, 'Mr', 'Mme', 45];") }))
+							@example ("do executeUpdate(params: PARAMS, updateComm: \"DROP TABLE IF EXISTS registration\");"),
+							@example ("do executeUpdate(params: PARAMS, updateComm: \"INSERT INTO registration \" + \"VALUES(100, 'Zara', 'Ali', 18);\");"),
+							@example ("do executeUpdate(params: PARAMS, updateComm: \"INSERT INTO registration \" + \"VALUES(?, ?, ?, ?);\", values: [101, 'Mr', 'Mme', 45]);") }))
 	public int executeUpdate_QM(final IScope scope) throws GamaRuntimeException {
 
 		final String updateComm = (String) scope.getArg("updateComm", IType.STRING);
@@ -166,11 +160,9 @@ public class SQLSkill extends Skill {
 	 *             the gama runtime exception
 	 */
 	/*
-	 * Make a connection to BDMS and execute the insert statement
+	 * Insert a dataframe, map or list of values into a table.
 	 *
-	 * @syntax do insert with: [into:: table_name, columns:column_list, values:value_list];
-	 *
-	 * @return an integer
+	 * @syntax: do insert(params: PARAMS, into: table_name, data: data);
 	 */
 	@action (
 			name = "insert",
@@ -194,9 +186,9 @@ public class SQLSkill extends Skill {
 			doc = @doc (
 					value = "Action used to insert data into a database table. Accepts a dataframe (several rows, batched), a map (a single named-column row) or a list (a single positional row).",
 					examples = {
-							@example ("do insert params: PARAMS into: \"registration\" data: dataframe_with([\"id\",\"first\",\"last\",\"age\"], [[102,'Mahnaz','Fatma',25],[103,'Zaid','Kha',30]]);"),
-							@example ("do insert params: PARAMS into: \"registration\" data: [104, 'Bill', 'Clark', 40];"),
-							@example ("do insert params: PARAMS into: \"registration\" data: [\"id\"::105, \"first\"::\"Zara\", \"last\"::\"Ali\"];") }))
+							@example ("do insert(params: PARAMS, into: \"registration\", data: dataframe_with([\"id\",\"first\",\"last\",\"age\"], [[102,'Mahnaz','Fatma',25],[103,'Zaid','Kha',30]]));"),
+							@example ("do insert(params: PARAMS, into: \"registration\", data: [104, 'Bill', 'Clark', 40]);"),
+							@example ("do insert(params: PARAMS, into: \"registration\", data: [\"id\"::105, \"first\"::\"Zara\", \"last\"::\"Ali\"]);") }))
 	public int insert(final IScope scope) throws GamaRuntimeException {
 
 		final String table_name = (String) scope.getArg("into", IType.STRING);
@@ -248,13 +240,9 @@ public class SQLSkill extends Skill {
 	 *             the gama runtime exception
 	 */
 	/*
-	 * Make a connection to BDMS and execute the select statement
+	 * Select rows from the database.
 	 *
-	 * @syntax do action: select { arg params value:[ "dbtype":"SQLSERVER", "url":"host address", "port":"port number",
-	 * "database":"database name", "user": "user name", "passwd": "password" ]; arg select value:
-	 * "select string with question marks"; arg values value [List of values that are used to replace question marks] }
-	 *
-	 * @return IList<IList<Object>>
+	 * @syntax: do select(params: PARAMS, select: "select string with question marks", values: values);
 	 */
 	@action (
 			name = "select",

@@ -125,8 +125,8 @@
  * <pre>
  * {@code
  * species person {
- *     action go_home {
- *         do goto target: home_location;
+ *     action go_home() {
+ *         do goto(target: home_location);
  *     }
  *     
  *     float distance_to(person other) {
@@ -144,7 +144,7 @@
  * {@code
  * species person {
  *     reflex move when: flip(0.3) {
- *         do wander;
+ *         do wander();
  *     }
  * }
  * }
@@ -189,11 +189,11 @@
  * {@code
  * species robot control: fsm {
  *     state waiting {
- *         transition to: moving when: has_task;
+ *         transition moving when: has_task;
  *     }
  *     
  *     state moving {
- *         transition to: waiting when: task_completed;
+ *         transition waiting when: task_completed;
  *     }
  * }
  * }

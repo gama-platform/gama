@@ -32,7 +32,7 @@ import gama.api.compilation.descriptions.ISkillDescription;
  * <p>GAMA provides many built-in skills including:
  * <ul>
  *   <li><b>moving:</b> Movement capabilities (move, goto, etc.)</li>
- *   <li><b>advanced_driving:</b> Traffic simulation behaviors</li>
+ *   <li><b>driving:</b> Traffic simulation behaviors</li>
  *   <li><b>messaging:</b> Agent communication</li>
  *   <li><b>SQLDB:</b> Database interactions</li>
  *   <li><b>network:</b> Network communication</li>
@@ -44,13 +44,13 @@ import gama.api.compilation.descriptions.ISkillDescription;
  * <pre>{@code
  * species Animal skills: [moving] {
  *     reflex wander {
- *         do wander;  // action from 'moving' skill
+ *         do wander();  // action from 'moving' skill
  *     }
  * }
  * 
- * species Car skills: [moving, advanced_driving] {
+ * species Car skills: [moving, driving] {
  *     reflex drive {
- *         do drive;  // action from 'advanced_driving' skill
+ *         do drive();  // action from 'driving' skill
  *     }
  * }
  * }</pre>

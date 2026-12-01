@@ -133,7 +133,7 @@ import gama.api.ui.IExperimentDisplayable;
  * species animal {
  *     float energy <- 100.0;
  *
- *     action move {
+ *     action move() {
  *         energy <- energy - 1.0;
  *     }
  * }
@@ -188,17 +188,17 @@ import gama.api.ui.IExperimentDisplayable;
  *
  *     // FSM architecture uses states instead of reflexes
  *     state searching initial: true {
- *         transition to: moving when: target != nil;
+ *         transition moving when: target != nil;
  *     }
  *
  *     state moving {
- *         do goto target: target;  // Action from 'moving' skill
- *         transition to: working when: location = target;
+ *         do goto(target: target);  // Action from 'moving' skill
+ *         transition working when: location = target;
  *     }
  *
  *     state working {
- *         do work;
- *         transition to: searching when: task_done;
+ *         do work();
+ *         transition searching when: task_done;
  *     }
  * }
  * </code>

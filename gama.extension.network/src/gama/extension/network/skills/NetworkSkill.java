@@ -222,16 +222,16 @@ public class NetworkSkill extends MessagingSkill {
 							doc = @doc ("For UDP connection, it sets the maximum size of received packets (default = 1024bits).")) },
 			doc = @doc (
 					value = "Action used by a networking agent to connect to a server or to create a server. Returns true on success. If the connector throws while connecting, a non-blocking error is reported, #current_error contains its message and false is returned. Inside try/catch, this failure is thrown to the catch block instead. Errors in argument evaluation or connector setup may also propagate.",
-					examples = { @example (" do connect with_name:\"any_name\";"),
-							@example (" do connect to:\"localhost\" port:9876 with_name:\"any_name\";"),
-							@example (" do connect to:\"localhost\" protocol:\"MQTT\" port:9876 with_name:\"any_name\";"),
-							@example (" do connect to:\"localhost\" protocol:\"udp_server\" port:9876 with_name:\"Server\";"),
-							@example (" do connect to:\"localhost\" protocol:\"udp_client\" port:9876 with_name:\"Client\";"),
-							@example (" do connect to:\"localhost\" protocol:\"udp_server\" port:9877 size_packet: 4096;"),
-							@example (" do connect to:\"localhost\" protocol:\"tcp_client\" port:9876;"),
-							@example (" do connect to:\"localhost\" protocol:\"tcp_server\" port:9876 raw:true;"),
-							@example (" do connect to: \"https://openlibrary.org\" protocol: \"http\" port: 443 raw: true;"),
-							@example (" do connect protocol: \"arduino\";"), }))
+				examples = { @example ("do connect(with_name: \"any_name\");"),
+						@example ("do connect(to: \"localhost\", port: 9876, with_name: \"any_name\");"),
+						@example ("do connect(to: \"localhost\", protocol: \"MQTT\", port: 9876, with_name: \"any_name\");"),
+						@example ("do connect(to: \"localhost\", protocol: \"udp_server\", port: 9876, with_name: \"Server\");"),
+						@example ("do connect(to: \"localhost\", protocol: \"udp_client\", port: 9876, with_name: \"Client\");"),
+						@example ("do connect(to: \"localhost\", protocol: \"udp_server\", port: 9877, size_packet: 4096);"),
+						@example ("do connect(to: \"localhost\", protocol: \"tcp_client\", port: 9876);"),
+						@example ("do connect(to: \"localhost\", protocol: \"tcp_server\", port: 9876, raw: true);"),
+						@example ("do connect(to: \"https://openlibrary.org\", protocol: \"http\", port: 443, raw: true);"),
+						@example ("do connect(protocol: \"arduino\");"), }))
 	public boolean connectToServer(final IScope scope) throws GamaRuntimeException {
 		if (!scope.getExperiment().hasAttribute(REGISTERED_SERVER)) { this.startSkill(scope); }
 		final IAgent agt = scope.getAgent();
@@ -480,9 +480,9 @@ public class NetworkSkill extends MessagingSkill {
 			doc = @doc (
 					value = "Allow an agent to join a group of agents in order to broadcast messages to other members "
 							+ "or to receive messages sent by other members. Note that all members of the group called : \"ALL\".",
-					examples = { @example ("do join_group with_name:\"group name\";"),
-							@example ("do join_group with_name:\"group name\";\n"
-									+ "do send to:\"group name\" contents:\"I am new in this group\";") }))
+				examples = { @example ("do join_group(with_name: \"group name\");"),
+						@example ("do join_group(with_name: \"group name\");\n"
+								+ "do send(to: \"group name\", contents: \"I am new in this group\");") }))
 	public boolean registerToGroup(final IScope scope) {
 		final IAgent agent = scope.getAgent();
 		final String groupName = (String) scope.getArg(INetworkSkill.WITHNAME, IType.STRING);
@@ -547,7 +547,7 @@ public class NetworkSkill extends MessagingSkill {
 			doc = @doc (
 					value = "leave a group of agents. The leaving agent will not receive any "
 							+ "message from the group. Otherwise, it can send messages to the left group",
-					examples = { @example (" do leave_group with_name:\"my_group\";") }))
+					examples = { @example ("do leave_group(with_name: \"my_group\");") }))
 	public boolean leaveTheGroup(final IScope scope) {
 		final IAgent agent = scope.getAgent();
 		final String groupName = (String) scope.getArg(INetworkSkill.WITHNAME, IType.STRING);
@@ -589,7 +589,7 @@ public class NetworkSkill extends MessagingSkill {
 					value = "Fetch all messages from network to mailbox. Use this in specific case only, this action is done at the end of each step. ",
 					examples = {
 							@example ("""
-									do fetch_message_from_network;//forces gama to get all the new messages since the begining of the cycle
+									do fetch_message_from_network(); // forces GAMA to fetch messages received since the start of the cycle
 									loop while: has_more_message(){\s
 										message mess <- fetch_message();
 										write message.contents;
