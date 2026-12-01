@@ -47,7 +47,7 @@ public final class LaunchPresentation extends Composite {
 	private final Control actionControl;
 
 	public static Color backgroundColor() {
-		return ThemeHelper.backgroundColor(SWT.COLOR_WIDGET_BACKGROUND);
+		return ThemeHelper.getOriginalBackgound();
 	}
 
 	public static Color foregroundColor(final Color background) {
@@ -79,7 +79,7 @@ public final class LaunchPresentation extends Composite {
 					gc.setBackground(surface.getBackground());
 					gc.fillRectangle(next.getBounds());
 					gc.setInterpolation(SWT.HIGH);
-					gc.setAlpha(28);
+					gc.setAlpha(56);
 					final Rectangle source = watermark.getBounds();
 					final double scale = 0.85 * Math.min((double) area.width / source.width,
 							(double) area.height / source.height);
