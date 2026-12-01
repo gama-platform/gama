@@ -107,6 +107,9 @@ Use current package and bundle names; do not use legacy `msi.gama.*` or
   display-construction wiki aligned where applicable.
 - For user-visible language or behavior changes, update the relevant
   documentation and, where appropriate, `CHANGELOG_2026.md` and
-  `MIGRATION_GUIDE_2026.md`. Keep migration converters consistent with the
-  guide; flag intent-dependent migrations for modeler review rather than
-  guessing.
+  `MIGRATION_GUIDE_2026.md`. These repository files are development drafts;
+  the edited references are the wiki pages `Changelog`,
+  `Migrating-from-2025-06` (models) and `Migrating-plugins-from-2025-06`
+  (Java plugins), to which draft entries are carried over. Keep migration
+  converters consistent with the guide; flag intent-dependent migrations for
+  modeler review rather than guessing.

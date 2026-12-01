@@ -1,5 +1,9 @@
 # GAMA 2026 — Migration Guide
 
+> **Working draft.** This file collects migration notes during development. The edited reference
+> for users is on the wiki: [Migrating from GAMA 2025-06](https://github.com/gama-platform/gama/wiki/Migrating-from-2025-06) for models and
+> [Migrating Java plugins from GAMA 2025-06](https://github.com/gama-platform/gama/wiki/Migrating-plugins-from-2025-06) for plugin developers.
+
 > **Who is this for?** Model authors, plugin developers and contributors upgrading to GAMA 2026.  
 > **Baseline:** the stable [GAMA 2025-06 release (`2025.06.4`)](https://github.com/gama-platform/gama/releases/tag/2025.06.4).
 > Examples distinguish required fixes, deprecated syntax and optional modernization. See the

@@ -201,35 +201,6 @@ public class MovingSkill extends Skill {
 	}
 
 	/**
-	 * Gets the destination.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the destination
-	 */
-	@getter (IKeyword.DESTINATION)
-	public IPoint getDestination(final IAgent agent) {
-		if (agent == null) return null;
-		final IPoint actualLocation = agent.getLocation();
-		final double dist = computeDistance(agent.getScope(), agent);
-		final ITopology topology = getTopology(agent);
-		return topology.getDestination(agent.getScope(), actualLocation, getHeading(agent), dist, false);
-	}
-
-	/**
-	 * Sets the destination.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param p
-	 *            the p
-	 */
-	@setter (IKeyword.DESTINATION)
-	public void setDestination(final IAgent agent, final IPoint p) {
-		// READ_ONLY
-	}
-
-	/**
 	 * Gets the speed.
 	 *
 	 * @param agent
@@ -709,7 +680,8 @@ public class MovingSkill extends Skill {
 
 			},
 			doc = @doc (
-					examples = { @example ("do move(speed: speed - 10, heading: heading + rnd (30), bounds: agentA);") },
+					examples = {
+							@example ("do move(speed: speed - 10, heading: heading + rnd (30), bounds: agentA);") },
 					value = "moves the agent forward, the distance being computed with respect to its speed and heading. The value of the corresponding variables are used unless arguments are passed."))
 
 	public IPath primMoveForward(final IScope scope) throws GamaRuntimeException {

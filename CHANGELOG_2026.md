@@ -1,5 +1,8 @@
 # GAMA 2026 Changelog
 
+> **Working draft.** This file collects changelog entries during development. The edited reference
+> for users is the [wiki Changelog](https://github.com/gama-platform/gama/wiki/Changelog).
+
 This document covers changes since **Version 2025-06**, whose stable release tag is
 [`2025.06.4`](https://github.com/gama-platform/gama/releases/tag/2025.06.4) (published July 3, 2025).
 
