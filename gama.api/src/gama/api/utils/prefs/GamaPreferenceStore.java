@@ -181,12 +181,12 @@ public abstract class GamaPreferenceStore<T> implements IGamaPreferenceStore {
 			os.append("// ").append(SystemInfo.VERSION).append(" __PREFS__ saved on ")
 					.append(LocalDateTime.now().toString()).append(StringUtils.LN).append(StringUtils.LN);
 			os.append("model preferences").append(StringUtils.LN).append(StringUtils.LN);
-			os.append("experiment 'Display __PREFS__' type: gui {").append(StringUtils.LN);
+			os.append("experiment 'Display __PREFS__' mode: gui {").append(StringUtils.LN);
 			os.append("init {").append(StringUtils.LN);
 			os.append(read);
 			os.append("}").append(StringUtils.LN);
 			os.append("}").append(StringUtils.LN).append(StringUtils.LN).append(StringUtils.LN);
-			os.append("experiment 'Set __PREFS__' type: gui {").append(StringUtils.LN);
+			os.append("experiment 'Set __PREFS__' mode: gui {").append(StringUtils.LN);
 			os.append("init {").append(StringUtils.LN);
 			os.append(write);
 			os.append("}").append(StringUtils.LN);
