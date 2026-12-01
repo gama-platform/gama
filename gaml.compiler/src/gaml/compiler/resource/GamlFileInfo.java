@@ -62,7 +62,7 @@ public class GamlFileInfo extends AbstractFileMetaData implements IGamlFileInfo 
 
 	/** The find experiments. */
 	public static final Pattern findExperiments = Pattern.compile(
-			"(?m)^\\s*experiment\\s+(?:'([^']*)'|\"([^\"]*)\"|(\\w+))(?:\\s+type:\\s*(\\w+))?(?:\\s+virtual:\\s*(\\w+))?");
+			"(?m)^\\s*experiment\\s+(?:'([^']*)'|\"([^\"]*)\"|(\\w+))(?:\\s+(?:mode|type):\\s*(\\w+))?(?:\\s+virtual:\\s*(\\w+))?");
 	/** The find species. */
 	public static final Pattern findSpecies = Pattern
 			.compile("\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|\\b(?:species|grid)\\s+([a-zA-Z_][a-zA-Z0-9_]*)");
@@ -193,12 +193,12 @@ public class GamlFileInfo extends AbstractFileMetaData implements IGamlFileInfo 
 					if (name == null) { name = experimentsMatcher.group(2); } // double quotes
 					if (name == null) { name = experimentsMatcher.group(3); } // no quotes
 
-					String type = experimentsMatcher.group(4);
+					String mode = experimentsMatcher.group(4);
 					String virtual = experimentsMatcher.group(5);
 
 					if (name != null && !IKeyword.TRUE.equals(virtual)) {
 						if (exps == null) { exps = new LinkedHashSet<>(); }
-						if (IKeyword.BATCH.equals(type)) { name = GamlFileInfo.BATCH_PREFIX + name; }
+						if (IKeyword.BATCH.equals(mode)) { name = GamlFileInfo.BATCH_PREFIX + name; }
 						exps.add(name);
 					}
 				}

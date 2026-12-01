@@ -355,7 +355,7 @@ on the previous shutdown race or notification suppression may need adjustments.
 
 ### Headless batch experiments
 
-For a `type: batch` experiment, `play` runs the complete exploration, including all parameter sets and repetitions.
+For a batch-mode experiment, `play` runs the complete exploration, including all parameter sets and repetitions.
 The experiment's `until` condition (or its override supplied by `load`) stops each individual simulation, not the
 whole batch. The server emits one `SimulationEnded` event when the exploration finishes, even without a client-supplied
 `until`. A batch `play` with `sync: true` defers its response until that event. Further `play` and `step` requests are
@@ -381,7 +381,7 @@ global {
     }
 }
 
-experiment exp type: gui autorun: false {
+experiment exp mode: gui autorun: false {
     parameter "param" var: var1;
 }
 ```

@@ -49,7 +49,7 @@ public final class ValidationExceptionTest {
 		expectError(misplacedWrite, true, "if");
 		expectError("model test\nglobal {\n  write 1;\n}", true, "write");
 		final String valid = "model test\nglobal {\n  int a <- 1;\n  init { if a > 0 { write a; } }\n}\n"
-				+ "species s { reflex r { write a; } }\nexperiment e type: gui { output { display d {} } }\n";
+				+ "species s { reflex r { write a; } }\nexperiment e mode: gui { output { display d {} } }\n";
 		final var response = validate(valid, true);
 		check(response.type == MessageType.CommandExecutedSuccessfully,
 				"Well-placed statements must pass syntax-only validation: " + response.content);

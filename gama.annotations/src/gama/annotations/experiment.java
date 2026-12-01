@@ -18,9 +18,9 @@ import java.lang.annotation.Target;
 public @interface experiment {
 
 	/**
-	 * The keyword identifying this experiment type in GAML (in "experiment name type: keyword").
+	 * The keyword identifying this experiment mode in GAML (in "experiment name mode: keyword").
 	 *
-	 * @return the experiment type keyword
+	 * @return the experiment mode keyword
 	 */
 	String value();
 }

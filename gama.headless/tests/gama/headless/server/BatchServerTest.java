@@ -60,7 +60,7 @@ public final class BatchServerTest {
 						bool end <- false;
 						reflex e when: cycle = 100 { end <- true; }
 					}
-					experiment simulationBase type: batch until: %s keep_simulations: %s repeat: 100 parallel: 1 {}
+					experiment simulationBase mode: batch until: %s keep_simulations: %s repeat: 100 parallel: 1 {}
 					""".formatted(immediatelyOver ? "true" : "end", keep));
 			GamaExecutorService.CONCURRENCY_SIMULATIONS_ALL.set(allParallel);
 			job = new GamaServerExperimentJob(file.toString(), "simulationBase", socket, null, override,

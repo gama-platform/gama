@@ -6,7 +6,7 @@
 * Tags: dxf, extension, test
 */
 
-experiment DXFTest type: test autorun: true {
+experiment DXFTest mode: test autorun: true {
 
 	test "Reading a missing dxf file raises an error" {
 		bool failed <- false;

@@ -130,7 +130,7 @@ experiment exp_no_simulation mode: gui {
 }
 
 // Note that the basic simulation defined as:
-//       experiment basic_exp type: gui { }
+//       experiment basic_exp mode: gui { }
 // could be written, using _init_ and _step_ as follows
 experiment basic_exp_init_step {
 	action _init_() {

@@ -151,7 +151,7 @@ public final class ReduceOperatorTest {
 						int total <- [1,2,3] reduce (@ + each);
 						list<int> totals <- [1,2,3] scan (0, @ + each);
 					}
-					experiment main type: gui {}
+					experiment main mode: gui {}
 					"""));
 			check(!parsed.hasSyntaxErrors(), "Pragmas and accumulator expressions coexist in a model");
 			final var context = GamaMetaModel.getSpeciesDescription("model");

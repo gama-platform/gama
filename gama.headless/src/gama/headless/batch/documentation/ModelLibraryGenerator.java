@@ -558,7 +558,7 @@ public class ModelLibraryGenerator {
 	//
 	// while ((line = br.readLine()) != null) {
 	// if (inTheRightExperiment) {
-	// if (line.startsWith("experiment") && (line.contains("type: gui") || line.contains("type:gui"))) {
+	// if (line.startsWith("experiment") && (line.contains("mode: gui") || line.contains("mode:gui"))) {
 	// // if (Utils.findAndReturnRegex(line,"^[\\t,\\s]+experiment
 	// // (\\w+)") != "") {
 	// // we are out of the right experiment. Return the result.
@@ -572,7 +572,7 @@ public class ModelLibraryGenerator {
 	// }
 	// }
 	// if (line.startsWith("experiment " + expeName)
-	// && (line.contains("type: gui") || line.contains("type:gui"))) {
+	// && (line.contains("mode: gui") || line.contains("mode:gui"))) {
 	// // if
 	// // (expeName.compareTo(Utils.findAndReturnRegex(line,"^[\\t,\\s]+experiment
 	// // (\\w+)")) == 0) {

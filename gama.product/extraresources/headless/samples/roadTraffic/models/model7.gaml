@@ -118,7 +118,7 @@ species people skills:[moving] {
 	}
 }
 
-experiment road_traffic type: gui {
+experiment road_traffic mode: gui {
 	parameter "Number of people agents" var: nb_people category: "People" ;
 	parameter "Earliest hour to start work" var: min_work_start category: "People" min: 2 max: 8;
 	parameter "Latest hour to start work" var: max_work_start category: "People" min: 8 max: 12;

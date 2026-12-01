@@ -292,7 +292,7 @@ public final class BuiltInClassTest {
 					}
 					class derived parent: native_counter { int extra <- 3; }
 					class abstract_derived parent: native_abstract {}
-					experiment main type: gui {}
+					experiment main mode: gui {}
 					""");
 			final var errors = new ArrayList<GamlCompilationError>();
 			final IModelSpecies model = GamlModelBuilder.getInstance().compile(
