@@ -622,6 +622,9 @@ experiment entries. Its **Model** tab opens by default; a **Standalone experimen
 experiment-only `.gaml` file, with optional model import and GUI or headless type selection. The separate
 test-experiment wizard remains available.
 
+New model and experiment files, including test templates and editor experiment snippets, use `mode:`
+instead of the deprecated experiment `type:` facet (#1344).
+
 #### Wizards, refactoring and syntax conversion
 
 - Creation/editing wizards cover model/global headers, species, grids, classes, actions,

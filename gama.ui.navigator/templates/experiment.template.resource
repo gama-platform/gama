@@ -5,7 +5,7 @@
 * Tags: 
 */
 
-experiment $TITLE$ model:$MODEL$ type:$TYPE$ {
+experiment $TITLE$ model:$MODEL$ mode:$TYPE$ {
 	/** Insert here the definition of the inputs and outputs of the model */
 	
 	/** Parameters can be used to input values to the model **/

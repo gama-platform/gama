@@ -11,7 +11,7 @@ global {
 	/** Insert the global definitions, variables and actions here */
 }
 
-experiment $TITLE$ type: gui {
+experiment $TITLE$ mode: gui {
 	/** Insert here the definition of the input and output of the model */
 	output {
 	}

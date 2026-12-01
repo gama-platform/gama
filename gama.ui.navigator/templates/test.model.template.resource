@@ -19,7 +19,7 @@ global {
 	
 }
 
-experiment $TITLE$ type: test autorun: true {
+experiment $TITLE$ mode: test autorun: true {
 	/** Alternatively or in addition, you can insert here tests definitions */
 
 }
