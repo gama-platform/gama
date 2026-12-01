@@ -739,6 +739,8 @@ public class DefaultServerCommands {
 			// Get the parameters
 			Map<String, Object> resExp = new HashMap<>();
 			resExp.put(IKeyword.NAME, ittExp.getName());
+			resExp.put(IKeyword.MODE, ittExp.getExperimentType());
+			resExp.put(IKeyword.VIRTUAL, ittExp.getDescription().isAbstract());
 			List<Map<String, String>> resAllParams = new ArrayList<>();
 			for (Map.Entry<String, IParameter> paramEntry : ittExp.getParameters().entrySet()) {
 				Map<String, String> resParam = new HashMap<>();

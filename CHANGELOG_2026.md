@@ -2212,7 +2212,7 @@ archive) and `.gamx` (playable model package) formats, the headless commands tha
 and run them, and the new GAMA Server commands available to client applications and libraries.
 
 - **Project archives and playable models:** [Model and package file formats](#model-and-package-file-formats) · [Headless commands for playable models and project archives](#headless-commands-for-playable-models-and-project-archives)
-- **Server commands for clients:** [GAMA Server: configurable GUI loading](#gama-server-configurable-gui-loading) · [GAMA Server: read and configure platform preferences](#gama-server-read-and-configure-platform-preferences) · [GAMA Server: compact parameters and status subscriptions](#gama-server-compact-parameters-and-status-subscriptions) · [GAMA Server client libraries (gama.clients)](#gama-server-client-libraries-gamaclients)
+- **Server commands for clients:** [GAMA Server: configurable GUI loading](#gama-server-configurable-gui-loading) · [GAMA Server: read and configure platform preferences](#gama-server-read-and-configure-platform-preferences) · [GAMA Server: experiment descriptions](#gama-server-experiment-descriptions) · [GAMA Server: compact parameters and status subscriptions](#gama-server-compact-parameters-and-status-subscriptions) · [GAMA Server client libraries (gama.clients)](#gama-server-client-libraries-gamaclients)
 
 #### Model and package file formats
 
@@ -2264,6 +2264,12 @@ necessarily applied immediately.
 not restored when a connection closes. Only trusted clients should access the server. See the
 [preference command guide](gama.headless/README.md#platform-preferences-over-websocket) for JSON value
 formats, response fields and error behavior.
+
+#### GAMA Server: experiment descriptions
+
+The `describe` command now includes each experiment's `mode` and boolean `virtual` status alongside its
+name and parameters (#1323). Clients can exclude abstract experiments and select supported modes; see the
+[experiment description guide](gama.headless/README.md#describing-model-experiments).
 
 #### GAMA Server: compact parameters and status subscriptions
 

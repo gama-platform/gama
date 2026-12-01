@@ -227,6 +227,25 @@ Omitting `args` supplies no arguments. Malformed references or arguments return 
 missing/dead agents and unknown actions return `UnableToExecuteRequest`. Resolving an `ask` target
 does not create missing agents.
 
+## Describing model experiments
+
+Use `describe` to inspect a model without loading an experiment. For example, to request experiments
+without species information:
+
+```json
+{"type":"describe","model":"/absolute/path/to/model.gaml","speciesNames":false,"speciesVariables":false,"speciesActions":false}
+```
+
+The successful response's `content.experiments` array includes each experiment's `name`, `parameters`,
+`mode` and `virtual` fields. `mode` is the experiment mode, such as `gui`, `batch` or `test`; it defaults
+to `gui` when the model omits the mode. `virtual` is a JSON boolean: it is `true` for experiments GAMA
+considers abstract, either because they are declared `virtual: true` or because they contain or inherit
+unimplemented virtual actions. A concrete child of a virtual experiment has `virtual: false`.
+
+Clients can filter on `virtual: false` and select the experiment types they support. The existing
+`name` and `parameters` fields are unchanged. The `experiments` request option defaults to `true`;
+setting it to `false` omits the experiment list.
+
 ## The `load` request
 
 ```json
