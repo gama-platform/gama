@@ -188,17 +188,17 @@ import gama.api.ui.IExperimentDisplayable;
  *
  *     // FSM architecture uses states instead of reflexes
  *     state searching initial: true {
- *         transition moving when: target != nil;
+ *         transition to: moving when: target != nil;
  *     }
  *
  *     state moving {
  *         do goto(target: target);  // Action from 'moving' skill
- *         transition working when: location = target;
+ *         transition to: working when: location = target;
  *     }
  *
  *     state working {
  *         do work();
- *         transition searching when: task_done;
+ *         transition to: searching when: task_done;
  *     }
  * }
  * </code>

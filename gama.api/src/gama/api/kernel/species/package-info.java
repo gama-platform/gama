@@ -189,11 +189,11 @@
  * {@code
  * species robot control: fsm {
  *     state waiting {
- *         transition moving when: has_task;
+ *         transition to: moving when: has_task;
  *     }
  *     
  *     state moving {
- *         transition waiting when: task_completed;
+ *         transition to: waiting when: task_completed;
  *     }
  * }
  * }

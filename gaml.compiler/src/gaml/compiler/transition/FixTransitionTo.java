@@ -11,9 +11,9 @@ import java.util.regex.Pattern;
  *   transition  to:   next_state  →  transition next_state
  * </pre>
  *
- * @deprecated This transformer is excluded from the default migration pipeline, although the GAMA 2026-11 syntax
- *             removes {@code to:} and {@code from:} from FSM transitions. Reconcile the transformer with the active
- *             migration before using it.
+ * @deprecated Do not use. This transformer is excluded from the default migration pipeline because its output is
+ *             invalid: {@code to:} is mandatory in FSM transitions and {@code when:} is their omissible facet, so
+ *             {@code transition idle} would be read as {@code transition when: idle} without a target state.
  */
 @Deprecated
 public class FixTransitionTo implements IFileTransformer {

@@ -387,7 +387,7 @@ public class Dates {
 							value = "reflex when: every(1#month) { .. } // fires on the same calendar day each month",
 							isExecutable = false),
 					@example (
-							value = "state a { transition b when: every(2#mn);} state b { transition a when: every(30#s);} // This oscillatory behavior will use the starting_date of the model as its starting point in time",
+							value = "state a { transition to: b when: every(2#mn);} state b { transition to: a when: every(30#s);} // This oscillatory behavior will use the starting_date of the model as its starting point in time",
 							isExecutable = false) })
 	@validator (EveryValidator.class)
 	@no_test

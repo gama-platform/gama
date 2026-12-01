@@ -75,17 +75,17 @@ import gama.api.runtime.scope.IScope;
  * <code>
  * species robot control: fsm {
  *     state searching initial: true {
- *         transition moving when: target != nil;
+ *         transition to: moving when: target != nil;
  *     }
  *
  *     state moving {
  *         do goto(target: target);
- *         transition working when: location = target;
+ *         transition to: working when: location = target;
  *     }
  *
  *     state working {
  *         do work();
- *         transition searching when: task_complete;
+ *         transition to: searching when: task_complete;
  *     }
  * }
  * </code>
