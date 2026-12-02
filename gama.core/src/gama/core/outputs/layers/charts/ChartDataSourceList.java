@@ -11,7 +11,9 @@
 package gama.core.outputs.layers.charts;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.types.Cast;
@@ -159,6 +161,7 @@ public class ChartDataSourceList extends ChartDataSource {
 		final IList<?> legends = extractLegends(scope);
 
 		final ArrayList<String> previousSeries = currentSeriesNames != null ? currentSeriesNames : new ArrayList<>();
+		final Set<String> previousSeriesSet = new HashSet<>(previousSeries);
 		currentSeriesNames = new ArrayList<>();
 
 		for (int i = 0; i < targetSize; i++) {
@@ -167,9 +170,10 @@ public class ChartDataSourceList extends ChartDataSource {
 
 			String legendStr = getLegendLabel(scope, legends, i);
 
-			ChartDataSeries myserie = previousSeries.contains(serieId) ? mySeries.get(serieId)
+			final boolean existed = previousSeriesSet.contains(serieId);
+			ChartDataSeries myserie = existed ? mySeries.get(serieId)
 					: myDataset.createOrGetSerie(scope, serieId, this);
-			if (!previousSeries.contains(serieId)) { mySeries.put(serieId, myserie); }
+			if (!existed) { mySeries.put(serieId, myserie); }
 			if (myserie != null) { myserie.setSeriesLegend(legendStr); }
 		}
 
