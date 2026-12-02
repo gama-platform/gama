@@ -36,7 +36,11 @@ public final class OperatorSignatureTest {
 					import gama.annotations.doc;
 					import gama.annotations.operator;
 					import gama.annotations.support.ITypeProvider;
+					import gama.api.types.file.GamaFolderFile;
+					import gama.api.types.graph.IGraph;
 					interface IScope {}
+					interface IShape {}
+					interface IPoint {}
 					interface IContainer<KeyType,ValueType> {
 					    @operator(value="reverse", type=ITypeProvider.TYPE_AT_INDEX+1,
 					        content_type=ITypeProvider.CONTENT_TYPE_AT_INDEX+1)
@@ -80,17 +84,60 @@ public final class OperatorSignatureTest {
 					    static String invalid(String data) { return data; }
 					    @operator(value="generic") @doc("Preserve symbolic type variables")
 					    static <T> java.util.List<T> generic(java.util.List<T> data) { return data; }
+					    // Issue #255: mirror the return types and type providers in Files and Graphs.
+					    @operator(value="directory", type=30, index_type=1, content_type=4)
+					    @doc("Existing directory")
+					    static GamaFolderFile directory(IScope scope, String path) { return null; }
+					    @operator(value="new_folder", type=30, index_type=1, content_type=4)
+					    @doc("Create directory")
+					    static GamaFolderFile newFolder(IScope scope, String path) { return null; }
+					    @operator(value="spatial_graph", index_type=ITypeProvider.CONTENT_TYPE_AT_INDEX+1)
+					    @doc("Spatial graph")
+					    static IGraph spatialGraph(IScope scope, IContainer vertices) { return null; }
+					}
+					class SpatialTransformations {
+					    @operator(value={"split_geometry","to_rectangles"}, content_type=13, category="Spatial operators")
+					    @doc("Shared rectangle dimensions")
+					    static java.util.List<IShape> toRectangle(IScope scope, IShape geom, IPoint dimensions) { return null; }
+					    @operator(value={"split_geometry","to_squares"}, content_type=13, category="Spatial operators")
+					    @doc("Shared square dimensions")
+					    static java.util.List<IShape> toSquares(IScope scope, IShape geom, Double dimensions) { return null; }
+					    @operator(value={"split_geometry","to_rectangles"}, content_type=13, category="Spatial operators")
+					    @doc("Shared rectangle grid")
+					    static java.util.List<IShape> to_rectangle(IScope scope, IShape geom, int cols, int rows) { return null; }
+					    @operator(value="to_rectangles", content_type=13, category="Spatial operators")
+					    @doc("Independent rectangle dimensions")
+					    static java.util.List<IShape> to_rectangle(IScope scope, IShape geom, IPoint dimensions, boolean overlaps) { return null; }
+					    @operator(value="to_rectangles", content_type=13, category="Spatial operators")
+					    @doc("Independent rectangle grid")
+					    static java.util.List<IShape> to_rectangle(IScope scope, IShape geom, int cols, int rows, boolean overlaps) { return null; }
+					    @operator(value="to_squares", content_type=13, category="Spatial operators")
+					    @doc("Independent square dimensions")
+					    static java.util.List<IShape> to_squares(IScope scope, IShape geom, Double dimensions, boolean overlaps) { return null; }
+					}
+					class AliasOperators {
+					    @operator(value={"one_of","any","any","selection_subset",""}, type=ITypeProvider.CONTENT_TYPE_AT_INDEX+1,
+					        concept="container", category="Containers-related operators")
+					    @doc(value="Shared selection documentation", see="raw", examples=@gama.annotations.example("one_of([1,2])"))
+					    public static Object selection(IScope scope, java.util.List<Integer> values) { return null; }
+					    @operator(value={"one_of","any"}, type=4, category="Containers-related operators")
+					    @doc("Shared string selection")
+					    public static String selection(String value) { return null; }
+					    @operator(value={"hidden_primary","hidden_alias"}, internal=true)
+					    public static int hidden(int value) { return value; }
+					    @operator(value={"old_primary","old_alias"}) @doc(deprecated="Removed")
+					    public static int old(int value) { return value; }
 					}
 					""";
-			final JavaFileObject unit = new SimpleJavaFileObject(URI.create("string:///fixtures/Containers.java"),
-					JavaFileObject.Kind.SOURCE) {
-				@Override
-				public CharSequence getCharContent(final boolean ignoreEncodingErrors) { return source; }
-			};
+			final List<JavaFileObject> units = List.of(source("fixtures/Containers.java", source),
+					source("gama/api/types/file/GamaFolderFile.java",
+							"package gama.api.types.file; public class GamaFolderFile {}"),
+					source("gama/api/types/graph/IGraph.java",
+							"package gama.api.types.graph; public interface IGraph<V,E> {}"));
 			final var compiler = ToolProvider.getSystemJavaCompiler();
 			try (var files = compiler.getStandardFileManager(null, null, null)) {
 				final var task = compiler.getTask(null, files, null,
-						List.of("-proc:only", "-Adoc=true", "-d", output.toString()), null, List.of(unit));
+						List.of("-proc:only", "-Adoc=true", "-d", output.toString()), null, units);
 				task.setProcessors(List.of(new DocumentationProcessor()));
 				check(Boolean.TRUE.equals(task.call()), "Fixture compilation");
 			}
@@ -113,27 +160,74 @@ public final class OperatorSignatureTest {
 			for (final String[] expectation : new String[][] {
 					{ "nested", "list<map<string,list<int>>>" }, { "number", "int" },
 					{ "typed", "list<string>" }, { "pair", "pair<string,int>" },
-					{ "nestedContent", "list<list<string>>" }, { "fallback", "string" }, { "invalid", "string" } }) {
+					{ "nestedContent", "list<list<string>>" }, { "fallback", "string" }, { "invalid", "string" },
+					{ "directory", "directory" }, { "new_folder", "directory" },
+					{ "spatial_graph", "graph<unknown,unknown>" } }) {
 				final String actual = xpath.evaluate(path.formatted(expectation[0]) + "/@returnType", document);
 				check(expectation[1].equals(actual), expectation[0] + ": expected " + expectation[1] + ", got " + actual);
 			}
 			check("2".equals(xpath.evaluate("count(" + path.formatted("nested") + "/operand)", document)),
 					"IScope is not a GAML operand");
+			for (final String[] expectation : new String[][] {
+					{ "split_geometry", "3" }, { "to_rectangles", "4" }, { "to_squares", "2" },
+					{ "one_of", "2" }, { "any", "2" }, { "selection_subset", "1" } }) {
+				check(expectation[1].equals(xpath.evaluate("count(" + path.formatted(expectation[0]) + ")", document)),
+						"All and only the declared overloads for " + expectation[0]);
+			}
+			check("1".equals(xpath.evaluate("count(" + path.formatted("to_rectangles")
+					+ "[count(operand)=2 and operand[1]/@type='geometry' and operand[2]/@type='point'])", document)),
+					"Issue #129: shared (geometry,point) overload reaches to_rectangles");
+			check("0".equals(xpath.evaluate("count(" + path.formatted("to_rectangles")
+					+ "[operand[2]/@type='float'])", document)), "Do not copy the square overload to to_rectangles");
+			check("0".equals(xpath.evaluate("count(/doc/operators/operator[@name='to_rectangles' or @name='to_squares'"
+					+ " or @name='selection_subset']"
+					+ "/@alternativeNameOf)", document)), "Partial aliases are not described as fully equivalent");
+			check("one_of".equals(xpath.evaluate("/doc/operators/operator[@name='any']/@alternativeNameOf", document)),
+					"Keep the link for names sharing every overload");
+			final String any = "/doc/operators/operator[@name='any']";
+			check(xpath.evaluate(any + "/documentation/result", document).contains("Shared selection documentation"),
+					"Alias receives its method documentation");
+			check("1".equals(xpath.evaluate("count(" + any + "/documentation//example)", document)),
+					"Alias receives examples once despite duplicate names");
+			check("1".equals(xpath.evaluate("count(" + any + "/documentation/seeAlso/see[@id='raw'])", document)),
+					"Alias receives see-also links");
+			check("1".equals(xpath.evaluate("count(" + any
+					+ "/operatorCategories/category[@id='Containers-related operators'])", document)), "Alias categories");
+			check("1".equals(xpath.evaluate("count(" + any + "/concepts/concept[@id='container'])", document)),
+					"Alias concepts");
+			check("0".equals(xpath.evaluate("count(/doc/operators/operator[@name='' or starts-with(@name,'hidden_')"
+					+ " or starts-with(@name,'old_')])", document)), "Skip empty, internal and deprecated names");
 
 			final var markdown = new java.io.StringWriter();
 			final var transformer = TransformerFactory.newInstance().newTransformer(new StreamSource(Path.of(
-					"gama.documentation/files/input/xsl/xml2md/docGama-OperatorsNR-xml2md.xsl").toFile()));
+					"gama.documentation/files/input/xsl/xml2md/docGama-OperatorsSplitted-xml2md.xsl").toFile()));
 			transformer.setOutputProperty(OutputKeys.METHOD, "text");
 			transformer.transform(new StreamSource(xml.toFile()), new StreamResult(markdown));
 			final String rendered = markdown.toString();
 			check(rendered.contains("container<KeyType,ValueType>"), "Container parameters reach Markdown");
 			check(rendered.contains("map<V,K>"), "Swapped map parameters reach Markdown");
-			System.out.println("Operator documentation: 13 XML signatures and Markdown rendering passed");
+			check(rendered.contains("--->  `directory`"), "Directory return type reaches Markdown");
+			check(rendered.contains("--->  `graph<unknown,unknown>`"), "Graph return type reaches Markdown");
+			check(!rendered.contains("gama.api.types."), "No qualified Java type names in Markdown");
+			final String rectangles = rendered.substring(rendered.indexOf("### `to_rectangles`"),
+					rendered.indexOf("### `to_squares`"));
+			check(rectangles.contains("**`to_rectangles`** (`geometry` , `point`) --->  `list<geometry>`"),
+					"Missing rectangle overload reaches Markdown");
+			check(!rectangles.contains("Same signification as"), "No full-equivalence message for partial aliases");
+			check(rendered.contains("Same signification as [one_of]"), "Pure alias link reaches Markdown");
+			System.out.println("Operator documentation: type signatures, alias overloads, metadata and Markdown rendering passed");
 		} finally {
 			try (var paths = Files.walk(output)) {
 				for (final Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(path);
 			}
 		}
+	}
+
+	private static JavaFileObject source(final String path, final String contents) {
+		return new SimpleJavaFileObject(URI.create("string:///" + path), JavaFileObject.Kind.SOURCE) {
+			@Override
+			public CharSequence getCharContent(final boolean ignoreEncodingErrors) { return contents; }
+		};
 	}
 
 	private static void check(final boolean condition, final String message) {

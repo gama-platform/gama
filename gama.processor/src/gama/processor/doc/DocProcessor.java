@@ -13,8 +13,10 @@ import java.io.PrintWriter;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -635,6 +637,9 @@ public class DocProcessor extends ElementProcessor<doc> {
 	 */
 	private org.w3c.dom.Element processDocXMLOperators(final Set<? extends ExecutableElement> set) {
 		final org.w3c.dom.Element operators = document.createElement(XMLElements.OPERATORS);
+		final Map<String, Set<ExecutableElement>> overloadsByName = new LinkedHashMap<>();
+		final Map<String, String> aliasTargets = new LinkedHashMap<>();
+		final Set<String> primaryNames = new LinkedHashSet<>();
 
 		for (final ExecutableElement e : set) {
 
@@ -647,72 +652,40 @@ public class DocProcessor extends ElementProcessor<doc> {
 
 			nbrOperators++;
 			final List<? extends VariableElement> args = e.getParameters();
-			final Set<Modifier> m = e.getModifiers();
-			final boolean isStatic = m.contains(Modifier.STATIC);
+			final boolean isStatic = e.getModifiers().contains(Modifier.STATIC);
+			final String[] names = e.getAnnotation(operator.class).value();
+			if (names.length == 0) continue;
+			primaryNames.add(names[0]);
 
-			// TODO: this was already done a few lines above so I comment it, but maybe it makes sense ?
-			// if (e.getAnnotation(doc.class) != null && !"".equals(e.getAnnotation(doc.class).deprecated())) {
-			// // We just omit it
-			// } else {
-
-			// Look for an already parsed operator with the same name
-			org.w3c.dom.Element operator = getOperatorElement(operators, e.getAnnotation(operator.class).value()[0]);
-			if (operator == null) {
-				operator = document.createElement(XMLElements.OPERATOR);
-				operator.setAttribute(XMLElements.ATT_OP_ID,
-						tc.getProperOperatorName(e.getAnnotation(operator.class).value()[0]));
-				operator.setAttribute(XMLElements.ATT_OP_NAME,
-						tc.getProperOperatorName(e.getAnnotation(operator.class).value()[0]));
-
-				operator.setAttribute(XMLElements.ATT_ALPHABET_ORDER,
-						Constants.getAlphabetOrder(e.getAnnotation(operator.class).value()[0]));
-			}
-			// Parse the alternative names of the operator
-			// we will create one operator markup per alternative name
-			for (final String name : e.getAnnotation(operator.class).value()) {
-				// we ignore empty names and the first one
-				if ("".equals(name) || name.equals(e.getAnnotation(operator.class).value()[0])) { continue; }
-				// Look for an already parsed operator with the same
-				// name
-				org.w3c.dom.Element altElt = getOperatorElement(operators, name);
-				if (altElt == null) {
-					altElt = document.createElement(XMLElements.OPERATOR);
-					altElt.setAttribute(XMLElements.ATT_OP_ID, name);
-					altElt.setAttribute(XMLElements.ATT_OP_NAME, name);
-					altElt.setAttribute(XMLElements.ATT_OP_ALT_NAME, e.getAnnotation(operator.class).value()[0]);
-					altElt.setAttribute(XMLElements.ATT_ALPHABET_ORDER, Constants.getAlphabetOrder(name));
-
-					altElt.appendChild(getCategories(e, document, tc));
-					operators.appendChild(altElt);
-				} else {
-					// Show an error in the case where two
-					// alternative names do not refer to
-					// the same operator
-					// if (!e.getAnnotation(operator.class).value()[0]
-					// .equals(altElt.getAttribute(XMLElements.ATT_OP_ALT_NAME))) {
-					// mes.printMessage(Kind.WARNING,
-					// "The alternative name __" + name
-					// + "__ is used for two different operators: "
-					// + e.getAnnotation(operator.class).value()[0] + " and "
-					// + altElt.getAttribute("alternativeNameOf"));
-					// }
+			// Names are alternatives for this method, not necessarily for every overload of its first name.
+			// Populate each entry independently so mixed aliases such as split_geometry/to_rectangles retain
+			// exactly the signatures and documentation declared for that name.
+			for (final String name : new LinkedHashSet<>(List.of(names))) {
+				if (name.isEmpty()) continue;
+				overloadsByName.computeIfAbsent(name, key -> new LinkedHashSet<>()).add(e);
+				if (!name.equals(names[0]) && !names[0].isEmpty()) { aliasTargets.putIfAbsent(name, names[0]); }
+				org.w3c.dom.Element operator = getOperatorElement(operators, name);
+				if (operator == null) {
+					operator = document.createElement(XMLElements.OPERATOR);
+					operator.setAttribute(XMLElements.ATT_OP_ID, tc.getProperOperatorName(name));
+					operator.setAttribute(XMLElements.ATT_OP_NAME, tc.getProperOperatorName(name));
+					operator.setAttribute(XMLElements.ATT_ALPHABET_ORDER, Constants.getAlphabetOrder(name));
+					operators.appendChild(operator);
 				}
+				addCategories(operator, e);
+				addConcepts(operator, e);
+				addCombinationOperandsResult(operator, e, isStatic, args);
+				addDocumentation(operator, e);
 			}
-
-			// Parsing and adding the different children nodes of the operator
-
-			addCategories(operator, e);
-
-			addConcepts(operator, e);
-
-			addCombinationOperandsResult(operator, e, isStatic, args);
-
-			addDocumentation(operator, e);
-
-			operators.appendChild(operator);
-			// }
 		}
 
+		// Keep the full-equivalence link only for pure aliases. An alias with its own overloads, or one
+		// sharing only a subset of the target's overloads, must not be described as having the same meaning.
+		aliasTargets.forEach((name, target) -> {
+			if (!primaryNames.contains(name) && overloadsByName.get(name).equals(overloadsByName.get(target))) {
+				getOperatorElement(operators, name).setAttribute(XMLElements.ATT_OP_ALT_NAME, target);
+			}
+		});
 		processSeeAlso(operators);
 
 		return operators;
