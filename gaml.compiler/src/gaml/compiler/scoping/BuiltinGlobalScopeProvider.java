@@ -293,7 +293,7 @@ public class BuiltinGlobalScopeProvider extends ImportUriGlobalScopeProvider {
 			// });
 			GAML.getUnits().forEach((t, u) -> {
 				try {
-					DEBUG.LOG("---> adding " + t + " as unit (unit.xmi)");
+					DEBUG.OUT("---> adding " + t + " as unit (unit.xmi)");
 					add(t, "unit", eUnit);
 				} catch (Exception ex) {
 					GamaBundleLoader.ERROR("Error when building unit artefact " + t, ex);

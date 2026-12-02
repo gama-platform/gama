@@ -144,11 +144,11 @@ public class ClientService extends Thread implements SocketService {
 				receivedMessage(this.socket.toString(), msg);
 			}
 		} catch (final SocketTimeoutException e) {
-			DEBUG.LOG("Socket timeout");
+			DEBUG.OUT("Socket timeout");
 		} catch (final SocketException e) {
-			DEBUG.LOG("Socket closed");
+			DEBUG.OUT("Socket closed");
 		} catch (final IOException e1) {
-			DEBUG.LOG("Socket error" + e1);
+			DEBUG.OUT("Socket error" + e1);
 		} finally {
 			stopService();
 		}

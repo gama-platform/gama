@@ -85,7 +85,7 @@ public class ImageDisplaySurface implements IDisplaySurface {
 	 */
 	public ImageDisplaySurface(final IOutput.Display output, final Object uiComponent) {
 		this.output = output;
-		DEBUG.LOG("Image Display Surface created for simulation " + output.getScope().getSimulation());
+		DEBUG.OUT("Image Display Surface created for simulation " + output.getScope().getSimulation());
 		data = output.getData();
 		resizeImage(width, height, true);
 
@@ -168,7 +168,7 @@ public class ImageDisplaySurface implements IDisplaySurface {
 
 	@Override
 	public GamaImage getImage(final int w, final int h) {
-		DEBUG.LOG("Asking to snapshot step " + scope.getClock().getCycle() + "  from " + Thread.currentThread()
+		DEBUG.OUT("Asking to snapshot step " + scope.getClock().getCycle() + "  from " + Thread.currentThread()
 				+ " in simulation " + scope.getSimulation().getIndex());
 		setSize(w, h);
 		drawAllDisplays();

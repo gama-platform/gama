@@ -26,7 +26,6 @@ import com.google.inject.Injector;
 import gama.api.additions.GamaBundleLoader;
 import gama.api.compilation.GamlCompilationError;
 import gama.api.gaml.GAML;
-import gama.dev.DEBUG;
 import gama.headless.runtime.HeadlessApplication;
 import gaml.compiler.validation.GamlModelBuilder;
 
@@ -41,9 +40,7 @@ public class ModelLibraryValidator extends AbstractModelLibraryRunner {
 	/**
 	 * Instantiates a new model library validator.
 	 */
-	private ModelLibraryValidator() {
-		DEBUG.ON();
-	}
+	private ModelLibraryValidator() {}
 
 	@Override
 	public int start() throws IOException {
@@ -56,7 +53,7 @@ public class ModelLibraryValidator extends AbstractModelLibraryRunner {
 		linkModelsLibraryToWorkspace();
 		this.validatePluginsFromURLs(GamaBundleLoader.getPluginsWithModels(), builder, count, code);
 
-		DEBUG.OUT("" + count[0] + " GAMA models compiled in built-in library and plugins. " + code[0]
+		System.out.println("" + count[0] + " GAMA models compiled in built-in library and plugins. " + code[0]
 				+ " compilation errors found");
 
 		code[1] = code[0];
@@ -65,9 +62,9 @@ public class ModelLibraryValidator extends AbstractModelLibraryRunner {
 
 		this.validatePluginsFromURLs(GamaBundleLoader.getPluginsWithTests(), builder, count, code);
 
-		DEBUG.OUT("" + count[0] + " GAMA tests compiled in built-in library and plugins. " + code[0]
+		System.out.println("" + count[0] + " GAMA tests compiled in built-in library and plugins. " + code[0]
 				+ " compilation errors found");
-		DEBUG.OUT(code[0] + code[1]);
+		System.out.println(code[0] + code[1]);
 		return code[0] + code[1];
 	}
 
@@ -128,7 +125,7 @@ public class ModelLibraryValidator extends AbstractModelLibraryRunner {
 			// Report the location only: serializing the source can fail on the very construct that is in error
 			final EObject source = e.source();
 			final String line = source == null ? "?" : String.valueOf(GAML.getLocationInFileInfo(source)[0]);
-			DEBUG.ERR("Error in " + e.uri() + " (line " + line + "):\n " + e.message() + "\n");
+			System.err.println("Error in " + e.uri() + " (line " + line + "):\n " + e.message() + "\n");
 			returnCode[0]++;
 		});
 	}

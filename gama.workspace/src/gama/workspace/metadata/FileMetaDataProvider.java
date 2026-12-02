@@ -457,7 +457,7 @@ public class FileMetaDataProvider implements IFileMetadataProvider {
 					} catch (Exception e) {
 						// Fallback: treat as uncompressed (backward compatibility)
 						metadataString = persistentData;
-						DEBUG.LOG("Fallback to uncompressed metadata for " + file.getName());
+						DEBUG.OUT("Fallback to uncompressed metadata for " + file.getName());
 					}
 				}
 			}
@@ -674,7 +674,7 @@ public class FileMetaDataProvider implements IFileMetadataProvider {
 									resource.setSessionProperty(CACHE_KEY, decompressed);
 								} catch (Exception e) {
 									// Handle legacy uncompressed data
-									DEBUG.LOG("Using legacy uncompressed metadata for " + resource.getName());
+									DEBUG.OUT("Using legacy uncompressed metadata for " + resource.getName());
 									resource.setSessionProperty(CACHE_KEY, toRead);
 								}
 							}

@@ -345,7 +345,7 @@ public class SWTLayeredDisplayMultiListener implements MenuDetectListener, Mouse
 	public void menuDetected(final MenuDetectEvent e) {
 		if (!ok.get()) return;
 		// Verify if the same "filter" is not needed here too.
-		DEBUG.LOG("Menu detected ");
+		DEBUG.OUT("Menu detected ");
 		final Point p = control.toControl(e.x, e.y);
 		final int button = e.detail == SWT.MENU_KEYBOARD ? 0
 				: mousePresses.containsKey(3) ? 3 : mousePresses.containsKey(1) ? 1 : 0;
@@ -439,7 +439,7 @@ public class SWTLayeredDisplayMultiListener implements MenuDetectListener, Mouse
 				// Necessary to filter by the time to avoid repetitions
 				if (e.getWhen() == previous) return;
 				previous = e.getWhen();
-				DEBUG.LOG("Key received by the AWT listener. Code " + e.getKeyCode() + " Action ? " + e.isActionKey());
+				DEBUG.OUT("Key received by the AWT listener. Code " + e.getKeyCode() + " Action ? " + e.isActionKey());
 				delegate.userKeyPressed(awtUserKey(e));
 				delegate.keyCombinationPressed(awtCombinationKey(e), e.isControlDown(), e.isShiftDown(),
 						e.isAltDown(), e.isMetaDown() || e.getKeyCode() == java.awt.event.KeyEvent.VK_WINDOWS);
@@ -469,7 +469,7 @@ public class SWTLayeredDisplayMultiListener implements MenuDetectListener, Mouse
 
 			@Override
 			public void keyReleased(final java.awt.event.KeyEvent e) {
-				DEBUG.LOG("Key released by the AWT listener. Code " + e.getKeyCode() + " Action ? " + e.isActionKey());
+				DEBUG.OUT("Key released by the AWT listener. Code " + e.getKeyCode() + " Action ? " + e.isActionKey());
 				if (!e.isActionKey()) {
 					delegate.keyReleased(e.getKeyChar());
 				} else if (e.getModifiersEx() == 0) {

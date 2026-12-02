@@ -132,13 +132,13 @@ public class ServerService extends Thread implements SocketService, IListener {
 				}
 
 			} catch (final SocketTimeoutException e) {
-				DEBUG.LOG("Socket timeout");
+				DEBUG.OUT("Socket timeout");
 			} catch (final SocketException e) {
-				DEBUG.LOG("Socket closed");
+				DEBUG.OUT("Socket closed");
 			} catch (final IOException e1) {
-				DEBUG.LOG("Socket error" + e1);
+				DEBUG.OUT("Socket error" + e1);
 			} catch (final Exception e) {
-				DEBUG.LOG("Exception occured in socket " + e.getMessage());
+				DEBUG.OUT("Exception occured in socket " + e.getMessage());
 				if (serverSocket.isClosed()) { isOnline = false; }
 			}
 		}

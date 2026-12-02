@@ -162,6 +162,12 @@ public class PoolUtils {
 			objects = new ConcurrentLinkedQueue<>();
 		}
 
+		/**
+		 * Sets the pooling enabled.
+		 *
+		 * @param enabled
+		 *            the new pooling enabled
+		 */
 		private void setPoolingEnabled(final boolean enabled) {
 			dispose();
 			active = enabled && configuredActive;
@@ -255,7 +261,7 @@ public class PoolUtils {
 
 	public static <T> ObjectPool<T> create(final String name, final boolean active, final ObjectFactory<T> factory,
 			final ObjectCopy<T> copy, final ObjectCleaner<T> cleaner) {
-		DEBUG.BANNER(BANNER_CATEGORY.POOL, "Object pool added", "for", name);
+		DEBUG.BANNER(BANNER_CATEGORY.POOL, name + " pool added", "status", POOL ? "inactive" : "active");
 		final ObjectPool<T> result = new ObjectPool<>(active, factory, copy, cleaner);
 		result.name = name;
 		POOLS.add(result);

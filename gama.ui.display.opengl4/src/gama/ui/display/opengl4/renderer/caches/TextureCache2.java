@@ -218,7 +218,7 @@ public class TextureCache2 implements ITextureCache {
 			texture = volatileTextures.get(path);
 			if (texture == null) {
 				final BufferedImage image = file.getImage(null, useCache);
-				DEBUG.LOG("Building a new volatile texture... " + file.getId());
+				DEBUG.OUT("Building a new volatile texture... " + file.getId());
 				texture = this.buildTexture(gl.getGL(), image);
 				volatileTextures.put(path, texture);
 			}
