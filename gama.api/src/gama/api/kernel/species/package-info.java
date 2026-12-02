@@ -125,8 +125,8 @@
  * <pre>
  * {@code
  * species person {
- *     action go_home {
- *         do goto target: home_location;
+ *     action go_home() {
+ *         do goto(target: home_location);
  *     }
  *     
  *     float distance_to(person other) {
@@ -144,7 +144,7 @@
  * {@code
  * species person {
  *     reflex move when: flip(0.3) {
- *         do wander;
+ *         do wander();
  *     }
  * }
  * }

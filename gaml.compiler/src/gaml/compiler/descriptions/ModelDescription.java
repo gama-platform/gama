@@ -106,7 +106,7 @@ import gama.api.utils.interfaces.ConsumerWithPruning;
  * species car skills: [moving] {  // Species definitions
  *   float speed <- 50.0 #km/#h;
  *   reflex move {
- *     do wander;
+ *     do wander();
  *   }
  * }
  *
@@ -114,10 +114,10 @@ import gama.api.utils.interfaces.ConsumerWithPruning;
  *   rgb color <- #gray;
  * }
  *
- * experiment MyExperiment type: gui {  // Experiment definition
+ * experiment MyExperiment mode: gui {  // Experiment definition
  *   parameter "Number of cars" var: nb_cars;
  *   output {
- *     display "Main" {
+ *     display Main title: "Main" {
  *       species car;
  *       grid road;
  *     }

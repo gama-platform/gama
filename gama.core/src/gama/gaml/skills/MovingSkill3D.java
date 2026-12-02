@@ -30,7 +30,6 @@ import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
 import gama.api.types.graph.IPath;
 import gama.api.types.map.IMap;
-import gama.api.types.topology.ITopology;
 import gama.core.topology.graph.GamaSpatialGraph;
 import gama.gaml.operators.Maths;
 
@@ -73,16 +72,6 @@ import gama.gaml.operators.Maths;
 		concept = { IConcept.THREED, IConcept.SKILL })
 @SuppressWarnings ({ "unchecked", "rawtypes" })
 public class MovingSkill3D extends MovingSkill {
-
-	@Override
-	@getter (IKeyword.DESTINATION)
-	public IPoint getDestination(final IAgent agent) {
-		final IPoint actualLocation = agent.getLocation();
-		final double dist = this.computeDistance(agent.getScope(), agent);
-		final ITopology topology = getTopology(agent);
-		return topology.getDestination3D(agent.getScope(), actualLocation, getHeading(agent), getPitch(agent), dist,
-				false);
-	}
 
 	/**
 	 * Gets the pitch.
@@ -208,7 +197,8 @@ public class MovingSkill3D extends MovingSkill {
 							optional = true,
 							doc = @doc ("the geometry (the localized entity geometry) that restrains this move (the agent moves inside this geometry")) },
 			doc = @doc (
-					examples = { @example ("do move speed: speed - 10 heading: heading + rnd (30) bounds: agentA;") },
+					examples = {
+							@example ("do move(speed: speed - 10, heading: heading + rnd (30), bounds: agentA);") },
 					value = "moves the agent forward, the distance being computed with respect to its speed and heading. The value of the corresponding variables are used unless arguments are passed."))
 	public IPath primMoveForward(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
@@ -253,10 +243,11 @@ public class MovingSkill3D extends MovingSkill {
 				if (scope.hasArg("proba_edges")) {
 					probaDeplacement = (IMap<IShape, Double>) scope.getVarValue("proba_edges");
 				}
-				PathMovementHelper.MovementResult result = 
+				PathMovementHelper.MovementResult result =
 						PathMovementHelper.moveAlongGraph(scope, agent, graph, dist, probaDeplacement);
 				if (result != null) {
-					agent.setAttribute(IKeyword.REAL_SPEED, result.travelledDistance / scope.getClock().getStepInSeconds());
+					agent.setAttribute(IKeyword.REAL_SPEED,
+							result.travelledDistance / scope.getClock().getStepInSeconds());
 					agent.setAttribute(MovementAttributes.INDEX_ON_PATH, result.finalIndex);
 					agent.setAttribute(MovementAttributes.CURRENT_EDGE, result.finalEdge);
 					agent.setAttribute(MovementAttributes.INDEX_ON_PATH_SEGMENT, result.finalIndexSegment);

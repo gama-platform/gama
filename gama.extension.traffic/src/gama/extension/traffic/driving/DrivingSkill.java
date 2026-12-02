@@ -96,7 +96,7 @@ import gama.gaml.skills.MovingSkill;
 				name = DrivingSkill.SAFETY_DISTANCE_COEFF,
 				type = IType.FLOAT,
 				init = "1.0",
-				doc = @doc ("the coefficient for the computation of the the min distance between two vehicles (according to the vehicle speed - security_distance = max(min_security_distance, security_distance_coeff `*` min(self.speed, other.speed) )")),
+				doc = @doc ("the coefficient used to compute the minimum safety distance between two vehicles (according to the vehicle speed - safety_distance = max(min_safety_distance, safety_distance_coeff `*` min(self.speed, other.speed) )")),
 		@variable (
 				name = DrivingSkill.MIN_SAFETY_DISTANCE,
 				type = IType.FLOAT,
@@ -1452,7 +1452,7 @@ public class DrivingSkill extends MovingSkill {
 			doc = @doc (
 					value = "action to test if the vehicle cross a road node to move to a new road",
 					returns = "true if the vehicle can cross the road node, false otherwise",
-					examples = { @example ("do is_ready_next_road new_road: a_road lane: 0;") }))
+					examples = { @example ("do ready_to_cross(node: a_node, new_road: a_road);") }))
 	public Boolean primReadyToCross(final IScope scope) throws GamaRuntimeException {
 		IAgent vehicle = getCurrentAgent(scope);
 		IAgent node = (IAgent) scope.getArg("node", IType.AGENT);
@@ -1479,7 +1479,7 @@ public class DrivingSkill extends MovingSkill {
 			doc = @doc (
 					value = "action to test if the vehicle can take the given road",
 					returns = "true (the vehicle can take the road) or false (the vehicle cannot take the road)",
-					examples = { @example ("do test_next_road new_road: a_road;") }))
+					examples = { @example ("do test_next_road(new_road: a_road);") }))
 	public Boolean primTestNextRoad(final IScope scope) throws GamaRuntimeException {
 		return true;
 	}
@@ -1642,8 +1642,8 @@ public class DrivingSkill extends MovingSkill {
 					value = "Action to compute the shortest path to the target node, or shortest path based on the provided list of nodes",
 					returns = "the computed path, or nil if no valid path is found",
 					comment = "either `nodes` or `target` must be specified",
-					examples = { @example ("do compute_path graph: road_network target: target_node;"),
-							@example ("do compute_path graph: road_network nodes: [node1, node5, node10];") }))
+					examples = { @example ("do compute_path(graph: road_network, target: target_node);"),
+							@example ("do compute_path(graph: road_network, nodes: [node1, node5, node10]);") }))
 	public IPath primComputePath(final IScope scope) throws GamaRuntimeException {
 		IGraph graph = (IGraph) scope.getArg("graph", IType.GRAPH);
 		IList<IAgent> nodes = (IList) scope.getArg("nodes", IType.LIST);
@@ -1714,9 +1714,9 @@ public class DrivingSkill extends MovingSkill {
 							index = IType.AGENT,
 							optional = true,
 							doc = @doc ("a map containing for each road (key), the probability to be selected as next road (value)")) },
-			doc = @doc (
-					value = "action to drive by chosen randomly the next road",
-					examples = { @example ("do drive_random init_node: some_node;") }))
+					doc = @doc (
+					value = "drive on a road network, selecting the next road randomly",
+					examples = { @example ("do drive_random(graph: road_network);") }))
 	public boolean primDriveRandom(final IScope scope) throws GamaRuntimeException {
 		IAgent vehicle = getCurrentAgent(scope);
 		GamaSpatialGraph graph = (GamaSpatialGraph) scope.getArg("graph", IType.GRAPH);
@@ -1749,7 +1749,7 @@ public class DrivingSkill extends MovingSkill {
 			name = "drive",
 			doc = @doc (
 					value = "action to drive toward the target",
-					examples = { @example ("do drive;") }))
+					examples = { @example ("do drive();") }))
 	public boolean primDrive(final IScope scope) throws GamaRuntimeException {
 		IAgent vehicle = getCurrentAgent(scope);
 		IPath path = getCurrentPath(vehicle);
@@ -1804,7 +1804,7 @@ public class DrivingSkill extends MovingSkill {
 			doc = @doc (
 					value = "action that allows to define how the remaining time is impacted by external factor",
 					returns = "the remaining time",
-					examples = { @example ("do external_factor_impact new_road: a_road remaining_time: 0.5;") }))
+					examples = { @example ("do external_factor_impact(new_road: a_road, remaining_time: 0.5);") }))
 	public Double primExternalFactorOnRemainingTime(final IScope scope) throws GamaRuntimeException {
 		return scope.getFloatArg("remaining_time");
 	}
@@ -1821,7 +1821,7 @@ public class DrivingSkill extends MovingSkill {
 			name = "unregister",
 			doc = @doc (
 					value = "remove the vehicle from its current roads",
-					examples = { @example ("do unregister") }))
+					examples = { @example ("do unregister();") }))
 	public boolean primUnregister(final IScope scope) throws GamaRuntimeException {
 		IAgent vehicle = getCurrentAgent(scope);
 		return unregister(scope, vehicle);
@@ -2121,9 +2121,9 @@ public class DrivingSkill extends MovingSkill {
 							type = IType.FLOAT,
 							optional = false,
 							doc = @doc ("time of move")) },
-			doc = @doc (
-					value = "action to drive by chosen randomly the next road",
-					examples = { @example ("do drive_random init_node: some_node;") }))
+				doc = @doc (
+					value = "move the vehicle on the selected lane using the given acceleration and duration",
+					examples = { @example ("do force_move(lane: 0, acceleration: 1.0, time: 1.0);") }))
 	public double primForceMove(final IScope scope) throws GamaRuntimeException {
 		Integer lane = scope.getIntArg("lane");
 		Double acc = scope.getFloatArg(ACCELERATION);
@@ -2323,7 +2323,7 @@ public class DrivingSkill extends MovingSkill {
 			doc = @doc (
 					value = "moves the agent towards the target passed in the arguments.",
 					returns = "optional: the path followed by the agent.",
-					examples = { @example ("do goto_drive target: one_of road on: road_network;") }))
+					examples = { @example ("do goto_drive(target: one_of road, on: road_network);") }))
 	public IPath primGotoDrive(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		final IAgent target = (IAgent) scope.getArg("target", IType.GEOMETRY);

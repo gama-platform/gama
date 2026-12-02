@@ -87,7 +87,7 @@
  *         args = @arg(name = "food_amount", type = IType.FLOAT),
  *         doc = @doc(
  *             value = "Increases the animal's energy by consuming food",
- *             examples = @example("do eat food_amount: 10.0;")
+ *             examples = @example("do eat(food_amount: 10.0);")
  *         )
  *     )
  *     public Object eat(final IScope scope) throws GamaRuntimeException {

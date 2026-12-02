@@ -153,7 +153,7 @@ import gama.core.outputs.layers.GridLayerStatement.GridLayerValidator;
 						value = "display my_display {",
 						isExecutable = false),
 						@example (
-								value = "   grid ant_grid lines: #black position: { 0.5, 0 } size: {0.5,0.5};",
+								value = "   grid ant_grid border: #black position: { 0.5, 0 } size: {0.5,0.5};",
 								isExecutable = false),
 						@example (
 								value = "}",

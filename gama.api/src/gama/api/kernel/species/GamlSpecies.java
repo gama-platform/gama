@@ -103,7 +103,7 @@ import one.util.streamex.StreamEx;
  *     float energy <- 100.0;
  *
  *     reflex move {
- *         do wander;
+ *         do wander();
  *     }
  * }
  * }

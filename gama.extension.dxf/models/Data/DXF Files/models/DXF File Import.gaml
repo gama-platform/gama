@@ -49,7 +49,7 @@ species house_element
 	}
 }
 
-experiment DXFAgents type: gui
+experiment DXFAgents mode: gui
 {   
 	output
 	{	layout #split;

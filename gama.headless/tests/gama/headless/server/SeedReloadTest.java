@@ -50,7 +50,7 @@ public final class SeedReloadTest {
 						float r;
 						init { r <- rnd(10.0); }
 					}
-					experiment main type: gui {}
+					experiment main mode: gui {}
 					""");
 			job = new GamaServerExperimentJob(file.toString(), "main", null, null, "",
 					false, false, false, false, 12d);

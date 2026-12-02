@@ -66,7 +66,7 @@ experiment that must finish that simulation's current step.
 Declare recording on the experiment:
 
 ```gaml
-experiment Interactive type: gui record: true {
+experiment Interactive mode: gui record: true {
     user_command "One step" of: experiment {
         do step_once;
     }
@@ -249,7 +249,7 @@ model Slicing
 
 species dummy;
 
-experiment slicing_tests type: test {
+experiment slicing_tests mode: test {
     matrix<dummy> md;
     list<dummy> ld;
 
@@ -298,7 +298,7 @@ For an adapter with many actions operating on the same simulation, opt in once
 on its experiment:
 
 ```gaml
-experiment adapter type: gui actions_context: simulation {
+experiment adapter mode: gui actions_context: simulation {
     int extra <- 1; // experiment attribute
 
     int count_dummies(int increment <- 0) {
@@ -349,7 +349,7 @@ global {
     action increase() { amount <- amount + 1; }
 }
 
-experiment interactive type: gui {
+experiment interactive mode: gui {
     int amount <- 100;
     action increase() { amount <- amount + 10; }
 
@@ -437,7 +437,7 @@ global {
     float loss <- 0.0;
 }
 
-experiment optimize type: batch until: cycle >= 100 {
+experiment optimize mode: batch until: cycle >= 100 {
     int iterations <- 20;
     parameter "x" var: x min: 0.0 max: 1.0;
     method hill_climbing iter_max: iterations minimize: loss;

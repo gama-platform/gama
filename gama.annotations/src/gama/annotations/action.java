@@ -50,7 +50,7 @@ import java.lang.annotation.Target;
  *     },
  *     doc = @doc(
  *         value = "Moves the agent to the specified target location",
- *         examples = @example("do move_to_target target: {10, 20} speed: 5.0;")
+ *         examples = @example("do move_to_target(target: {10, 20}, speed: 5.0);")
  *     )
  * )
  * public Object moveToTarget(final IScope scope) throws GamaRuntimeException {

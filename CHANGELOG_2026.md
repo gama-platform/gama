@@ -1,5 +1,8 @@
 # GAMA 2026 Changelog
 
+> **Working draft.** This file collects changelog entries during development. The edited reference
+> for users is the [wiki Changelog](https://github.com/gama-platform/gama/wiki/Changelog).
+
 This document covers changes since **Version 2025-06**, whose stable release tag is
 [`2025.06.4`](https://github.com/gama-platform/gama/releases/tag/2025.06.4) (published July 3, 2025).
 
@@ -621,6 +624,9 @@ The global and navigator **New** menus now offer one **GAML file** wizard instea
 experiment entries. Its **Model** tab opens by default; a **Standalone experiment** tab creates an
 experiment-only `.gaml` file, with optional model import and GUI or headless type selection. The separate
 test-experiment wizard remains available.
+
+New model and experiment files, including test templates and editor experiment snippets, use `mode:`
+instead of the deprecated experiment `type:` facet (#1344).
 
 #### Wizards, refactoring and syntax conversion
 

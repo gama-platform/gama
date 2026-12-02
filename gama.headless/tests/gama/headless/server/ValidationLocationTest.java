@@ -54,8 +54,8 @@ public final class ValidationLocationTest {
 	}
 
 	public static void run() throws Exception {
-		final String semantic = "model locations\nglobal {\n    int x <- missing;\n}\nexperiment main type: gui {}\n";
-		final String syntax = "model locations\nglobal {\n    int x <- ;\n}\nexperiment main type: gui {}\n";
+		final String semantic = "model locations\nglobal {\n    int x <- missing;\n}\nexperiment main mode: gui {}\n";
+		final String syntax = "model locations\nglobal {\n    int x <- ;\n}\nexperiment main mode: gui {}\n";
 		validate(semantic, false, "missing");
 		validate(syntax, true, "<-");
 		validate("\n  " + semantic, false, "missing");
@@ -66,7 +66,7 @@ public final class ValidationLocationTest {
 		validate("let x <- 1;\r\nlet y <- missing;", false, "missing");
 		validate("species person {\n    int x <- missing;\n}", false, "missing");
 		validate(syntax.replace("\n", "\r\n"), true, "<-");
-		validate("model locations\nexperiment main type: gui {\n    output display d {}\n}", true, "display");
+		validate("model locations\nexperiment main mode: gui {\n    output display d {}\n}", true, "display");
 		validate("model locations\nglobal {\n    string s <- \"caf\u00e9\";\n    int x <- missing;\n}", false, "missing");
 
 		final var valid = DefaultServerCommands.VALIDATE(null, null,

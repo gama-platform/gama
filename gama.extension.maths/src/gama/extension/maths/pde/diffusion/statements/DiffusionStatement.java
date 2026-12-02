@@ -136,12 +136,12 @@ import gama.extension.maths.pde.diffusion.statements.DiffusionStatement.Diffusio
 						value = "matrix<float> math_diff <- matrix([[1/9,1/9,1/9],[1/9,1/9,1/9],[1/9,1/9,1/9]]);",
 						isExecutable = false),
 						@example (
-								value = "diffuse var: phero on: cells matrix: math_diff;",
+								value = "diffuse phero on: cells matrix: math_diff;",
 								isExecutable = false) }),
 				@usage (
 						value = "The diffusion can be masked by obstacles, created from a bitmap image:",
 						examples = { @example (
-								value = "diffuse var: phero on: cells matrix: math_diff mask: mymask;",
+								value = "diffuse phero on: cells matrix: math_diff mask: mymask;",
 								isExecutable = false) }),
 				@usage (
 						value = "A custom matrix can also be used with a gradient propagation, for instance to build an irregular gradient:",
@@ -149,12 +149,12 @@ import gama.extension.maths.pde.diffusion.statements.DiffusionStatement.Diffusio
 								value = "matrix<float> mat_grad <- matrix([[2/4,3/4,3/4],[1/4,1,1],[2/4,3/4,3/4]]);",
 								isExecutable = false),
 								@example (
-										value = "diffuse var: phero on: cells matrix: mat_grad propagation: gradient;",
+										value = "diffuse phero on: cells matrix: mat_grad propagation: gradient;",
 										isExecutable = false) }),
 				@usage (
 						value = "A convenient way to have an uniform diffusion in a given radius is (which is equivalent to the above diffusion):",
 						examples = { @example (
-								value = "diffuse var: phero on: cells proportion: 1/9 radius: 1;",
+								value = "diffuse phero on: cells proportion: 1/9 radius: 1;",
 								isExecutable = false) }) })
 public class DiffusionStatement extends AbstractStatement {
 

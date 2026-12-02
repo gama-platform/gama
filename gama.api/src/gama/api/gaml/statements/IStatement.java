@@ -66,7 +66,7 @@ import gama.api.utils.tests.WithTestSummary;
  * reflex move {
  *     // Each line is a statement
  *     point target <- any_location_in(world);
- *     do goto target: target;
+ *     do goto(target: target);
  *     if (location = target) {
  *         write "Arrived at destination";
  *     }

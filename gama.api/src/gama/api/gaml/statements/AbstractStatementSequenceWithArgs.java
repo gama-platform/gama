@@ -41,7 +41,7 @@ import gama.api.runtime.scope.Invocation;
  *     // target and amount are arguments
  *     energy <- energy + amount;
  *     ask target {
- *         do die;
+ *         do die();
  *     }
  * }
  * }

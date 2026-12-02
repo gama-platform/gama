@@ -25,7 +25,7 @@ StandaloneExpression:
 	'__standalone_expression__' expr=Expression;
 
 // Select entries from their headers so syntax errors in the body preserve the model AST.
-// Parses an experiment independently. Example: experiment my_exp type: gui { }
+// Parses an experiment independently. Example: experiment my_exp mode: gui { }
 StandaloneExperiment:
 	=>((pragmas+=Pragma)* key=K_Experiment) name=(Valid_ID | STRING) ('model:' importURI=STRING)? FacetsAndBlock;
 
@@ -88,7 +88,7 @@ S_Global:
 S_Species:
 	=>(key=(K_Species | K_Grid | K_Class | K_Skill) name=ID) FacetsAndBlock;
 
-// Example: experiment exp1 type: gui { ... }
+// Example: experiment exp1 mode: gui { ... }
 S_Experiment:
 	key=K_Experiment name=(Valid_ID | STRING) FacetsAndBlock;
 

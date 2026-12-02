@@ -22,7 +22,7 @@ import java.lang.annotation.Target;
 public @interface display {
 
 	/**
-	 * The keyword that will allow to open this display in GAML (in "display type: keyword").
+	 * The keyword that will allow to open this display in GAML (in "display renderer: keyword").
 	 *
 	 * @return
 	 */

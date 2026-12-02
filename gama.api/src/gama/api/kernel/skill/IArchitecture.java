@@ -79,12 +79,12 @@ import gama.api.runtime.scope.IScope;
  *     }
  *
  *     state moving {
- *         do goto target: target;
+ *         do goto(target: target);
  *         transition to: working when: location = target;
  *     }
  *
  *     state working {
- *         do work;
+ *         do work();
  *         transition to: searching when: task_complete;
  *     }
  * }
@@ -144,7 +144,7 @@ import gama.api.runtime.scope.IScope;
  *     }
  *
  *     user_command "Attack" {
- *         do attack;
+ *         do attack();
  *     }
  * }
  * </code>

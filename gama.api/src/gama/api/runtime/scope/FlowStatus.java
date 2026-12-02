@@ -97,7 +97,7 @@ public enum FlowStatus {
 	 * </p>
 	 * 
 	 * <pre>
-	 * action computeValue {
+ * int computeValue() {
 	 *     if (condition) {
 	 *         return 42;  // Sets FlowStatus.RETURN
 	 *     }
@@ -146,7 +146,7 @@ public enum FlowStatus {
 	 * <pre>
 	 * reflex check_health {
 	 *     if (health <= 0) {
-	 *         do die;  // Sets FlowStatus.DIE
+	 *         do die();  // Sets FlowStatus.DIE
 	 *     }
 	 * }
 	 * </pre>

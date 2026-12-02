@@ -155,7 +155,7 @@ public interface IGamlTextValidator {
 	 *   <li>Variable declarations: {@code int x <- 5;}</li>
 	 *   <li>Assignments: {@code x <- x + 1;}</li>
 	 *   <li>Control flow: {@code if (condition) {...}}, {@code loop i from: 0 to: 10 {...}}</li>
-	 *   <li>Actions: {@code do my_action;}, {@code create my_species;}</li>
+	 *   <li>Actions: {@code do my_action();}, {@code create my_species;}</li>
 	 * </ul>
 	 *
 	 * @param expr the GAML statements to validate
@@ -188,7 +188,7 @@ public interface IGamlTextValidator {
 	 *   <li>Species inheritance: {@code species child parent: parent_species {...}}</li>
 	 *   <li>Skills: {@code species agent skills: [moving] {...}}</li>
 	 *   <li>Variables: {@code int age <- 0;}</li>
-	 *   <li>Actions: {@code action move {...}}</li>
+ *   <li>Actions: {@code action move() {...}}</li>
 	 *   <li>Reflexes and behaviors</li>
 	 * </ul>
 	 *

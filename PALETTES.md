@@ -70,7 +70,7 @@ species particle {
     }
 }
 
-experiment Poster type: gui {
+experiment Poster mode: gui {
     output {
         display Scene background: paper {
             species particle;

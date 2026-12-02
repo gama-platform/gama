@@ -65,9 +65,9 @@ import gama.gaml.architecture.fsm.FsmTransitionStatement.TransitionValidator;
 @serializer (TransitionSerializer.class)
 @doc (
 		value = "In an FSM architecture, `" + FsmTransitionStatement.TRANSITION
-				+ "` specifies the next state of the life cycle. The transition occurs when the condition is fulfilled. The embedded statements are executed when the transition is triggered.",
+				+ "` specifies the next state of the life cycle. The `to:` facet is mandatory and names the next state; the omissible facet is `when:`, so `transition to: s1 when: c;` can also be written `transition c to: s1;`. The transition occurs when the condition is fulfilled (it is always fulfilled if `when:` is omitted). The embedded statements are executed when the transition is triggered.",
 		usages = { @usage (
-				value = "In the following example, the transition is executed when after 2 steps:",
+				value = "In the following example, the transition to s1 is triggered after 2 cycles:",
 				examples = { @example (
 						value = "state s_init initial: true {",
 						isExecutable = false),

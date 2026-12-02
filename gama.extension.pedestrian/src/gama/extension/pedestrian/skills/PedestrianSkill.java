@@ -1487,7 +1487,7 @@ public class PedestrianSkill extends MovingSkill {
 			doc = @doc (
 					value = "action to compute a path to a location according to a given graph",
 					returns = "the computed path, return nil if no path can be taken",
-					examples = { @example ("do compute_virtual_path graph: pedestrian_network target: any_point;") }))
+					examples = { @example ("do compute_virtual_path(graph: pedestrian_network, target: any_point);") }))
 	public IPath primComputeVirtualPath(final IScope scope) throws GamaRuntimeException {
 		final ISpatialGraph graph = (ISpatialGraph) scope.getArg(PEDESTRIAN_GRAPH, IType.GRAPH);
 		final IAgent agent = getCurrentAgent(scope);
@@ -1711,7 +1711,7 @@ public class PedestrianSkill extends MovingSkill {
 			doc = @doc (
 					value = "action to walk toward the final target using the current_path (requires to use the "
 							+ COMPUTE_VIRTUAL_PATH + " action before)",
-					examples = { @example ("do walk;") }))
+					examples = { @example ("do walk();") }))
 	public boolean primWalk(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		if (agent == null || agent.dead()) return false;

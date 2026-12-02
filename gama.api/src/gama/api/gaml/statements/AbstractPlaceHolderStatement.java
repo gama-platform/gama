@@ -18,8 +18,8 @@ import gama.api.runtime.scope.IScope;
  * 
  * <p>
  * Placeholder statements are used during compilation to represent syntactic constructs that don't have runtime
- * behavior but provide metadata or structure. The primary example is the {@link ArgStatement}, which declares
- * parameters but doesn't execute any code.
+ * behavior but provide metadata or structure. The primary example is the {@link ArgStatement}, which represents
+ * action-argument metadata but doesn't execute any code.
  * </p>
  * 
  * <h2>Usage</h2>

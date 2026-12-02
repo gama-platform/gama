@@ -159,7 +159,7 @@ import gama.gaml.statements.AspectStatement;
 				@usage (
 						value = "Each species layer can be placed at a different z value using the opengl display. position:{0,0,0} means the layer will be placed on the ground and position:{0,0,1} means it will be placed at an height equal to the maximum size of the environment.",
 						examples = { @example (
-								value = "display my_display type: opengl{",
+								value = "display my_display renderer: opengl {",
 								isExecutable = false),
 								@example (
 										value = "   species agent1 aspect: base ;",

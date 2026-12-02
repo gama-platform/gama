@@ -51,14 +51,12 @@ import gama.api.types.message.IMessage;
  *
  * <pre>
  * {@code
- * // Create and send a message (messaging skill required)
- * species communicating_agent skills: [messaging] {
+ * // Start a conversation (FIPA skill required)
+ * species communicating_agent skills: [fipa] {
  *
  *     reflex send_info {
- *         do start_conversation to: [agent1, agent2]
- *            protocol: 'fipa-request'
- *            performative: 'inform'
- *            contents: ['Hello', 42];
+ *         do start_conversation(to: [agent1, agent2], protocol: 'fipa-request',
+ *             performative: 'inform', contents: ['Hello', 42]);
  *     }
  *
  *     reflex receive_messages {
@@ -68,7 +66,7 @@ import gama.api.types.message.IMessage;
  *             write "Received from " + msg.sender + ": " + msg.contents;
  *
  *             // Reply
- *             do reply message: msg contents: "Acknowledged";
+ *             do reply(message: msg, contents: "Acknowledged");
  *         }
  *     }
  * }

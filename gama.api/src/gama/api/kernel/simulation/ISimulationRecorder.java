@@ -44,7 +44,7 @@ package gama.api.kernel.simulation;
  * 
  * <pre>
  * <code>
- * experiment myExp type: gui record: true {
+ * experiment myExp mode: gui record: true {
  *     // When record: true, GAMA automatically:
  *     // 1. Creates a recorder for this experiment
  *     // 2. Calls record() after each cycle

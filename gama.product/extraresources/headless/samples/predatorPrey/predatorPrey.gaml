@@ -133,7 +133,7 @@ grid vegetation_cell width: 50 height: 50 neighbors: 4 {
 	list<vegetation_cell> neighbors2 <- (self neighbors_at 2);
 }
 
-experiment prey_predator type: gui {
+experiment prey_predator mode: gui {
 	parameter "Initial number of preys: " var: nb_preys_init min: 0 max: 1000 category: "Prey";
 	parameter "Prey max energy: " var: prey_max_energy category: "Prey";
 	parameter "Prey max transfer: " var: prey_max_transfer category: "Prey";
@@ -161,7 +161,7 @@ experiment prey_predator type: gui {
 	}
 }
 
-experiment Optimization type: batch repeat: 2 keep_seed: true until: ( time > 200 ) {
+experiment Optimization mode: batch repeat: 2 keep_seed: true until: ( time > 200 ) {
 	parameter "Predator energy reproduce:" var: predator_energy_reproduce min: 0.25 max: 1.0 step: 0.25;
 	parameter "Batch mode:" var: is_batch <- true;
 	

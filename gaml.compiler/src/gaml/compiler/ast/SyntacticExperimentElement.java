@@ -26,15 +26,15 @@ import gama.api.gaml.symbols.Facets;
  *   <li><strong>Top-Level Only:</strong> Experiments must be defined at the model level</li>
  *   <li><strong>Simulation Control:</strong> Defines parameters, outputs, stopping conditions</li>
  *   <li><strong>UI Definition:</strong> Specifies displays, monitors, and user interactions</li>
- *   <li><strong>Multiple Types:</strong> Supports batch, gui, test, and memorize experiments</li>
+ *   <li><strong>Execution Modes:</strong> Supports GUI, batch, and test execution modes</li>
  * </ul>
  * 
- * <p><strong>Experiment Types:</strong></p>
+ * <p><strong>Experiment Modes:</strong></p>
  * <ul>
  *   <li><strong>gui:</strong> Interactive experiments with visual displays</li>
  *   <li><strong>batch:</strong> Automated parameter exploration without UI</li>
  *   <li><strong>test:</strong> Unit testing experiments for model validation</li>
- *   <li><strong>memorize:</strong> Experiments with state serialization</li>
+ *   <li>GUI experiments can record states for rewind and restore.</li>
  * </ul>
  * 
  * <p><strong>Common Experiment Children:</strong></p>
@@ -47,10 +47,10 @@ import gama.api.gaml.symbols.Facets;
  * 
  * <p><strong>Example GAML:</strong></p>
  * <pre>{@code
- * experiment MyExperiment type: gui {
+ * experiment MyExperiment mode: gui {
  *   parameter "Population" var: nb_agents min: 10 max: 1000;
  *   output {
- *     display "Main" {
+ *     display Main title: "Main" {
  *       species my_species;
  *     }
  *   }

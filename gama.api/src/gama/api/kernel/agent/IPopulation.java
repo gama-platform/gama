@@ -113,7 +113,7 @@ import gama.api.utils.json.IJsonObject;
  * <code>
  * species animal skills: [moving] {
  *     reflex move {
- *         do wander;
+ *         do wander();
  *     }
  * }
  *
@@ -162,7 +162,7 @@ import gama.api.utils.json.IJsonObject;
  *     }
  *
  *     reflex die when: age > 100 {
- *         do die;  // Removed from population
+ *         do die();  // Removed from population
  *     }
  * }
  * </code>

@@ -665,7 +665,7 @@ public class System {
 			examples = {
 					@example ("map<string,unknown> values2 <- user_input_dialog('Enter number of agents and locations',[enter('Number',100), enter('Location',point, {10, 10})]);"),
 					@example (
-							value = "create bug number: int(values2 at \"Number\") with: [location:: (point(values2 at \"Location\"))];",
+							value = "create bug number: int(values2 at \"Number\") with: (location: point(values2 at \"Location\"));",
 							isExecutable = false) })
 	@no_test
 	public static IMap<String, Object> userInputDialog(final IScope scope, final String title, final IList parameters) {
@@ -702,7 +702,7 @@ public class System {
 			examples = {
 					@example ("map<string,unknown> values_no_title <- user_input_dialog([enter('Number',100), enter('Location',point, {10, 10})]);"),
 					@example (
-							value = "create bug number: int(values2 at \"Number\") with: [location:: (point(values2 at \"Location\"))];",
+							value = "create bug number: int(values2 at \"Number\") with: (location: point(values2 at \"Location\"));",
 							isExecutable = false) })
 	@no_test
 	public static IMap<String, Object> userInputDialog(final IScope scope, final IList parameters) {
@@ -734,7 +734,7 @@ public class System {
 			examples = {
 					@example ("map<string,unknown> values2 <- user_input_dialog('Enter number of agents and locations',[enter('Number',100), enter('Location',point, {10, 10})], font('Helvetica', 18));"),
 					@example (
-							value = "create bug number: int(values2 at \"Number\") with: [location:: (point(values2 at \"Location\"))];",
+							value = "create bug number: int(values2 at \"Number\") with: (location: point(values2 at \"Location\"));",
 							isExecutable = false) })
 	@no_test
 	public static IMap<String, Object> userInputDialog(final IScope scope, final String title, final IList parameters,
@@ -769,7 +769,7 @@ public class System {
 			examples = {
 					@example ("map<string,unknown> values2 <- user_input_dialog('Enter number of agents and locations',[enter('Number',100), enter('Location',point, {10, 10})], font('Helvetica', 18));"),
 					@example (
-							value = "create bug number: int(values2 at \"Number\") with: [location:: (point(values2 at \"Location\"))];",
+							value = "create bug number: int(values2 at \"Number\") with: (location: point(values2 at \"Location\"));",
 							isExecutable = false) })
 	@no_test
 	public static IMap<String, Object> userInputDialog(final IScope scope, final String title, final IList parameters,
@@ -806,7 +806,7 @@ public class System {
 			examples = {
 					@example ("map<string,unknown> values2 <- user_input_dialog('Enter number of agents and locations',[enter('Number',100), enter('Location',point, {10, 10})], font('Helvetica', 18), #blue, true);"),
 					@example (
-							value = "create bug number: int(values2 at \"Number\") with: [location:: (point(values2 at \"Location\"))];",
+							value = "create bug number: int(values2 at \"Number\") with: (location: point(values2 at \"Location\"));",
 							isExecutable = false) })
 	@no_test
 	public static IMap<String, Object> userInputDialog(final IScope scope, final String title, final IList parameters,
@@ -1176,13 +1176,13 @@ public class System {
 			usages = { @usage (
 					value = "The GUI is then a slider when an init value, a min (int or float), a max (int or float) (and eventually a  step (int or float) ) operands.",
 					examples = { @example (
-							value = "map resMinMax <- user_input([enter(\"Title\",5,0)])",
+							value = "map resMinMax <- user_input_dialog([enter(\"Title\",5,0)])",
 							test = false),
 							@example (
-									value = "map resMinMax <- user_input([enter(\"Title\",5,0,10)])",
+									value = "map resMinMax <- user_input_dialog([enter(\"Title\",5,0,10)])",
 									test = false),
 							@example (
-									value = "map resMMStepFF <- user_input([enter(\"Title\",5,0.1,10.1,0.5)]);",
+									value = "map resMMStepFF <- user_input_dialog([enter(\"Title\",5,0.1,10.1,0.5)]);",
 									test = false) }) })
 	@no_test
 	public static IParameter enterValue(final IScope scope, final String title, final Integer init, final Integer min,
@@ -1352,10 +1352,10 @@ public class System {
 			usages = { @usage (
 					value = "When the second operand is the boolean type or a boolean value, the GUI is then a switch",
 					examples = { @example (
-							value = "map<string,unknown> m <- user_input(enter(\"Title\",true));",
+							value = "map<string,unknown> m <- user_input_dialog(enter(\"Title\",true));",
 							test = false),
 							@example (
-									value = "map<string,unknown> m2 <- user_input(enter(\"Title\",bool));",
+									value = "map<string,unknown> m2 <- user_input_dialog(enter(\"Title\",bool));",
 									test = false) }) })
 	@no_test
 	public static IParameter enterValue(final IScope scope, final String title, final Boolean init) {

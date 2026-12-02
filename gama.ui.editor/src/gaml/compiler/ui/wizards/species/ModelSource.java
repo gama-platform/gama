@@ -181,7 +181,7 @@ public final class ModelSource {
 	public static String newModel(final SpeciesDraft draft, final ModelDocumentation documentation, final String newline) {
 		return documentation.comment(draft.name(), newline) + newline + newline + "model " + draft.name() + newline
 				+ newline + SpeciesSource.declaration(draft, newline, SpeciesWizard.Kind.MODEL) + newline + newline
-				+ "experiment " + draft.name() + " type: gui {" + newline + "\toutput {" + newline + "\t}" + newline + "}"
+				+ "experiment " + draft.name() + " mode: gui {" + newline + "\toutput {" + newline + "\t}" + newline + "}"
 				+ newline;
 	}
 }

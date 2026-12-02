@@ -221,7 +221,7 @@ import gama.gaml.statements.CreateStatement.CreateValidator;
 										model batchtests
 										import "explorationBatches.gaml" as exploration
 
-										experiment Batchtests type: gui {
+										experiment Batchtests mode: gui {
 										    init {
 										        create exploration.Simple returns: child_experiments;
 										        ask child_experiments {
@@ -342,14 +342,14 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 			final IStatementDescription desc = (IStatementDescription) s;
 			final Arguments args = desc.getPassedArgs();
 			if (args == null || args.isEmpty()) return;
-			sb.append("with: [");
+			sb.append("with: (");
 			args.forEachFacet((name, exp) -> {
-				sb.append(name).append("::").append(exp.serializeToGaml(false));
+				sb.append(name).append(":").append(exp.serializeToGaml(false));
 				sb.append(", ");
 				return true;
 			});
 			sb.setLength(sb.length() - 2);
-			sb.append("]");
+			sb.append(")");
 		}
 	}
 

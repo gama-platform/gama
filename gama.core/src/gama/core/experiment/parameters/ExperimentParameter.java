@@ -226,7 +226,7 @@ import gama.core.experiment.parameters.ExperimentParameter.ExperimentParameterVa
 		usages = { @usage (
 				value = "In gui experiment, the general syntax is the following:",
 				examples = { @example (
-						value = "parameter title var: global_var category: cat;",
+						value = "experiment MyExperiment mode: gui category: cat { parameter title var: global_var; }",
 						isExecutable = false) }),
 				@usage (
 						value = "In batch experiment, the two following syntaxes can be used to describe the possible values of a parameter:",

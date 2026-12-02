@@ -111,7 +111,7 @@ public class MessagingSkill extends Skill {
 			doc = @doc (
 					value = "Action used to send a message (that can be of any kind of object) to an agent or a server.",
 					examples = {
-							@example ("do send to:dest contents:\"This message is sent by \" + name + \" to \" + dest;") }))
+							@example ("do send(to: dest, contents: \"This message is sent by \" + name + \" to \" + dest);") }))
 	public IMessage primSendMessage(final IScope scope) throws GamaRuntimeException {
 		final IAgent sender = scope.getAgent();
 		Object receiver = scope.getArg("to", IType.NONE);

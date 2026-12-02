@@ -37,7 +37,7 @@ ${cursor}
 			autoinsert="true"
 			deleted="false"
 			enabled="true"
->experiment ${name} type: gui {
+>experiment ${name} mode: gui {
 
 	${cursor}
 	// Define parameters here if necessary
@@ -68,7 +68,7 @@ ${cursor}
 			autoinsert="true"
 			deleted="false"
 			enabled="true"
->experiment ${name} type: batch repeat: ${an_int} keep_seed: ${a_bool} until: ${a_condition} {	
+>experiment ${name} mode: batch repeat: ${an_int} keep_seed: ${a_bool} until: ${a_condition} {	
 	${cursor}
 	// Define parameters to explore here if necessary
 	// parameter "My parameter" category: "My parameters" var: one_global_attribute;
@@ -91,7 +91,7 @@ ${cursor}
 			autoinsert="true"
 			deleted="false"
 			enabled="true"
->experiment ${name} type: batch repeat: ${an_int} keep_seed: ${a_bool} until: ${a_condition} {	
+>experiment ${name} mode: batch repeat: ${an_int} keep_seed: ${a_bool} until: ${a_condition} {	
 	${cursor}
 	// Define parameters to explore here if necessary
 	// parameter "My parameter" category: "My parameters" var: one_global_attribute;

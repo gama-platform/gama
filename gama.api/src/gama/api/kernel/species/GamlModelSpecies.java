@@ -88,7 +88,7 @@ import gama.api.ui.IOutputManager;
  * species prey { ... }
  * species predator { ... }
  *
- * experiment main type: gui {
+ * experiment main mode: gui {
  *     // experiment definition
  * }
  * }

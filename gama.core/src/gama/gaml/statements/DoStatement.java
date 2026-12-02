@@ -114,7 +114,7 @@ import gama.gaml.statements.DoStatement.DoSerializer;
 										int result <- some_agent.my_action(arg1: expression1, arg2: expression2);""",
 								isExecutable = false)),
 				@usage (
-						value = "Tolerated (but not preferred) facet-based form — arguments can still be provided as inline facets on the `do` statement:",
+				value = "Compatibility form, inline argument facets are still parsed, but new models should use the functional form:",
 						examples = @example (
 								value = "do my_action arg1: expression1 arg2: expression2;",
 								isExecutable = false)),

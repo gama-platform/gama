@@ -100,7 +100,7 @@ import gama.core.outputs.SimulationOutputManager.SimulationOutputValidator;
 				@usage (
 				value = "Its basic syntax is: ",
 				examples = { @example (
-						value = "experiment exp_name type: gui {",
+						value = "experiment exp_name mode: gui {",
 						isExecutable = false),
 						@example (
 								value = "   // [inputs]",

@@ -133,7 +133,7 @@ import gama.api.ui.IExperimentDisplayable;
  * species animal {
  *     float energy <- 100.0;
  *
- *     action move {
+ *     action move() {
  *         energy <- energy - 1.0;
  *     }
  * }
@@ -192,12 +192,12 @@ import gama.api.ui.IExperimentDisplayable;
  *     }
  *
  *     state moving {
- *         do goto target: target;  // Action from 'moving' skill
+ *         do goto(target: target);  // Action from 'moving' skill
  *         transition to: working when: location = target;
  *     }
  *
  *     state working {
- *         do work;
+ *         do work();
  *         transition to: searching when: task_done;
  *     }
  * }

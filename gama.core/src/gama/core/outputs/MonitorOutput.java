@@ -84,7 +84,7 @@ import gama.gaml.operators.Files;
 		usages = { @usage (
 				value = "An example of use is:",
 				examples = @example (
-						value = "monitor \"nb preys\" value: length(prey as list) refresh_every: 5;  ",
+						value = "monitor \"nb preys\" value: length(prey as list) refresh: every(5);  ",
 						isExecutable = false)) })
 public class MonitorOutput extends AbstractValuedDisplayOutput implements IExperimentDisplayable {
 

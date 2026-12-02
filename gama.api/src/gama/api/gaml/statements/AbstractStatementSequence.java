@@ -57,7 +57,7 @@ import gama.api.runtime.scope.IScope;
  * reflex move {
  *     // This entire block is an AbstractStatementSequence
  *     point target <- any_location_in(world);
- *     do goto target: target;
+ *     do goto(target: target);
  *     write "Moving to " + target;
  * }
  * }

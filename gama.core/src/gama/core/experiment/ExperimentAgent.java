@@ -299,10 +299,10 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	@action (
 			name = "die",
 			doc = @doc (
-					value = "Closes this experiment and disposes its simulations, outputs and controller. Does not quit GAMA; use ask gama { do die; } to quit the platform.",
+					value = "Closes this experiment and disposes its simulations, outputs and controller. Does not quit GAMA; use ask gama { do die(); } to quit the platform.",
 					returns = "nil",
 					examples = @example (
-							value = "ask experiment { do die; }",
+							value = "ask experiment { do die(); }",
 							isExecutable = false)))
 	public Object primDie(final IScope scope) throws GamaRuntimeException {
 		if (dying || dead) return null;
@@ -784,7 +784,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 					returns = "This experiment, once the request is accepted; completion is asynchronous. A missing, disposed, unsupported or full controller raises a runtime error.",
 					comment = "Works with interactive GUI and server controllers. Non-interactive command-line/headless controllers are unsupported. An ended server execution may require a new load.",
 					examples = @example (
-							value = "ask experiment { do play; }",
+							value = "ask experiment { do play(); }",
 							isExecutable = false),
 					see = { "pause", "step_once", "status" }))
 	public Object play(final IScope scope) {
@@ -800,7 +800,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 					returns = "This experiment once the pause request is accepted. A missing, disposed, unsupported or full controller raises a runtime error.",
 					comment = "Normally updates the scheduler state immediately. From a display thread the request is queued to avoid blocking rendering. Use play to continue; model reflexes cannot resume themselves once execution is paused.",
 					examples = @example (
-							value = "ask experiment { do pause; }",
+							value = "ask experiment { do pause(); }",
 							isExecutable = false),
 					see = { "play", "status" }))
 	public Object pause(final IScope scope) {
@@ -822,7 +822,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 					returns = "This experiment; the request is submitted after the current experiment cycle, if any, and completes asynchronously.",
 					comment = "A cycle already in progress finishes first. Do not call this every cycle unless deliberately requesting continued stepping. In a batch experiment one experiment step can run an entire exploration. Requires an interactive controller; rejected requests raise runtime errors.",
 					examples = @example (
-							value = "ask experiment { do step_once; }",
+							value = "ask experiment { do step_once(); }",
 							isExecutable = false),
 					see = { "play", "pause", "step_back" }))
 	public Object stepOnce(final IScope scope) {
@@ -843,7 +843,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 					returns = "This experiment; submission is deferred until the current experiment cycle ends and restoration is asynchronous.",
 					comment = "Requires experiment recording (record: true), an available recorder and an interactive controller. Without a recorder a runtime error is raised. No earlier state means there is nothing to restore. Restores simulation state, not external files, network effects or the experiment clock. Random-seed behavior follows the experiment's keep_seed setting.",
 					examples = @example (
-							value = "ask experiment { do step_back; }",
+							value = "ask experiment { do step_back(); }",
 							isExecutable = false),
 					see = { "step_once", "pause", "reload" }))
 	public Object stepBack(final IScope scope) {
@@ -866,7 +866,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 					returns = "The old experiment agent; submission is deferred until the current cycle ends and reload is asynchronous. Do not retain this reference: reacquire experiment and simulation after reload.",
 					comment = "This is not a source recompilation, does not accept new parameters and does not undo external side effects. Running/paused behavior follows the controller: GUI reload normally resumes a previously running experiment and honors autorun. Server behavior follows server reload. Requires an interactive controller; rejected requests raise runtime errors.",
 					examples = @example (
-							value = "ask experiment { do reload; }",
+							value = "ask experiment { do reload(); }",
 							isExecutable = false),
 					see = { "play", "pause", "die" }))
 	public Object reload(final IScope scope) {
@@ -887,7 +887,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 					returns = "This experiment.",
 					comment = "Currently changes a platform-wide flag shared by all experiments. It does not synchronize simulations with each other, wall-clock time, or server clients. Without displays there is no rendering to wait for.",
 					examples = @example (
-							value = "ask experiment { do synchronize; }",
+							value = "ask experiment { do synchronize(); }",
 							isExecutable = false),
 					see = { "desynchronize", "is_synchronized" }))
 	public Object synchronize(final IScope scope) {
@@ -909,7 +909,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 					returns = "This experiment.",
 					comment = "Currently changes the same platform-wide flag for every experiment. Some rendered frames may be skipped as simulations advance.",
 					examples = @example (
-							value = "ask experiment { do desynchronize; }",
+							value = "ask experiment { do desynchronize(); }",
 							isExecutable = false),
 					see = { "synchronize", "is_synchronized" }))
 	public Object desynchronize(final IScope scope) {
@@ -931,7 +931,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 					value = "Refreshes this experiment's outputs and its simulations' outputs, even when paused. With recompute: true runs an output-manager step: refreshable outputs recompute and refresh according to their refresh conditions, and autosave is evaluated. Does not advance simulation agents or their clocks.",
 					returns = "This experiment.",
 					examples = @example (
-							value = "ask experiment { do update_outputs recompute: false; }",
+							value = "ask experiment { do update_outputs(recompute: false); }",
 							isExecutable = false)),
 			args = { @arg (
 					name = "recompute",
@@ -963,7 +963,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 					comment = "The Parameters view is a frontmost-experiment GUI facility: this is not an independent parameter view for a background or server experiment.",
 					returns = "This experiment.",
 					examples = @example (
-							value = "ask experiment { do update_parameters; }",
+							value = "ask experiment { do update_parameters(); }",
 							isExecutable = false)))
 
 	public Object updateParameters(final IScope scope) {
@@ -986,7 +986,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 					returns = "This experiment.",
 					comment = "May cause a platform-wide execution pause. Prefer normal memory management rather than calling it every cycle.",
 					examples = @example (
-							value = "ask experiment { do compact_memory; }",
+							value = "ask experiment { do compact_memory(); }",
 							isExecutable = false)))
 	public Object compactMemory(final IScope scope) {
 		System.gc();

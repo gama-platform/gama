@@ -83,7 +83,7 @@ public class ThreadSkill extends Skill {
 							doc = @doc ("Interval -- or delay -- between two executions of the action. Default unit is in seconds, use explicit units to specify another, like 10 #ms. If no interval (and no rate) is specified, the action is run once. An interval of 0 will make the action run continuously without delays")) },
 
 			doc = @doc (
-					examples = { @example ("do run_thread every: 10#ms;") },
+					examples = { @example ("do run_thread(every: 10#ms);") },
 					returns = "true if the thread was well created and started, false otherwise",
 					value = "Start a new thread that will run the 'thread_action' either once if no facets are defined, of at a fixed rate if 'every:' is defined or with a fixed delay if 'interval:' is defined."))
 	public Boolean primStartThread(final IScope scope) throws GamaRuntimeException {
@@ -111,7 +111,7 @@ public class ThreadSkill extends Skill {
 	@action (
 			name = END_THREAD,
 			doc = @doc (
-					examples = { @example ("do end_thread;") },
+					examples = { @example ("do end_thread();") },
 					returns = "true if the thread was well stopped, false otherwise",
 					value = "End the current thread."))
 	public Boolean primEndThread(final IScope scope) throws GamaRuntimeException {

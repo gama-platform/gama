@@ -135,8 +135,8 @@ public class AgentDB extends GamlAgent {
 	/*
 	 * Make a connection to BDMS
 	 *
-	 * @syntax: do action: connectDB { arg params value:[ "dbtype":"SQLSERVER", "url":"host address", "port":
-	 * "port number", "database":"database name", "user": "user name", "passwd": "password" ]; }
+	 * @syntax: do connect(params: ["dbtype"::"SQLSERVER", "url"::"host address", "port"::
+	 * "port number", "database"::"database name", "user"::"user name", "passwd"::"password"]);
 	 */
 	@action (
 			name = "connect",
@@ -179,8 +179,8 @@ public class AgentDB extends GamlAgent {
 	/*
 	 * Test a connection to DBMS
 	 *
-	 * @syntax: testConnection { arg params value:[ "dbtype":"SQLSERVER", "url":"host address", "port": "port number",
-	 * "database":"database name", "user": "user name", "passwd": "password", ]; }
+	 * @syntax: do testConnection(params: ["dbtype"::"SQLSERVER", "url"::"host address", "port"::"port number",
+	 * "database"::"database name", "user"::"user name", "passwd"::"password"]);
 	 */
 	@action (
 			name = "testConnection",
@@ -216,8 +216,8 @@ public class AgentDB extends GamlAgent {
 	/*
 	 * Make a connection to BDMS and execute the select statement
 	 *
-	 * @syntax do action: select { arg select value: "select string with question marks"; arg values value [List of
-	 * values that are used to replace question marks] }
+	 * @syntax: do select(select: "select string with question marks", values: values); // values is the list of
+	 * values that replace the question marks.
 	 *
 	 * @return IList<IList<Object>>
 	 */
@@ -263,8 +263,8 @@ public class AgentDB extends GamlAgent {
 	 * - Make a connection to BDMS - Executes the SQL statement in this PreparedStatement object, which must be an SQL
 	 * INSERT, UPDATE or DELETE statement; or an SQL statement that returns nothing, such as a DDL statement.
 	 *
-	 * @syntax: do action: executeUpdate { arg updateComm value: " SQL statement string with question marks" arg values
-	 * value [List of values that are used to replace question marks] }
+	 * @syntax: do executeUpdate(updateComm: "SQL statement string with question marks", values: values); // values is the list of
+	 * values that replace the question marks.
 	 */
 	@action (
 			name = "executeUpdate",
@@ -375,7 +375,7 @@ public class AgentDB extends GamlAgent {
 	/*
 	 * Make a connection to BDMS and execute the insert statement
 	 *
-	 * @syntax do insert with: [into:: table_name, columns:column_list, values:value_list];
+	 * @syntax: do insert(into: table_name, data: data);
 	 *
 	 * @return an integer
 	 */

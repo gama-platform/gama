@@ -70,7 +70,7 @@ import gama.api.runtime.scope.Invocation;
  * species animal skills: [moving] {
  *     reflex move {
  *         // 'wander' is a primitive action from the moving skill
- *         do wander amplitude: 120;
+ *         do wander(amplitude: 120);
  *     }
  * }
  * }

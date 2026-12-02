@@ -69,7 +69,7 @@ import gama.dev.DEBUG;
 						value = "permanent {",
 						isExecutable = false),
 						@example (
-								value = "	display Ants background: rgb('white') refresh_every: 1 {",
+								value = "	display Ants background: rgb('white') refresh: every(1) {",
 								isExecutable = false),
 						@example (
 								value = "		chart \"Food Gathered\" type: series {",

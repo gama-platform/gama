@@ -72,7 +72,7 @@ import gama.api.types.geometry.IPoint;
  * <h3>Float Parameter with Step</h3>
  *
  * <pre>{@code
- * experiment MyExperiment type: gui {
+ * experiment MyExperiment mode: gui {
  *     parameter "Temperature" var: temp min: 0.0 max: 50.0 step: 0.5;
  * }
  * }</pre>

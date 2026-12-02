@@ -5,7 +5,7 @@
 * Tags: 
 */
 
-experiment $TITLE$ type: test autorun: true {
+experiment $TITLE$ mode: test autorun: true {
 	
 	/** Insert the global definitions, variables and actions here */
 		

@@ -23,7 +23,7 @@ import java.lang.annotation.Target;
  * <p><strong>Example Types:</strong></p>
  * <pre>{@code
  * // Simple usage example
- * @example("do move speed: 2.0 heading: 90;")
+ * @example("do move(speed: 2.0, heading: 90);")
  * 
  * // Example with expected result
  * @example(
@@ -109,7 +109,7 @@ public @interface example {
 	 * 
 	 * <p><strong>Examples:</strong></p>
 	 * <ul>
-	 *   <li>{@code "do move speed: 2.0 heading: 90;"}</li>
+ *   <li>{@code "do move(speed: 2.0, heading: 90);"}</li>
 	 *   <li>{@code "list<agent> neighbors <- agents_overlapping(circle(5));"}</li>
 	 *   <li>{@code "create species: prey number: 100;"}</li>
 	 * </ul>

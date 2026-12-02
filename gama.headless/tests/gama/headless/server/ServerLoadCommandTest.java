@@ -116,7 +116,7 @@ public final class ServerLoadCommandTest {
 						}
 						reflex tick { completed <- completed + 1; }
 					}
-					experiment exp type: gui autorun: false until: (completed >= 7) {
+					experiment exp mode: gui autorun: false until: (completed >= 7) {
 						parameter "param" var: var1;
 						parameter "Amount" var: amount;
 					}

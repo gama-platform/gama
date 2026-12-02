@@ -128,7 +128,7 @@ public class GamlGrammarAccess extends AbstractElementFinder.AbstractGrammarElem
 		private final RuleCall cFacetsAndBlockParserRuleCall_3 = (RuleCall)cGroup.eContents().get(3);
 		
 		//// Select entries from their headers so syntax errors in the body preserve the model AST.
-		//// Parses an experiment independently. Example: experiment my_exp type: gui { }
+		//// Parses an experiment independently. Example: experiment my_exp mode: gui { }
 		//StandaloneExperiment:
 		//    =>((pragmas+=Pragma)* key=K_Experiment) name=(Valid_ID | STRING) ('model:' importURI=STRING)? FacetsAndBlock;
 		@Override public ParserRule getRule() { return rule; }
@@ -540,7 +540,7 @@ public class GamlGrammarAccess extends AbstractElementFinder.AbstractGrammarElem
 		private final RuleCall cNameSTRINGTerminalRuleCall_1_0_1 = (RuleCall)cNameAlternatives_1_0.eContents().get(1);
 		private final RuleCall cFacetsAndBlockParserRuleCall_2 = (RuleCall)cGroup.eContents().get(2);
 		
-		//// Example: experiment exp1 type: gui { ... }
+		//// Example: experiment exp1 mode: gui { ... }
 		//S_Experiment:
 		//    key=K_Experiment name=(Valid_ID | STRING) FacetsAndBlock;
 		@Override public ParserRule getRule() { return rule; }
@@ -4464,7 +4464,7 @@ public class GamlGrammarAccess extends AbstractElementFinder.AbstractGrammarElem
 	}
 	
 	//// Select entries from their headers so syntax errors in the body preserve the model AST.
-	//// Parses an experiment independently. Example: experiment my_exp type: gui { }
+	//// Parses an experiment independently. Example: experiment my_exp mode: gui { }
 	//StandaloneExperiment:
 	//    =>((pragmas+=Pragma)* key=K_Experiment) name=(Valid_ID | STRING) ('model:' importURI=STRING)? FacetsAndBlock;
 	public StandaloneExperimentElements getStandaloneExperimentAccess() {
@@ -4591,7 +4591,7 @@ public class GamlGrammarAccess extends AbstractElementFinder.AbstractGrammarElem
 		return getS_SpeciesAccess().getRule();
 	}
 	
-	//// Example: experiment exp1 type: gui { ... }
+	//// Example: experiment exp1 mode: gui { ... }
 	//S_Experiment:
 	//    key=K_Experiment name=(Valid_ID | STRING) FacetsAndBlock;
 	public S_ExperimentElements getS_ExperimentAccess() {

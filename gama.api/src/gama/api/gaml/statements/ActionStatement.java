@@ -58,7 +58,7 @@ import gama.api.runtime.scope.Invocation;
  * <pre>
  * {@code
  * // Simple action with no parameters or return value
- * action simple_action {
+ * action simple_action() {
  *     write "Executing simple action";
  * }
  *
@@ -73,7 +73,7 @@ import gama.api.runtime.scope.Invocation;
  * }
  *
  * // Virtual action (must be implemented by subclasses)
- * int virtual calculate_fitness;
+ * int calculate_fitness() virtual: true;
  * }
  * </pre>
  *
@@ -82,7 +82,7 @@ import gama.api.runtime.scope.Invocation;
  * <pre>
  * {@code
  * // Call without parameters
- * do simple_action;
+ * do simple_action();
  *
  * // Call with parameters
  * do move_to(target: my_target, speed: 0.5);
@@ -161,7 +161,7 @@ import gama.api.runtime.scope.Invocation;
 		usages = { @usage (
 				value = "The simplest syntax to define an action that does not take any parameter and does not return anything is:",
 				examples = { @example (
-						value = "action simple_action {",
+						value = "action simple_action() {",
 						isExecutable = false),
 						@example (
 								value = "   // [set of statements]",
@@ -200,7 +200,7 @@ import gama.api.runtime.scope.Invocation;
 								value = "species parent_species {",
 								isExecutable = false),
 								@example (
-										value = "   int virtual_action(int i, string s);",
+										value = "   int virtual_action(int i, string s) virtual: true;",
 										isExecutable = false),
 								@example (
 										value = "}",
