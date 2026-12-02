@@ -196,10 +196,11 @@ public class LayeredDisplayDecorator implements DisplayDataListener, IExperiment
 	 * Toggle full screen.
 	 */
 	public void toggleFullScreen() {
-		if (inFullScreenTransition) return;
+		if (view.disposed || inFullScreenTransition) return;
 		inFullScreenTransition = true;
 		if (isFullScreen()) {
 			WorkbenchHelper.asyncRun(() -> {
+				if (view.disposed || toolbar == null || toolbar.isDisposed()) return;
 				DEBUG.OUT("Is already full screen: exiting");
 				fs.setImage(GamaIcon.named(DISPLAY_FULLSCREEN_ENTER).image());
 				fs.setToolTipText(STRINGS.PAD("Enter fullscreen", 25) + "ESC");
@@ -218,6 +219,7 @@ public class LayeredDisplayDecorator implements DisplayDataListener, IExperiment
 			});
 		} else {
 			WorkbenchHelper.asyncRun(() -> {
+				if (view.disposed || toolbar == null || toolbar.isDisposed()) return;
 				DEBUG.OUT("Is not full screen: entering");
 				fullScreenShell = createFullScreenShell();
 				if (fullScreenShell == null) return;
@@ -249,6 +251,7 @@ public class LayeredDisplayDecorator implements DisplayDataListener, IExperiment
 		// Last actions to do, after which we mark the transition as passed
 		WorkbenchHelper.asyncRun(() -> {
 			try {
+				if (view.disposed || toolbar == null || toolbar.isDisposed()) return;
 				if (!toolbar.isDisposed()) {
 					toolbar.wipe(SWT.RIGHT, true);
 					GamaToolbarFactory.buildToolbar(view, toolbar);
@@ -256,6 +259,7 @@ public class LayeredDisplayDecorator implements DisplayDataListener, IExperiment
 				}
 				if (overlay.isVisible()) {
 					WorkbenchHelper.runInUI("Display overlay", 50, m -> {
+						if (view.disposed) return;
 						toggleOverlay();
 						toggleOverlay();
 					});
@@ -400,6 +404,10 @@ public class LayeredDisplayDecorator implements DisplayDataListener, IExperiment
 		final Rectangle bounds = monitors[monitorId1].getBounds();
 		if (ViewsHelper.registerFullScreenView(monitorId1, view)) {
 			final Shell shell = new Shell(WorkbenchHelper.getDisplay(), SWT.NO_TRIM | SWT.ON_TOP);
+			shell.addDisposeListener(e -> {
+				ViewsHelper.unregisterFullScreenView(view);
+				if (fullScreenShell == shell) { fullScreenShell = null; }
+			});
 			shell.setBounds(bounds);
 			// For DEBUG purposes only:
 			// fullScreenShell.setBounds(new Rectangle(0, 0, bounds.width / 2, bounds.height / 2));
@@ -417,13 +425,13 @@ public class LayeredDisplayDecorator implements DisplayDataListener, IExperiment
 	 * Destroy full screen shell.
 	 */
 	private void destroyFullScreenShell() {
-		if (fullScreenShell == null || fullScreenShell.isDisposed()) return;
 		DEBUG.OUT("Destroying full screen shell");
 		WorkbenchHelper.run(() -> {
-			if (!fullScreenShell.isDisposed()) {
-				fullScreenShell.close();
-				fullScreenShell.dispose();
-				fullScreenShell = null;
+			final Shell shell = fullScreenShell;
+			fullScreenShell = null;
+			if (shell != null && !shell.isDisposed()) {
+				shell.close();
+				shell.dispose();
 			}
 			ViewsHelper.unregisterFullScreenView(view);
 			ViewsHelper.activate(view);
@@ -583,6 +591,7 @@ public class LayeredDisplayDecorator implements DisplayDataListener, IExperiment
 	 * Dispose.
 	 */
 	public void dispose() {
+		ViewsHelper.unregisterFullScreenView(view);
 		try {
 			removeListeners();
 		} catch (final Exception e) {}
@@ -607,10 +616,9 @@ public class LayeredDisplayDecorator implements DisplayDataListener, IExperiment
 		fs = null;
 		normalParentOfToolbar = null;
 		normalParentOfFullScreenControl = null;
-		if (fullScreenShell != null && !fullScreenShell.isDisposed()) {
-			fullScreenShell.dispose();
-			fullScreenShell = null;
-		}
+		final Shell shell = fullScreenShell;
+		fullScreenShell = null;
+		if (shell != null && !shell.isDisposed()) { shell.dispose(); }
 
 	}
 
