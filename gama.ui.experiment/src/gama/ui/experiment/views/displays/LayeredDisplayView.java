@@ -363,10 +363,11 @@ public abstract class LayeredDisplayView extends GamaViewPart
 	@Override
 	public void update(final IOutput output) {
 		final long t0 = System.currentTimeMillis();
-		DEBUG.OUT("[LayeredDisplayView.update] START for " + getTitle() + " thread=" + Thread.currentThread().getName()
-				+ " isDisplayThread=" + WorkbenchHelper.isDisplayThread());
-		final boolean waitForRendering = GAMA.isSynchronized() && !WorkbenchHelper.isDisplayThread()
-				&& !EventQueue.isDispatchThread();
+		// DEBUG.OUT("[LayeredDisplayView.update] START for " + getTitle() + " thread=" +
+		// Thread.currentThread().getName()
+		// + " isDisplayThread=" + WorkbenchHelper.isDisplayThread());
+		final boolean waitForRendering =
+				GAMA.isSynchronized() && !WorkbenchHelper.isDisplayThread() && !EventQueue.isDispatchThread();
 		final IDisplaySurface surface = getDisplaySurface();
 		if (surface != null && !surface.isDisposed()) {
 			try {
@@ -393,20 +394,20 @@ public abstract class LayeredDisplayView extends GamaViewPart
 			// Should we put a time out in case ?
 			// syncSemaphore.tryAcquire(5, TimeUnit.SECONDS);
 			// If interrupted, return early: the interrupt flag is already restored by acquire().
-			DEBUG.OUT("[LayeredDisplayView.update] waiting on syncSemaphore for " + getTitle());
-			final long t1 = System.currentTimeMillis();
+			// DEBUG.OUT("[LayeredDisplayView.update] waiting on syncSemaphore for " + getTitle());
+			// final long t1 = System.currentTimeMillis();
 			try {
 				if (!syncSemaphore.acquire()) return;
 			} finally {
 				if (diagnostics != null) { diagnostics.renderWaitFinished(waitStart); }
 			}
-			DEBUG.OUT("[LayeredDisplayView.update] acquired syncSemaphore for " + getTitle() + " waited="
-					+ (System.currentTimeMillis() - t1) + "ms");
+			// DEBUG.OUT("[LayeredDisplayView.update] acquired syncSemaphore for " + getTitle() + " waited="
+			// + (System.currentTimeMillis() - t1) + "ms");
 		}
 		// displaySemaphore.release();
 		updateSnapshot();
-		DEBUG.OUT("[LayeredDisplayView.update] END for " + getTitle() + " total=" + (System.currentTimeMillis() - t0)
-				+ "ms");
+		// DEBUG.OUT("[LayeredDisplayView.update] END for " + getTitle() + " total=" + (System.currentTimeMillis() - t0)
+		// + "ms");
 
 	}
 
