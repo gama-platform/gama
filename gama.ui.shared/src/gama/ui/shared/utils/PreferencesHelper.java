@@ -25,8 +25,6 @@ import gama.api.utils.MemoryUtils;
 import gama.api.utils.prefs.GamaPreferences;
 import gama.api.utils.prefs.Pref;
 import gama.ui.shared.menus.GamaColorMenu;
-import gama.ui.shared.resources.GamaColors;
-import gama.ui.shared.resources.IGamaColors;
 import gama.ui.shared.views.GamaPreferencesView;
 
 /**
@@ -48,16 +46,6 @@ public class PreferencesHelper {
 	public static final Pref<IColor> SHAPEFILE_VIEWER_LINE_COLOR =
 			create("pref_shapefile_line_color", "Shapefile viewer line color", () -> GamaColorFactory.get("black"),
 					IType.COLOR, false).in(NAME, APPEARANCE).hidden();
-
-	/** The Constant ERROR_TEXT_COLOR. */
-	public static final Pref<IColor> ERROR_TEXT_COLOR = create("pref_error_text_color", "Text color of errors",
-			() -> GamaColors.toGamaColor(IGamaColors.ERROR.inactive()), IType.COLOR, false)
-					.in(GamaPreferences.Runtime.NAME, GamaPreferences.Runtime.ERRORS).hidden();
-
-	/** The Constant WARNING_TEXT_COLOR. */
-	public static final Pref<IColor> WARNING_TEXT_COLOR = create("pref_warning_text_color", "Text color of warnings",
-			() -> GamaColors.toGamaColor(IGamaColors.WARNING.inactive()), IType.COLOR, false)
-					.in(GamaPreferences.Runtime.NAME, GamaPreferences.Runtime.ERRORS).hidden();
 
 	/** The Constant IMAGE_VIEWER_BACKGROUND. */
 	public static final Pref<IColor> IMAGE_VIEWER_BACKGROUND =

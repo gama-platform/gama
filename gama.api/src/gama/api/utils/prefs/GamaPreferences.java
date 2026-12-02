@@ -285,14 +285,6 @@ public class GamaPreferences {
 		// public static final Pref<Boolean> CORE_SHOW_PAGE =
 		// create("pref_show_welcome_page", "Display welcome page", true, IType.BOOL, false).in(NAME, STARTUP);
 
-		/**
-		 * Whether GAMA should restore the main window to its previous size and position at startup. When active it
-		 * deactivates {@code pref_show_maximized}.
-		 */
-		public static final Pref<Boolean> CORE_REMEMBER_WINDOW =
-				create("pref_remember_window", "Remember GAMA window size and position", true, IType.BOOL, false)
-						.in(NAME, STARTUP).inPlayer(false).deactivates("pref_show_maximized").withLabels("Yes", "No");
-
 		/** The Constant CORE_SHOW_MAXIMIZED. */
 		// public static final Pref<Boolean> CORE_SHOW_MAXIMIZED =
 		// create("pref_show_maximized", "Maximize GAMA window", true, IType.BOOL, false).in(NAME, STARTUP)

@@ -60,6 +60,7 @@ public class JREPreferenceStore extends GamaPreferenceStore<Preferences> {
 		} catch (BackingStoreException e) {
 			DEBUG.ERR("Impossible to read the preferences key from the global preferences store");
 		}
+		PreferenceStoreMigration.migrate(this);
 	}
 
 	/**
@@ -96,6 +97,13 @@ public class JREPreferenceStore extends GamaPreferenceStore<Preferences> {
 				store.put(key, value.toString());
 			}
 		}
+		flush();
+	}
+
+	@Override
+	public void removeFromStore(final String key) {
+		store.remove(key);
+		if (!overriddenKeys.isEmpty()) { overriddenKeys.remove(key); }
 		flush();
 	}
 

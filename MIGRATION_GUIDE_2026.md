@@ -84,6 +84,7 @@ Fory is supplied by `gama.dependencies`; plugins must not embed a second copy.
 | [`type:` selector facets deprecated](#replacing-type-facets) | `mode:`, `renderer:`, `kind:` or `device:`, depending on the statement |
 | Simulation `pause` / `resume` deprecated, `paused` read-only | `ask experiment { do pause(); }`, `experiment.is_paused` |
 | `pref_synchronize_quadtree`, `pref_parallel_simulations(_all)` removed | Delete them; use `parallel:` and `group_parameter_sets:` on experiments |
+| Saved preference defaults | A one-time migration adopts changed defaults only when the stored value matches the 2025 default; review the migration caveat below |
 | `ceil` returns `int`; geometry `envelope` attribute deprecated | Cast where a float is needed; use `envelope(geom)` |
 | SQL skill renamed to `sql`; `select` returns a dataframe | Update `SQLSKILL`, result indexing and `insert` calls |
 | XML contents, Unicode indices, matrix append and sampling changed | [Review data and reproducibility](#110-operator-and-data-semantics) |
@@ -101,6 +102,25 @@ Fory is supplied by `gama.dependencies`; plugins must not embed a second copy.
 | Major model-editing addition: **Previous versions** | Browse, compare and restore saved workspace versions; no GAML migration required |
 | Improved **concurrency** support | Internal threading improved; some scheduling APIs changed |
 | **Copilot integration extracted** to `gama.copilot` | Install from its dedicated p2 site; no Copilot feature/module in the core reactor |
+
+### Saved preference values and changed defaults
+
+Before persisted values are loaded, a versioned startup migration removes a saved value only
+when it exactly matches that preference's 2025 default. Customized values remain in place,
+removed keys are cleaned up, and JVM `-D` values continue to override the store. Since the
+2025 preferences dialog could save displayed defaults without user changes, a value that was
+intentionally chosen to equal the old default cannot be distinguished and will also adopt the
+new default.
+
+Editor colors are handled per theme: if any saved syntax color differs from its 2025 default,
+the migration keeps that theme's saved colors and disables the hidden "use default colors"
+switch. Otherwise, matching 2025 colors are discarded and the GAMA 2026 palette applies unless
+an explicit switch value already exists; in that case the existing choice is retained.
+The formerly used but now unused `pref_error_text_color` and `pref_warning_text_color`
+preferences are removed; the error view uses normal theme styling.
+
+See the [complete preference comparison](https://github.com/gama-platform/gama/wiki/Preference-changes-2025-06-to-2026)
+and the [detailed preference migration guide](https://github.com/gama-platform/gama/wiki/Migrating-from-2025-06#preferences-and-defaults).
 
 ---
 

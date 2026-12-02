@@ -48,6 +48,14 @@ public interface IGamaPreferenceStore {
 	<T> void putInStore(String key, T value);
 
 	/**
+	 * Removes a raw key/value pair from the backing store.
+	 *
+	 * @param key
+	 *            the preference key to remove; must not be {@code null}
+	 */
+	void removeFromStore(String key);
+
+	/**
 	 * Retrieves the raw string representation of a preference value from the backing store.
 	 *
 	 * @param key

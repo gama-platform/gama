@@ -1317,6 +1317,18 @@ version 1 imports remain supported. Game of Life (grid agents), the basic agent-
 and simple Lotka-Volterra demos receive a paper-and-ink visual treatment.
 See [palette documentation and examples](PALETTES.md).
 
+#### One-time migration of saved preference defaults
+
+Before persisted preferences are loaded, GAMA checks a hidden migration-version marker.
+For each changed default, a stored value matching the 2025 default is removed so the new
+default applies; a different value is preserved. Since 2025 could save displayed defaults
+without user changes, an intentional choice equal to an old default is indistinguishable
+and also adopts the new default. JVM `-D` overrides still take precedence. Per-theme editor
+colors are preserved when any saved color differs from the 2025 palette, and that theme is
+switched to use the saved colors. Removed keys, including the formerly used but now unused
+`pref_error_text_color` and `pref_warning_text_color`, are cleaned up. The migration
+inventory and upgrade choices are described in the [migration guide](MIGRATION_GUIDE_2026.md).
+
 #### Display viewport dimensions and mouse-coordinate aliases
 
 `#display_width` and `#display_height` now always return the visible viewport dimensions in logical pixels,

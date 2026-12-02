@@ -63,6 +63,7 @@ public class ConfigurationPreferenceStore extends GamaPreferenceStore<IEclipsePr
 		} catch (org.osgi.service.prefs.BackingStoreException e) {
 			DEBUG.ERR("Impossible to read the preferences key from the global preferences store");
 		}
+		PreferenceStoreMigration.migrate(this);
 	}
 
 	/**
@@ -121,6 +122,8 @@ public class ConfigurationPreferenceStore extends GamaPreferenceStore<IEclipsePr
 	 */
 	@Override
 	public <T> void putInStore(final String key, final T value) {
+		if (overriddenKeys.isEmpty()) { overriddenKeys = new LinkedHashSet<>(); }
+		overriddenKeys.add(key);
 		switch (value) {
 			case null -> store.put(key, "");
 			case String s -> store.put(key, s);
@@ -131,6 +134,13 @@ public class ConfigurationPreferenceStore extends GamaPreferenceStore<IEclipsePr
 				store.put(key, value.toString());
 			}
 		}
+		flush();
+	}
+
+	@Override
+	public void removeFromStore(final String key) {
+		store.remove(key);
+		if (!overriddenKeys.isEmpty()) { overriddenKeys.remove(key); }
 		flush();
 	}
 
