@@ -764,7 +764,8 @@ public class DocProcessor extends ElementProcessor<doc> {
 		}
 
 		final org.w3c.dom.Element operands = document.createElement(XMLElements.OPERANDS);
-		operands.setAttribute("returnType", tc.getProperType(e.getReturnType().toString()));
+		final OperatorSignature signature = new OperatorSignature(e, tc);
+		operands.setAttribute("returnType", signature.returnType());
 		operands.setAttribute("contentType", "" + e.getAnnotation(operator.class).content_type());
 		operands.setAttribute("type", "" + e.getAnnotation(operator.class).type());
 
@@ -784,7 +785,7 @@ public class DocProcessor extends ElementProcessor<doc> {
 		if (!isStatic) {
 			final org.w3c.dom.Element operand = document.createElement(XMLElements.OPERAND);
 			operand.setAttribute(XMLElements.ATT_OPERAND_TYPE,
-					tc.getProperType(e.getEnclosingElement().asType().toString()));
+					signature.operandType(arity));
 			operand.setAttribute(XMLElements.ATT_OPERAND_POSITION, "" + arity);
 			arity++;
 			operand.setAttribute(XMLElements.ATT_OPERAND_NAME,
@@ -795,7 +796,7 @@ public class DocProcessor extends ElementProcessor<doc> {
 			final int first_index = args.get(0).asType().toString().contains("IScope") ? 1 : 0;
 			for (int i = first_index; i <= args.size() - 1; i++) {
 				final org.w3c.dom.Element operand = document.createElement(XMLElements.OPERAND);
-				operand.setAttribute(XMLElements.ATT_OPERAND_TYPE, tc.getProperType(args.get(i).asType().toString()));
+				operand.setAttribute(XMLElements.ATT_OPERAND_TYPE, signature.operandType(arity));
 				operand.setAttribute(XMLElements.ATT_OPERAND_POSITION, "" + arity);
 				arity++;
 				operand.setAttribute(XMLElements.ATT_OPERAND_NAME, args.get(i).getSimpleName().toString());
