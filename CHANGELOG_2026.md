@@ -489,6 +489,8 @@ See the [Benchmarking recipe](gama.library/models/Recipes/System/Benchmarking.ga
 
 #### Editor: formatter, online help and code minings
 
+- Iterator signatures in hover documentation, reference menus, templates and generated online
+  documentation omit the internal string argument used to name the iteration variable (#1352).
 - Hover documentation keeps usage notes without code examples separated by plain blank lines,
   rather than displaying empty blue code boxes (#1355).
 - A syntax-aware formatter handles the rewritten grammar's operators, calls, facets, blocks
@@ -1099,8 +1101,10 @@ of `false` should use `group_parameter_sets: false` to preserve their evaluation
 - Batch parameters accept `explore: true` or `explore: false` to explicitly include
   or exclude a parameter from automatic exploration; omitting the facet preserves
   existing inference. A parameter with `init:` and `explore: false` can set a fixed
-  initial value for a global variable. Batch experiment `init` blocks now warn when
-  they reference `simulation`, because exploration creates simulations afterward.
+  initial value for a global variable, including booleans. Explicit `with:` or `from:`
+  plans can still override it. Batch experiment `init` blocks now warn when they
+  reference `simulation`, because exploration creates simulations afterward; see
+  the migration guide for replacing formerly implicit global assignments.
 - Batch experiments resolve a default exploration when no method is declared. Default float
   sweeps include the minimum and booleans can be explored without artificial bounds.
   Exploration plans accept variable references for outputs and explicit parameter sets

@@ -792,7 +792,8 @@ public class DocProcessor extends ElementProcessor<doc> {
 			operands.appendChild(operand);
 		}
 		if (args.size() > 0) {
-			final int first_index = args.get(0).asType().toString().contains("IScope") ? 1 : 0;
+			int first_index = args.get(0).asType().toString().contains("IScope") ? 1 : 0;
+			if (e.getAnnotation(operator.class).iterator()) { first_index++; }
 			for (int i = first_index; i <= args.size() - 1; i++) {
 				final org.w3c.dom.Element operand = document.createElement(XMLElements.OPERAND);
 				operand.setAttribute(XMLElements.ATT_OPERAND_TYPE, tc.getProperType(args.get(i).asType().toString()));

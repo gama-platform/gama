@@ -73,7 +73,7 @@ public class OperatorsReferenceMenu extends GamlReferenceMenu {
 			final Menu name_menu = sub(name);
 			for (final IArtefact.Operator proto : protos) {
 				final Template t = GamlTemplateFactory.from(proto);
-				final MenuItem item = action(name_menu, "(" + proto.getSignature().asPattern(false) + ") -> "
+				final MenuItem item = action(name_menu, "(" + proto.getUserSignature().asPattern(false) + ") -> "
 						+ proto.getReturnType().serializeToGaml(true), new SelectionAdapter() {
 
 							@Override
@@ -125,7 +125,7 @@ public class OperatorsReferenceMenu extends GamlReferenceMenu {
 				for (final OperatorArtefact proto : protos) {
 					final Template t = categories.get(category).get(name).get(proto);
 					final MenuItem item = action(name_menu,
-							"(" + proto.signature.asPattern(false) + ") -> " + proto.returnType.serializeToGaml(true),
+							"(" + proto.getUserSignature().asPattern(false) + ") -> " + proto.returnType.serializeToGaml(true),
 							new SelectionAdapter() {
 
 								@Override

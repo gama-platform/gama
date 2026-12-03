@@ -10,6 +10,7 @@
 package gama.api.compilation.artefacts;
 
 import java.lang.reflect.AnnotatedElement;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
@@ -579,6 +580,16 @@ public interface IArtefact extends IGamlDescription {
 		 * @return
 		 */
 		String documentSignature();
+
+		/**
+		 * Returns the user-facing signature, excluding the compiler-supplied iterator variable name.
+		 *
+		 * @return the visible operand types; the runtime signature remains unchanged
+		 */
+		default Signature getUserSignature() {
+			final Signature signature = getSignature();
+			return isIterator() ? new Signature(Arrays.copyOfRange(signature.list(), 1, signature.size())) : signature;
+		}
 
 		/**
 		 * Documents a compiled call using its operand types, retaining the reference signature when unavailable.

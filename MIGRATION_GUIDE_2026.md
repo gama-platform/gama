@@ -477,7 +477,7 @@ owner (`simulation` or `experiment`), and crossing the boundary requires explici
 
 | Construct inside `experiment` | Default context (`self`) | How to switch or qualify |
 |---|---|---|
-| `experiment` attributes (`init:`, `->`, `update:`), `init`, `reflex` | `experiment` | Use `simulation.attr`, `ask simulation { ... }`, or `ask simulations { ... }` |
+| `experiment` attributes (`init:`, `->`, `update:`), `init`, `reflex` | `experiment` | Use `simulation.attr`, `ask simulation { ... }`, or `ask simulations { ... }` when a simulation exists; batch `init` runs before automatic simulation creation |
 | `action` declared in `experiment` | `experiment` (unless `actions_context: simulation` is set on the experiment) | Add `actions_context: simulation` to the `experiment` header, or use `ask simulation` inside the action |
 | `parameter` | `simulation` (`of: simulation`) | Add `of: experiment` when `var:` targets an `experiment` attribute; inside `on_change:` / `{ ... }`, qualify experiment members with `experiment.` |
 | `user_command` | `simulation` (`of: simulation`) | Add `of: experiment` when the command targets the experiment or iterates over `simulations` |
@@ -669,7 +669,9 @@ Code directly inside an `experiment` (`init`, `reflex`, or attribute initializer
 homonymous built-in attributes such as `step` or `seed`.
 
 **Rule:** Prefix simulation globals with `simulation.` (or wrap multiple statements in
-`ask simulation { ... }`).
+`ask simulation { ... }`) **only when a simulation exists**. Batch experiment `init` runs
+before exploration automatically creates simulations; direct `simulation` references there
+now produce a warning.
 
 *Example — `Flappy Bird.gaml` (reading `step` in an experiment attribute initializer):*
 ```gaml
@@ -693,7 +695,7 @@ experiment batch_abstract mode: batch virtual: true until: (time > end_cycle) {
 
 // After
 experiment batch_abstract mode: batch virtual: true until: (time > end_cycle) {
-    init { simulation.is_batch <- true; }
+    parameter "Batch mode" var: is_batch init: true explore: false;
 }
 
 // Before (TCP Teleportation.gaml)
@@ -720,6 +722,17 @@ experiment start {
     }
 }
 ```
+
+For an ordinary global attribute, a parameter with `init:` and `explore: false` supplies a
+fixed starting value to each simulation before `global init`. Explicit `with:` or `from:`
+exploration plans may still override it. The facet is especially important for boolean
+parameters, which are explored by default. When omitted, existing exploration inference
+remains unchanged; `explore: true` requires `among:` or both `min:` and `max:` except for
+booleans. The facet must be a constant boolean.
+
+This replaces a fixed initial value, not arbitrary experiment behavior. Move per-simulation
+setup or logic depending on simulation state to `global init` or another suitable
+per-simulation behavior, and review its timing rather than converting it automatically.
 
 ---
 

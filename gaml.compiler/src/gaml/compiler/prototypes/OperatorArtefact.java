@@ -15,6 +15,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -296,7 +297,10 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 		}
 		final Signature documentedSignature =
 				operands != null && operands.length == signature.size() ? new Signature(operands) : signature;
-		if (!(support instanceof final Method method)) return documentedSignature.asPattern(false);
+		final String typeOnlySignature = (isIterator
+				? new Signature(Arrays.copyOfRange(documentedSignature.list(), 1, documentedSignature.size()))
+				: documentedSignature).asPattern(false);
+		if (!(support instanceof final Method method)) return typeOnlySignature;
 		final StringBuilder builder = new StringBuilder();
 		int signatureIndex = 0;
 		if (!Modifier.isStatic(method.getModifiers()) && signatureIndex < signature.size()) {
@@ -304,11 +308,15 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 		}
 		for (final Parameter parameter : method.getParameters()) {
 			if (parameter.getType() == IScope.class) { continue; }
-			if (signatureIndex >= signature.size()) return documentedSignature.asPattern(false);
+			if (signatureIndex >= signature.size()) return typeOnlySignature;
+			if (isIterator && signatureIndex == 0) {
+				signatureIndex++;
+				continue;
+			}
 			appendDocumentedOperand(builder, parameter.isNamePresent() ? parameter.getName() : null,
 					documentedSignature.get(signatureIndex++));
 		}
-		return signatureIndex == signature.size() ? builder.toString() : documentedSignature.asPattern(false);
+		return signatureIndex == signature.size() ? builder.toString() : typeOnlySignature;
 	}
 
 	/**
@@ -409,7 +417,7 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 
 	@Override
 	public String serializeToGaml(final boolean includingBuiltIn) {
-		return getName() + "(" + signature.toString() + ")";
+		return getName() + "(" + getUserSignature().toString() + ")";
 	}
 
 	/**
@@ -440,12 +448,13 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 	 */
 	@Override
 	public String getPattern(final boolean withVariables) {
+		final Signature signature = getUserSignature();
 		final int size = signature.size();
 		final String aName = getName();
 		if (isAccumulator()) {
-			final String container = withVariables ? signature.get(1).asPattern() : "container";
+			final String container = withVariables ? signature.get(0).asPattern() : "container";
 			final String initial = withVariables ? "${initial_value}" : "initial_value";
-			return container + " " + aName + " (" + (size == 4 ? initial + ", " : "") + "@ + each)";
+			return container + " " + aName + " (" + (size == 3 ? initial + ", " : "") + "@ + each)";
 		}
 		if (size == 1 || size > 2) {
 			if (ArtefactRegistry.ARTEFACTS_WITHOUT_PARENTHESES.contains(aName))
