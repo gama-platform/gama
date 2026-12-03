@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -104,6 +105,8 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 
 	/** The stop condition. */
 	protected final IExpression stopCondition;
+
+	private final AtomicBoolean cancellationRequested = new AtomicBoolean();
 
 	/** The own scope. */
 	private final IScope ownScope;
@@ -290,6 +293,16 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 		}
 	}
 
+	@Override
+	public boolean isCancellationRequested() {
+		return cancellationRequested.get();
+	}
+
+	@Override
+	public void requestCancellation() {
+		cancellationRequested.set(true);
+	}
+
 	/**
 	 * Method primDie()
 	 *
@@ -317,6 +330,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	@Override
 	public void dispose() {
 		if (dying || dead) return;
+		requestCancellation();
 		dying = true;
 		getSpecies().getArchitecture().abort(ownScope);
 		closeSimulations(!getSpecies().isReloading());

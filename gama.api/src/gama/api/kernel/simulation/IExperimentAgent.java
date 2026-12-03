@@ -297,6 +297,16 @@ public interface IExperimentAgent extends ITopLevelAgent {
 	IPopulation.Simulation getSimulationPopulation();
 
 	/**
+	 * Returns whether cancellation has been requested for this experiment.
+	 */
+	default boolean isCancellationRequested() { return false; }
+
+	/**
+	 * Requests cooperative cancellation of this experiment.
+	 */
+	default void requestCancellation() {}
+
+	/**
 	 * Can step back.
 	 *
 	 * @return true, if successful

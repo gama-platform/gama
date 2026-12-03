@@ -405,6 +405,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 	 * @return true, if successful
 	 */
 	protected FlowStatus loopBody(final IScope scope, final Object currentValue, final Object[] result) {
+		if (scope.interrupted()) return FlowStatus.DISPOSE;
 		scope.push(this);
 		try {
 			// We set it explicitly to the newly created scope
@@ -801,7 +802,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 		@Override
 		public Object runIn(final IScope scope) throws GamaRuntimeException {
 			final Object[] result = new Object[1];
-			while (Cast.asBool(scope, cond.value(scope))) {
+			while (!scope.interrupted() && Cast.asBool(scope, cond.value(scope))) {
 				if (BREAK_STATUSES.contains(loopBody(scope, null, result))) { break; }
 			}
 			return result[0];

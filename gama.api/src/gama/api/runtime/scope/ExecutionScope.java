@@ -585,14 +585,9 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public final boolean interrupted() {
-		return INTERRUPTING_STATUSES.contains(flowStatus);
-
-		/*
-		 * _root_interrupted() ||
-		 */
-		/* _action_halted || _loop_halted || _agent_halted */
-		// flowStatus == FlowStatus.RETURN || flowStatus == FlowStatus.BREAK || flowStatus == FlowStatus.CONTINUE
-		// || flowStatus == FlowStatus.DEATH;
+		if (INTERRUPTING_STATUSES.contains(flowStatus)) return true;
+		final IExperimentAgent experiment = getExperiment();
+		return experiment != null && experiment.isCancellationRequested();
 	}
 
 	@Override

@@ -440,6 +440,7 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 	@Override
 	public void dispose() {
 		if (isBuiltIn()) return;
+		if (agent != null) { agent.requestCancellation(); }
 		GAMA.getPlatformAgent().restorePrefs();
 		// DEBUG.LOG("ExperimentSpecies.dipose BEGIN");
 		// Dec 2015 Addition
