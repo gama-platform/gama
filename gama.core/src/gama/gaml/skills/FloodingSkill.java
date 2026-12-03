@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * SpreadingSkill.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform
+ * FloodingSkill.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -41,14 +41,14 @@ import gama.api.types.matrix.IField;
 import gama.api.types.misc.IContainer;
 
 /**
- * The spreading skill: a "fast bathtub" river flood engine (see {@link SpreadingEngine}). The river stage is either
+ * The flooding skill: a "fast bathtub" river flood engine (see {@link FloodingEngine}). The river stage is either
  * set by the model or derived from a discharge hydrograph through a power-law (Manning) rating curve. Water spreads
  * from the river bank and from the breaches opened in dykes, limited by hydraulic connectivity and by a flood front
  * travelling at a finite celerity.
  *
  * @author Thành Đô Nguyễn
  */
-@doc ("The spreading skill turns an agent (typically the world) into a fast river flood engine working on a DEM field. "
+@doc ("The flooding skill turns an agent (typically the world) into a fast river flood engine working on a DEM field. "
 		+ "The flood is a spread-limited, connectivity-constrained, hysteretic level-pool: the water level L = river_stage + "
 		+ "datum_offset wets every cell that is hydraulically connected to the river at L and that the flood front (travelling "
 		+ "at front_celerity) has reached; cells that get disconnected when the level falls keep their water. Dykes are hard "
@@ -56,132 +56,132 @@ import gama.api.types.misc.IContainer;
 		+ "no breach can cut. The stage can be set directly or "
 		+ "computed from a discharge hydrograph (set_hydrograph) through a power-law rating curve.")
 @vars ({ @variable (
-		name = SpreadingSkill.RIVER_STAGE,
+		name = FloodingSkill.RIVER_STAGE,
 		type = IType.FLOAT,
 		init = "0.0",
-		doc = @doc ("The river stage (m, gauge datum). Computed at each spreading_step from the hydrograph when one is set, otherwise set by the model")),
+		doc = @doc ("The river stage (m, gauge datum). Computed at each flooding_step from the hydrograph when one is set, otherwise set by the model")),
 		@variable (
-				name = SpreadingSkill.DISCHARGE,
+				name = FloodingSkill.DISCHARGE,
 				type = IType.FLOAT,
 				init = "0.0",
 				doc = @doc ("The current river discharge (m3/s) interpolated from the hydrograph (0 when no hydrograph is set)")),
 		@variable (
-				name = SpreadingSkill.DATUM_OFFSET,
+				name = FloodingSkill.DATUM_OFFSET,
 				type = IType.FLOAT,
 				init = "0.0",
 				doc = @doc ("Gauge zero minus DEM zero (m): the water level used by the engine is river_stage + datum_offset")),
 		@variable (
-				name = SpreadingSkill.RIVER_BASEFLOW,
+				name = FloodingSkill.RIVER_BASEFLOW,
 				type = IType.FLOAT,
 				init = "0.0",
 				doc = @doc ("Minimum water depth (m) kept in the river cells, so that a sloping channel stays filled")),
 		@variable (
-				name = SpreadingSkill.FRONT_LIMIT,
+				name = FloodingSkill.FRONT_LIMIT,
 				type = IType.BOOL,
 				init = "true",
 				doc = @doc ("Whether the spreading is limited by the flood front. If false, the engine is a pure connected level-pool")),
 		@variable (
-				name = SpreadingSkill.FRONT_CELERITY,
+				name = FloodingSkill.FRONT_CELERITY,
 				type = IType.FLOAT,
 				init = "0.05",
 				doc = @doc ("Speed (m/s) at which the flood front advances from the river bank and from the breaches")),
 		@variable (
-				name = SpreadingSkill.FLOOD_THRESHOLD,
+				name = FloodingSkill.FLOOD_THRESHOLD,
 				type = IType.FLOAT,
 				init = "0.05",
 				doc = @doc ("Depth (m) above the initial water depth from which a cell is counted as flooded")),
 		@variable (
-				name = SpreadingSkill.RATING_EXPONENT,
+				name = FloodingSkill.RATING_EXPONENT,
 				type = IType.FLOAT,
 				init = "0.6",
 				doc = @doc ("Exponent of the rating curve: stage grows like discharge^exponent (0.6 for Manning)")),
 		@variable (
-				name = SpreadingSkill.BASE_STAGE,
+				name = FloodingSkill.BASE_STAGE,
 				type = IType.FLOAT,
 				init = "0.0",
 				doc = @doc ("Stage (m) at the lowest discharge of the hydrograph")),
 		@variable (
-				name = SpreadingSkill.PEAK_STAGE,
+				name = FloodingSkill.PEAK_STAGE,
 				type = IType.FLOAT,
 				init = "1.0",
 				doc = @doc ("Stage (m) at the highest discharge of the hydrograph")),
 		@variable (
-				name = SpreadingSkill.CLAMP_RATING,
+				name = FloodingSkill.CLAMP_RATING,
 				type = IType.BOOL,
 				init = "true",
 				doc = @doc ("Whether the rating curve is clamped between base_stage and peak_stage. If false, a discharge above the recorded maximum raises the stage above peak_stage (up to stage_cap)")),
 		@variable (
-				name = SpreadingSkill.STAGE_CAP,
+				name = FloodingSkill.STAGE_CAP,
 				type = IType.FLOAT,
 				init = "#infinity",
 				doc = @doc ("Hard ceiling (m) on the stage computed from the hydrograph")),
 		@variable (
-				name = SpreadingSkill.WATER_LEVEL,
+				name = FloodingSkill.WATER_LEVEL,
 				type = IType.FLOAT,
 				doc = @doc ("Read-only. The water level L = river_stage + datum_offset used at the last step")),
 		@variable (
-				name = SpreadingSkill.FLOODED_AREA,
+				name = FloodingSkill.FLOODED_AREA,
 				type = IType.FLOAT,
 				doc = @doc ("Read-only. Area (m2) of the cells flooded above flood_threshold at the last step")),
 		@variable (
-				name = SpreadingSkill.PEAK_FLOODED_AREA,
+				name = FloodingSkill.PEAK_FLOODED_AREA,
 				type = IType.FLOAT,
 				doc = @doc ("Read-only. Largest flooded_area (m2) since the initialization")),
 		@variable (
-				name = SpreadingSkill.FLOOD_VOLUME,
+				name = FloodingSkill.FLOOD_VOLUME,
 				type = IType.FLOAT,
 				doc = @doc ("Read-only. Volume (m3) of water above the initial depth in the flooded cells")),
 		@variable (
-				name = SpreadingSkill.MAX_WATER_DEPTH,
+				name = FloodingSkill.MAX_WATER_DEPTH,
 				type = IType.FLOAT,
 				doc = @doc ("Read-only. Largest water depth (m) among the cells flooded at the last step (river excluded)")),
 		@variable (
-				name = SpreadingSkill.FLOODABLE_CELLS,
+				name = FloodingSkill.FLOODABLE_CELLS,
 				type = IType.INT,
 				doc = @doc ("Read-only. Number of cells the water can reach at some level (through the river bank or an open breach)")),
 		@variable (
-				name = SpreadingSkill.BREACHES_OPEN,
+				name = FloodingSkill.BREACHES_OPEN,
 				type = IType.INT,
 				doc = @doc ("Read-only. Number of breaches opened so far")),
 		@variable (
-				name = SpreadingSkill.FRONT_REACH,
+				name = FloodingSkill.FRONT_REACH,
 				type = IType.FLOAT,
 				doc = @doc ("Read-only. Distance (m) travelled by the flood front since the initialization (-1 when front_limit is false)")),
 		@variable (
-				name = SpreadingSkill.WATER_DEPTH,
+				name = FloodingSkill.WATER_DEPTH,
 				type = IType.FIELD,
 				doc = @doc ("Read-only. Water depth (m) of every cell, river channel included")),
 		@variable (
-				name = SpreadingSkill.FLOOD_DEPTH,
+				name = FloodingSkill.FLOOD_DEPTH,
 				type = IType.FIELD,
 				doc = @doc ("Read-only. Water depth (m) above the initial depth of every cell")),
 		@variable (
-				name = SpreadingSkill.PEAK_DEPTH,
+				name = FloodingSkill.PEAK_DEPTH,
 				type = IType.FIELD,
 				doc = @doc ("Read-only. Largest water depth (m) reached by every flooded cell")),
 		@variable (
-				name = SpreadingSkill.ARRIVAL_TIME,
+				name = FloodingSkill.ARRIVAL_TIME,
 				type = IType.FIELD,
 				doc = @doc ("Read-only. Hours since the initialization at which every cell was first flooded (-1 if never)")),
 		@variable (
-				name = SpreadingSkill.SPILL_LEVEL,
+				name = FloodingSkill.SPILL_LEVEL,
 				type = IType.FIELD,
 				doc = @doc ("Read-only. Lowest water level (m) at which every cell connects to the river (no data when unreachable)")),
 		@variable (
-				name = SpreadingSkill.FRONT_ARRIVAL,
+				name = FloodingSkill.FRONT_ARRIVAL,
 				type = IType.FIELD,
 				doc = @doc ("Read-only. Seconds since the initialization at which the flood front reaches every cell (no data when unreachable)")),
 		@variable (
-				name = SpreadingSkill.DEPTH_RASTER,
+				name = FloodingSkill.DEPTH_RASTER,
 				type = IType.FIELD,
 				doc = @doc ("Read-only. Raster ready to be saved as a GeoTIFF: channel depth on river cells, water depth on flooded cells, 0 on dry cells and -9999 on no-data cells")) })
 @skill (
-		name = SpreadingSkill.SKILL_NAME,
+		name = FloodingSkill.SKILL_NAME,
 		concept = { IConcept.SKILL, IConcept.HYDROLOGY, IConcept.DEM, IConcept.RASTER })
-public class SpreadingSkill extends Skill {
+public class FloodingSkill extends Skill {
 
 	/** The skill name. */
-	public static final String SKILL_NAME = "spreading";
+	public static final String SKILL_NAME = "flooding";
 
 	/** The parameters. */
 	public static final String RIVER_STAGE = "river_stage";
@@ -217,8 +217,8 @@ public class SpreadingSkill extends Skill {
 	public static final String DEPTH_RASTER = "depth_raster";
 
 	/** The hidden attributes holding the engine and the hydrograph of each agent. */
-	private static final String STATE = "%%spreading_state%%";
-	private static final String HYDROGRAPH = "%%spreading_hydrograph%%";
+	private static final String STATE = "%%flooding_state%%";
+	private static final String HYDROGRAPH = "%%flooding_hydrograph%%";
 
 	/**
 	 * The engine of an agent and the fields wrapping its arrays (no copy: they always show the current values).
@@ -226,7 +226,7 @@ public class SpreadingSkill extends Skill {
 	static final class State {
 
 		/** The engine. */
-		final SpreadingEngine engine;
+		final FloodingEngine engine;
 
 		/** The simulation time (s) at which the engine was initialized. */
 		final double startTime;
@@ -237,22 +237,22 @@ public class SpreadingSkill extends Skill {
 		/**
 		 * Instantiates a new state.
 		 */
-		State(final IScope scope, final SpreadingEngine e, final double startTime) {
+		State(final IScope scope, final FloodingEngine e, final double startTime) {
 			this.engine = e;
 			this.startTime = startTime;
 			waterDepth = wrap(scope, e, e.h, IField.NO_NO_DATA);
 			floodDepth = wrap(scope, e, e.floodDepth, IField.NO_NO_DATA);
 			peakDepth = wrap(scope, e, e.peakDepth, IField.NO_NO_DATA);
 			arrivalTime = wrap(scope, e, e.arrivalHours, IField.NO_NO_DATA);
-			spillLevel = wrap(scope, e, e.spill, SpreadingEngine.UNREACHABLE);
-			frontArrival = wrap(scope, e, e.frontArrival, SpreadingEngine.UNREACHABLE);
-			depthRaster = wrap(scope, e, e.depthRaster, SpreadingEngine.RASTER_NO_DATA);
+			spillLevel = wrap(scope, e, e.spill, FloodingEngine.UNREACHABLE);
+			frontArrival = wrap(scope, e, e.frontArrival, FloodingEngine.UNREACHABLE);
+			depthRaster = wrap(scope, e, e.depthRaster, FloodingEngine.RASTER_NO_DATA);
 		}
 
 		/**
 		 * Wraps an array of the engine in a field.
 		 */
-		private static IField wrap(final IScope scope, final SpreadingEngine e, final double[] data,
+		private static IField wrap(final IScope scope, final FloodingEngine e, final double[] data,
 				final double noData) {
 			return GamaMatrixFactory.createField(scope, e.cols, e.rows, data, noData);
 		}
@@ -306,7 +306,7 @@ public class SpreadingSkill extends Skill {
 	 * @return true
 	 */
 	@action (
-			name = "initialize_spreading",
+			name = "initialize_flooding",
 			args = { @arg (
 					name = "dem",
 					type = IType.FIELD,
@@ -338,19 +338,19 @@ public class SpreadingSkill extends Skill {
 							optional = true,
 							doc = @doc ("Initial depth (m) of the lakes (default: 0.5)")) },
 			doc = @doc (
-					value = "Builds the flood engine on the DEM: fills single-cell pits, rasterizes the river, the dykes, the buildings and the lakes, and computes the connectivity and flood-front fields. Must be called before spreading_step.",
+					value = "Builds the flood engine on the DEM: fills single-cell pits, rasterizes the river, the dykes, the buildings and the lakes, and computes the connectivity and flood-front fields. Must be called before flooding_step.",
 					returns = "true",
 					examples = { @example (
-							value = "do initialize_spreading dem: field(dem_file) rivers: river_file dykes: dyke buildings: building;",
+							value = "do initialize_flooding dem: field(dem_file) rivers: river_file dykes: dyke buildings: building;",
 							isExecutable = false) }))
-	public Boolean initializeSpreading(final IScope scope) throws GamaRuntimeException {
+	public Boolean initializeFlooding(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		final IField dem = (IField) scope.getArg("dem", IType.FIELD);
-		if (dem == null) throw GamaRuntimeException.error("initialize_spreading: the DEM is nil", scope);
+		if (dem == null) throw GamaRuntimeException.error("initialize_flooding: the DEM is nil", scope);
 		final int cols = dem.getCols(scope);
 		final int rows = dem.getRows(scope);
 		final Envelope world = scope.getSimulation().getGeometry().getInnerGeometry().getEnvelopeInternal();
-		final SpreadingEngine engine = new SpreadingEngine(cols, rows, dem.getMatrix(), dem.getNoData(scope),
+		final FloodingEngine engine = new FloodingEngine(cols, rows, dem.getMatrix(), dem.getNoData(scope),
 				world.getMinX(), world.getMinY(), world.getWidth() / cols, world.getHeight() / rows);
 		for (final Geometry g : geometries(scope, scope.getArg("dykes", IType.NONE))) { engine.addDyke(g); }
 		for (final Geometry g : geometries(scope, scope.getArg("rivers", IType.NONE))) { engine.addRiver(g); }
@@ -386,7 +386,7 @@ public class SpreadingSkill extends Skill {
 							optional = false,
 							doc = @doc ("The discharges (m3/s), one per date")) },
 			doc = @doc (
-					value = "Sets the discharge time series that drives the river stage: from now on, at each spreading_step, the discharge is interpolated in time and turned into a stage by the rating curve (anchored on base_stage at the lowest discharge and peak_stage at the highest one). Empty lists remove the hydrograph, the stage is then set by the model.",
+					value = "Sets the discharge time series that drives the river stage: from now on, at each flooding_step, the discharge is interpolated in time and turned into a stage by the rating curve (anchored on base_stage at the lowest discharge and peak_stage at the highest one). Empty lists remove the hydrograph, the stage is then set by the model.",
 					returns = "true",
 					examples = { @example (
 							value = "do set_hydrograph dates: q_dates discharges: q_values;",
@@ -461,7 +461,7 @@ public class SpreadingSkill extends Skill {
 							optional = true,
 							doc = @doc ("Half-width (m) of the corridor cut through the embankment around the dyke (default: 60)")) },
 			doc = @doc (
-					value = "Opens a breach: a corridor is cut through the dyke down to an invert just above the lowest ground around it. The buildings in the corridor stay intact. Water can cross the corridor from now on; the fields are recomputed at the next spreading_step.",
+					value = "Opens a breach: a corridor is cut through the dyke down to an invert just above the lowest ground around it. The buildings in the corridor stay intact. Water can cross the corridor from now on; the fields are recomputed at the next flooding_step.",
 					returns = "the number of cells cut",
 					examples = { @example (
 							value = "int cut <- open_breach(dyke: shape, cut_halfwidth: 60.0);",
@@ -483,14 +483,14 @@ public class SpreadingSkill extends Skill {
 	 * @return true
 	 */
 	@action (
-			name = "spreading_step",
+			name = "flooding_step",
 			doc = @doc (
 					value = "Executes one step of the flood: updates the stage from the hydrograph (if any), recomputes the fields if a breach opened or front_celerity changed, holds the river at the water level, wets the connected cells reached by the front and updates the indicators.",
 					returns = "true",
 					examples = { @example (
-							value = "reflex flood { do spreading_step; }",
+							value = "reflex flood { do flooding_step; }",
 							isExecutable = false) }))
-	public Boolean spreadingStep(final IScope scope) throws GamaRuntimeException {
+	public Boolean floodingStep(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		final State state = state(scope);
 		final double stage = updateStage(scope, agent);
@@ -626,7 +626,7 @@ public class SpreadingSkill extends Skill {
 	private State state(final IScope scope) {
 		final State s = state(getCurrentAgent(scope));
 		if (s == null) throw GamaRuntimeException
-				.error("The spreading engine is not initialized: call initialize_spreading first", scope);
+				.error("The flooding engine is not initialized: call initialize_flooding first", scope);
 		return s;
 	}
 

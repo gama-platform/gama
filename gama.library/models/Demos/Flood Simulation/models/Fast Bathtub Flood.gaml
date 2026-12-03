@@ -1,7 +1,7 @@
 /**
 * Name: Fast Bathtub Flood
 * Author: Thành Đô Nguyễn
-* Description: A river flood driven by a discharge hydrograph, with dyke breaches, computed by the 'spreading' skill.
+* Description: A river flood driven by a discharge hydrograph, with dyke breaches, computed by the 'flooding' skill.
 *   The world is the flood engine: it holds the Red River at a stage computed from the 1926 discharge record through
 *   a power-law rating curve, and wets every cell that is hydraulically connected to the river at that level and that
 *   the flood front (advancing at front_celerity) has reached. Dykes are hard barriers until they break on the dates
@@ -13,7 +13,7 @@
 */
 model FastBathtubFlood
 
-global skills: [spreading] {
+global skills: [flooding] {
 
 	// ------------------------------------------------------------------ inputs
 	file dem_file <- grid_file("../includes/mnt50.asc");
@@ -29,7 +29,7 @@ global skills: [spreading] {
 	date end_date <- date("1926-08-08 00:00:00");
 	float step <- 1 #h;
 
-	// ------------------------------------------------------------------ parameters of the spreading skill
+	// ------------------------------------------------------------------ parameters of the flooding skill
 	// discharge -> stage: the lowest recorded discharge gives base_stage, the highest one peak_stage
 	float base_stage <- 1.0;
 	float peak_stage <- 6.0;
@@ -58,7 +58,7 @@ global skills: [spreading] {
 			q_values <+ float(r[1]);
 		}
 		do set_hydrograph dates: q_dates discharges: q_values;
-		do initialize_spreading dem: terrain rivers: river_file dykes: dyke;
+		do initialize_flooding dem: terrain rivers: river_file dykes: dyke;
 		write "Flood engine ready: " + floodable_cells + " cells reachable from the river before any breach";
 	}
 
@@ -68,7 +68,7 @@ global skills: [spreading] {
 			d.opened <- true;
 			write "" + current_date + ": breach opened (" + cut + " cells cut)";
 		}
-		do spreading_step;
+		do flooding_step;
 		ask building {
 			depth <- flood_depth[location];
 		}

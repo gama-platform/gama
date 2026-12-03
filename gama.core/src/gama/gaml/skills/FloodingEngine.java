@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * SpreadingEngine.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform
+ * FloodingEngine.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -19,7 +19,7 @@ import org.locationtech.jts.geom.prep.PreparedGeometry;
 import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
 
 /**
- * The "fast bathtub" flood engine used by {@link SpreadingSkill}: a spread-limited, connectivity-constrained,
+ * The "fast bathtub" flood engine used by {@link FloodingSkill}: a spread-limited, connectivity-constrained,
  * hysteretic level-pool on a regular raster. It only depends on JTS, so it can be exercised outside of a simulation.
  *
  * <p>
@@ -41,7 +41,7 @@ import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
  * passed to the engine must be expressed in the same coordinate system as the raster (the GAMA world).
  * </p>
  */
-public class SpreadingEngine {
+public class FloodingEngine {
 
 	/** Value of the spill level / front fields for cells that the river can never reach. */
 	public static final double UNREACHABLE = 1e9;
@@ -121,7 +121,7 @@ public class SpreadingEngine {
 	 * @param cellH
 	 *            the height of a cell
 	 */
-	public SpreadingEngine(final int cols, final int rows, final double[] dem, final double demNoData,
+	public FloodingEngine(final int cols, final int rows, final double[] dem, final double demNoData,
 			final double originX, final double originY, final double cellW, final double cellH) {
 		this.cols = cols;
 		this.rows = rows;
