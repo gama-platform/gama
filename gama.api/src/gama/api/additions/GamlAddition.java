@@ -107,13 +107,19 @@ public abstract class GamlAddition implements IGamlDescription {
 				if (s != null && !s.isEmpty()) { documentation.append(s).append("<br/>"); }
 				usage[] usages = d.usages();
 				for (usage u : usages) {
-					documentation.append(u.value()).append("<br/><pre>");
+					documentation.append(u.value()).append("<br/>");
+					boolean hasExamples = false;
 					for (example e : u.examples()) {
 						s = e.value();
-						if (s != null && !s.isEmpty()) { documentation.append("<t/>&#x09;").append(s).append("<br/>"); }
+						if (s != null && !s.isBlank()) {
+							if (!hasExamples) {
+								documentation.append("<pre>");
+								hasExamples = true;
+							}
+							documentation.append("<t/>&#x09;").append(s).append("<br/>");
+						}
 					}
-					documentation.append("</pre>");
-
+					documentation.append(hasExamples ? "</pre>" : "<br/>");
 				}
 				s = d.deprecated();
 				if (s != null && !s.isEmpty()) {
