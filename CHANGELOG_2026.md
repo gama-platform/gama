@@ -489,6 +489,8 @@ See the [Benchmarking recipe](gama.library/models/Recipes/System/Benchmarking.ga
 
 #### Editor: formatter, online help and code minings
 
+- Hover documentation keeps usage notes without code examples separated by plain blank lines,
+  rather than displaying empty blue code boxes (#1355).
 - A syntax-aware formatter handles the rewritten grammar's operators, calls, facets, blocks
   and comments. Editor reconciliation/documentation rejects obsolete work, and launching a model
   no longer leaves ghost diagnostics from temporary build/import validation
@@ -1094,6 +1096,11 @@ of `false` should use `group_parameter_sets: false` to preserve their evaluation
 
 #### Simulation lifecycle, scheduling and batch execution
 
+- Batch parameters accept `explore: true` or `explore: false` to explicitly include
+  or exclude a parameter from automatic exploration; omitting the facet preserves
+  existing inference. A parameter with `init:` and `explore: false` can set a fixed
+  initial value for a global variable. Batch experiment `init` blocks now warn when
+  they reference `simulation`, because exploration creates simulations afterward.
 - Batch experiments resolve a default exploration when no method is declared. Default float
   sweeps include the minimum and booleans can be explored without artificial bounds.
   Exploration plans accept variable references for outputs and explicit parameter sets

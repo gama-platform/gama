@@ -1540,6 +1540,12 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 			return null;
 		}
 
+		if (IKeyword.SIMULATION.equals(varName) && isBatchExperimentInit(context.getContext())) {
+			context.getContext().warning(
+					"No simulation is available during batch experiment initialization: this init block runs before exploration creates simulations. Use a parameter with init: and explore: false to set a global variable's initial value.",
+					IGamlIssue.WRONG_CONTEXT, object);
+		}
+
 		final IExpression specialVar = resolveSpecialVariable(varName, object);
 		if (specialVar != null) return specialVar;
 
@@ -1563,6 +1569,16 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 		}
 
 		return resolveOtherReferences(varName, object, ctx);
+	}
+
+	private boolean isBatchExperimentInit(final IDescription description) {
+		for (IDescription current = description; current != null; current = current.getEnclosingDescription()) {
+			if (IKeyword.INIT.equals(current.getKeyword())) {
+				final IDescription owner = current.getEnclosingDescription();
+				return owner instanceof IExperimentDescription experiment && experiment.isBatch();
+			}
+		}
+		return false;
 	}
 
 	/**

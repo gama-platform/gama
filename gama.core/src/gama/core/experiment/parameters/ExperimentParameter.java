@@ -204,7 +204,12 @@ import gama.core.experiment.parameters.ExperimentParameter.ExperimentParameterVa
 						name = IKeyword.AMONG,
 						type = IType.LIST,
 						optional = true,
-						doc = @doc ("the list of possible values that this parameter can take")) },
+						doc = @doc ("the list of possible values that this parameter can take")),
+				@facet (
+						name = "explore",
+						type = IType.BOOL,
+						optional = true,
+						doc = @doc ("Whether this parameter is included in batch exploration. By default, the current inference is preserved: booleans and parameters with among:, or both min: and max:, are explored.")) },
 		omissible = IKeyword.NAME)
 @symbol (
 		name = { IKeyword.PARAMETER },
@@ -218,7 +223,12 @@ import gama.core.experiment.parameters.ExperimentParameter.ExperimentParameterVa
 @doc (
 		value = """
 				The parameter statement specifies which global or experiment attributes can change between batch simulations \
-				or through the GUI. of: simulation (the default) selects the model context; of: experiment selects the \
+				or through the GUI. In batch experiments, explore: true or explore: false explicitly includes or excludes \
+				a parameter from automatic exploration; without it, the existing behavior is preserved. explore: true requires \
+				a value domain (among:, or both min: and max:) except for booleans. A fixed parameter can set a global \
+				variable's initial value with init:. This facet does not restrict values supplied by explicit with: or from: \
+				exploration plans. For example: `parameter "Initial value" var: count init: 10 explore: false;`. \
+				of: simulation (the default) selects the model context; of: experiment selects the \
 				experiment context, including for names shared by both owners such as seed. Before a simulation is selected, expressions use configured parameter \
 				values and the initial values of other globals, never values borrowed from a running simulation; self and world \
 				are unavailable in that configuration context. Dynamic bounds and display facets use the selected simulation \
@@ -235,6 +245,9 @@ import gama.core.experiment.parameters.ExperimentParameter.ExperimentParameterVa
 								isExecutable = false),
 								@example (
 										value = "parameter 'Value of titi:' var: titi min: 1 max: 100 step: 2; ",
+										isExecutable = false),
+								@example (
+										value = "parameter 'Initial value' var: flag init: true explore: false;",
 										isExecutable = false) }),
 				@usage (
 						value = "The unit: facet changes how a value is displayed, never the value itself. A numeric unit converts float values (stored in GAMA's base units) before display, while a string that is not a numeric expression is a simple label:",
@@ -255,6 +268,8 @@ import gama.core.experiment.parameters.ExperimentParameter.ExperimentParameterVa
 										isExecutable = false) }), })
 @SuppressWarnings ({ "rawtypes" })
 public class ExperimentParameter extends Symbol implements IParameter.Batch {
+
+	private static final String EXPLORE = "explore";
 
 	/**
 	 * The Class ExperimentParameterValidator.
@@ -282,6 +297,26 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 				vd.info("This parameter will not be explored as " + varName
 						+ " is an attribute of the experiment. Only attributes of the model/simulation, defined in 'global', can be explored by batch experiments.",
 						IGamlIssue.WRONG_CONTEXT);
+			}
+			final IExpression explore = vd.getFacetExpr(EXPLORE);
+			if (explore != null) {
+				if (!ed.isBatch()) {
+					vd.warning("The explore: facet only applies to batch experiments.", IGamlIssue.WRONG_CONTEXT,
+							EXPLORE);
+				}
+				if (!explore.isConst()) {
+					vd.error("The explore: facet must be a constant boolean.", IGamlIssue.WRONG_TYPE, EXPLORE);
+				} else if (ed.isBatch() && Cast.asBool(null, explore.value(null))) {
+					if (targetedGlobalVar != null && targetedGlobalVar.isDefinedInExperiment()) {
+						vd.error("Batch exploration can only vary model/global attributes, not experiment attributes.",
+								IGamlIssue.WRONG_CONTEXT, EXPLORE);
+					} else if (targetedGlobalVar != null && targetedGlobalVar.getGamlType().id() != IType.BOOL
+							&& !vd.hasFacet(IKeyword.AMONG)
+							&& !(vd.hasFacet(IKeyword.MIN) && vd.hasFacet(IKeyword.MAX))) {
+						vd.error("explore: true requires among:, or both min: and max:, to define the parameter values.",
+								IGamlIssue.MISSING_FACET, EXPLORE);
+					}
+				}
 			}
 		}
 	}
@@ -1040,6 +1075,8 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 
 	@Override
 	public boolean canBeExplored() {
+		final IExpression explore = getFacet(EXPLORE);
+		if (explore != null && explore.isConst()) { return Cast.asBool(null, explore.value(null)); }
 		return type == Types.BOOL || among != null || min != null && max != null;
 	}
 
