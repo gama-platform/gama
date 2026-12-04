@@ -33,10 +33,6 @@
                name="appName"
                value="Gama">
          </property>
-         <property
-               name="preferenceCustomization"
-               value="plugin_customization.ini">
-         </property>
       </product>
    </extension>
 
