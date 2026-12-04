@@ -910,7 +910,7 @@ public class SpeciesDescription extends TypeDescription implements ISpeciesDescr
 	public IGamlDocumentation getDocumentation() {
 		final IGamlDocumentation result = new GamlRegularDocumentation();
 		documentThis(result);
-		result.append("<hr/>").append(getArtefact().getDocumentation().toString());
+		result.append("<hr/>").append(getArtefact().getDocumentation(getKeyword()).toString());
 		return result;
 	}
 

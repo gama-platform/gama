@@ -351,7 +351,7 @@ public class VariableDescription extends SymbolDescription implements IVariableD
 		if (isBuiltIn()) return new GamlConstantDocumentation(doc == null ? "Not yet documented" : doc);
 		StringBuilder s = new StringBuilder();
 		if (doc != null) { s.append(doc).append("<br/>"); }
-		IGamlDocumentation result = new GamlRegularDocumentation(s).append(getArtefact().getDocumentation().toString());
+		IGamlDocumentation result = new GamlRegularDocumentation(s).append(getArtefact().getDocumentation(getKeyword()).toString());
 		result.append("<hr/>").append("<b><p>").append(getGamlType().getTitle()).append("</p></b>").append("<br/>")
 				.append(getGamlType().getDocumentation().toString());
 		return result;
