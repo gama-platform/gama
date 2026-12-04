@@ -92,8 +92,9 @@
  * Parent, Mirrors or Parallel. Documentation is kept in the conventional model header comment
  * (Name, description lines, Author, Tags) through ModelDocumentation, so it is read back when editing
  * again. NewModelWizard hosts the same form via createForm/FormHost as the New Model File wizard;
- * the location is editable only there. That Eclipse-owned wizard retains the native Cancel/Finish footer without
- * a separate page-level Validate button; Finish performs validation before creating the file.
+ * the location is editable only there. The file name comes first and supplies the model's default identifier.
+ * That Eclipse-owned wizard retains the native Cancel/Finish footer without a separate page-level Validate button;
+ * Finish performs validation before creating the file.
  * Edit on a global declaration in the GAML editor opens the
  * form with a read-only location and header-only changes (model name, global facets, documentation);
  * attributes, init and other global contents stay unchanged.

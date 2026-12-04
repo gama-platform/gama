@@ -250,6 +250,12 @@ public class NewModelWizard extends Wizard implements INewWizard {
 
 				@Override
 				protected String locationError(final ModelLocation proposed) { return locationProblem(root(), proposed); }
+
+				@Override
+				protected String modelNameFor(final String fileName) {
+					String name = super.modelNameFor(fileName);
+					return source.acceptsModelName(name) ? name : "_" + name;
+				}
 			};
 			form.setCreationMode(true);
 			form.createForm(modelControl, new SpeciesWizard.FormHost() {
@@ -290,7 +296,7 @@ public class NewModelWizard extends Wizard implements INewWizard {
 				@Override
 				public void widgetSelected(final SelectionEvent event) {
 					refreshCompleteness();
-					focusName();
+					focusFileName();
 				}
 			});
 			tabs.setSelection(modelTab);
@@ -301,14 +307,14 @@ public class NewModelWizard extends Wizard implements INewWizard {
 		@Override
 		public void setVisible(final boolean visible) {
 			super.setVisible(visible);
-			if (visible) focusName();
+			if (visible) focusFileName();
 		}
 
-		private void focusName() {
+		private void focusFileName() {
 			if (isExperimentSelected()) {
-				if (experimentPage != null) experimentPage.focusName();
+				if (experimentPage != null) experimentPage.focusFileName();
 			} else if (form != null) {
-				form.focusName();
+				form.focusFileName();
 			}
 		}
 
@@ -467,7 +473,7 @@ public class NewModelWizard extends Wizard implements INewWizard {
 			private String modelPath() { return modelText.getText().trim(); }
 			private String experimentType() { return type; }
 
-			private void focusName() {
+			private void focusFileName() {
 				if (fileText != null && !fileText.isDisposed()) {
 					fileText.setFocus();
 					fileText.selectAll();

@@ -85,6 +85,10 @@ public final class ModelSource {
 
 	public SpeciesWizardContext context() { return SpeciesWizardContext.builtIns(); }
 
+	boolean acceptsModelName(final String name) {
+		return !parser.parse(new StringReader("model " + name)).hasSyntaxErrors();
+	}
+
 	public String validationError(final SpeciesDraft draft) {
 		String error = draft.validationError();
 		if (error != null) return error.startsWith("Species name") ? "Model name must be a GAML identifier." : error;

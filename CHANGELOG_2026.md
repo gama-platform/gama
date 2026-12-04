@@ -34,8 +34,8 @@ Each spelling is listed once; existing operators that only gained overloads are 
   `load_sql`, `load_table`, `pivot`, `pretty_print`, `remove_empty`, `save_table`,
   `select_columns`.
 - **Matrices, geometry and colors:** `convolution`, `convolve`, `horizontal_flip`, `ifelse`,
-  `native_identity`, `rotation_matrix`, `scale_matrix`, `shift`, `vertical_flip`,
-  `vintage_colors`.
+  `native_identity`, `replace_column`, `replace_row`, `rotation_matrix`, `scale_matrix`,
+  `shift`, `vertical_flip`, `vintage_colors`.
 - **Statistics:** `anova`, `glm`, `hsic`, `hsic_p_value`, `morris_analysis`, `multi_anova`,
   `power_test`, `rolling_se`, `rolling_vc`, `sobol_analysis`, `spearman_correlation`,
   `stochanalysis`.
@@ -364,6 +364,10 @@ Editor templates and accumulator hover documentation accompany dedicated
 
 #### GAML: string, container and numeric correctness
 
+- Matrices and fields gain `replace_row(m, index, values)` and `replace_column(m, index, values)`,
+  which return a copy of `m` with one full row or column replaced (zero-based index; the list
+  must have one value per column, respectively per row; values are converted to the matrix
+  element type). `row_at`/`column_at` still return independent lists (#1358).
 - Lists, matrices and fields gain `slice` with **inclusive** endpoints, negative indices and
   optional forward/reverse steps. `sublist` selects ordered explicit indices, including repeated
   indices; `submatrix` supports range or explicit column/row selections. This differs from
@@ -628,6 +632,11 @@ The global and navigator **New** menus now offer one **GAML file** wizard instea
 experiment entries. Its **Model** tab opens by default; a **Standalone experiment** tab creates an
 experiment-only `.gaml` file, with optional model import and GUI or headless type selection. The separate
 test-experiment wizard remains available.
+
+Wizard icons in the **New** menus and wizard selection dialogs now follow the active light or dark theme.
+
+The **Model** tab opens with **File name** as the first field and its text selected. The wizard derives a
+GAML identifier from the file name until you edit **Model name** yourself (#1357).
 
 New model and experiment files, including test templates and editor experiment snippets, use `mode:`
 instead of the deprecated experiment `type:` facet (#1344).

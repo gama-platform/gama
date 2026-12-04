@@ -64,6 +64,7 @@ public class SpeciesWizard extends DeclarationWizard<SpeciesDraft> {
 	private SpeciesDraft result;
 	private AttributeTable attributes;
 	private String contextError;
+	private String suggestedModelName;
 	private boolean ready;
 
 	public SpeciesWizard(final Shell shell, final SpeciesDraft draft, final Function<SpeciesDraft, String> validator) {
@@ -249,38 +250,65 @@ public class SpeciesWizard extends DeclarationWizard<SpeciesDraft> {
 	}
 
 	private void createModelHeader(final Composite form) {
+		Text file = location != null && locationEditable ? createModelLocation(form) : null;
 		Composite basic = WizardWidgets.row(form, 2, "Identity");
-		String modelName = original.name().isBlank() && location != null ? modelNameFor(location.fileName()) : original.name();
-		Text name = WizardWidgets.textField(basic, "Name", modelName, explanation("Model name"),
+		String modelName = original.name();
+		if (modelName.isBlank() && location != null) {
+			modelName = modelNameFor(location.fileName());
+			if (file != null) suggestedModelName = modelName;
+		}
+		Text name = WizardWidgets.textField(basic, file == null ? "Name" : "Model name", modelName, explanation("Model name"),
 				"species.field", "Model name", 180);
 		header.put("name", name);
-		if (location != null) {
-			Composite place = composite(form, 5);
-			place.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-			field(place, "Container", location.container(), null);
-			Text container = (Text) header.get("container");
-			container.setEditable(locationEditable);
-			Button browse = action(place, "Browse...", "Select the workspace folder that will contain the model file.");
-			browse.setVisible(locationEditable);
-			((GridData) browse.getLayoutData()).exclude = !locationEditable;
-			if (!locationEditable) ((GridData) container.getLayoutData()).horizontalSpan = 2;
-			browse.addListener(SWT.Selection, event -> {
-				String selected = browseContainer(container.getText());
-				if (selected != null) container.setText(selected);
-			});
-			field(place, "File name", location.fileName(), null);
-			Text file = (Text) header.get("file name");
-			file.setEditable(locationEditable);
-			if (locationEditable) name.addModifyListener(event -> file.setText(name.getText().trim() + ".gaml"));
-		}
-		name.addModifyListener(event -> changed());
+		if (location != null && file == null) createModelLocation(form);
+		name.addModifyListener(event -> {
+			// A manual name no longer follows subsequent file name edits.
+			if (!name.getText().equals(suggestedModelName)) suggestedModelName = null;
+			changed();
+		});
+		if (file != null) file.addModifyListener(event -> {
+			if (suggestedModelName != null) {
+				suggestedModelName = modelNameFor(file.getText());
+				if (!suggestedModelName.equals(name.getText())) {
+					name.setText(suggestedModelName);
+					return;
+				}
+			}
+			validateDraft();
+		});
 	}
 
-	/** Model identifier derived from a file name, as the former New Model File wizard did. */
-	static String modelNameFor(final String fileName) {
-		String base = fileName.endsWith(".gaml") ? fileName.substring(0, fileName.length() - 5) : fileName;
+	private Text createModelLocation(final Composite form) {
+		Composite place = WizardWidgets.row(form, 5, "Location");
+		Text file = locationEditable ? createModelFileField(place) : null;
+		field(place, "Container", location.container(), null);
+		Text container = (Text) header.get("container");
+		container.setEditable(locationEditable);
+		Button browse = action(place, "Browse...", "Select the workspace folder that will contain the model file.");
+		browse.setVisible(locationEditable);
+		((GridData) browse.getLayoutData()).exclude = !locationEditable;
+		if (!locationEditable) ((GridData) container.getLayoutData()).horizontalSpan = 2;
+		browse.addListener(SWT.Selection, event -> {
+			String selected = browseContainer(container.getText());
+			if (selected != null) container.setText(selected);
+		});
+		return file == null ? createModelFileField(place) : file;
+	}
+
+	private Text createModelFileField(final Composite place) {
+		Text file = (Text) createField(place, "File name", location.fileName(), null);
+		file.setEditable(locationEditable);
+		header.put("file name", file);
+		return file;
+	}
+
+	/** Suggests a model identifier without restricting the file name. */
+	protected String modelNameFor(final String fileName) {
+		String base = fileName.trim();
+		if (base.endsWith(".gaml")) base = base.substring(0, base.length() - ".gaml".length());
 		String name = base.replaceAll("[^A-Za-z0-9_]", "");
-		return !name.isEmpty() && Character.isDigit(name.charAt(0)) ? "_" + name : name;
+		if (name.isEmpty()) return "NewModel";
+		return Character.isDigit(name.charAt(0)) ? "_" + name : name;
 	}
 
 	private void createDocumentation(final Composite form) {
@@ -696,10 +724,14 @@ public class SpeciesWizard extends DeclarationWizard<SpeciesDraft> {
 	public Kind getKind() { return kind; }
 
 	/** Focuses the declaration name field and selects its text. */
-	public void focusName() {
-		if (header.get("name") instanceof Text name && !name.isDisposed()) {
-			name.setFocus();
-			name.selectAll();
+	public void focusName() { focusText("name"); }
+
+	void focusFileName() { focusText("file name"); }
+
+	private void focusText(final String key) {
+		if (header.get(key) instanceof Text text && !text.isDisposed()) {
+			text.setFocus();
+			text.selectAll();
 		}
 	}
 }

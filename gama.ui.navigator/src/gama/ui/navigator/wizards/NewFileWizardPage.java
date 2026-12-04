@@ -65,6 +65,7 @@ public class NewFileWizardPage extends AbstractNewModelWizardPage {
 	@Override
 	public void createControl(final Composite parent) {
 		final Composite container = new Composite(parent, SWT.NULL);
+		createFileNameSection(container);
 		createContainerSection(container);
 		createLabel(container, "&Choose a template:");
 
@@ -100,7 +101,6 @@ public class NewFileWizardPage extends AbstractNewModelWizardPage {
 		combo.select(0);
 		templateName = choices[0];
 		templatePath = templates.get(templateName);
-		createFileNameSection(container);
 		createAuthorSection(container);
 		createNameSection(container);
 		createDocSection(container);
