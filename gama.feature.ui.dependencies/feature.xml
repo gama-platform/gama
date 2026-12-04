@@ -262,6 +262,12 @@
          version="0.0.0"/>
 
    <plugin
+         id="org.eclipse.e4.ui.swt.win32"
+         os="win32"
+         ws="win32"
+         version="0.0.0"/>
+
+   <plugin
          id="org.eclipse.e4.ui.workbench.renderers.swt.cocoa"
          os="macosx"
          ws="cocoa"
