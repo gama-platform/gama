@@ -983,6 +983,96 @@ public class Containers {
 		}
 
 		/**
+		 * Returns a copy of the matrix in which the row at the given index has been replaced by the values of the list.
+		 *
+		 * @param scope
+		 *            the scope
+		 * @param m
+		 *            the matrix
+		 * @param index
+		 *            the index of the row
+		 * @param values
+		 *            the new values of the row (one per column)
+		 * @return a copy of the matrix with the row replaced
+		 */
+		@operator (
+				value = "replace_row",
+				can_be_const = true,
+				type = ITypeProvider.TYPE_AT_INDEX + 1,
+				content_type = ITypeProvider.CONTENT_TYPE_AT_INDEX + 1,
+				category = { IOperatorCategory.MATRIX },
+				concept = { IConcept.CONTAINER, IConcept.MATRIX })
+		@doc (
+				value = "Returns a copy of the matrix given as first operand in which the row at the index given as second operand is replaced by the elements of the list given as third operand. The original matrix is left unchanged. Values are converted to the type of the elements of the matrix.",
+				examples = { @example (
+						value = "replace_row(matrix([[1, 2, 3], [4, 5, 6]]), 1, [10, 20])",
+						equals = "matrix([[1, 10, 3], [4, 20, 6]])") },
+				usages = { @usage ("If the index is out of bounds or the length of the list is not equal to the number of columns of the matrix, raises an error") },
+				see = { "row_at", "replace_column", "rows_list" })
+		@tests ({ @test ("replace_row(matrix([[1, 2, 3], [4, 5, 6]]), 1, [10, 20]) = matrix([[1, 10, 3], [4, 20, 6]])"),
+				@test ("matrix<int> m <- matrix([[1, 2, 3], [4, 5, 6]]); matrix<int> m2 <- replace_row(m, 0, [7, 8]); m row_at 0 = [1, 4]") })
+		public static IMatrix replaceRow(final IScope scope, final IMatrix m, final Integer index, final IList values) {
+			notNull(scope, m);
+			notNull(scope, index);
+			notNull(scope, values);
+			final int cols = m.getCols(scope);
+			final int rows = m.getRows(scope);
+			if (index < 0 || index >= rows) throw GamaRuntimeException
+					.error("replace_row: row index " + index + " is out of bounds [0, " + (rows - 1) + "]", scope);
+			if (values.size() != cols) throw GamaRuntimeException.error("replace_row: the list of values has "
+					+ values.size() + " elements but the matrix has " + cols + " columns", scope);
+			final IMatrix result = m.copy(scope);
+			for (int col = 0; col < cols; col++) { result.set(scope, col, index, values.get(col)); }
+			return result;
+		}
+
+		/**
+		 * Returns a copy of the matrix in which the column at the given index has been replaced by the values of the
+		 * list.
+		 *
+		 * @param scope
+		 *            the scope
+		 * @param m
+		 *            the matrix
+		 * @param index
+		 *            the index of the column
+		 * @param values
+		 *            the new values of the column (one per row)
+		 * @return a copy of the matrix with the column replaced
+		 */
+		@operator (
+				value = "replace_column",
+				can_be_const = true,
+				type = ITypeProvider.TYPE_AT_INDEX + 1,
+				content_type = ITypeProvider.CONTENT_TYPE_AT_INDEX + 1,
+				category = { IOperatorCategory.MATRIX },
+				concept = { IConcept.CONTAINER, IConcept.MATRIX })
+		@doc (
+				value = "Returns a copy of the matrix given as first operand in which the column at the index given as second operand is replaced by the elements of the list given as third operand. The original matrix is left unchanged. Values are converted to the type of the elements of the matrix.",
+				examples = { @example (
+						value = "replace_column(matrix([[1, 2, 3], [4, 5, 6]]), 0, [7, 8, 9])",
+						equals = "matrix([[7, 8, 9], [4, 5, 6]])") },
+				usages = { @usage ("If the index is out of bounds or the length of the list is not equal to the number of rows of the matrix, raises an error") },
+				see = { "column_at", "replace_row", "columns_list" })
+		@tests ({ @test ("replace_column(matrix([[1, 2, 3], [4, 5, 6]]), 0, [7, 8, 9]) = matrix([[7, 8, 9], [4, 5, 6]])"),
+				@test ("matrix<int> m <- matrix([[1, 2, 3], [4, 5, 6]]); matrix<int> m2 <- replace_column(m, 1, [0, 0, 0]); m column_at 1 = [4, 5, 6]") })
+		public static IMatrix replaceColumn(final IScope scope, final IMatrix m, final Integer index,
+				final IList values) {
+			notNull(scope, m);
+			notNull(scope, index);
+			notNull(scope, values);
+			final int cols = m.getCols(scope);
+			final int rows = m.getRows(scope);
+			if (index < 0 || index >= cols) throw GamaRuntimeException
+					.error("replace_column: column index " + index + " is out of bounds [0, " + (cols - 1) + "]", scope);
+			if (values.size() != rows) throw GamaRuntimeException.error("replace_column: the list of values has "
+					+ values.size() + " elements but the matrix has " + rows + " rows", scope);
+			final IMatrix result = m.copy(scope);
+			for (int row = 0; row < rows; row++) { result.set(scope, index, row, values.get(row)); }
+			return result;
+		}
+
+		/**
 		 * Copy between.
 		 *
 		 * @param scope
