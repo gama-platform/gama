@@ -80,11 +80,9 @@ public class HeadlessLoadCommand implements ISocketCommand {
 				: GamaWebSocketServer.getSocketId(socket);
 		final File ff = request.model();
 		final String argExperimentName = request.experiment();
-		final var config = request.configuration();
 		final String end = request.until();
 		GamaServerExperimentJob selectedJob = new GamaServerExperimentJob(ff.getAbsoluteFile().toString(),
-				argExperimentName, socket, request.parameters(), end, config.hasConsole(), config.hasStatus(),
-				config.hasDialog(), config.hasRuntime(), request.seed());
+				argExperimentName, socket, request.parameters(), end, request.configuration(), request.seed());
 		selectedJob.load();
 		// we check if the experiment is present in the file
 		if (selectedJob.simulator.getModel().getExperiment(argExperimentName) == null)

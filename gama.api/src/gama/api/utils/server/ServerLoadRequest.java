@@ -40,9 +40,11 @@ public record ServerLoadRequest(File model, String experiment, IList<?> paramete
 		final String experiment = command.get("experiment").toString();
 		final String until = command.get(ISocketCommand.UNTIL) == null ? ""
 				: command.get(ISocketCommand.UNTIL).toString();
+		final String simulationStatusFlag = command.get("simulation_status") == null ? "status" : "simulation_status";
 		return new ServerLoadRequest(model, experiment, params, parseSeed(command), until,
 				new GamaServerExperimentConfiguration(socket, experiment, flag(command, "console", true),
-						flag(command, "status", false), flag(command, "dialog", false), flag(command, "runtime", true)));
+						flag(command, simulationStatusFlag, true), flag(command, "platform_status", false),
+						flag(command, "dialog", false), flag(command, "runtime", true)));
 	}
 
 	/** An omitted seed uses GAML's zero seed to request a new draw from the engine. */

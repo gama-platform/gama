@@ -183,22 +183,26 @@ public class GamaHeadlessWebSocketServer extends GamaWebSocketServer implements 
 		final var scope = agent == null ? null : agent.getScope();
 		final IServerConfiguration config = scope == null ? null : scope.getServerConfiguration();
 		final WebSocket socket = config == null ? null : config.socket();
-		if (socket == null || socket.isClosed() || socket.isClosing() || !socket.isOpen()) return;
+		if (socket == null) return;
 
 		final IExperimentController controller = experiment.getController();
 		final IExperimentStateListener.State effectiveState =
 				controller != null && controller.isDisposing() ? IExperimentStateListener.State.NONE : state;
 		final ExperimentStatus previous = experimentStatuses.get(experiment);
 		if (previous != null && previous.state() == effectiveState && previous.socket() == socket) return;
+		experimentStatuses.put(experiment, new ExperimentStatus(effectiveState, socket));
 
-		try {
-			final GamaServerMessage status =
-					new GamaServerMessage(MessageType.SimulationStatus, effectiveState.name(), config.expId());
-			experimentStatuses.put(experiment, new ExperimentStatus(effectiveState, socket));
-			if (deferExperimentState(socket, status)) return;
-			socket.send(GAMA.getJsonEncoder().valueOf(status).toString());
-		} catch (final org.java_websocket.exceptions.WebsocketNotConnectedException e) {
-			DEBUG.OUT("Client disconnected while sending experiment state: " + e);
+		final GamaServerMessage status =
+				new GamaServerMessage(MessageType.SimulationStatus, effectiveState.name(), config.expId());
+		String json = null;
+		for (final WebSocket recipient : config.simulationStatusRecipients()) {
+			if (deferExperimentState(recipient, status)) { continue; }
+			try {
+				if (json == null) { json = GAMA.getJsonEncoder().valueOf(status).toString(); }
+				recipient.send(json);
+			} catch (final org.java_websocket.exceptions.WebsocketNotConnectedException e) {
+				DEBUG.OUT("Client disconnected while sending experiment state: " + e);
+			}
 		}
 	}
 

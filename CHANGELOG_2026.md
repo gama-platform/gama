@@ -2318,10 +2318,17 @@ name and parameters (#1323). Clients can exclude abstract experiments and select
   simulations are recreated on reload
   ([`73be977dc`](https://github.com/gama-platform/gama/commit/73be977dc),
   [`0fa605fb1`](https://github.com/gama-platform/gama/commit/0fa605fb1), #484).
-- `simulation_status_subscribe`, `simulation_status_unsubscribe` and
-  `simulation_status_request` let the owning client change status-bar forwarding or query
-  lifecycle state without reloading. See the
-  [status command reference](gama.headless/README.md#runtime-status-subscription-and-status-requests)
+- **BREAKING:** lifecycle notifications (`SimulationStatus`) can now be turned off and followed by
+  several clients. The `load` option `simulation_status` defaults to `true` and takes precedence over its
+  deprecated alias `status`. The alias no longer controls status-bar messages
+  (`SimulationStatusInform`/`Error`/`Neutral`); use `platform_status` (default `false`) for those (#1290).
+- `simulation_status_subscribe` and `simulation_status_unsubscribe` subscribe or unsubscribe the
+  requesting connection to lifecycle notifications without reloading. Any connection can subscribe
+  (headless clients that did not load the experiment pass the owner's `socket_id`), so several
+  clients can follow the same experiment; `simulation_status_request` returns the current state to
+  any connection, echoing the request in `command` so that clients can match the reply. The new `platform_status_subscribe` and `platform_status_unsubscribe` toggle
+  status-bar forwarding for the loading connection. See the
+  [status command reference](gama.headless/README.md#lifecycle-status-subscription-and-status-requests)
   ([`5066560a1`](https://github.com/gama-platform/gama/commit/5066560a1), #15).
 
 #### GAMA Server client libraries (gama.clients)
@@ -2368,7 +2375,6 @@ Version 2.0.0 overhauls the API. It contains **breaking changes**:
 Both clients expose the commands described above. Several commands added to GAMA Server in this release are **not yet wrapped** by either client:
 
 - `get_preferences` and `set_preference`, which read and write platform preferences.
-- `simulation_status_subscribe`, `simulation_status_unsubscribe` and `simulation_status_request`, which handle runtime status notifications.
 - `server_log`, which turns exchange logging on or off.
 - The `evaluate` and `back` synonyms.
 

@@ -14,8 +14,6 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-import org.java_websocket.WebSocket;
-
 import gama.api.GAMA;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.Cast;
@@ -183,10 +181,9 @@ public class GamaServerExperimentController extends AbstractExperimentController
 	 *            the experiment
 	 */
 	public GamaServerExperimentController(final GamaServerExperimentJob j, final IList parameters,
-			final String stopCondition, final WebSocket sock, final boolean console, final boolean status,
-			final boolean dialog, final boolean runtime) {
+			final String stopCondition, final GamaServerExperimentConfiguration configuration) {
 		_job = j;
-		serverConfiguration = new GamaServerExperimentConfiguration(sock, "Unknown", console, status, dialog, runtime);
+		serverConfiguration = configuration.withExpId("Unknown");
 		this.parameters = parameters;
 		this.stopCondition = stopCondition;
 		executionThread = new ExecutionRunnable(j);

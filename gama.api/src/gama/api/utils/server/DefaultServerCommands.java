@@ -86,11 +86,19 @@ public class DefaultServerCommands {
 		}
 	}
 
+	/**
+	 * Subscribes the requesting connection to the lifecycle notifications ({@code SimulationStatus}) of an experiment.
+	 * Any connection able to designate the experiment can subscribe.
+	 */
 	public static GamaServerMessage SIMULATION_STATUS_SUBSCRIBE(final IGamaServer server, final WebSocket socket,
 			final Map<String, Object> map) {
 		return setSimulationStatusSubscription(server, socket, map, true);
 	}
 
+	/**
+	 * Unsubscribes the requesting connection from the lifecycle notifications ({@code SimulationStatus}) of an
+	 * experiment. Other subscribers are not affected.
+	 */
 	public static GamaServerMessage SIMULATION_STATUS_UNSUBSCRIBE(final IGamaServer server, final WebSocket socket,
 			final Map<String, Object> map) {
 		return setSimulationStatusSubscription(server, socket, map, false);
@@ -99,41 +107,85 @@ public class DefaultServerCommands {
 	private static GamaServerMessage setSimulationStatusSubscription(final IGamaServer server, final WebSocket socket,
 			final Map<String, Object> map, final boolean enabled) {
 		try {
-			final IExperimentSpecies experiment = retrieveOwnedExperiment(server, socket, map);
-			final var configuration = (GamaServerExperimentConfiguration) experiment.getAgent().getScope()
-					.getServerConfiguration();
-			configuration.setStatusEnabled(enabled);
-			return new CommandResponse(CommandExecutedSuccessfully, Map.of("status", enabled), map, false);
+			retrieveConfiguration(server, socket, map, false).setSimulationStatusSubscription(socket, enabled);
+			return new CommandResponse(CommandExecutedSuccessfully, Map.of("simulation_status", enabled), map, false);
 		} catch (final CommandException e) {
 			return e.getResponse();
 		}
 	}
 
+	/**
+	 * Enables the forwarding of status-bar messages ({@code SimulationStatusInform/Error/Neutral}) to the connection
+	 * that loaded the experiment.
+	 */
+	public static GamaServerMessage PLATFORM_STATUS_SUBSCRIBE(final IGamaServer server, final WebSocket socket,
+			final Map<String, Object> map) {
+		return setPlatformStatusSubscription(server, socket, map, true);
+	}
+
+	/**
+	 * Disables the forwarding of status-bar messages ({@code SimulationStatusInform/Error/Neutral}) to the connection
+	 * that loaded the experiment.
+	 */
+	public static GamaServerMessage PLATFORM_STATUS_UNSUBSCRIBE(final IGamaServer server, final WebSocket socket,
+			final Map<String, Object> map) {
+		return setPlatformStatusSubscription(server, socket, map, false);
+	}
+
+	private static GamaServerMessage setPlatformStatusSubscription(final IGamaServer server, final WebSocket socket,
+			final Map<String, Object> map, final boolean enabled) {
+		try {
+			retrieveConfiguration(server, socket, map, true).setPlatformStatusEnabled(enabled);
+			return new CommandResponse(CommandExecutedSuccessfully, Map.of("platform_status", enabled), map, false);
+		} catch (final CommandException e) {
+			return e.getResponse();
+		}
+	}
+
+	/**
+	 * Returns the current lifecycle state of an experiment as a {@code SimulationStatus} message, whatever the
+	 * subscriptions of the requesting connection.
+	 */
 	public static GamaServerMessage SIMULATION_STATUS_REQUEST(final IGamaServer server, final WebSocket socket,
 			final Map<String, Object> map) {
 		try {
-			final IExperimentSpecies experiment = retrieveOwnedExperiment(server, socket, map);
+			final IExperimentSpecies experiment = retrieveServedExperiment(server, socket, map);
 			final var configuration = experiment.getAgent().getScope().getServerConfiguration();
-			return new GamaServerMessage(MessageType.SimulationStatus, GAMA.getExperimentState(experiment).name(),
-					configuration.expId());
+			return new CommandResponse(MessageType.SimulationStatus, GAMA.getExperimentState(experiment).name(), map,
+					false, configuration.expId());
 		} catch (final CommandException e) {
 			return e.getResponse();
 		}
 	}
 
-	private static IExperimentSpecies retrieveOwnedExperiment(final IGamaServer server, final WebSocket socket,
+	/**
+	 * Retrieves the server configuration of the experiment designated by the request.
+	 *
+	 * @param ownerOnly
+	 *            whether only the connection that loaded the experiment is accepted
+	 */
+	private static GamaServerExperimentConfiguration retrieveConfiguration(final IGamaServer server,
+			final WebSocket socket, final Map<String, Object> map, final boolean ownerOnly) throws CommandException {
+		final IExperimentSpecies experiment = retrieveServedExperiment(server, socket, map);
+		final var configuration =
+				(GamaServerExperimentConfiguration) experiment.getAgent().getScope().getServerConfiguration();
+		if (ownerOnly && configuration.socket() != socket) throw new CommandException(new CommandResponse(
+				UnableToExecuteRequest, "Unable to find an experiment owned by this connection", map, false));
+		return configuration;
+	}
+
+	/** Retrieves an experiment designated by the request and managed by gama-server. */
+	private static IExperimentSpecies retrieveServedExperiment(final IGamaServer server, final WebSocket socket,
 			final Map<String, Object> map) throws CommandException {
 		final IExperimentSpecies experiment = server.retrieveExperimentPlan(socket, map);
-		if (experiment == null || experiment.getAgent() == null || experiment.getAgent().getScope() == null)
+		if (experiment == null || experiment.getAgent() == null || experiment.getAgent().getScope() == null
+				|| !(experiment.getAgent().getScope()
+						.getServerConfiguration() instanceof GamaServerExperimentConfiguration))
 			throw new CommandException(new CommandResponse(UnableToExecuteRequest,
-					"Unable to find an experiment owned by this connection", map, false));
-		final var configuration = experiment.getAgent().getScope().getServerConfiguration();
-		if (!(configuration instanceof GamaServerExperimentConfiguration) || configuration.socket() != socket)
-			throw new CommandException(new CommandResponse(UnableToExecuteRequest,
-					"Unable to find an experiment owned by this connection", map, false));
+					"Unable to find an experiment managed by gama-server", map, false));
 		return experiment;
 	}
-	
+
 	/**
 	 * Load.
 	 *

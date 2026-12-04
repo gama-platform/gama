@@ -256,7 +256,8 @@ setting it to `false` omits the experiment list.
   "parameters": { "var1": 42 },
   "until": "completed >= 10",
   "console": true,
-  "status": false,
+  "simulation_status": true,
+  "platform_status": false,
   "dialog": false,
   "runtime": true
 }
@@ -269,7 +270,8 @@ setting it to `false` omits the experiment list.
 | `parameters` | No overrides | Either an object mapping parameter names to values (for example, `{ "var1": 42 }`) or the legacy array of `{ "name": "...", "value": ... }` objects. Names can be parameter titles (such as `"param"`) or variable names (such as `"var1"`). In the array form, `type` is optional; `"int"` and `"float"` also accept numeric strings. |
 | `until` | No client override | Boolean GAML expression evaluated in the simulation scope. If omitted, the model's experiment stop condition is retained. |
 | `console` | `true` | Forward console output (`SimulationOutput` and `SimulationDebug`). The global **Send console outputs to clients** preference must also be enabled. |
-| `status` | `false` | Forward status-bar messages (`SimulationStatusInform`, `SimulationStatusError`). |
+| `simulation_status` | `true` | Send experiment lifecycle notifications (`SimulationStatus`, for example `RUNNING` or `PAUSED`) to this connection. See [Lifecycle status subscription](#lifecycle-status-subscription-and-status-requests). |
+| `platform_status` | `false` | Forward status-bar messages (`SimulationStatusInform`, `SimulationStatusError`, `SimulationStatusNeutral`). |
 | `dialog` | `false` | Forward information/error dialog messages (`SimulationDialog`, `SimulationErrorDialog`). This does not remotely answer interactive questions. |
 | `runtime` | `true` | Forward asynchronous runtime errors (`SimulationError`). Command failures are still returned when this is `false`. |
 
@@ -281,26 +283,66 @@ In the HTML connector's path field, omit the JSON quotes and click the checkmark
 
 Forwarding settings are associated with the experiment and its requesting connection, including during initialization and reload. In GUI mode they only control the extra WebSocket messages: they do **not** hide the local console, status bar, dialogs or errors. Local modal dialogs may still require a desktop user's response.
 
-Both GUI and headless servers also send lifecycle notifications of type `SimulationStatus` (for example `RUNNING` or `PAUSED`). These are control notifications, independent of the `status` option.
+> **Legacy option:** `status` is accepted as a deprecated alias for `simulation_status`, only when
+> `simulation_status` is unset. It no longer controls status-bar messages. Use `platform_status` for status-bar
+> forwarding at load time or the `platform_status_subscribe`/`platform_status_unsubscribe` commands after loading.
 
-### Runtime status subscription and status requests
+### Lifecycle status subscription and status requests
 
-The `status` load option sets the initial forwarding preference for status-bar messages. The owning client can change it while the experiment is loaded:
+Both GUI and headless servers send lifecycle notifications of type `SimulationStatus` (`NONE`, `NOTREADY`, `PAUSED`,
+`RUNNING`, `FINISHED`) whenever the experiment state changes. The `simulation_status` load option decides whether the connection
+that loaded the experiment receives them. Any connection can change its own subscription while the experiment is
+loaded:
 
 ```json
 {"type":"simulation_status_subscribe","exp_id":"exp"}
 {"type":"simulation_status_unsubscribe","exp_id":"exp"}
 ```
 
-These commands enable or disable forwarding of `SimulationStatusInform`, `SimulationStatusError` and `SimulationStatusNeutral` messages without reloading the experiment. While a simulation is running, commands are synchronized with execution and processed at an experiment step boundary. They do not affect local GUI status output or the GUI's lifecycle `SimulationStatus` notifications. A successful command returns `CommandExecutedSuccessfully` with `content` set to `{"status":true}` or `{"status":false}`. As with other experiment commands, headless clients must provide the `exp_id` returned by `load`; the GUI server has only one current experiment and can resolve it without an `exp_id`. Only the connection that loaded the experiment can change its status subscription or request its current state.
+A successful command returns `CommandExecutedSuccessfully` with `content` set to `{"simulation_status":true}` or
+`{"simulation_status":false}`. Subscribing does not replay the current state: send `simulation_status_request` to obtain it.
 
-To retrieve the current lifecycle state on demand, send:
+Several connections can follow the same experiment. For the loading connection, these commands change the value set
+by `simulation_status`; another connection is added to or removed from the experiment's subscribers, without affecting the others.
+Subscribers only receive `SimulationStatus` messages: console, status-bar, dialog and error messages, and
+`SimulationEnded`, are still sent to the loading connection only. Closed connections are removed automatically.
+
+To retrieve the current lifecycle state on demand, whatever the subscription, send:
 
 ```json
 {"type":"simulation_status_request","exp_id":"exp"}
 ```
 
-The server replies with a `SimulationStatus` message, for example `{"type":"SimulationStatus","content":"PAUSED","exp_id":"exp"}`. This snapshot is independent of the status-bar subscription, so a client can unsubscribe from status-bar messages and still request the current state. A headless request needs `exp_id`; it is optional in GUI mode.
+The server replies with a `SimulationStatus` message which, unlike lifecycle notifications, echoes the request in
+`command` so that clients can match it with their request, for example
+`{"type":"SimulationStatus","content":"PAUSED","exp_id":"exp","command":{"type":"simulation_status_request","exp_id":"exp"}}`.
+
+As with other experiment commands, headless clients must provide the `exp_id` returned by `load`; the GUI server has
+only one current experiment and can resolve it without an `exp_id`. In headless mode, experiments are registered per
+connection: a connection that did not load the experiment must also send `socket_id`, set to the identifier that the
+loading connection received in its `ConnectionSuccessful` message:
+
+```json
+{"type":"simulation_status_subscribe","exp_id":"exp","socket_id":"12345"}
+```
+
+### Status-bar subscription
+
+The `platform_status` load option sets the initial forwarding preference for status-bar messages
+(`SimulationStatusInform`, `SimulationStatusError` and `SimulationStatusNeutral`). The connection that loaded the
+experiment can change it while the experiment is loaded:
+
+```json
+{"type":"platform_status_subscribe","exp_id":"exp"}
+{"type":"platform_status_unsubscribe","exp_id":"exp"}
+```
+
+A successful command returns `CommandExecutedSuccessfully` with `content` set to `{"platform_status":true}` or
+`{"platform_status":false}`. Other connections receive `UnableToExecuteRequest`. These commands do not affect local
+GUI status output nor lifecycle `SimulationStatus` notifications.
+
+While a simulation is running, all these commands are synchronized with execution and processed at an experiment
+step boundary.
 
 ### Responses and completion
 
@@ -423,7 +465,8 @@ socket.addEventListener("open", () => {
     parameters: { var1: 42 },
     until: "completed >= 10",
     console: true,
-    status: false,
+    simulation_status: true,
+    platform_status: false,
     dialog: false,
     runtime: true
   }));

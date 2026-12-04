@@ -49,7 +49,7 @@ public abstract class GamaWebSocketServer extends WebSocketServer implements IGa
 
 	/** The gui. */
 	public static final IServerConfiguration GUI =
-			new GamaServerExperimentConfiguration(null, "", true, true, true, true);
+			new GamaServerExperimentConfiguration(null, "", true, true, true, true, true);
 
 	/** The Constant SOCKET_ID. */
 	static final String SOCKET_ID = "socket_id";

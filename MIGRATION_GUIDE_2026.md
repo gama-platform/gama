@@ -2232,6 +2232,16 @@ Nearest-neighbor ties can also consume random draws in a different order in the 
   files remain supported.
 - **Desktop server:** server mode defaults to off for new preferences. Enable **Network → Server
   mode → Enable GAMA server mode** if clients need to connect.
+- **GAMA Server status options (breaking):** the `load` option `simulation_status` now controls lifecycle
+  `SimulationStatus` notifications and defaults to `true` (they were previously always sent). Status-bar
+  messages (`SimulationStatusInform`, `SimulationStatusError`, `SimulationStatusNeutral`) are now enabled
+  with `platform_status` (default `false`). The old `status` load option is accepted only as a deprecated
+  alias when `simulation_status` is unset. If you used `status` for the status bar, replace `"status": true`
+  with `"platform_status": true`, or remove `"status": false` to keep lifecycle notifications enabled.
+  Use `"simulation_status": false` to disable lifecycle notifications. Replace
+  `simulation_status_subscribe`/`simulation_status_unsubscribe` with
+  `platform_status_subscribe`/`platform_status_unsubscribe` only where they were used for status-bar forwarding.
+  The `simulation_status_*` commands now apply to lifecycle notifications and can be sent by any connection.
 - **Python client (`gama_client` 2.0):** `GamaBaseClient` is renamed `GamaAsyncClient`, whose
   fire-and-forget methods take an `_async` suffix. In `GamaSyncClient`, plain methods now block until the
   server answers; use the `_awaitable` variants inside `asyncio` code. Python ≥ 3.10 is required.
@@ -2544,3 +2554,21 @@ my.plugin/
 Remove the `gama.models` contribution from `plugin.xml`, move the projects under the matching
 `models/<category>/` folder, and make sure `build.properties` includes `models/`. The GAMA project
 nature is now `gama.workspace.nature`; former nature ids are still recognised and migrated.
+
+---
+
+## 9. GAMA Server configuration API
+
+Lifecycle and status-bar forwarding are now separate settings (see
+[Interaction, packaging and clients](#111-interaction-packaging-and-clients)). In `gama.api.utils.server`:
+
+| Before | After |
+|---|---|
+| `IServerConfiguration.hasStatus()` | `hasPlatformStatus()` for status-bar messages; `hasSimulationStatus()` for lifecycle notifications to the loading connection |
+| Sending `SimulationStatus` to `getSocket()` | Send it to every connection returned by `simulationStatusRecipients()`, which also includes other subscribers |
+| `new GamaServerExperimentConfiguration(socket, expId, console, status, dialog, runtime)` | `new GamaServerExperimentConfiguration(socket, expId, console, simulationStatus, platformStatus, dialog, runtime)` |
+
+`GamaServerExperimentConfiguration` also provides `setSimulationStatusSubscription(socket, enabled)` and
+`setPlatformStatusEnabled(enabled)`; copies made with `withExpId(...)` share the subscribers.
+In `gama.headless`, `GamaServerExperimentJob` and `GamaServerExperimentController` now receive the
+`GamaServerExperimentConfiguration` from the `load` request instead of a socket and individual flags.

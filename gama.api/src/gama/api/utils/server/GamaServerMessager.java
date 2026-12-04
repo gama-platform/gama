@@ -37,7 +37,7 @@ public abstract class GamaServerMessager {
 		final boolean enabled = switch (type) {
 			case SimulationDialog, SimulationErrorDialog -> config.hasDialog();
 			case SimulationError -> config.hasRuntime();
-			case SimulationStatusInform, SimulationStatusError, SimulationStatusNeutral -> config.hasStatus();
+			case SimulationStatusInform, SimulationStatusError, SimulationStatusNeutral -> config.hasPlatformStatus();
 			case SimulationEnded -> true;
 			default -> throw new IllegalArgumentException("Unsupported forwarded event: " + type);
 		};

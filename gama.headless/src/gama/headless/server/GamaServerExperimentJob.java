@@ -32,6 +32,7 @@ import gama.api.kernel.species.IModelSpecies;
 import gama.api.runtime.scope.IExecutionResult;
 import gama.api.types.list.IList;
 import gama.api.types.map.IMap;
+import gama.api.utils.server.GamaServerExperimentConfiguration;
 import gama.core.experiment.ExperimentSpecies;
 import gama.headless.core.GamaHeadlessException;
 import gama.headless.core.RichExperiment;
@@ -73,22 +74,17 @@ public class GamaServerExperimentJob extends ExperimentJob {
 	 *            the sk
 	 * @param p
 	 *            the p
-	 * @param console
-	 *            the console
-	 * @param status
-	 *            the status
-	 * @param dialog
-	 *            the dialog
+	 * @param configuration
+	 *            the forwarding options requested by the client
 	 * @param seed
 	 * 			The experiment seed.            
 	 */
 	public GamaServerExperimentJob(final String sourcePath, final String exp, final WebSocket sk, final IList p,
-			final String end, final boolean console, final boolean status, final boolean dialog,
-			final boolean runtime, final double seed) {
+			final String end, final GamaServerExperimentConfiguration configuration, final double seed) {
 		super(sourcePath, exp, 0, "", seed);
 		socket = sk;
 		// params = p;
-		controller = new GamaServerExperimentController(this, p, end, socket, console, status, dialog, runtime);
+		controller = new GamaServerExperimentController(this, p, end, configuration);
 	}
 
 	@Override

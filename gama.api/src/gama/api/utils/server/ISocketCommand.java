@@ -75,10 +75,16 @@ public interface ISocketCommand {
 	String GET_PREFERENCES = "get_preferences";
 	String SET_PREFERENCE = "set_preference";
 
-	/** The simulation status subscription commands. */
+	/** The subscription commands to the experiment lifecycle notifications ({@code SimulationStatus}). */
 	String SIMULATION_STATUS_SUBSCRIBE = "simulation_status_subscribe";
 	String SIMULATION_STATUS_UNSUBSCRIBE = "simulation_status_unsubscribe";
+
+	/** Returns the current experiment lifecycle state as a {@code SimulationStatus} message. */
 	String SIMULATION_STATUS_REQUEST = "simulation_status_request";
+
+	/** The subscription commands to the status-bar messages ({@code SimulationStatusInform/Error/Neutral}). */
+	String PLATFORM_STATUS_SUBSCRIBE = "platform_status_subscribe";
+	String PLATFORM_STATUS_UNSUBSCRIBE = "platform_status_unsubscribe";
 
 	/** The stop. */
 	String STOP = "stop";

@@ -47,7 +47,26 @@ public class CommandResponse extends GamaServerMessage {
 	 */
 	public CommandResponse(final MessageType t, final Object content, final Map<String, Object> parameters,
 			final boolean isJSON) {
-		super(t, content);
+		this(t, content, parameters, isJSON, null);
+	}
+
+	/**
+	 * Instantiates a new command response linked to an experiment.
+	 *
+	 * @param t
+	 *            the type of the response
+	 * @param content
+	 *            the content
+	 * @param parameters
+	 *            the parameters of the command, echoed in the response
+	 * @param isJSON
+	 *            whether the content is a JSON string
+	 * @param expId
+	 *            the experiment identifier added to the response, or null
+	 */
+	public CommandResponse(final MessageType t, final Object content, final Map<String, Object> parameters,
+			final boolean isJSON, final String expId) {
+		super(t, content, expId);
 		this.commandParameters = parameters;
 		this.isJson = isJSON;
 	}
@@ -56,8 +75,10 @@ public class CommandResponse extends GamaServerMessage {
 	public IJsonValue serializeToJson(final IJson json) {
 		var params = new HashMap<>(commandParameters);
 		params.remove("server");
-		return json.object(IKeyword.TYPE, type, "content", isJson ? json.parse((String) content) : content, "command",
-				params);
+		final var o = json.object(IKeyword.TYPE, type, "content", isJson ? json.parse((String) content) : content,
+				"command", params);
+		if (exp_id != null) { o.add(ISocketCommand.EXP_ID, exp_id); }
+		return o;
 	}
 
 }

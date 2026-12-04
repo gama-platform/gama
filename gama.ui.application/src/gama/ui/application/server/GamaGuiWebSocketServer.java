@@ -33,6 +33,7 @@ import gama.api.utils.server.GamaServerConsole;
 import gama.api.utils.server.GamaWebSocketServer;
 import gama.api.utils.server.IServerConfiguration;
 import gama.api.utils.server.MessageType;
+import gama.dev.DEBUG;
 
 /**
  * The Class GamaWebSocketServer.
@@ -334,7 +335,7 @@ public class GamaGuiWebSocketServer extends GamaWebSocketServer implements IExpe
 		final var scope = agent == null ? null : agent.getScope();
 		final IServerConfiguration config = scope == null ? currentServerConfig : scope.getServerConfiguration();
 		final WebSocket ws = config == null ? null : config.socket();
-		if (ws == null || ws.isClosed()) return;
+		if (ws == null) return;
 		// A cycle or controller command may finish after disposal has already announced NONE.
 		final boolean closing = experiment != null && experiment.getController().isDisposing();
 		final IExperimentSpecies previousExperiment = currentStateExperiment.get();
@@ -347,8 +348,16 @@ public class GamaGuiWebSocketServer extends GamaWebSocketServer implements IExpe
 		currentState = effectiveState;
 		currentStateExperiment = new WeakReference<>(experiment);
 		currentStateSocket = ws;
-		if (deferExperimentState(ws, status)) return;
-		ws.send(GAMA.getJsonEncoder().valueOf(status).toString());
+		String json = null;
+		for (final WebSocket recipient : config.simulationStatusRecipients()) {
+			if (deferExperimentState(recipient, status)) { continue; }
+			try {
+				if (json == null) { json = GAMA.getJsonEncoder().valueOf(status).toString(); }
+				recipient.send(json);
+			} catch (final org.java_websocket.exceptions.WebsocketNotConnectedException e) {
+				DEBUG.OUT("Client disconnected while sending experiment state: " + e);
+			}
+		}
 	}
 
 	/**
