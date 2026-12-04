@@ -209,6 +209,8 @@ inheritance, virtual classes and other examples.
 
 #### Compiler diagnostics, dates and expression semantics
 
+- Unary container operators such as `mul` and `product` now report which element types they
+  expect and which type was found when a container has incompatible elements (#1356).
 - Facets after parenthesized `do` or `invoke` calls now cause a compilation error instead of being
   silently ignored. Put action arguments inside the parentheses (#1342).
 - Functional creation supports `create species_name(attribute: value, ...) number: ...;`;

@@ -18,6 +18,7 @@ import java.lang.reflect.Parameter;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.concurrent.ConcurrentHashMap;
 
 import gama.annotations.doc;
@@ -395,23 +396,26 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 	 *
 	 * @param context
 	 *            the context
-	 * @param rightType
-	 *            the right type
+	 * @param actualType
+	 *            the container element type for unary operators, or the right operand type for iterators
 	 */
 	@Override
-	public void verifyExpectedTypes(final IDescription context, final IType<?> rightType) {
+	public void verifyExpectedTypes(final IDescription context, final IType<?> actualType) {
 		if (expectedContentType == null || expectedContentType.length == 0 || context == null) return;
 		if (expectedContentType.length == 1 && isIterator) {
 			final IType<?> expected = Types.get(expectedContentType[0]);
-			if (!rightType.isTranslatableInto(expected)) {
+			if (!actualType.isTranslatableInto(expected)) {
 				context.warning("Operator " + getName() + " expects an argument of type " + expected,
 						IGamlIssue.SHOULD_CAST);
 			}
 		} else if (signature.isUnary()) {
 			for (final int element : expectedContentType) {
-				if (rightType.isTranslatableInto(Types.get(element))) return;
+				if (actualType.isTranslatableInto(Types.get(element))) return;
 			}
-			context.error("Operator " + getName() + " expects arguments of type " + rightType, IGamlIssue.WRONG_TYPE);
+			final StringJoiner expected = new StringJoiner(" or ");
+			for (final int element : expectedContentType) { expected.add(Types.get(element).toString()); }
+			context.error("Operator " + getName() + " expects container elements of type " + expected
+					+ ", but found " + actualType, IGamlIssue.WRONG_TYPE);
 		}
 	}
 
