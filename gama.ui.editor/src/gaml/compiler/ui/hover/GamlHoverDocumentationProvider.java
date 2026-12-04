@@ -405,7 +405,7 @@ public class GamlHoverDocumentationProvider extends GamlSwitch<IGamlDescription>
 			IGamlDescription doc = getDoc(def);
 			if (doc != null) return doc;
 		}
-		return null;
+		return documenter.getGamlDocumentation(function);
 	}
 
 	@Override

@@ -33,6 +33,7 @@ import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.editors.text.EditorsUI;
 import org.eclipse.xtext.Keyword;
 import org.eclipse.xtext.documentation.IEObjectDocumentationProvider;
+import org.eclipse.xtext.nodemodel.ICompositeNode;
 import org.eclipse.xtext.nodemodel.ILeafNode;
 import org.eclipse.xtext.nodemodel.INode;
 import org.eclipse.xtext.nodemodel.util.NodeModelUtils;
@@ -54,6 +55,7 @@ import com.google.common.base.Strings;
 import com.google.inject.Inject;
 
 import gama.api.compilation.descriptions.IGamlDescription;
+import gama.api.gaml.expressions.IOperator;
 import gama.ui.application.workbench.ThemeHelper;
 import gama.ui.shared.access.GamlDocStyleHelper;
 import gama.ui.shared.utils.WebHelper;
@@ -406,6 +408,7 @@ public class GamlHoverProvider extends DefaultEObjectHoverProvider {
 	 */
 	protected String getHoverInfoAsHtml(final EObject o, final IRegion region, final IDocument document) {
 		IGamlDescription doc = provider.getDoc(o);
+		if (doc == null) { doc = getResolvedOperatorDocumentation(o, region); }
 		if (doc == null && guesser != null) {
 			doc = guesser.guessDocumentation(o, region, document);
 		}
@@ -415,6 +418,18 @@ public class GamlHoverProvider extends DefaultEObjectHoverProvider {
 		}
 		String title = doc.getTitle();
 		String documentation = doc.getDocumentation() != null ? doc.getDocumentation().toString() : "";
+		if (guesser != null) {
+			String operatorName = null;
+			GamlGlobalDocGuesser.TextualContext context =
+					region != null ? guesser.analyzeContext(o, region, document) : null;
+			if (context != null) {
+				operatorName = context.word;
+				if (operatorName != null && operatorName.endsWith(":")) {
+					operatorName = operatorName.substring(0, operatorName.length() - 1);
+				}
+			}
+			documentation += guesser.getOperatorAlternatives(operatorName, doc);
+		}
 		String comment = o != null ? decoratedProvider.getDocumentation(o) : null;
 		if (Strings.isNullOrEmpty(comment)) {
 			if (o instanceof VariableRef vr) {
@@ -424,6 +439,21 @@ public class GamlHoverProvider extends DefaultEObjectHoverProvider {
 			}
 		}
 		return GamlDocStyleHelper.wrapWithCard(title, comment, documentation);
+	}
+
+	private IGamlDescription getResolvedOperatorDocumentation(final EObject o, final IRegion region) {
+		if (o == null || region == null || o.eResource() == null || o.eResource().getContents().isEmpty()) return null;
+		final EObject root = o.eResource().getContents().get(0);
+		final ICompositeNode rootNode = NodeModelUtils.getNode(root);
+		if (rootNode == null) return null;
+		final ILeafNode leaf = NodeModelUtils.findLeafNodeAtOffset(rootNode, region.getOffset());
+		if (leaf == null) return null;
+		for (EObject semantic = NodeModelUtils.findActualSemanticObjectFor(leaf); semantic != null;
+				semantic = semantic.eContainer()) {
+			final IGamlDescription description = provider.getDoc(semantic);
+			if (description instanceof IOperator) return description;
+		}
+		return null;
 	}
 
 }

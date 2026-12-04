@@ -15,8 +15,10 @@ import java.util.Map;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
 
+import gama.api.compilation.artefacts.IArtefact;
 import gama.api.compilation.descriptions.IGamlDescription;
 import gama.api.compilation.descriptions.IModelDescription;
+import gama.api.gaml.expressions.IOperator;
 import gama.api.utils.files.CompressionUtils;
 
 /**
@@ -124,7 +126,11 @@ public interface IDocManager {
 	 * @param title the title/name of the documented element
 	 * @param doc the compressed documentation bytes
 	 */
-	record DocumentationNode(String title, byte[] doc) implements IGamlDescription {
+	record DocumentationNode(String title, byte[] doc, IArtefact.Operator operator) implements IGamlDescription {
+
+		public DocumentationNode(final String title, final byte[] doc) {
+			this(title, doc, null);
+		}
 
 		/**
 		 * Creates a compressed documentation node from a description.
@@ -136,7 +142,9 @@ public interface IDocManager {
 		 * @param desc the description to create a node from
 		 */
 		public DocumentationNode(final IGamlDescription desc) {
-			this(desc.getTitle(), CompressionUtils.zip(desc.getDocumentation().toString().getBytes()));
+			this(desc.getTitle(), CompressionUtils.zip(desc.getDocumentation().toString().getBytes()),
+					desc instanceof IOperator expression && expression.getPrototype() instanceof IArtefact.Operator op
+							? op : null);
 		}
 
 		/**

@@ -12,8 +12,10 @@ package gaml.compiler.ui.hover;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,10 +27,15 @@ import org.eclipse.xtext.Keyword;
 import org.eclipse.xtext.nodemodel.INode;
 import org.eclipse.xtext.nodemodel.util.NodeModelUtils;
 
+import com.google.common.html.HtmlEscapers;
+
+import gama.annotations.example;
+import gama.annotations.usage;
 import gama.annotations.constants.IKeyword;
 import gama.api.additions.registries.ArtefactRegistry;
 import gama.api.additions.registries.GamaSkillRegistry;
 import gama.api.compilation.artefacts.IArtefact;
+import gama.api.compilation.artefacts.IArtefact.Operator;
 import gama.api.compilation.descriptions.IActionDescription;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.compilation.descriptions.IGamlDescription;
@@ -37,9 +44,11 @@ import gama.api.compilation.descriptions.ISpeciesDescription;
 import gama.api.compilation.descriptions.IVariableDescription;
 import gama.api.compilation.documentation.GamlConstantDocumentation;
 import gama.api.compilation.documentation.GamlIdiomsProvider;
+import gama.api.compilation.documentation.IDocManager.DocumentationNode;
 import gama.api.compilation.documentation.IGamlDocumentation;
 import gama.api.gaml.GAML;
 import gama.api.gaml.expressions.IExpression;
+import gama.api.gaml.expressions.IOperator;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Signature;
 import gama.api.gaml.types.Types;
@@ -59,14 +68,15 @@ import gaml.compiler.ui.hover.GamlHoverDocumentationProvider.Result;
  *
  * <p>
  * When a GAML model contains syntax or semantic errors and cannot compile, the compiler cannot produce contextualized
- * documentation for hovered elements, typically resulting in unhelpful "Unknown object of type xxx" messages.
- * This class applies syntactic and textual heuristics to deduce which global GAML reference documentation to show.
+ * documentation for hovered elements, typically resulting in unhelpful "Unknown object of type xxx" messages. This
+ * class applies syntactic and textual heuristics to deduce which global GAML reference documentation to show.
  * </p>
  *
  * <h2>Heuristics applied:</h2>
  * <ol>
  * <li><b>Literals:</b> integer, float, boolean, string, nil, units and constants (e.g. #m, #sec, #red).</li>
- * <li><b>Facets:</b> tokens ending with ':' or followed by ':', matching against the enclosing statement or globally.</li>
+ * <li><b>Facets:</b> tokens ending with ':' or followed by ':', matching against the enclosing statement or
+ * globally.</li>
  * <li><b>Parentheses:</b> inside argument lists, identifying action parameters or operators.</li>
  * <li><b>Sentence starters:</b> keywords at the beginning of a line or statement are identified as statements.</li>
  * <li><b>Types:</b> built-in and declared primitive/complex types (int, float, string, point, list, etc.).</li>
@@ -83,16 +93,23 @@ public class GamlGlobalDocGuesser {
 	/**
 	 * Wrapper for decontextualized documentation, appending a banner indicating that this is global reference doc.
 	 */
-	public record DecontextualizedDoc(IGamlDescription delegate, String hint, String keyword) implements IGamlDescription {
+	public record DecontextualizedDoc(IGamlDescription delegate, String hint, String keyword)
+			implements IGamlDescription {
 
+		/**
+		 * Instantiates a new decontextualized doc.
+		 *
+		 * @param delegate
+		 *            the delegate
+		 * @param hint
+		 *            the hint
+		 */
 		public DecontextualizedDoc(final IGamlDescription delegate, final String hint) {
 			this(delegate, hint, null);
 		}
 
 		@Override
-		public String getTitle() {
-			return delegate == null ? hint : delegate.getTitle();
-		}
+		public String getTitle() { return delegate == null ? hint : delegate.getTitle(); }
 
 		@Override
 		public IGamlDocumentation getDocumentation() {
@@ -100,15 +117,12 @@ public class GamlGlobalDocGuesser {
 			IGamlDocumentation orig = keyword != null && delegate instanceof IArtefact.Symbol symbol
 					? symbol.getDocumentation(keyword) : delegate.getDocumentation();
 			String docStr = orig != null ? orig.toString() : "";
-			String banner = "<div class=\"gaml-hover-banner\">"
-					+ "<i>GAML Reference &mdash; " + hint + "</i></div>";
+			String banner = "<div class=\"gaml-hover-banner\">" + "<i>GAML Reference &mdash; " + hint + "</i></div>";
 			return new GamlConstantDocumentation(banner + docStr);
 		}
 
 		@Override
-		public String getName() {
-			return delegate == null ? "" : delegate.getName();
-		}
+		public String getName() { return delegate == null ? "" : delegate.getName(); }
 	}
 
 	/**
@@ -154,8 +168,8 @@ public class GamlGlobalDocGuesser {
 	}
 
 	/**
-	 * Guesses the documentation for an EObject and its textual context when contextual compilation documentation
-	 * is unavailable.
+	 * Guesses the documentation for an EObject and its textual context when contextual compilation documentation is
+	 * unavailable.
 	 *
 	 * @param o
 	 *            the AST or grammar EObject at the hover location (may be null or uncompiled)
@@ -169,10 +183,9 @@ public class GamlGlobalDocGuesser {
 		TextualContext ctx = analyzeContext(o, region, document);
 		if (ctx == null || ctx.word == null || ctx.word.isEmpty()) return null;
 
-		IGamlDescription doc;
 
 		// 1. Literal heuristics
-		doc = guessFromLiterals(o, ctx);
+		IGamlDescription doc = guessFromLiterals(o, ctx);
 		if (doc != null) return doc;
 
 		// 2. Facet heuristic (ends with ':' or is a Facet)
@@ -231,9 +244,7 @@ public class GamlGlobalDocGuesser {
 		String word = null;
 		int offset = region != null ? region.getOffset() : -1;
 
-		if (document != null && offset >= 0) {
-			word = extractWordAt(document, offset);
-		}
+		if (document != null && offset >= 0) { word = extractWordAt(document, offset); }
 
 		if (word == null || word.isEmpty()) {
 			if (o instanceof Keyword kw) {
@@ -270,12 +281,11 @@ public class GamlGlobalDocGuesser {
 				// Check if followed by colon
 				if (!hasColon) {
 					int afterWord = col;
-					while (afterWord < line.length() && isWordChar(line.charAt(afterWord))) afterWord++;
-					while (afterWord < line.length() && Character.isWhitespace(line.charAt(afterWord))) afterWord++;
-					if (afterWord < line.length() && line.charAt(afterWord) == ':') {
-						if (afterWord + 1 >= line.length() || line.charAt(afterWord + 1) != ':') {
-							hasColon = true;
-						}
+					while (afterWord < line.length() && isWordChar(line.charAt(afterWord))) { afterWord++; }
+					while (afterWord < line.length() && Character.isWhitespace(line.charAt(afterWord))) { afterWord++; }
+					if ((afterWord < line.length() && line.charAt(afterWord) == ':')
+							&& (afterWord + 1 >= line.length() || line.charAt(afterWord + 1) != ':')) {
+						hasColon = true;
 					}
 				}
 
@@ -298,18 +308,16 @@ public class GamlGlobalDocGuesser {
 					if (ch == '(') {
 						openParens++;
 						lastOpenParenIdx = i;
-					} else if (ch == ')') {
-						openParens = Math.max(0, openParens - 1);
-					}
+					} else if (ch == ')') { openParens = Math.max(0, openParens - 1); }
 				}
 				insideParens = openParens > 0;
 
 				// If inside parens, what was the function name before '('?
 				if (insideParens && lastOpenParenIdx > 0) {
 					int k = lastOpenParenIdx - 1;
-					while (k >= 0 && Character.isWhitespace(line.charAt(k))) k--;
+					while (k >= 0 && Character.isWhitespace(line.charAt(k))) { k--; }
 					int funcEnd = k + 1;
-					while (k >= 0 && isWordChar(line.charAt(k))) k--;
+					while (k >= 0 && isWordChar(line.charAt(k))) { k--; }
 					int funcStart = k + 1;
 					if (funcEnd > funcStart) { encFunc = line.substring(funcStart, funcEnd); }
 				}
@@ -317,7 +325,7 @@ public class GamlGlobalDocGuesser {
 				// Enclosing statement keyword (first word in statement on this line)
 				if (!textBeforeInStmt.isEmpty()) {
 					int k = 0;
-					while (k < textBeforeInStmt.length() && isWordChar(textBeforeInStmt.charAt(k))) k++;
+					while (k < textBeforeInStmt.length() && isWordChar(textBeforeInStmt.charAt(k))) { k++; }
 					if (k > 0) { encKw = textBeforeInStmt.substring(0, k); }
 				}
 
@@ -326,9 +334,9 @@ public class GamlGlobalDocGuesser {
 					for (int pLine = lineNum - 1; pLine >= Math.max(0, lineNum - 20); pLine--) {
 						IRegion prevLineInfo = document.getLineInformation(pLine);
 						String prevLine = document.get(prevLineInfo.getOffset(), prevLineInfo.getLength()).trim();
-						if (prevLine.isEmpty() || prevLine.startsWith("//")) continue;
+						if (prevLine.isEmpty() || prevLine.startsWith("//")) { continue; }
 						int k = 0;
-						while (k < prevLine.length() && isWordChar(prevLine.charAt(k))) k++;
+						while (k < prevLine.length() && isWordChar(prevLine.charAt(k))) { k++; }
 						if (k > 0) {
 							String candKw = prevLine.substring(0, k);
 							if (ArtefactRegistry.isStatementArtefact(candKw) || GAML.isAStatement(candKw)) {
@@ -336,7 +344,7 @@ public class GamlGlobalDocGuesser {
 								break;
 							}
 						}
-						if (prevLine.endsWith(";") || prevLine.endsWith("{") || prevLine.endsWith("}")) break;
+						if (prevLine.endsWith(";") || prevLine.endsWith("{") || prevLine.endsWith("}")) { break; }
 					}
 				}
 			} catch (BadLocationException e) {
@@ -359,24 +367,35 @@ public class GamlGlobalDocGuesser {
 		String w = ctx.word;
 		if (o instanceof IntLiteral || w.matches("-?\\d+")) {
 			IType<?> t = Types.get(IKeyword.INT);
-			return new DecontextualizedDoc(t != null ? t : new Result("Integer literal", "Whole number value of type int."), "integer literal");
+			return new DecontextualizedDoc(
+					t != null ? t : new Result("Integer literal", "Whole number value of type int."),
+					"integer literal");
 		}
 		if (o instanceof DoubleLiteral || w.matches("-?\\d+\\.\\d+([eE][+-]?\\d+)?")) {
 			IType<?> t = Types.get(IKeyword.FLOAT);
-			return new DecontextualizedDoc(t != null ? t : new Result("Float literal", "Floating-point numeric value of type float."), "float literal");
+			return new DecontextualizedDoc(
+					t != null ? t : new Result("Float literal", "Floating-point numeric value of type float."),
+					"float literal");
 		}
 		if (o instanceof BooleanLiteral || IKeyword.TRUE.equals(w) || IKeyword.FALSE.equals(w)) {
 			IType<?> t = Types.get(IKeyword.BOOL);
-			return new DecontextualizedDoc(t != null ? t : new Result("Boolean literal", "Boolean literal (true or false)."), "boolean literal");
+			return new DecontextualizedDoc(
+					t != null ? t : new Result("Boolean literal", "Boolean literal (true or false)."),
+					"boolean literal");
 		}
-		if (o instanceof StringLiteral || (w.startsWith("\"") && w.endsWith("\"")) || (w.startsWith("'") && w.endsWith("'"))) {
+		if (o instanceof StringLiteral || w.startsWith("\"") && w.endsWith("\"")
+				|| w.startsWith("'") && w.endsWith("'")) {
 			IType<?> t = Types.get(IKeyword.STRING);
-			return new DecontextualizedDoc(t != null ? t : new Result("String literal", "Text string enclosed in quotes."), "string literal");
+			return new DecontextualizedDoc(
+					t != null ? t : new Result("String literal", "Text string enclosed in quotes."), "string literal");
 		}
-		if ("nil".equals(w)) {
-			return new DecontextualizedDoc(new Result("Literal nil", "The constant <b>nil</b> represents an undefined value or null reference in GAML."), "literal");
-		}
-		if (o instanceof UnitName || w.startsWith("#") || GAML.getUnits().containsKey(w.startsWith("#") ? w.substring(1) : w)) {
+		if ("nil".equals(w))
+			return new DecontextualizedDoc(
+					new Result("Literal nil",
+							"The constant <b>nil</b> represents an undefined value or null reference in GAML."),
+					"literal");
+		if (o instanceof UnitName || w.startsWith("#")
+				|| GAML.getUnits().containsKey(w.startsWith("#") ? w.substring(1) : w)) {
 			String unitKey = w.startsWith("#") ? w.substring(1) : w;
 			IGamlDescription unit = GAML.getUnit(unitKey);
 			if (unit != null) return new DecontextualizedDoc(unit, "unit / constant");
@@ -399,16 +418,14 @@ public class GamlGlobalDocGuesser {
 
 		if (stmtKey != null) {
 			IArtefact.Symbol stmtProto = ArtefactRegistry.getArtefact(stmtKey, null);
-			if (stmtProto != null && stmtProto.getPossibleFacets(stmtKey).containsKey(facetName)) {
-				return new DecontextualizedDoc(stmtProto.getPossibleFacets(stmtKey).get(facetName), "facet of statement " + stmtKey);
-			}
+			if (stmtProto != null && stmtProto.getPossibleFacets(stmtKey).containsKey(facetName))
+				return new DecontextualizedDoc(stmtProto.getPossibleFacets(stmtKey).get(facetName),
+						"facet of statement " + stmtKey);
 		}
 
 		// Search across all statement facets
 		for (IArtefact.Facet f : ArtefactRegistry.getFacetsArtefacts()) {
-			if (f.getName().equals(facetName)) {
-				return new DecontextualizedDoc(f, "facet " + f.getName());
-			}
+			if (f.getName().equals(facetName)) return new DecontextualizedDoc(f, "facet " + f.getName());
 		}
 
 		return null;
@@ -427,9 +444,8 @@ public class GamlGlobalDocGuesser {
 					if (ad.getName().equals(ctx.enclosingFunction) && ad.containsArg(name)) {
 						if (ad.getFormalArgs() != null) {
 							for (IDescription arg : ad.getFormalArgs()) {
-								if (name.equals(arg.getName())) {
-									return new DecontextualizedDoc(arg, "argument " + name + ": of action " + ctx.enclosingFunction);
-								}
+								if (name.equals(arg.getName())) return new DecontextualizedDoc(arg,
+										"argument " + name + ": of action " + ctx.enclosingFunction);
 							}
 						}
 						return new DecontextualizedDoc(ad, "argument " + name + ": of action " + ctx.enclosingFunction);
@@ -443,13 +459,9 @@ public class GamlGlobalDocGuesser {
 		// Inside parentheses but not a named facet: could be operator or type
 		if (GAML.getOperatorsNames().contains(name)) {
 			Map<Signature, IArtefact.Operator> ops = GAML.getOperatorsNamed(name);
-			if (ops != null && !ops.isEmpty()) {
-				return new DecontextualizedDoc(ops.values().iterator().next(), "operator");
-			}
+			if (ops != null && !ops.isEmpty()) return unresolvedOperatorDoc(name, ops.values());
 		}
-		if (Types.hasType(name)) {
-			return new DecontextualizedDoc(Types.get(name), "type");
-		}
+		if (Types.hasType(name)) return new DecontextualizedDoc(Types.get(name), "type");
 
 		return null;
 	}
@@ -497,20 +509,129 @@ public class GamlGlobalDocGuesser {
 		String w = ctx.word;
 		if (GAML.getOperatorsNames().contains(w)) {
 			Map<Signature, IArtefact.Operator> ops = GAML.getOperatorsNamed(w);
-			if (ops != null && !ops.isEmpty()) {
-				return new DecontextualizedDoc(ops.values().iterator().next(), "operator");
-			}
+			if (ops != null && !ops.isEmpty()) return unresolvedOperatorDoc(w, ops.values());
 		}
 		// Common operators that might not be in getOperatorsNames directly
-		if ("<-".equals(w)) {
-			return new DecontextualizedDoc(new Result("Assignment operator &lt;-",
-					"Assigns the value of the right-hand expression to the variable or attribute on the left."), "operator");
+		if ("<-".equals(w)) return new DecontextualizedDoc(
+				new Result("Assignment operator &lt;-",
+						"Assigns the value of the right-hand expression to the variable or attribute on the left."),
+				"operator");
+		if ("::".equals(w)) return new DecontextualizedDoc(
+				new Result("Pair operator ::",
+						"Creates a pair (key::value) used for map construction, action arguments, or facet pairs."),
+				"operator");
+		return null;
+	}
+
+	/**
+	 * Builds an explicit unresolved-signature hover instead of presenting an arbitrary registered overload as the
+	 * correct one.
+	 */
+	private IGamlDescription unresolvedOperatorDoc(final String name, final Collection<IArtefact.Operator> operators) {
+		if (operators.size() == 1) return new DecontextualizedDoc(operators.iterator().next(), "operator");
+		final List<IArtefact.Operator> candidates = sortedOperators(operators);
+		final String title = "Operator " + HtmlEscapers.htmlEscaper().escape(name) + " (signature unresolved)";
+		final StringBuilder doc = new StringBuilder(
+				"<p>The editor could not determine which signature applies here. Available signatures:</p>");
+		appendOperatorSignatures(doc, candidates);
+		return new DecontextualizedDoc(new Result(title, doc.toString()), "operator");
+	}
+
+	/**
+	 * Returns documentation for the other overloads when the current hover identifies a resolved operator.
+	 */
+	public String getOperatorAlternatives(final String name, final IGamlDescription current) {
+		if (current == null) return "";
+		IArtefact.Operator selected = findOperator(current, List.of());
+		final String operatorName = selected != null ? selected.getName() : name;
+		if (operatorName == null) return "";
+		final Map<Signature, IArtefact.Operator> operators = GAML.getOperatorsNamed(operatorName);
+		if (operators == null || operators.size() < 2) return "";
+		if (selected == null) { selected = findOperator(current, operators.values()); }
+		if (selected == null) return "";
+
+		final List<IArtefact.Operator> alternatives = new ArrayList<>();
+		for (final IArtefact.Operator operator : sortedOperators(operators.values())) {
+			if (operator != selected && !operator.getTitle().equals(selected.getTitle())) {
+				alternatives.add(operator);
+			}
 		}
-		if ("::".equals(w)) {
-			return new DecontextualizedDoc(new Result("Pair operator ::",
-					"Creates a pair (key::value) used for map construction, action arguments, or facet pairs."), "operator");
+		if (alternatives.isEmpty()) return "";
+
+		final StringBuilder doc =
+				new StringBuilder("<details class=\"gaml-operator-overloads\"><summary>Other signatures (")
+						.append(alternatives.size()).append(")</summary>");
+		appendOperatorSignatures(doc, alternatives);
+		return doc.append("</details>").toString();
+	}
+
+	/**
+	 * Find operator.
+	 *
+	 * @param current
+	 *            the current
+	 * @param operators
+	 *            the operators
+	 * @return the i artefact. operator
+	 */
+	private IArtefact.Operator findOperator(final IGamlDescription current,
+			final Collection<IArtefact.Operator> operators) {
+		if (current instanceof IArtefact.Operator operator) return operator;
+		if (current instanceof DecontextualizedDoc decontextualized
+				&& decontextualized.delegate() instanceof IArtefact.Operator operator)
+			return operator;
+		if (current instanceof DocumentationNode node && node.operator() != null) return node.operator();
+		if (current instanceof IOperator compiled && compiled.getPrototype() instanceof IArtefact.Operator operator)
+			return operator;
+		for (final IArtefact.Operator operator : operators) {
+			if (operator.getTitle().equals(current.getTitle())) return operator;
 		}
 		return null;
+	}
+
+	/**
+	 * Sorted operators.
+	 *
+	 * @param operators
+	 *            the operators
+	 * @return the list
+	 */
+	private List<IArtefact.Operator> sortedOperators(final Collection<IArtefact.Operator> operators) {
+		final List<IArtefact.Operator> result = new ArrayList<>(operators);
+		result.sort(Comparator.comparing((final IArtefact.Operator operator) -> operator.documentSignature())
+				.thenComparing(operator -> String.valueOf(operator.getReturnType()))
+				.thenComparing((Function<? super Operator, ? extends String>) Operator::getTitle));
+		return result;
+	}
+
+	/**
+	 * Append operator signatures.
+	 *
+	 * @param doc
+	 *            the doc
+	 * @param operators
+	 *            the operators
+	 */
+	private void appendOperatorSignatures(final StringBuilder doc, final List<IArtefact.Operator> operators) {
+		for (final IArtefact.Operator operator : operators) {
+			doc.append("<details class=\"gaml-operator-signature\"><summary><code>")
+					.append(HtmlEscapers.htmlEscaper().escape(operator.getTitle())).append("</code></summary>");
+			if (operator.getDocumentation() != null) {
+				final String documentation = operator.getDocumentation().toString();
+				if (documentation != null && !documentation.isBlank()) { doc.append(documentation); }
+			}
+			for (final usage usage : operator.getUsages()) {
+				if (!usage.value().isBlank()) {
+					doc.append("<p>").append(HtmlEscapers.htmlEscaper().escape(usage.value())).append("</p>");
+				}
+				for (final example example : usage.examples()) {
+					if (example.isTestOnly() || example.value().isBlank()) { continue; }
+					doc.append("<pre><code>").append(HtmlEscapers.htmlEscaper().escape(example.value()))
+							.append("</code></pre>");
+				}
+			}
+			doc.append("</details>");
+		}
 	}
 
 	/**
@@ -560,8 +681,8 @@ public class GamlGlobalDocGuesser {
 		String w = ctx.word.endsWith(":") ? ctx.word.substring(0, ctx.word.length() - 1) : ctx.word;
 		if (w.isEmpty() || !isWordChar(w.charAt(0)) || Character.isDigit(w.charAt(0))) return null;
 
-		boolean isParamVar = ctx.textBeforeInStmt != null
-				&& (ctx.textBeforeInStmt.matches(".*\\bvar:\\s*$") || ctx.textBeforeInStmt.matches(".*\\bvar\\s*:\\s*$"));
+		boolean isParamVar = ctx.textBeforeInStmt != null && (ctx.textBeforeInStmt.matches(".*\\bvar:\\s*$")
+				|| ctx.textBeforeInStmt.matches(".*\\bvar\\s*:\\s*$"));
 
 		if (document != null) {
 			String text = document.get();
@@ -577,9 +698,8 @@ public class GamlGlobalDocGuesser {
 						int lineNum = document.getLineOfOffset(m.start()) + 1;
 						String lineText = m.group(0).trim();
 						String title = "Variable " + w + " (type " + typeName + ")";
-						String doc = "Declared at line " + lineNum + ": <code>" + lineText + "</code>"
-								+ (isParamVar ? "<br/>Target variable bound to parameter <b>" + ctx.enclosingKeyword + "</b>."
-										: "");
+						String doc = "Declared at line " + lineNum + ": <code>" + lineText + "</code>" + (isParamVar
+								? "<br/>Target variable bound to parameter <b>" + ctx.enclosingKeyword + "</b>." : "");
 						return new DecontextualizedDoc(new Result(title, doc), "variable declaration");
 					} catch (BadLocationException e) {
 						// ignore
@@ -593,7 +713,8 @@ public class GamlGlobalDocGuesser {
 			if (mAct.find()) {
 				try {
 					int lineNum = document.getLineOfOffset(mAct.start()) + 1;
-					return new DecontextualizedDoc(new Result("Action " + w, "Declared at line " + lineNum), "action declaration");
+					return new DecontextualizedDoc(new Result("Action " + w, "Declared at line " + lineNum),
+							"action declaration");
 				} catch (BadLocationException e) {
 					// ignore
 				}
@@ -605,18 +726,18 @@ public class GamlGlobalDocGuesser {
 			if (mSp.find()) {
 				try {
 					int lineNum = document.getLineOfOffset(mSp.start()) + 1;
-					return new DecontextualizedDoc(new Result("Species " + w, "Declared at line " + lineNum), "species declaration");
+					return new DecontextualizedDoc(new Result("Species " + w, "Declared at line " + lineNum),
+							"species declaration");
 				} catch (BadLocationException e) {
 					// ignore
 				}
 			}
 		}
 
-		if (isParamVar) {
-			return new DecontextualizedDoc(new Result("Parameter variable: " + w,
-					"Target variable bound to parameter. Ensure <b>" + w + "</b> is declared in the <code>global</code> block."),
-					"parameter variable");
-		}
+		if (isParamVar) return new DecontextualizedDoc(
+				new Result("Parameter variable: " + w, "Target variable bound to parameter. Ensure <b>" + w
+						+ "</b> is declared in the <code>global</code> block."),
+				"parameter variable");
 
 		return null;
 	}
@@ -630,15 +751,11 @@ public class GamlGlobalDocGuesser {
 
 		List<String> matchingStmts = new ArrayList<>();
 		for (IArtefact.Symbol s : ArtefactRegistry.getStatementArtefacts()) {
-			if (s.getName().startsWith(w) && !matchingStmts.contains(s.getName())) {
-				matchingStmts.add(s.getName());
-			}
+			if (s.getName().startsWith(w) && !matchingStmts.contains(s.getName())) { matchingStmts.add(s.getName()); }
 		}
 		List<String> matchingTypes = new ArrayList<>();
 		for (String type : Types.getTypeNames()) {
-			if (type.startsWith(w) && !matchingTypes.contains(type)) {
-				matchingTypes.add(type);
-			}
+			if (type.startsWith(w) && !matchingTypes.contains(type)) { matchingTypes.add(type); }
 		}
 
 		IExpression.Unit unit = GAML.getUnit(w);
@@ -674,9 +791,7 @@ public class GamlGlobalDocGuesser {
 			Collection<?> matches = p.get(w);
 			if (matches != null && !matches.isEmpty()) {
 				Object first = matches.iterator().next();
-				if (first instanceof IGamlDescription gd) {
-					return new DecontextualizedDoc(gd, p.name);
-				}
+				if (first instanceof IGamlDescription gd) return new DecontextualizedDoc(gd, p.name);
 			}
 		}
 		return null;
@@ -707,55 +822,42 @@ public class GamlGlobalDocGuesser {
 						inQuote = i;
 						quoteChar = c;
 					} else if (c == quoteChar && (i == 0 || line.charAt(i - 1) != '\\')) {
-						if (col >= inQuote && col <= i) {
-							return line.substring(inQuote, i + 1);
-						}
+						if (col >= inQuote && col <= i) return line.substring(inQuote, i + 1);
 						inQuote = -1;
 					}
 				}
 			}
-			if (inQuote != -1 && col >= inQuote) {
-				return line.substring(inQuote);
-			}
+			if (inQuote != -1 && col >= inQuote) return line.substring(inQuote);
 
 			// 2. Colon check: if cursor is on ':' and preceded by word char (e.g. 'var:')
 			if (cur == ':' && offset > 0 && isWordChar(document.getChar(offset - 1))) {
 				int start = offset - 1;
-				while (start > 0 && isWordChar(document.getChar(start - 1))) {
-					start--;
-				}
+				while (start > 0 && isWordChar(document.getChar(start - 1))) { start--; }
 				return document.get(start, offset - start + 1);
 			}
 
 			// 3. Scan backwards for word boundary
 			int start = offset;
-			while (start > 0 && isWordChar(document.getChar(start - 1))) {
-				start--;
-			}
+			while (start > 0 && isWordChar(document.getChar(start - 1))) { start--; }
 			// Scan forwards for word boundary
 			int end = offset;
-			while (end < len && isWordChar(document.getChar(end))) {
-				end++;
-			}
+			while (end < len && isWordChar(document.getChar(end))) { end++; }
 
 			if (end > start) {
 				// Check if followed by ':' (facet key, but not '::')
-				if (end < len && document.getChar(end) == ':') {
-					if (end + 1 >= len || document.getChar(end + 1) != ':') {
-						return document.get(start, end - start + 1);
-					}
-				}
+				if ((end < len && document.getChar(end) == ':') && (end + 1 >= len || document.getChar(end + 1) != ':'))
+					return document.get(start, end - start + 1);
 				// Check if float literal like 0.0 or 1.5
 				if (end < len && document.getChar(end) == '.' && end + 1 < len
 						&& Character.isDigit(document.getChar(end + 1))) {
 					int floatEnd = end + 1;
-					while (floatEnd < len && Character.isDigit(document.getChar(floatEnd))) floatEnd++;
+					while (floatEnd < len && Character.isDigit(document.getChar(floatEnd))) { floatEnd++; }
 					return document.get(start, floatEnd - start);
 				}
 				if (start > 0 && document.getChar(start - 1) == '.' && start > 1
 						&& Character.isDigit(document.getChar(start - 2))) {
 					int floatStart = start - 2;
-					while (floatStart > 0 && Character.isDigit(document.getChar(floatStart - 1))) floatStart--;
+					while (floatStart > 0 && Character.isDigit(document.getChar(floatStart - 1))) { floatStart--; }
 					return document.get(floatStart, end - floatStart);
 				}
 				return document.get(start, end - start).trim();
@@ -765,16 +867,14 @@ public class GamlGlobalDocGuesser {
 			if (offset + 1 < len) {
 				String twoChar = document.get(offset, 2);
 				if ("<-".equals(twoChar) || "::".equals(twoChar) || "!=".equals(twoChar) || "<=".equals(twoChar)
-						|| ">=".equals(twoChar) || "->".equals(twoChar)) {
+						|| ">=".equals(twoChar) || "->".equals(twoChar))
 					return twoChar;
-				}
 			}
 			if (offset > 0) {
 				String twoChar = document.get(offset - 1, 2);
 				if ("<-".equals(twoChar) || "::".equals(twoChar) || "!=".equals(twoChar) || "<=".equals(twoChar)
-						|| ">=".equals(twoChar) || "->".equals(twoChar)) {
+						|| ">=".equals(twoChar) || "->".equals(twoChar))
 					return twoChar;
-				}
 			}
 
 			// 5. Single operator char

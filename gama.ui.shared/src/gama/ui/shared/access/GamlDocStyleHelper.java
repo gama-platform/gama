@@ -161,6 +161,10 @@ public class GamlDocStyleHelper {
 				".gaml-hover-comment { padding: 4px 8px; margin-bottom: 8px; border-radius: 2px; font-style: italic; font-size: 0.95em; border-left-width: 3px; border-left-style: solid; }\n");
 		css.append(".gaml-hover-content { margin-top: 4px; }\n");
 		css.append(".gaml-hover-content p { margin: 4px 0 6px 0; }\n");
+		css.append(".gaml-operator-overloads, .gaml-operator-signature { margin: 6px 0; }\n");
+		css.append(".gaml-operator-overloads > summary, .gaml-operator-signature > summary { cursor: pointer; }\n");
+		css.append(".gaml-operator-overloads > summary { font-weight: 600; }\n");
+		css.append(".gaml-operator-signature { margin-left: 8px; }\n");
 
 		if (dark) {
 			css.append("body { background-color: #1e2227; color: #abb2bf; }\n");
