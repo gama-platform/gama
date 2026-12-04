@@ -595,6 +595,7 @@ public class UICleanupTasks {
 		 * Replace images.
 		 */
 		static void run() {
+			replaceWizardImages();
 			replaceFindOverlayImages();
 			TextSearchItem.installFindOverlayAlignment(WorkbenchHelper.getDisplay());
 			replace(Dialog.DLG_IMG_MESSAGE_ERROR, IGamaIcons.MARKER_ERROR);
@@ -642,6 +643,30 @@ public class UICleanupTasks {
 			replace(ISharedImages.IMG_TOOL_PASTE_DISABLED, IGamaIcons.PASTE, true);
 			replace(ISharedImages.IMG_TOOL_DELETE_DISABLED, IGamaIcons.DELETE, true);
 
+		}
+
+		private static void replaceWizardImages() {
+			try {
+				// Wizard descriptors bypass IResourceUtilities and expose no image setter.
+				var imageDescriptor = WorkbenchWizardElement.class.getDeclaredField("imageDescriptor");
+				imageDescriptor.setAccessible(true);
+				final IWorkbench workbench = WorkbenchHelper.getWorkbench();
+				for (final var wizardRegistry : List.of(workbench.getNewWizardRegistry(),
+						workbench.getImportWizardRegistry(), workbench.getExportWizardRegistry())) {
+					for (final IWizardDescriptor wizard : RemoveUnwantedWizards
+							.getAllWizards(new IWizardCategory[] { wizardRegistry.getRootCategory() })) {
+						if (!(wizard instanceof WorkbenchWizardElement element)) continue;
+						String iconPath = element.getConfigurationElement().getAttribute("icon");
+						if (iconPath == null) continue;
+						URI uri = URI.createURI(iconPath);
+						if (isPrefix(GamaResourceUtilities.LIGHT_SEGMENT, uri)) {
+							imageDescriptor.set(element, RES_UTIL.imageDescriptorFromURI(uri));
+						}
+					}
+				}
+			} catch (ReflectiveOperationException | RuntimeException e) {
+				DEBUG.ERR("Unable to apply themed wizard icons", e);
+			}
 		}
 
 		private static void replaceFindOverlayImages() {
