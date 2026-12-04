@@ -2538,6 +2538,8 @@ the caller, and errors are reported through `GAMA.reportError` with the current 
   [`00f6e41c2`](https://github.com/gama-platform/gama/commit/00f6e41c2),
   [`b7f5f8812`](https://github.com/gama-platform/gama/commit/b7f5f8812),
   [`c8db99638`](https://github.com/gama-platform/gama/commit/c8db99638), #860).
+- Windows desktop builds now include Eclipse's native dark-theme support for the menu bar
+  and scrollbars (#491).
 - Builds and headless launchers target JDK 25; macOS archives distinguish `MacOS_Intel`
   and `MacOS_Silicon`. Log4j is updated to 2.26.0
   ([`cd50a1fc0`](https://github.com/gama-platform/gama/commit/cd50a1fc0),
