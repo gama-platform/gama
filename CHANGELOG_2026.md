@@ -39,6 +39,7 @@ Each spelling is listed once; existing operators that only gained overloads are 
 - **Statistics:** `anova`, `glm`, `hsic`, `hsic_p_value`, `morris_analysis`, `multi_anova`,
   `power_test`, `rolling_se`, `rolling_vc`, `sobol_analysis`, `spearman_correlation`,
   `stochanalysis`.
+- **Random draws:** `boltzmann_distribution`, `boltzmann_choice`.
 - **SPARQL:** `sparql_query`.
 - **Physics joints:** `create_ball_and_socket_joint`, `create_cone_twist_joint`,
   `create_distance_joint`, `create_fixed_joint`, `create_hinge_joint`,
@@ -2758,6 +2759,10 @@ and bundled Life and Ant Foraging examples demonstrate matrix-based computation
 
 #### Random draws and statistical correctness
 
+- `boltzmann_distribution(scores[, temperature])` converts a map of finite scores into
+  probabilities, preserving its keys. `boltzmann_choice(scores[, temperature])` draws a key
+  using those probabilities and the simulation's random generator. The temperature defaults to
+  `1.0`, and lower positive temperatures favor the highest scores more strongly.
 - New statistical tools include one-way `anova`, two-factor `multi_anova` with interaction,
   coefficient standard errors/p-values on regression results, `spearman_correlation`, normalized
   `hsic` and permutation-based `hsic_p_value`. **Limitation:** the `glm` entry point currently
