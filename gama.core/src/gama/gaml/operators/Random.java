@@ -1142,8 +1142,12 @@ public class Random {
 			examples = { @example (
 					value = "boltzmann_distribution([\"a\"::2, \"b\"::2])",
 					equals = "[\"a\"::0.5, \"b\"::0.5]",
-					test = false) },
+					returnType = "map<string,float>") },
 			see = { "boltzmann_choice", "rnd_choice" })
+	@tests ({
+			@test ("boltzmann_distribution([\"a\"::2, \"b\"::2]) = [\"a\"::0.5, \"b\"::0.5]"),
+			@test ("boltzmann_distribution([1::0, 2::-2]) = boltzmann_distribution([1::0, 2::-2], 1.0)")
+	})
 	public static <T> IMap<T, Double> opBoltzmannDistribution(final IScope scope, final IMap<T, ? extends Number> scores) {
 		return opBoltzmannDistribution(scope, scores, 1.0);
 	}
@@ -1161,10 +1165,20 @@ public class Random {
 					"The temperature must be finite and strictly positive.",
 					"An empty map returns an empty map, and nil returns nil." },
 			examples = { @example (
-					value = "boltzmann_distribution([\"a\"::2, \"b\"::0], 2.0)",
-					equals = "approximately [\"a\"::0.731, \"b\"::0.269]",
-					test = false) },
+					value = "round(boltzmann_distribution([\"a\"::2, \"b\"::0], 2.0)[\"a\"] * 1000) / 1000.0",
+					equals = "0.731",
+					returnType = "float") },
 			see = { "boltzmann_choice", "rnd_choice" })
+	@tests ({
+			@test ("""
+					map<string, float> probabilities <- boltzmann_distribution(["a"::2, "b"::0], 2.0);
+					round(probabilities["a"] * 1000) = 731 and round(probabilities["b"] * 1000) = 269"""),
+			@test ("""
+					string problem <- nil;
+					try { map<string, float> probabilities <- boltzmann_distribution(["a"::2], 0.0); }
+					catch { problem <- #current_error; }
+					assert problem != nil;""")
+	})
 	public static <T> IMap<T, Double> opBoltzmannDistribution(final IScope scope, final IMap<T, ? extends Number> scores,
 			final double temperature) {
 		if (!Double.isFinite(temperature) || temperature <= 0) {
@@ -1208,10 +1222,11 @@ public class Random {
 	@doc (
 			value = "Draws a key from a map of scores using their Boltzmann probabilities at temperature 1.0.",
 			examples = { @example (
-					value = "boltzmann_choice([\"a\"::2, \"b\"::0])",
-					equals = "\"a\" with about 88% probability, or \"b\" otherwise",
-					test = false) },
+					value = "boltzmann_choice([\"a\"::2])",
+					equals = "\"a\"",
+					returnType = "string") },
 			see = { "boltzmann_distribution", "rnd_choice" })
+	@test ("boltzmann_choice([\"a\"::2]) = \"a\"")
 	public static <T> T opBoltzmannChoice(final IScope scope, final IMap<T, ? extends Number> scores) {
 		return opBoltzmannChoice(scope, scores, 1.0);
 	}
@@ -1227,10 +1242,25 @@ public class Random {
 					"The temperature must be finite and strictly positive.",
 					"An empty map or nil returns nil." },
 			examples = { @example (
-					value = "boltzmann_choice([\"a\"::2, \"b\"::0], 2.0)",
-					equals = "\"a\" with about 73% probability, or \"b\" otherwise",
-					test = false) },
+					value = "boltzmann_choice([\"a\"::2, \"b\"::0], 0.001)",
+					equals = "\"a\"",
+					returnType = "string") },
 			see = { "boltzmann_distribution", "rnd_choice" })
+	@tests ({
+			@test ("boltzmann_choice([\"a\"::2, \"b\"::0], 0.001) = \"a\""),
+			@test ("""
+					string previous_rng <- rng;
+					float previous_seed <- seed;
+					rng <- "java";
+					seed <- 11.0;
+					string default_choice <- boltzmann_choice(["a"::2, "b"::0]);
+					seed <- 11.0;
+					string warmer_choice <- boltzmann_choice(["a"::2, "b"::0], 2.0);
+					rng <- previous_rng;
+					seed <- previous_seed;
+					default_choice = "a" and warmer_choice = "b"
+					""")
+	})
 	public static <T> T opBoltzmannChoice(final IScope scope, final IMap<T, ? extends Number> scores,
 			final double temperature) {
 		return opRndCoice(scope, opBoltzmannDistribution(scope, scores, temperature));
