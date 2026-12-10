@@ -71,18 +71,18 @@ import gama.gaml.statements.LoopStatement.LoopValidator;
 				type = { IType.INT, IType.FLOAT },
 				requires = IKeyword.TO,
 				optional = true,
-				doc = @doc ("an int or float expression that represents the lower bound of the loop")),
+				doc = @doc ("an int or float expression giving the inclusive initial value, evaluated once at loop entry")),
 				@facet (
 						name = IKeyword.TO,
 						type = { IType.INT, IType.FLOAT },
 						requires = IKeyword.FROM,
 						optional = true,
-						doc = @doc ("an int or float expression that represents the higher bound of the loop")),
+						doc = @doc ("an int or float expression giving the inclusive destination, evaluated once at loop entry; it is visited only if reached by the step")),
 				@facet (
 						name = IKeyword.STEP,
 						type = { IType.INT, IType.FLOAT },
 						optional = true,
-						doc = @doc ("an int or float expression that represents the incrementation of the loop")),
+						doc = @doc ("an int or float increment evaluated once at loop entry. If omitted, it is +1 for ascending bounds and -1 for descending bounds. An explicit step pointing away from the destination produces no iterations. A zero step repeats the initial value until interrupted, except that equal bounds always execute once")),
 				@facet (
 						name = IKeyword.NAME,
 						declares_new_temp = true,
@@ -111,7 +111,7 @@ import gama.gaml.statements.LoopStatement.LoopValidator;
 @inside (
 		kinds = { ISymbolKind.BEHAVIOR, ISymbolKind.SEQUENCE_STATEMENT, ISymbolKind.LAYER })
 @doc (
-		value = "Allows the agent toExpression perform the same set of statements either a fixed number of times, or while a condition is true, or by progressing in a collection of elements or along an interval of numbers. Be aware that there are no prevention of infinite loops. As a consequence, open loops should be used with caution, as one agent may block the execution of the whole model.",
+		value = "Allows the agent to perform the same set of statements either a fixed number of times, while a condition is true, by progressing over a collection of elements, or along an interval of numbers. A while loop whose condition remains true, or a zero-step numeric loop with unequal bounds, can run indefinitely unless interrupted, for example by break. Such loops can block the execution of the whole model.",
 		usages = { @usage (
 				value = "The basic syntax for repeating a fixed number of times a set of statements is:",
 				examples = { @example (
@@ -155,7 +155,7 @@ import gama.gaml.statements.LoopStatement.LoopValidator;
 										equals = "8",
 										isTestOnly = true) }),
 				@usage (
-						value = "The basic syntax for repeating a set of statements by progressing over a container of a point is:",
+						value = "The basic syntax for repeating a set of statements by progressing over a container or a point is:",
 						examples = { @example (
 								value = "loop a_temp_var over: a_collection_expression {",
 								isExecutable = false),
@@ -166,9 +166,9 @@ import gama.gaml.statements.LoopStatement.LoopValidator;
 										value = "}",
 										isExecutable = false) }),
 				@usage (
-						value = "The basic syntax for repeating a set of statements while an index iterates over a range of values with a fixed stepExpression of 1 is:",
+						value = "A numeric loop visits an inclusive range, using +1 for ascending bounds or -1 for descending bounds when step: is omitted:",
 						examples = { @example (
-								value = "loop a_temp_var fromExpression: int_expression_1 toExpression: int_expression_2 {",
+								value = "loop a_temp_var from: numeric_expression_1 to: numeric_expression_2 {",
 								isExecutable = false),
 								@example (
 										value = "     // [statements]",
@@ -177,9 +177,9 @@ import gama.gaml.statements.LoopStatement.LoopValidator;
 										value = "}",
 										isExecutable = false) }),
 				@usage (
-						value = "The incrementation stepExpression of the index can also be chosen:",
+						value = "An explicit step keeps its sign. A positive step with descending bounds or a negative step with ascending bounds executes zero iterations. Equal bounds execute once, regardless of the step:",
 						examples = { @example (
-								value = "loop a_temp_var fromExpression: int_expression_1 toExpression: int_expression_2 stepExpression: int_expression3 {",
+								value = "loop a_temp_var from: numeric_expression_1 to: numeric_expression_2 step: numeric_expression_3 {",
 								isExecutable = false),
 								@example (
 										value = "     // [statements]",
@@ -191,14 +191,14 @@ import gama.gaml.statements.LoopStatement.LoopValidator;
 										value = "int sumFor <- 0;",
 										isTestOnly = true),
 								@example (
-										value = "loop i fromExpression: 10 toExpression: 30 stepExpression: 10 {sumFor <- sumFor + i;}",
+										value = "loop i from: 10 to: 30 step: 10 {sumFor <- sumFor + i;}",
 										isTestOnly = true),
 								@example (
 										var = "sumFor",
 										equals = "60",
 										isTestOnly = true) }),
 				@usage (
-						value = "In these latter three cases, the name facet designates the name of a temporary variable, whose scope is the loop, and that takes, in turn, the value of each of the element of the list (or each value in the interval). For example, in the first instance of the \"loop over\" syntax :",
+						value = "In container and numeric loops, the name facet declares a temporary variable scoped to the loop body. It takes each element or numeric value in turn. Assigning to this variable does not change the numeric loop's internal counter. For example:",
 						examples = { @example (
 								value = "int a <- 0;"),
 								@example (
@@ -212,19 +212,39 @@ import gama.gaml.statements.LoopStatement.LoopValidator;
 										equals = "60",
 										isTestOnly = true) }),
 				@usage (
-						value = "The second (quite common) case of the loop syntax allows one toExpression use an interval of integers or floats. The fromExpression and toExpression facets take an int or float expression as arguments, with the first (resp. the last) specifying the beginning (resp. end) of the inclusive interval (i.e. [toExpression, fromExpression]). If the stepExpression is not defined, it is assumed toExpression be equal toExpression 1 or -1, depending on the direction of the range. If it is defined, its sign will be respected, so that a positive stepExpression will never allow the loop toExpression enter a loop fromExpression i toExpression j where i is greater than j",
+						value = "The from:, to: and step: expressions are evaluated once before iteration; changing their source variables inside the body does not affect the current loop. The index is an int when all supplied facets are ints, otherwise a float. The destination is included only if reached without overshooting; floating-point rounding can affect this. A zero step repeats the initial value for unequal bounds until interrupted, but equal bounds execute once. A float step too small to change the counter can also prevent progress. With the automatic step, from: 0 to: -1 visits 0 and -1, so it is not an empty range. For list indices, supply step: 1 to skip empty lists, or prefer over: when indices are unnecessary:",
 						examples = { @example (
 								value = "list the_list <-list (species_of (self));"),
 								@example (
-										value = "loop i fromExpression: 0 toExpression: length (the_list) - 1 {"),
+										value = "loop i from: 0 to: length (the_list) - 1 step: 1 {"),
 								@example (
-										value = "     ask the_list at i {"),
+										value = "     ask the_list[i] {"),
 								@example (
 										value = "        // ..."),
 								@example (
 										value = "     }"),
 								@example (
-										value = "} // every  agent of the list is asked toExpression do something") }) })
+										value = "} // every agent of the list is asked to do something") }),
+				@usage (
+						value = "Examples of numeric loop conventions:",
+						examples = { @example (
+								value = "loop i from: 0 to: -1 { write i; } // 0, -1",
+								isExecutable = false),
+								@example (
+										value = "loop i from: 0 to: -1 step: 1 { write i; } // no iterations",
+										isExecutable = false),
+								@example (
+										value = "loop i from: 0 to: 3 step: -1 { write i; } // no iterations",
+										isExecutable = false),
+								@example (
+										value = "loop i from: 0 to: 5 step: 2 { write i; } // 0, 2, 4",
+										isExecutable = false),
+								@example (
+										value = "loop i from: 1 to: 1 step: 0 { write i; } // 1, once",
+										isExecutable = false),
+								@example (
+										value = "loop i from: 0 to: 1 step: 0 { write i; break; } // 0; break prevents endless repetition",
+										isExecutable = false) }) })
 @serializer (LoopSerializer.class)
 @validator (LoopValidator.class)
 @SuppressWarnings ({ "rawtypes" })
@@ -260,7 +280,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 				processFromTo(description, name);
 			} else {
 				description.error(
-						"Missing the definition of the kind of loop toExpression perform (times, over, while, fromExpression/toExpression)",
+						"Missing the definition of the kind of loop to perform (times, over, while, from/to)",
 						IGamlIssue.MISSING_FACET);
 			}
 		}
@@ -625,8 +645,10 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 				loopBody(scope, from, result);
 				return result[0];
 			}
-			for (int i = from; reverse ? i >= to : i <= to; i += step) {
-				if (BREAK_STATUSES.contains(loopBody(scope, i, result))) { break; }
+			if (reverse ? step > 0 : step < 0) return null;
+			// Widen the counter so crossing an int boundary cannot wrap it back into the range.
+			for (long i = from; reverse ? i >= to : i <= to; i += step) {
+				if (BREAK_STATUSES.contains(loopBody(scope, (int) i, result))) { break; }
 			}
 			return result[0];
 		}
@@ -710,6 +732,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 				loopBody(scope, from, result);
 				return result[0];
 			}
+			if (reverse ? step > 0 : step < 0) return null;
 			for (double i = from; reverse ? i >= to : i <= to; i += step) {
 				if (BREAK_STATUSES.contains(loopBody(scope, i, result))) { break; }
 			}
