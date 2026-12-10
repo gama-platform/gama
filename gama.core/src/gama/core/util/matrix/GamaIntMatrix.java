@@ -352,7 +352,7 @@ public class GamaIntMatrix extends GamaMatrix<Integer> implements IImageProvider
 
 	@Override
 	public IMatrix copy(final IScope scope, final IPoint preferredSize, final boolean copy) {
-		if (preferredSize != null) return new GamaIntMatrix((int) preferredSize.getX(), (int) preferredSize.getX(),
+		if (preferredSize != null) return new GamaIntMatrix((int) preferredSize.getX(), (int) preferredSize.getY(),
 				Arrays.copyOf(matrix, matrix.length));
 		if (copy) return new GamaIntMatrix(numCols, numRows, Arrays.copyOf(matrix, matrix.length));
 		return this;

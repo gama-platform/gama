@@ -1055,7 +1055,8 @@ public class Containers {
 				usages = { @usage ("If the index is out of bounds or the length of the list is not equal to the number of rows of the matrix, raises an error") },
 				see = { "column_at", "replace_row", "columns_list" })
 		@tests ({ @test ("replace_column(matrix([[1, 2, 3], [4, 5, 6]]), 0, [7, 8, 9]) = matrix([[7, 8, 9], [4, 5, 6]])"),
-				@test ("matrix<int> m <- matrix([[1, 2, 3], [4, 5, 6]]); matrix<int> m2 <- replace_column(m, 1, [0, 0, 0]); m column_at 1 = [4, 5, 6]") })
+				@test ("matrix<int> m <- matrix([[1, 2, 3], [4, 5, 6]]); matrix<int> m2 <- replace_column(m, 1, [0, 0, 0]); m column_at 1 = [4, 5, 6]"),
+				@test ("matrix<int> m <- matrix([[1, 2, 3], [4, 5, 6]]); matrix<int> m2 <- replace_column(m, 0, [7, 8, 9]); m2 column_at 0 = [7, 8, 9]") })
 		public static IMatrix replaceColumn(final IScope scope, final IMatrix m, final Integer index,
 				final IList values) {
 			notNull(scope, m);
