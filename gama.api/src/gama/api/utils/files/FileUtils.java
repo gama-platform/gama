@@ -890,7 +890,7 @@ public class FileUtils {
 			try (InputStream in = web.get(urlPath).ensureSuccess()
 					.connectTimeout(GamaPreferences.External.CORE_HTTP_CONNECT_TIMEOUT.getValue())
 					.readTimeout(GamaPreferences.External.CORE_HTTP_READ_TIMEOUT.getValue())
-					.retry(GamaPreferences.External.CORE_HTTP_RETRY_NUMBER.getValue(), false).asStream().getBody()) {
+					.retry(GamaPreferences.External.CORE_HTTP_RETRY_NUMBER.getValue(), true).asStream().getBody()) {
 				// Ensure the cache directory exists
 				final java.nio.file.Path parent = p.getParent();
 				if (parent != null && !Files.exists(parent)) { Files.createDirectories(parent); }
@@ -901,11 +901,88 @@ public class FileUtils {
 		} catch (final IOException | WebbException e) {
 			// Clean up any partially-written temp file so the next attempt re-downloads cleanly
 			try { Files.deleteIfExists(p); } catch (final IOException ignored) {}
-			throw GamaRuntimeException.create(e, scope);
+			final GamaRuntimeException error = GamaRuntimeException.error(describeDownloadFailure(urlPath, e), scope);
+			error.initCause(e);
+			throw error;
 		} finally {
 			scope.getGui().getStatus().endTask(status, IStatusMessage.DOWNLOAD_ICON);
 		}
 		return pathName;
+	}
+
+	/** Maximum number of characters of a server error response included in download error messages. */
+	private static final int MAX_ERROR_BODY_LENGTH = 400;
+
+	/**
+	 * Builds a user-readable description of a failed download, including the HTTP status and the explanation sent by
+	 * the server when available. Credentials passed as query parameters are redacted from the reported URL.
+	 *
+	 * @param urlPath
+	 *            the requested URL
+	 * @param e
+	 *            the exception raised by the download
+	 * @return the message to report
+	 */
+	private static String describeDownloadFailure(final String urlPath, final Exception e) {
+		final StringBuilder sb = new StringBuilder("Unable to download ").append(redactUrlCredentials(urlPath));
+		if (e instanceof WebbException we && we.getResponse() != null) {
+			final var response = we.getResponse();
+			sb.append(": the server answered HTTP ").append(response.getStatusCode());
+			final String message = response.getResponseMessage();
+			if (message != null && !message.isBlank()) { sb.append(' ').append(message); }
+			sb.append(switch (response.getStatusCode()) {
+				case 401, 403 -> " (access denied: the credentials or API key may be missing, invalid or expired)";
+				case 404 -> " (resource not found)";
+				case 429 -> " (too many requests: the service quota may have been exceeded)";
+				default -> "";
+			});
+			final String body = readErrorBody(response.getErrorBody());
+			if (!body.isEmpty()) { sb.append(". Server response: ").append(body); }
+		} else {
+			Throwable cause = e;
+			while (cause instanceof WebbException && cause.getCause() != null) { cause = cause.getCause(); }
+			sb.append(": ").append(cause.getClass().getSimpleName());
+			if (cause.getMessage() != null) { sb.append(" - ").append(cause.getMessage()); }
+		}
+		return sb.toString();
+	}
+
+	/**
+	 * Reads and condenses the error body returned by a server, closing it if it is a stream.
+	 *
+	 * @param errorBody
+	 *            the error body (stream, bytes or string)
+	 * @return a single-line, possibly truncated, textual version of the body, or an empty string
+	 */
+	private static String readErrorBody(final Object errorBody) {
+		String text = switch (errorBody) {
+			case null -> "";
+			case String s -> s;
+			case byte[] bytes -> new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+			case InputStream in -> {
+				try (in) {
+					yield new String(in.readNBytes(MAX_ERROR_BODY_LENGTH * 4), java.nio.charset.StandardCharsets.UTF_8);
+				} catch (final IOException ex) {
+					yield "";
+				}
+			}
+			default -> errorBody.toString();
+		};
+		text = text.replaceAll("\\s+", " ").strip();
+		if (text.length() > MAX_ERROR_BODY_LENGTH) { text = text.substring(0, MAX_ERROR_BODY_LENGTH) + "..."; }
+		return text;
+	}
+
+	/**
+	 * Replaces the values of query parameters that look like credentials (keys, tokens, secrets, passwords,
+	 * signatures) so that they do not appear in error messages.
+	 *
+	 * @param urlPath
+	 *            the URL
+	 * @return the URL with credential values replaced by "***"
+	 */
+	private static String redactUrlCredentials(final String urlPath) {
+		return urlPath.replaceAll("(?i)([?&][^=&]*(?:key|token|secret|password|sig)[^=&]*=)[^&#]*", "$1***");
 	}
 
 	/**

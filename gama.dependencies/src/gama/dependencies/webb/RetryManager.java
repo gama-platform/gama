@@ -38,7 +38,7 @@ public class RetryManager {
 	 */
 	public boolean isRetryUseful(final Response<?> response) {
 		final int statusCode = response.getStatusCode();
-		return statusCode == 503 || statusCode == 504 || statusCode >= 520;
+		return statusCode == 429 || statusCode == 502 || statusCode == 503 || statusCode == 504 || statusCode >= 520;
 	}
 
 	/**

@@ -250,6 +250,9 @@ public class GamlEditor extends XtextEditor implements IGamlBuilderListener, ITo
 
 	private ExperimentToolbar experimentToolbar;
 
+	/** Last snapshot rendered on the UI thread, not merely queued by validation. */
+	private GamlEditorState renderedToolbarState;
+
 	/** The toolbar parent. */
 	Composite toolbarParent;
 
@@ -743,20 +746,19 @@ public class GamlEditor extends XtextEditor implements IGamlBuilderListener, ITo
 	private void updateToolbar(final GamlEditorState newState, final boolean forceState) {
 		DEBUG.OUT("Updating toolbar for " + this.getTitle());
 		final var valid = GamlAutoValidation.publicationGuard(fileURI);
-		if (forceState || !state.equals(newState)) {
-			WorkbenchHelper.runInUI("Editor refresh", 50, m -> {
-				if ((!forceState && !valid.getAsBoolean()) || toolbar == null || toolbar.isDisposed()) return;
-				// getDocument().getAdapter(IFile.class) can return null if the editor is being
-				// initialised or disposed; skip the update in that case to avoid a NullPointerException
-				// whose exception-handling overhead can cause a visible stutter on Windows.
-				final IFile editorFile = getDocument().getAdapter(IFile.class);
-				boolean showExperiments = editorFile != null && newState.showExperiments();
-				updateAddExperimentButton(showExperiments);
-				experimentToolbar.update(newState);
-
-			});
-		}
-
+		WorkbenchHelper.runInUI("Editor refresh", 50, m -> {
+			if ((!forceState && !valid.getAsBoolean()) || toolbar == null || toolbar.isDisposed()) return;
+			final GamlEditorState snapshot = forceState ? state : newState;
+			if (!forceState && snapshot.equals(renderedToolbarState)) return;
+			// getDocument().getAdapter(IFile.class) can return null if the editor is being
+			// initialised or disposed; skip the update in that case to avoid a NullPointerException
+			// whose exception-handling overhead can cause a visible stutter on Windows.
+			final IFile editorFile = getDocument().getAdapter(IFile.class);
+			boolean showExperiments = editorFile != null && snapshot.showExperiments();
+			updateAddExperimentButton(showExperiments);
+			experimentToolbar.update(snapshot);
+			renderedToolbarState = snapshot;
+		});
 	}
 
 	/** The listener. */
@@ -830,8 +832,8 @@ public class GamlEditor extends XtextEditor implements IGamlBuilderListener, ITo
 			updateToolbar(state, true);
 		} else {
 			final var newState = new GamlEditorState(status, newExperiments);
-			updateToolbar(newState, false);
 			state = newState;
+			updateToolbar(newState, false);
 		}
 	}
 

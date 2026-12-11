@@ -2,11 +2,13 @@
 * Name: Download Spatial Data (OSM and Images)
 * Author: Patrick Taillandier
 * Description: Demonstrates how to automatically download and prepare a complete geographic environment from online
-*   sources. Starting from a shapefile defining the study area, the model downloads: (1) all OpenStreetMap vector
-*   data within the bounding box (roads, buildings, points of interest, land use, etc.); (2) building outlines and
-*   points of interest vectorized from Google Map imagery; and (3) a Bing Maps satellite image of the area for
-*   use as a background layer. The downloaded data is saved locally and used to populate the simulation environment.
-* Tags: data_loading, OSM, openstreetmap, google_map, bing, shapefile, satellite, download, web, import, spatial
+*   sources. Starting from a shapefile defining the study area, the model downloads: (1) OpenStreetMap vector data
+*   (roads, buildings, points of interest, land use, etc.) from the Geofabrik Guernsey and Jersey extract; and
+*   (2) building outlines and points of interest vectorized from Google Map tiles. It also downloads an Esri World
+*   Imagery satellite image of the area (no API key needed), displays it as a background layer, and saves a georeferenced
+*   PNG with world and projection files. The other downloaded data is saved locally and used to populate the simulation
+*   environment. If a local OSM file is present at osm_file_path, the model uses it instead of downloading the extract.
+* Tags: data_loading, OSM, openstreetmap, google_map, esri, satellite, shapefile, download, web, import, spatial
 */
 model download_spatial_data
 
@@ -31,6 +33,9 @@ global {
 	//if true, GAMA is going to use google map image to create the building file
 	bool use_google_map_data <- true;
 	
+	//if true, GAMA is going to download an Esri World Imagery satellite image of the area and display it as background
+	bool use_esri_imagery <- true;
+
 	
 	/* ------------------------------------------------------------------ 
 	 * 
@@ -39,8 +44,11 @@ global {
 	 * ------------------------------------------------------------------
 	 */
 	// --------------- OSM data parameters ------------------------------
-	//path to an existing Open Street Map file - if not specified, GAMA is going to directly download to correct data
+	//path to a local OSM file; when absent, the Geofabrik extract below is downloaded
 	string osm_file_path <- "../includes/map.osm";
+
+	//Free, regional OSM PBF extract for Jersey and Guernsey
+	string osm_geofabrik_url <- "https://download.geofabrik.de/europe/guernsey-jersey/guernsey-jersey-latest.osm.pbf";
 	
 	//type of feature considered
 	map<string, list> osm_data_to_generate <- ["building"::[], "shop"::[], "historic"::[], "amenity"::[], "sport"::[], "military"::[], "leisure"::[], "office"::[],  "highway"::[], "water"::[], "natural"::[], "landuse"::[]];
@@ -48,6 +56,10 @@ global {
 	// Threshold for filtering OSM attributes: keep only attributes present in at least ratio_attribute of entities
 	float ratio_attribute <- 0.01;
 	
+	// --------------- Esri imagery parameters ------------------------------
+	//width (in pixels) of the downloaded satellite image (height follows the area aspect ratio; max 4096)
+	int esri_image_width <- 1024 min: 256 max: 4096;
+
 	// --------------- google image parameters ------------------------------
 	//path to an existing google map image - if not speciefied, GAMA can try to download the correct image - WARNING: can be blocked by google
 	string googlemap_path <-  "../includes/googlemap.png";
@@ -106,6 +118,9 @@ global {
 	
 	//
 	list<geometry> building_google; 
+
+	//satellite image of the area downloaded from Esri World Imagery
+	image_file esri_image;
 	
 	//when using a google map image, the nomber of pixel of this image
 	int nb_pixels_x <- (use_google_map_data and file_exists(googlemap_path)) ? matrix(image_file(googlemap_path)).columns :1;
@@ -119,33 +134,46 @@ global {
 		write "Start the pre-processing process";
 		create Boundary from: data_file;
 		
+		if use_esri_imagery {
+			do download_esri_image();
+		}
+
 		if use_OSM_data {
 			osm_file osmfile;
 			if (file_exists(osm_file_path)) {
 				osmfile  <- osm_file(osm_file_path, osm_data_to_generate);
 			} else {
-				point top_left <- CRS_transform({0,0}, "EPSG:4326").location;
-				point bottom_right <- CRS_transform({shape.width, shape.height}, "EPSG:4326").location;
-				string adress <-"http://overpass-api.de/api/xapi_meta?*[bbox="+top_left.x+"," + bottom_right.y + ","+ bottom_right.x + "," + top_left.y+"]";
-				write "adress: " + adress;
-				osmfile <- osm_file<geometry> (adress, osm_data_to_generate);
+				write "Downloading the Geofabrik Guernsey and Jersey OSM extract: " + osm_geofabrik_url;
+				try {
+					osmfile <- osm_file<geometry> (osm_geofabrik_url, osm_data_to_generate);
+				} catch {
+					osmfile <- nil;
+					warn "Geofabrik OSM download failed; continuing without OSM layers. Esri imagery is independent of the OSM download. "
+						+ "Check your network, provide a local file at '" + osm_file_path
+						+ "', or set use_OSM_data to false. Details: " + #current_error;
+				}
 			}
-			
-			write "OSM data retrieved";
-			create OSM_agent from: osmfile  where (each != nil);
-			loop type over: osm_data_to_generate.keys {
-		 		rgb col <- rnd_color(255);
-		 		list<OSM_agent> ags <-  OSM_agent where (each.shape.attributes[type] != nil);
-		 		ask ags {color <- col;}
-		 		list<OSM_agent> pts <- ags where (each.shape.perimeter = 0);
-		 		do save_data(pts,type,"point");
-		 		
-		 		list<OSM_agent> lines <- ags where ((each.shape.perimeter > 0) and (each.shape.area = 0)) ;
-		 		do save_data(lines,type,"line");
-		 		
-		 		list<OSM_agent> polys <- ags where (each.shape.area > 0);
-		 		do save_data(polys,type,"polygon");
-		 	}
+
+			if (osmfile != nil) {
+				write "OSM data retrieved";
+				//keep only the features entirely contained in the bounding box of the area (which is also the extent of the Esri image)
+				geometry area_bounds <- shape;
+				create OSM_agent from: osmfile where (each != nil and area_bounds covers each);
+				write "" + length(OSM_agent) + " OSM features kept inside the area bounding box";
+				loop type over: osm_data_to_generate.keys {
+					rgb col <- rnd_color(255);
+					list<OSM_agent> ags <- OSM_agent where (each.shape.attributes[type] != nil);
+					ask ags {color <- col;}
+					list<OSM_agent> pts <- ags where (each.shape.perimeter = 0);
+					do save_data(pts,type,"point");
+
+					list<OSM_agent> lines <- ags where ((each.shape.perimeter > 0) and (each.shape.area = 0));
+					do save_data(lines,type,"line");
+
+					list<OSM_agent> polys <- ags where (each.shape.area > 0);
+					do save_data(polys,type,"polygon");
+				}
+			}
 		}	 	
 	 	
 	 	//load google map image (if necessary)
@@ -377,6 +405,46 @@ global {
 	}
 	
 
+	//action for downloading a satellite image covering the world envelope from Esri World Imagery (no API key needed).
+	//The world uses EPSG:3857 (see the experiment), so the image is requested directly in this CRS to match the envelope.
+	action download_esri_image() {
+		float image_scale <- min(1.0, 4096.0 / max(esri_image_width, esri_image_width * shape.height / shape.width));
+		int width <- max(1, int(esri_image_width * image_scale));
+		int height <- max(1, int(width * shape.height / shape.width));
+		point projected_top_left <- CRS_transform({0, 0}, "EPSG:3857").location;
+		point projected_bottom_right <- CRS_transform({shape.width, shape.height}, "EPSG:3857").location;
+		float min_x <- projected_top_left.x;
+		float max_y <- projected_top_left.y;
+		float max_x <- projected_bottom_right.x;
+		float min_y <- projected_bottom_right.y;
+		string adress <- "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox="
+			+ min_x + "," + min_y + "," + max_x + "," + max_y
+			+ "&bboxSR=3857&imageSR=3857&size=" + width + "," + height + "&format=png&f=image";
+		write "Esri imagery: " + adress;
+		try {
+			esri_image <- image_file(adress, "png");
+			file image_folder <- new_folder(exporting_path);
+			if not folder_exists(image_folder.path) {
+				error "Could not create the output folder '" + exporting_path + "'.";
+			}
+			string image_path <- exporting_path + "esri_imagery.png";
+			if not copy_file(esri_image.path, image_path, true) {
+				error "Could not save the Esri image to '" + image_path + "'.";
+			}
+			float pixel_width <- (max_x - min_x) / width;
+			float pixel_height <- (max_y - min_y) / height;
+			string world_file <- string(pixel_width) + "\n0.0\n0.0\n-" + pixel_height + "\n"
+				+ (min_x + pixel_width / 2) + "\n" + (max_y - pixel_height / 2);
+			save world_file to: exporting_path + "esri_imagery.pgw" format: "text";
+			string projection_file <- "PROJCS[\"WGS_1984_Web_Mercator_Auxiliary_Sphere\",GEOGCS[\"GCS_WGS_1984\",DATUM[\"D_WGS_1984\",SPHEROID[\"WGS_1984\",6378137.0,298.257223563]],PRIMEM[\"Greenwich\",0.0],UNIT[\"Degree\",0.0174532925199433]],PROJECTION[\"Mercator_Auxiliary_Sphere\"],PARAMETER[\"False_Easting\",0.0],PARAMETER[\"False_Northing\",0.0],PARAMETER[\"Central_Meridian\",0.0],PARAMETER[\"Standard_Parallel_1\",0.0],PARAMETER[\"Auxiliary_Sphere_Type\",0.0],UNIT[\"Meter\",1.0]]";
+			save projection_file to: exporting_path + "esri_imagery.prj" format: "text";
+			write "Esri satellite image retrieved (Esri, Maxar, Earthstar Geographics)";
+		} catch {
+			write "Esri satellite image not available: " + #current_error;
+			esri_image <- nil;
+		}
+	}
+
    //action for vectorizing an existing google image
 	action load_google_image() {
 		image_file im <- image_file(googlemap_path);
@@ -403,7 +471,7 @@ species marker {
 	string type;
 	point loc_define;
 	aspect default{
-		draw shape color: google_map_type[type] depth: 1;
+		draw shape color: google_map_type[type] depth: 1.0;
 	}
 }
 
@@ -413,11 +481,11 @@ species OSM_agent {
 	rgb color;
 	aspect default {
 		if (shape.area > 0) {
-			draw shape color: color border: #black;
+			draw shape color: color border: #black depth: 1.0;
 		} else if shape.perimeter > 0 {
-			draw shape color: color;
+			draw shape color: color depth: 1.0;
 		} else {
-			draw circle(5) color: color;
+			draw circle(5) color: color depth: 1.0;
 		}
 		
 	}	
@@ -442,10 +510,15 @@ experiment downloadGISdata mode: gui autorun: true{
 	}
 	output {
 		display map renderer: 3d axes: false{
-			species OSM_agent;
+			graphics "Esri imagery (Esri, Maxar, Earthstar Geographics)" {
+				if (esri_image != nil) {
+					draw esri_image size: {world.shape.width, world.shape.height} ;
+				}
+			}
+			species OSM_agent transparency: 50%;
 			graphics "google map building" {
 				loop bd over: building_google {
-					draw bd color: #gray border: #black;
+					draw bd color: #gray border: #black ;
 				}
 			}
 			species marker;

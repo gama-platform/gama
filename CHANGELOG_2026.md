@@ -544,6 +544,8 @@ failures are also logged, and cancellation remains separate from error reporting
 This also applies to argument compilation and both modern and legacy action calls.
 An aborted validation also publishes a failed experiment-control state, replacing stale green
 launch buttons with the error indicator instead of leaving the model apparently runnable.
+Cancelled toolbar refreshes no longer prevent a subsequent validation from clearing a stale
+red error indicator when the editor text is valid again.
 
 #### Editor: per-file automatic validation control
 
@@ -682,6 +684,27 @@ instead of the deprecated experiment `type:` facet (#1344).
   [`63dea6d05`](https://github.com/gama-platform/gama/commit/63dea6d05),
   [`30a69403e`](https://github.com/gama-platform/gama/commit/30a69403e),
   [`bdb3d869a`](https://github.com/gama-platform/gama/commit/bdb3d869a)).
+
+#### Remote image loading
+
+- Images downloaded from extensionless service URLs are decoded from their contents instead
+  of assuming JPEG. Failed image loads abort drawing with a descriptive error rather than
+  causing a secondary null-pointer exception.
+- New keyless image-import examples use Esri's public map services: 'Esri Image Import',
+  'Esri Image Import As Background Image' (satellite imagery aligned on a shapefile) and
+  'Esri Map Styles Import' (satellite, street, topographic and hybrid maps). The Bing Maps,
+  MapBox and MapQuest examples now ask for their key when they start, and point to their Esri
+  counterparts; the Bing Maps example no longer embeds a (revoked) key. A new 'Azure Map Image
+  Import' example uses Azure Maps, the successor of Bing Maps, with a subscription key.
+  HTTP download failures report the status and server response. Downloads of remote files are
+  retried with increasing delays when the server is temporarily unavailable or overloaded
+  (HTTP 429, 502, 503, 504).
+- The OSM/Images example uses the Geofabrik Guernsey and Jersey PBF extract when no local OSM
+  file is available, avoiding a live Overpass query. It also downloads and displays Esri World
+  Imagery, saves it with world and projection files, and draws its vector overlays slightly
+  above the image. Failed OSM downloads warn and skip the OSM layers rather than aborting
+  initialization (unless warnings are configured to stop execution). Only OSM features entirely
+  contained in the study area's bounding box (the extent of the image) are created and exported.
 
 #### Model dependencies view
 
