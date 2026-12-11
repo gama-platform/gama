@@ -186,6 +186,13 @@ public class DefaultServerCommands {
 		return experiment;
 	}
 
+	/** Compiles a model file requested through gama-server. */
+	private static IModelSpecies compileServedModel(final File file)
+			throws IOException, GamaCompilationFailedException {
+		final List<GamlCompilationError> errors = new ArrayList<>();
+		return GAML.getModelBuilder().compile(file, errors, null);
+	}
+
 	/**
 	 * Load.
 	 *
@@ -202,38 +209,44 @@ public class DefaultServerCommands {
 			return new CommandResponse(MessageType.UnableToExecuteRequest,
 					"Unable to start new experiment, another one is loading", map, false);
 
-		final ServerLoadRequest request;
+		ServerLoadRequest request;
 		try {
 			request = ServerLoadRequest.parse(socket, map);
 		} catch (CommandException e) {
 			return e.getResponse();
 		}
 		final File ff = request.model();
-		final String nameOfExperiment = request.experiment();
 		IModelSpecies model = null;
 		try {
-			List<GamlCompilationError> errors = new ArrayList<>();
-			model = GAML.getModelBuilder().compile(ff, errors, null);
+			model = compileServedModel(request.model());
+			final ServerLoadRequest imported = request.inAliasedImport(model.getDescription());
+			if (imported != null) {
+				request = imported;
+				model = compileServedModel(request.model());
+			}
 		} catch (GamaCompilationFailedException compError) {
 			return new CommandResponse(UnableToExecuteRequest, compError.toJsonString(), map, true);
 		} catch (IOException e) {
 			return new CommandResponse(UnableToExecuteRequest,
-					"Impossible to compile '" + ff.getAbsolutePath() + "' because of " + e.getMessage(), map, false);
+					"Impossible to compile '" + request.model().getAbsolutePath() + "' because of " + e.getMessage(),
+					map, false);
 		}
+		final String nameOfExperiment = request.experiment();
 		if (!model.getDescription().hasExperiment(nameOfExperiment))
 			return new CommandResponse(	UnableToExecuteRequest,
 										"'" + nameOfExperiment + "' is not an experiment present in '" + ff.getAbsolutePath() + "'", 
 										map,
 										false);
 		final IModelSpecies mm = model;
+		final ServerLoadRequest loaded = request;
 		final IExperimentSpecies plan = model.getExperiment(nameOfExperiment);
 		try {
-			plan.setParameterValues(request.parameters());
-			if (!request.until().isBlank()) { plan.setStopCondition(request.until()); }
+			plan.setParameterValues(loaded.parameters());
+			if (!loaded.until().isBlank()) { plan.setStopCondition(loaded.until()); }
 			final boolean[] opened = { false };
 			GAMA.getGui().run("Opening experiment " + nameOfExperiment,
-					() -> opened[0] = GAMA.runGuiServerExperiment(nameOfExperiment, mm, request.configuration(),
-						request.seed()), false);
+					() -> opened[0] = GAMA.runGuiServerExperiment(nameOfExperiment, mm, loaded.configuration(),
+						loaded.seed()), false);
 			final GamaRuntimeException error =
 					plan.getAgent() == null ? null : plan.getController().consumeLastRuntimeError();
 			if (error != null) return new CommandResponse(MessageType.RuntimeError, error, map, false);

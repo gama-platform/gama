@@ -2156,6 +2156,32 @@ non-batch experiments. GUI batches that relied on the former default of `pref_pa
 
 ### 1.10 Operator and data semantics
 
+**Numeric loop direction (#1361).** `from:` and `to:` remain inclusive, and an omitted
+`step:` still chooses +1 for ascending bounds or -1 for descending bounds. An explicit
+positive step with descending bounds, or negative step with ascending bounds, now executes
+zero iterations instead of running away from the destination:
+
+```gaml
+loop i from: 0 to: -1 { write i; }          // 0, -1 (unchanged)
+loop i from: 0 to: -1 step: 1 { write i; }  // no iterations (fixed)
+loop i from: 0 to: 3 step: -1 { write i; }  // no iterations (fixed)
+loop i from: 0 to: 5 step: 2 { write i; }   // 0, 2, 4; no forced final value
+```
+
+For potentially empty lists, use `loop item over: items` when indices are unnecessary.
+Otherwise, use `loop i from: 0 to: length(items) - 1 step: 1 { ... }`.
+Without the explicit positive step, an empty list gives the descending range `0, -1`,
+not an empty range. Reverse indexing similarly needs an explicit `step: -1`.
+Use explicit positive steps for row/column index loops over possibly empty matrices too.
+
+Equal bounds still execute once, whatever the step. With unequal bounds, `step: 0` repeats
+the initial value until interrupted, for example by `break`. The bounds and step are evaluated
+once before iteration: changing their source variables or assigning to the loop variable in
+the body does not change the internal progression. Use `while:` when the progression must
+be controlled dynamically. Integer iteration now stops rather than wrapping around at integer
+limits. Floating-point iteration still follows ordinary rounding: the destination is visited
+only if reached, and a step too small to change the counter can prevent progress.
+
 **`ceil` returns an integer.** `ceil(4.2)` is now `5` (an `int`), not `5.0`. Cast explicitly where a
 float is required (`float(ceil(x))`); `ceiling` is an equivalent spelling.
 

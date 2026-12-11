@@ -366,6 +366,13 @@ Editor templates and accumulator hover documentation accompany dedicated
 
 #### GAML: string, container and numeric correctness
 
+- Numeric `loop from: ... to: ... step: ...` now executes zero iterations when an explicit
+  nonzero step points away from the destination, for both ints and floats (#1361). Integer
+  counters no longer wrap around at integer limits. Bounds remain inclusive; an omitted step
+  still chooses +1 or -1 automatically. Equal bounds execute once, including with a zero step;
+  otherwise, a zero step repeats the initial value until interrupted. Bounds and step are
+  evaluated once at loop entry. Reference documentation and the loop recipes clarify these
+  conventions, including explicit `step: 1` for indexing potentially empty lists.
 - Matrices and fields gain `replace_row(m, index, values)` and `replace_column(m, index, values)`,
   which return a copy of `m` with one full row or column replaced (zero-based index; the list
   must have one value per column, respectively per row; values are converted to the matrix
@@ -1279,6 +1286,9 @@ parameters view. It affects display only: stored values, `min:`, `max:` and `ste
 
 #### Parameters, monitors and launch controls
 
+- The Parameters view can create a standalone GAML model containing a new GUI
+  experiment that imports and inherits the current model experiment, overriding
+  its editable parameter values as defaults without modifying the original model (#793).
 - Numeric parameter editors hide increment/decrement buttons with `among:`, accept inclusive
   bounds and handle nil initial values. Monitors appear in the Parameters view when enabled,
   and the Synchronize button reflects the state after reload
@@ -2091,6 +2101,9 @@ The `pref_enable_server` preference now defaults to `false`, so GAMA does not st
 
 #### GAMA Server, headless and TCP follow-ups
 
+- `load` can run an experiment declared in a model imported with an alias (`import "m.gaml" as m`),
+  designated as `m.experiment` or, when unambiguous, `experiment`. Such experiments belong to an
+  independent co-model, so the imported file is loaded and its experiment run (#1287).
 - Headless startup initializes the workspace/core before model validation and creates built-in
   scopes only after platform contributions are ready; GUI server startup waits for UI services
   ([`de9f2d1b0`](https://github.com/gama-platform/gama/commit/de9f2d1b0),

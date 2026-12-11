@@ -16,6 +16,7 @@ import java.util.Map;
 import org.java_websocket.WebSocket;
 
 import gama.annotations.constants.IKeyword;
+import gama.api.compilation.descriptions.IModelDescription;
 import gama.api.constants.GamlFileExtension;
 import gama.api.exceptions.CommandException;
 import gama.api.gaml.types.Types;
@@ -45,6 +46,42 @@ public record ServerLoadRequest(File model, String experiment, IList<?> paramete
 				new GamaServerExperimentConfiguration(socket, experiment, flag(command, "console", true),
 						flag(command, simulationStatusFlag, true), flag(command, "platform_status", false),
 						flag(command, "dialog", false), flag(command, "runtime", true)));
+	}
+
+	/**
+	 * Experiments of a model imported with an alias belong to an independent micro-model and cannot be run from the
+	 * importing model. This method redirects a request for such an experiment, designated either as
+	 * {@code alias.experiment} or, when it is unambiguous, as {@code experiment}, to the imported file.
+	 *
+	 * @param importer
+	 *            the description of the compiled model designated by this request
+	 * @return a request for the imported file, or null if the experiment is not declared in an aliased import
+	 */
+	public ServerLoadRequest inAliasedImport(final IModelDescription importer) {
+		if (importer == null || importer.hasExperiment(experiment)) return null;
+		final int dot = experiment.indexOf('.');
+		if (dot > 0) {
+			final IModelDescription micro = importer.getMicroModel(experiment.substring(0, dot));
+			final String name = experiment.substring(dot + 1);
+			if (micro != null && micro.hasExperiment(name)) return redirectedTo(micro, name);
+		}
+		final IModelDescription[] found = new IModelDescription[1];
+		final boolean unique = importer.visitOwnChildren(child -> {
+			if (!(child instanceof IModelDescription micro) || !micro.isMicroModel()
+					|| !micro.hasExperiment(experiment))
+				return true;
+			if (found[0] != null) return false;
+			found[0] = micro;
+			return true;
+		});
+		return !unique || found[0] == null ? null : redirectedTo(found[0], experiment);
+	}
+
+	private ServerLoadRequest redirectedTo(final IModelDescription micro, final String name) {
+		final String path = micro.getMicroModelFilePath();
+		if (path == null || path.isBlank()) return null;
+		return new ServerLoadRequest(new File(path).getAbsoluteFile(), name, parameters, seed, until,
+				configuration.withExpId(name));
 	}
 
 	/** An omitted seed uses GAML's zero seed to request a new draw from the engine. */

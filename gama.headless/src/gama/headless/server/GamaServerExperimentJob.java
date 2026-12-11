@@ -99,9 +99,18 @@ public class GamaServerExperimentJob extends ExperimentJob {
 
 	@Override
 	public void load() throws IOException, GamaCompilationFailedException {
-		System.setProperty("user.dir", this.sourcePath);
 		final List<GamlCompilationError> errors = new ArrayList<>();
-		final IModelSpecies mdl = GamlModelBuilder.getInstance().compile(new File(this.sourcePath), errors, null);
+		load(GamlModelBuilder.getInstance().compile(new File(this.sourcePath), errors, null));
+	}
+
+	/**
+	 * Loads an already compiled model, which must have been compiled from the source path of this job.
+	 *
+	 * @param mdl
+	 *            the compiled model
+	 */
+	public void load(final IModelSpecies mdl) {
+		System.setProperty("user.dir", this.sourcePath);
 		this.modelName = mdl.getName();
 		this.simulator = new RichExperiment(mdl);
 	}

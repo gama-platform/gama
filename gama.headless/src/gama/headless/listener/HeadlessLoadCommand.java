@@ -12,6 +12,7 @@ package gama.headless.listener;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Map;
 
 import org.java_websocket.WebSocket;
@@ -19,6 +20,7 @@ import org.java_websocket.WebSocket;
 import gama.api.exceptions.CommandException;
 import gama.api.exceptions.GamaCompilationFailedException;
 import gama.api.exceptions.GamaRuntimeException;
+import gama.api.kernel.species.IModelSpecies;
 import gama.api.utils.server.CommandResponse;
 import gama.api.utils.server.GamaWebSocketServer;
 import gama.api.utils.server.IGamaServer;
@@ -29,6 +31,7 @@ import gama.api.utils.server.ServerLoadRequest;
 import gama.dev.DEBUG;
 import gama.headless.core.GamaHeadlessException;
 import gama.headless.server.GamaServerExperimentJob;
+import gaml.compiler.validation.GamlModelBuilder;
 
 /**
  * The Class LoadCommand.
@@ -61,7 +64,7 @@ public class HeadlessLoadCommand implements ISocketCommand {
 	 *            the gama web socket server
 	 * @param socket
 	 *            the socket
-	 * @param request
+	 * @param initialRequest
 	 *            the validated load options
 	 * @param map
 	 *            the map
@@ -73,17 +76,24 @@ public class HeadlessLoadCommand implements ISocketCommand {
 	 * @date 15 oct. 2023
 	 */
 	public CommandResponse launchGamlSimulation(final IGamaServer gamaWebSocketServer, final WebSocket socket,
-			final ServerLoadRequest request, final Map<String, Object> map)
+			final ServerLoadRequest initialRequest, final Map<String, Object> map)
 			throws IOException, GamaCompilationFailedException {
 
 		final String socketId = map.get("socket_id") != null ? map.get("socket_id").toString()
 				: GamaWebSocketServer.getSocketId(socket);
-		final File ff = request.model();
+		final File ff = initialRequest.model();
+		ServerLoadRequest request = initialRequest;
+		IModelSpecies model = compile(request.model());
+		final ServerLoadRequest imported = request.inAliasedImport(model.getDescription());
+		if (imported != null) {
+			request = imported;
+			model = compile(request.model());
+		}
 		final String argExperimentName = request.experiment();
-		final String end = request.until();
-		GamaServerExperimentJob selectedJob = new GamaServerExperimentJob(ff.getAbsoluteFile().toString(),
-				argExperimentName, socket, request.parameters(), end, request.configuration(), request.seed());
-		selectedJob.load();
+		final GamaServerExperimentJob selectedJob =
+				new GamaServerExperimentJob(request.model().getAbsoluteFile().toString(), argExperimentName, socket,
+						request.parameters(), request.until(), request.configuration(), request.seed());
+		selectedJob.load(model);
 		// we check if the experiment is present in the file
 		if (selectedJob.simulator.getModel().getExperiment(argExperimentName) == null)
 			return new CommandResponse(MessageType.UnableToExecuteRequest,
@@ -102,6 +112,10 @@ public class HeadlessLoadCommand implements ISocketCommand {
 		if (error != null) return new CommandResponse(MessageType.RuntimeError, error, map, false);
 		return new CommandResponse(MessageType.UnableToExecuteRequest, selectedJob.getExperimentID(), map, false);
 
+	}
+
+	private static IModelSpecies compile(final File file) throws IOException, GamaCompilationFailedException {
+		return GamlModelBuilder.getInstance().compile(file.getAbsoluteFile(), new ArrayList<>(), null);
 	}
 
 }
