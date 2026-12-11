@@ -46,7 +46,9 @@ Use this server on a trusted network. Clients can load local models and execute 
 
 ### Desktop server console and controls
 
-Open **Views > Show View... > Server Console** in either the modeling or simulation perspective.
+The **Server Console** opens by default with the other consoles in both the modeling and simulation perspectives;
+once closed, it stays closed in that perspective (for the current workspace) until reopened with
+**Views > Show View... > Server Console**.
 This view is independent of the experiment consoles and remains available when the model layout hides them.
 It shows the server state, listening port, connected client identifiers and addresses, incoming requests,
 and errors with stack traces. Diagnostics are retained while the view is closed and across GUI server restarts,

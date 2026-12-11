@@ -41,6 +41,17 @@
          <viewShortcut
                id="gama.ui.application.view.ServerConsoleView">
          </viewShortcut>
+         <view
+               closeable="true"
+               id="gama.ui.application.view.ServerConsoleView"
+               minimized="false"
+               moveable="true"
+               relationship="stack"
+               relative="gama.ui.application.view.problems"
+               showTitle="true"
+               standalone="false"
+               visible="true">
+         </view>
       </perspectiveExtension>
    </extension>
    <extension

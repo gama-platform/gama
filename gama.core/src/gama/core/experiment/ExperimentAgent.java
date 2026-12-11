@@ -442,6 +442,8 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 		GAMA.desynchronizeFrontmostExperiment();
 		scope.getGui().clearErrors(scope);
 		super.init(scope);
+		// The experiment may have disposed itself (e.g. with 'do die') during its init
+		if (dead()) return false;
 		showParameters(scope);
 		final IOutputManager outputs = getOutputManager();
 		if (outputs != null) { outputs.init(scope); }

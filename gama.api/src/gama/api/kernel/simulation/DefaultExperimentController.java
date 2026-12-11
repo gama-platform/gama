@@ -576,33 +576,39 @@ public class DefaultExperimentController extends AbstractExperimentController {
 	@Override
 	public IExecutionResult schedule(final IExperimentAgent agent) {
 		this.agent = agent;
-		scope = agent.getScope();
+		final IScope currentScope = agent.getScope();
+		scope = currentScope;
+		final var gui = currentScope.getGui();
 		serverExperimentEnded = false;
 		serverStopConditionChecked = false;
 		if (serverConfiguration == null && GAMA.getServer() != null) {
 			serverConfiguration = GAMA.getServer().obtainGuiServerConfiguration();
 		}
-		scope.setServerConfiguration(serverConfiguration);
+		currentScope.setServerConfiguration(serverConfiguration);
 		IExecutionResult res = IExecutionResult.FAILED;
 		try {
-			res = scope.init(agent);
+			res = currentScope.init(agent);
+			if (disposing || agent.dead()) return res;
 			if (!res.passed()) {
-				recordRuntimeError(scope.getCurrentError());
-				scope.setDisposeStatus();
+				recordRuntimeError(currentScope.getCurrentError());
+				currentScope.setDisposeStatus();
 			} else if (agent instanceof IExperimentAgent.Test) {
 				asynchronousStart();
 			} else if (agent.getSpecies().isAutorun()) {
-				final IScope currentScope = scope;
-				currentScope.getGui().run("Starting experiment", this::asynchronousStart, true);
+				gui.run("Starting experiment", this::asynchronousStart, true);
 			}
 		} catch (final Throwable e) {
 			DEBUG.ERR("Error initializing experiment " + experiment.getName(), e);
-			recordRuntimeError(GamaRuntimeException.create(e, scope));
+			recordRuntimeError(GamaRuntimeException.create(e, currentScope));
 			// Any throwable during initialization (GamaRuntimeException, Error, etc.) is
 			// reported to the errors view and the partial simulation is disposed while
 			// the experiment perspective remains open. The next model launch will
 			// perform a full cleanup via runGuiExperiment → closeAllExperiments(true).
-			if (scope != null && !scope.interrupted()) { notifyExceptionAndReloadExperiment(e); }
+			if (!disposing && !agent.dead() && !currentScope.interrupted()) {
+				notifyExceptionAndReloadExperiment(e);
+			}
+		} finally {
+			if (!res.passed() || disposing || agent.dead()) { gui.hideLaunchingOverlay(); }
 		}
 		return res;
 	}

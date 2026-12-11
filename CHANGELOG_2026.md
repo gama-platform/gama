@@ -1286,6 +1286,8 @@ parameters view. It affects display only: stored values, `min:`, `max:` and `ste
 
 #### Parameters, monitors and launch controls
 
+- Experiments that close themselves with `do die()` during initialization no longer
+  access disposed outputs or leave the launching overlay visible.
 - The Parameters view can create a standalone GAML model containing a new GUI
   experiment that imports and inherits the current model experiment, overriding
   its editable parameter values as defaults without modifying the original model (#793).
@@ -2085,7 +2087,8 @@ The GUI logging preference also takes effect immediately, without restarting GAM
 
 #### Desktop Server Console
 
-The **Server Console** view is available in both the modeling and simulation perspectives,
+The **Server Console** view opens by default, stacked with the other consoles, in both the modeling and
+simulation perspectives; once closed, it stays closed (per perspective and workspace) until reopened. It is
 separate from experiment consoles. It shows server state, port, connected clients, requests and
 errors in a bounded journal that persists while the view is closed and across GUI server restarts.
 Toolbar controls start, stop and restart the desktop server, change its port, list clients, and
