@@ -10,13 +10,14 @@
  ********************************************************************************************************/
 package gama.api.kernel.simulation;
 
+import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.function.IntSupplier;
 
 import gama.api.GAMA;
 import gama.api.kernel.species.IExperimentSpecies;
 import gama.api.runtime.GeneralSynchronizer;
 import gama.api.runtime.scope.IScope;
-import gama.api.utils.prefs.GamaPreferences;
 import gama.api.utils.server.IServerConfiguration;
 import gama.dev.DEBUG;
 
@@ -177,6 +178,15 @@ import gama.dev.DEBUG;
  */
 public abstract class AbstractExperimentController implements IExperimentController {
 
+	public static final int DEFAULT_COMMAND_QUEUE_CAPACITY = 50;
+
+	private static volatile IntSupplier commandQueueCapacity = () -> DEFAULT_COMMAND_QUEUE_CAPACITY;
+
+	/** Supplies the queue capacity for controllers constructed after this call. */
+	public static void setCommandQueueCapacitySupplier(final IntSupplier supplier) {
+		commandQueueCapacity = Objects.requireNonNull(supplier);
+	}
+
 	/** The scope. Volatile so writes from schedule() on the calling thread are immediately visible to the execution thread. */
 	protected volatile IScope scope;
 
@@ -214,7 +224,8 @@ public abstract class AbstractExperimentController implements IExperimentControl
 	protected IExperimentSpecies experiment;
 
 	/** The commands. Blocking queue of pending experiment commands. {@link ArrayBlockingQueue} is thread-safe; the field itself must not be re-assigned after construction. */
-	protected final ArrayBlockingQueue<ExperimentCommand> commands = new ArrayBlockingQueue<>(GamaPreferences.Runtime.CORE_SERVER_COMMAND_QUEUE_SIZE.getValue());
+	protected final ArrayBlockingQueue<ExperimentCommand> commands =
+			new ArrayBlockingQueue<>(commandQueueCapacity.getAsInt());
 
 	/** The command thread. Processes commands from the {@link #commands} queue in a dedicated thread. */
 	protected Thread commandThread = new Thread(() -> {

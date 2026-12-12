@@ -103,6 +103,10 @@
          version="0.0.0"/>
 
    <plugin
+         id="gama.server"
+         version="0.0.0"/>
+
+   <plugin
          id="gama.headless"
          version="0.0.0"/>
 

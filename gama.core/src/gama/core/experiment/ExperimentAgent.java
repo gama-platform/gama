@@ -70,7 +70,6 @@ import gama.api.ui.IOutputManager;
 import gama.api.utils.prefs.GamaPreferences;
 import gama.api.utils.random.IRandom;
 import gama.api.utils.random.RandomUtils;
-import gama.api.utils.server.GamaWebSocketServer;
 import gama.api.utils.server.IServerConfiguration;
 import gama.core.agent.GamlAgent;
 import gama.core.experiment.parameters.ExperimentParameter;
@@ -1220,7 +1219,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	public class ExperimentAgentScope extends ExecutionScope {
 
 		/** The server config. */
-		IServerConfiguration serverConfig = GamaWebSocketServer.NULL;
+		IServerConfiguration serverConfig = IServerConfiguration.NULL;
 
 		/**
 		 * Gets the server configuration.

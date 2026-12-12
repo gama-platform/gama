@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * GamaWebSocketServer.java, in gama.api, is part of the source code of the GAMA modeling and simulation platform
+ * GamaWebSocketServer.java, in gama.server, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.utils.server;
+package gama.server;
 
 import static gama.api.utils.server.ISocketCommand.EXP_ID;
 
@@ -37,6 +37,12 @@ import gama.api.exceptions.CommandException;
 import gama.api.kernel.simulation.IExperimentAgent;
 import gama.api.kernel.species.IExperimentSpecies;
 import gama.api.types.map.IMap;
+import gama.api.utils.server.GamaServerMessage;
+import gama.api.utils.server.IGamaServer;
+import gama.api.utils.server.IServerConfiguration;
+import gama.api.utils.server.ISocketCommand;
+import gama.api.utils.server.MessageType;
+import gama.api.utils.server.ReceivedMessage;
 import gama.api.ui.IConsoleListener;
 import gama.api.utils.json.IJsonObject;
 import gama.dev.BANNER_CATEGORY;

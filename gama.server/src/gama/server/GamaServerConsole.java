@@ -1,13 +1,13 @@
 /*******************************************************************************************************
  *
- * GamaServerConsole.java, in gama.api, is part of the source code of the GAMA modeling and simulation platform.
+ * GamaServerConsole.java, in gama.server, is part of the source code of the GAMA modeling and simulation platform.
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
  *
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.utils.server;
+package gama.server;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;

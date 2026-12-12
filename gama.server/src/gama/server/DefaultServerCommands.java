@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.utils.server;
+package gama.server;
 
 import static gama.api.utils.server.ISocketCommand.ARGS;
 import static gama.api.utils.server.ISocketCommand.EXPR;
@@ -63,6 +63,12 @@ import gama.api.runtime.scope.IExecutionResult;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.IList;
 import gama.api.types.map.GamaMapFactory;
+import gama.api.utils.server.CommandResponse;
+import gama.api.utils.server.GamaServerMessage;
+import gama.api.utils.server.IGamaServer;
+import gama.api.utils.server.ISocketCommand;
+import gama.api.utils.server.MessageType;
+import gama.api.utils.server.ReceivedMessage;
 import gama.api.utils.json.IJsonValue;
 import gama.dev.DEBUG;
 

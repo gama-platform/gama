@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * PreferenceCommands.java, in gama.api, is part of the source code of the GAMA modeling and simulation platform
+ * PreferenceCommands.java, in gama.server, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.utils.server;
+package gama.server;
 
 import java.awt.Font;
 import java.util.ArrayList;
@@ -34,6 +34,11 @@ import gama.api.types.geometry.GamaPointFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.utils.prefs.IGamaPreferenceStore;
 import gama.api.utils.prefs.Pref;
+import gama.api.utils.server.CommandResponse;
+import gama.api.utils.server.GamaServerMessage;
+import gama.api.utils.server.IGamaServer;
+import gama.api.utils.server.MessageType;
+import gama.api.utils.server.ReceivedMessage;
 import gama.dev.DEBUG;
 
 /** Experiment-independent access to GAML-visible platform preferences. */

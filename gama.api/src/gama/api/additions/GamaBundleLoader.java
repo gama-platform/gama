@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -58,7 +59,7 @@ import gama.api.gaml.types.Types;
 import gama.api.kernel.GamaMetaModel;
 import gama.api.runtime.SystemInfo;
 import gama.api.utils.files.IGamaFileMetaData;
-import gama.api.utils.server.CommandExecutor;
+import gama.api.utils.server.ServerCommandContributions;
 import gama.api.utils.server.ISocketCommand;
 import gama.dev.BANNER_CATEGORY;
 import gama.dev.DEBUG;
@@ -470,7 +471,7 @@ public class GamaBundleLoader {
 				try {
 					LoadingStatus.report("Gathering built-in models...");
 					TIMER_WITH_EXCEPTIONS(BANNER_CATEGORY.GAML, "Gathering built-in models", "completed in",
-							() -> { loadModels(registry); });
+							GamaBundleLoader::loadModels);
 				} catch (RuntimeException e) {
 					ERROR("Error in gathering built-in models. ", e);
 				}
@@ -643,7 +644,7 @@ public class GamaBundleLoader {
 	/**
 	 * Loads server command extensions from registered plugins. This method discovers all {@link ISocketCommand}
 	 * implementations contributed through the {@code gama.server_command} extension point and registers them on
-	 * {@link CommandExecutor}, making them available to both the GUI and the headless gama-server.
+	 * {@link ServerCommandContributions}, making them available to both the GUI and the headless gama-server.
 	 *
 	 * <p>
 	 * Each contribution associates a command keyword (the JSON {@code type} field sent by clients, e.g.
@@ -657,7 +658,7 @@ public class GamaBundleLoader {
 			try {
 				final String type = e.getAttribute("type");
 				final ISocketCommand command = (ISocketCommand) e.createExecutableExtension("class");
-				CommandExecutor.registerContributedCommand(type, command);
+				ServerCommandContributions.register(type, command);
 			} catch (final Exception e1) {
 				ERROR("Error in loading server command from " + e.getDeclaringExtension().getContributor().getName(),
 						e1);
@@ -692,21 +693,17 @@ public class GamaBundleLoader {
 	 * in {@code gaml/models/Tests}). Any other sub-folder is classified in {@code Library}.
 	 *
 	 * <p>
-	 * The core library bundle ({@code gama.library}) is not a GAML-language plugin and does not appear in
-	 * {@code GAMA_PLUGINS}: it is scanned explicitly.
+	 * The core library and other standard distribution bundles can contribute models without GAML additions.
 	 * </p>
-	 *
-	 * @param registry
-	 *            the Eclipse extension registry containing plugin contributions
-	 * @throws InvalidRegistryObjectException
-	 *             if the extension registry contains invalid objects
 	 */
-	private static void loadModels(final IExtensionRegistry registry) throws InvalidRegistryObjectException {
+	private static void loadModels() {
 		MODEL_FOLDERS.clear();
-		final List<Bundle> bundles = new ArrayList<>(GAMA_PLUGINS);
-		// gama.library is not a GAML plugin and the core is removed from GAMA_PLUGINS: we add them explicitly
-		if (CORE_MODELS != null && !bundles.contains(CORE_MODELS)) { bundles.add(CORE_MODELS); }
-		if (!bundles.contains(CORE_PLUGIN)) { bundles.add(CORE_PLUGIN); }
+		final Set<Bundle> bundles = new LinkedHashSet<>(GAMA_PLUGINS);
+		if (CORE_MODELS != null) { bundles.add(CORE_MODELS); }
+		bundles.add(CORE_PLUGIN);
+		standardDistributionBundles.stream().sorted()
+				.filter(name -> !GAMA.isInHeadLessMode() || !GAMA_CORE_DISPLAY_PLUGINS.contains(name))
+				.map(Platform::getBundle).filter(Objects::nonNull).forEach(bundles::add);
 		bundles.forEach(GamaBundleLoader::scanModelFolders);
 	}
 

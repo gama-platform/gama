@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.utils.server;
+package gama.server;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -17,6 +17,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.java_websocket.WebSocket;
+
+import gama.api.utils.server.IServerConfiguration;
 
 /**
  * The GamaServerExperimentConfiguration. Holds the forwarding options of an experiment loaded through gama-server and

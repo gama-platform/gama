@@ -16,6 +16,7 @@ import gama.api.runtime.SystemInfo;
 import gama.core.CoreActivator;
 import gama.dependencies.GamaBundleActivator;
 import gama.dev.DEBUG;
+import gama.server.ServerPreferences;
 import gama.workspace.WorkspaceActivator;
 
 /**
@@ -43,6 +44,7 @@ public class ApplicationActivator extends GamaBundleActivator {
         }
 		DEBUG.OUT("Activating the application plugin");
 		WorkspaceActivator.load();
+		ServerPreferences.initialize();
 		CoreActivator.load();
 	}
 

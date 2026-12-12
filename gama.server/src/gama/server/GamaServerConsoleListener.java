@@ -8,14 +8,15 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.utils.server;
+package gama.server;
 
 import gama.api.GAMA;
 import gama.api.kernel.simulation.IExperimentAgent;
 import gama.api.kernel.simulation.ITopLevelAgent;
 import gama.api.types.color.IColor;
 import gama.api.ui.IConsoleListener;
-import gama.api.utils.prefs.GamaPreferences;
+import gama.api.utils.server.GamaServerMessager;
+import gama.api.utils.server.MessageType;
 
 /**
  * The listener interface for receiving gamaServerConsole events.
@@ -37,7 +38,7 @@ public final class GamaServerConsoleListener extends GamaServerMessager implemen
 	 */
 	@Override
 	public boolean canSendMessage(final IExperimentAgent exp) {
-		if (exp == null || !GamaPreferences.Runtime.CORE_SERVER_CONSOLE.getValue()) return false;
+		if (exp == null || !ServerPreferences.SERVER_CONSOLE.getValue()) return false;
 		var scope = exp.getScope();
 		return scope != null && scope.getServerConfiguration().hasConsole();
 	}

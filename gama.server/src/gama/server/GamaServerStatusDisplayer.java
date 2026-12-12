@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.utils.server;
+package gama.server;
 
 import gama.api.GAMA;
 import gama.api.exceptions.GamaRuntimeException;
@@ -17,6 +17,8 @@ import gama.api.runtime.SimulationContext;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.color.IColor;
 import gama.api.ui.IStatusDisplayer;
+import gama.api.utils.server.GamaServerMessager;
+import gama.api.utils.server.MessageType;
 
 /**
  * The Class GamaServerStatusDisplayer.

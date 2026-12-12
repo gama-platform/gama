@@ -74,6 +74,7 @@ import gama.headless.xml.ConsoleReader;
 import gama.headless.xml.Reader;
 import gama.headless.xml.XMLWriter;
 import gama.core.CoreActivator;
+import gama.server.ServerPreferences;
 import gama.workspace.WorkspaceActivator;
 import gaml.compiler.GamlStandaloneSetup;
 import gaml.compiler.validation.GamlModelBuilder;
@@ -114,6 +115,7 @@ public class HeadlessApplication implements IApplication {
 		} catch (final Exception e1) {
 			throw GamaRuntimeException.create(e1, GAMA.getRuntimeScope());
 		}
+		ServerPreferences.initialize();
 		// Activate gama.core AFTER gaml.compiler so that GamaBundleLoader.buildContributions()
 		// finds the ArtefactFactory already registered when it loads GamlAdditions.
 		// This synchronously initialises all GAML types (Types.MAP, Types.AGENT, …).

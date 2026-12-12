@@ -26,7 +26,7 @@ import gama.api.runtime.scope.IExecutionResult;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.IList;
 import gama.api.utils.server.CommandResponse;
-import gama.api.utils.server.GamaServerExperimentConfiguration;
+import gama.server.GamaServerExperimentConfiguration;
 import gama.api.utils.server.GamaServerMessage;
 import gama.api.utils.server.MessageType;
 import gama.api.utils.server.ReceivedMessage;

@@ -32,7 +32,7 @@ import gama.api.kernel.species.IModelSpecies;
 import gama.api.runtime.scope.IExecutionResult;
 import gama.api.types.list.IList;
 import gama.api.types.map.IMap;
-import gama.api.utils.server.GamaServerExperimentConfiguration;
+import gama.server.GamaServerExperimentConfiguration;
 import gama.core.experiment.ExperimentSpecies;
 import gama.headless.core.GamaHeadlessException;
 import gama.headless.core.RichExperiment;

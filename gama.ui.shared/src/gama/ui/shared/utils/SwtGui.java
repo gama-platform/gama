@@ -75,7 +75,7 @@ import gama.api.ui.IStatusDisplayer;
 import gama.api.ui.displays.IDisplayCreator;
 import gama.api.ui.displays.IDisplaySurface;
 import gama.api.utils.prefs.GamaPreferences;
-import gama.api.utils.server.CommandExecutor;
+import gama.server.CommandExecutor;
 import gama.api.utils.server.GamaServerMessager;
 import gama.api.utils.server.ISocketCommand;
 import gama.api.utils.server.MessageType;

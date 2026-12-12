@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.utils.server;
+package gama.server;
 
 import static gama.api.utils.server.ISocketCommand.ASK;
 import static gama.api.utils.server.ISocketCommand.BACK;
@@ -32,8 +32,8 @@ import java.util.AbstractMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 
 import org.java_websocket.WebSocket;
@@ -43,6 +43,13 @@ import gama.annotations.constants.IKeyword;
 import gama.api.GAMA;
 import gama.api.kernel.simulation.IExperimentAgent;
 import gama.api.types.list.IList;
+import gama.api.utils.server.CommandResponse;
+import gama.api.utils.server.GamaServerMessage;
+import gama.api.utils.server.IGamaServer;
+import gama.api.utils.server.ISocketCommand;
+import gama.api.utils.server.MessageType;
+import gama.api.utils.server.ReceivedMessage;
+import gama.api.utils.server.ServerCommandContributions;
 import gama.dev.DEBUG;
 
 /**
@@ -72,26 +79,6 @@ public class CommandExecutor implements ICommandExecuter {
 			entry(ISocketCommand.SET_PREFERENCE, PreferenceCommands::set),
 			entry(ISocketCommand.SERVER_LOG, DefaultServerCommands::SERVER_LOG));
 
-	/**
-	 * Commands contributed by plug-ins through the {@code gama.server_command} extension point. Populated by
-	 * {@code GamaBundleLoader} at startup and merged into every {@link CommandExecutor} instance, so that contributed
-	 * commands are available to both the GUI and the headless servers.
-	 */
-	private static final Map<String, ISocketCommand> CONTRIBUTED_COMMANDS = new ConcurrentHashMap<>();
-
-	/**
-	 * Registers a command contributed by a plug-in. Called by {@code GamaBundleLoader} when reading the
-	 * {@code gama.server_command} extension point.
-	 *
-	 * @param type
-	 *            the command keyword (the JSON 'type' field sent by clients)
-	 * @param command
-	 *            the command implementation
-	 */
-	public static void registerContributedCommand(final String type, final ISocketCommand command) {
-		if (type != null && command != null) { CONTRIBUTED_COMMANDS.put(type, command); }
-	}
-
 	/** The commands. */
 	protected final Map<String, ISocketCommand> commands;
 
@@ -117,7 +104,7 @@ public class CommandExecutor implements ICommandExecuter {
 		// contributed by plug-ins through the 'gama.server_command' extension point.
 		commands = new HashMap<>(GAMA.getGui().getServerCommands());
 		commands.put(ISocketCommand.SERVER_LOG, DefaultServerCommands::SERVER_LOG);
-		commands.putAll(CONTRIBUTED_COMMANDS);
+		commands.putAll(ServerCommandContributions.getCommands());
 		commandQueue = new LinkedBlockingQueue<>();
 	}
 

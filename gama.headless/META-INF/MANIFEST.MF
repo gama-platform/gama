@@ -11,7 +11,8 @@ Require-Bundle: gama.core,
  gama.extension.maths,
  gama.extension.database,
  gama.extension.network,
- gama.export
+ gama.export,
+ gama.server
 Bundle-ActivationPolicy: lazy
 Export-Package: 
  gama.headless.common,

@@ -234,17 +234,13 @@ public class GamaPreferences {
 	public static final String PREF_WRITE_BUFFERING_STRATEGY = "pref_write_buffering_strategy";
 
 	/**
-	 * The {@code Network} class groups all GAMA preferences related to networking: HTTP connections, web browser
-	 * selection, and GAMA Server mode. It also defines the tab and group name constants used to place these preferences
-	 * in the GAMA preferences dialog.
+	 * The {@code Network} class groups preferences for HTTP connections and web browser selection.
+	 * Server mode preferences are contributed by {@code gama.server}.
 	 */
 	public static class Network {
 
 		/** The display name of the "Network" tab shown in the GAMA preferences dialog. */
 		public static final String NAME = "Network";
-
-		/** The name of the "Server mode" group within the Network tab. */
-		public static final String SERVER = "Server mode";
 
 		/** The name of the "Http connections" group within the Network tab. */
 		public static final String HTTP = "Http connections";
@@ -874,55 +870,6 @@ public class GamaPreferences {
 				create("pref_errors_in_editor", "Show errors in editors", true, IType.BOOL, true).in(NAME, ERRORS)
 						.inPlayer(false);
 
-		/**
-		 * Whether GAMA Server mode should be enabled, allowing remote clients to connect and control GAMA over a
-		 * network socket. Activates the port, ping interval, and console output preferences.
-		 */
-		public static final Pref<Boolean> CORE_SERVER_MODE =
-				create("pref_enable_server", "Enable GAMA server mode", false, IType.BOOL, true)
-						.in(Network.NAME, Network.SERVER).activates("pref_server_port", "pref_server_ping",
-								"pref_server_console", "pref_server_log", "pref_server_log_directory");
-
-		/** The TCP port on which the GAMA Server listens for incoming client connections. */
-		public static final Pref<Integer> CORE_SERVER_PORT =
-				create("pref_server_port", "Port to which GAMA server is listening", 1000, IType.INT, true)
-						.in(Network.NAME, Network.SERVER).between(1, 65535);
-
-		/**
-		 * The interval in milliseconds between two keep-alive pings from the server to connected clients. Use
-		 * {@code -1} to disable pinging.
-		 */
-		public static final Pref<Integer> CORE_SERVER_PING =
-				create("pref_server_ping", "Interval between two pings (-1 to disable)", 10000, IType.INT, true)
-						.in(Network.NAME, Network.SERVER);
-
-		/**
-		 * Whether the {@code TCP_NODELAY} socket option should be set, disabling Nagle's algorithm for lower latency.
-		 */
-		public static final Pref<Boolean> CORE_SERVER_NO_DELAY =
-				create("pref_server_no_delay", "Sets the TCP_NODELAY option to true for GAMA server", false, IType.BOOL,
-						true).in(Network.NAME, Network.SERVER);
-
-		/** The Constant CORE_SERVER_CONSOLE. */
-		public static final Pref<Boolean> CORE_SERVER_CONSOLE =
-				create("pref_server_console", "Send console outputs to clients", true, IType.BOOL, true)
-						.in(Network.NAME, Network.SERVER);
-
-		/** Whether the server records all WebSocket frames. Changes apply immediately to a running GUI server. */
-		public static final Pref<Boolean> CORE_SERVER_LOG =
-				create("pref_server_log", "Log all GAMA server exchanges", false, IType.BOOL, true).in(Network.NAME,
-						Network.SERVER);
-
-		/** Persistent directory, outside the temporary headless workspace. */
-		public static final Pref<String> CORE_SERVER_LOG_DIRECTORY =
-				create("pref_server_log_directory", "Server exchange log directory (restart required)",
-						System.getProperty("user.home") + "/.gama/server-logs", IType.STRING, true).in(Network.NAME,
-								Network.SERVER);
-
-		/** The maximum number of simultaneous commands an experiment can accept through GAMA server. */
-		public static final Pref<Integer> CORE_SERVER_COMMAND_QUEUE_SIZE = create("pref_server_command_queue_size",
-				"Maximum number of simultaneous commands an experiment can accept through GAMA server.", 50, IType.INT,
-				true).in(Network.NAME, Network.SERVER);
 	}
 
 	/**

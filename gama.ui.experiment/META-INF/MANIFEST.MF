@@ -17,7 +17,8 @@ Require-Bundle: gama.ui.application,
  org.eclipse.e4.ui.model.workbench,
  org.eclipse.ui,
  org.eclipse.core.expressions,
- gama.extension.serialize
+ gama.extension.serialize,
+ gama.server
 Export-Package: gama.ui.experiment.commands,
  gama.ui.experiment.controls,
  gama.ui.experiment.factories,

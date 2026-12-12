@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * GamaServerExchangeLog.java, in gama.api, is part of the source code of the GAMA modeling and simulation platform
+ * GamaServerExchangeLog.java, in gama.server, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.utils.server;
+package gama.server;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -28,7 +28,6 @@ import org.java_websocket.framing.Framedata;
 import gama.api.GAMA;
 import gama.api.runtime.SystemInfo;
 import gama.api.utils.json.IJsonObject;
-import gama.api.utils.prefs.GamaPreferences;
 import gama.dev.DEBUG;
 
 /** One flushed JSON Lines journal per server run, shared by all its connections. */
@@ -52,7 +51,7 @@ final class GamaServerExchangeLog implements AutoCloseable {
 	synchronized void start(final int port) {
 		try {
 			final String enabled = System.getProperty(ENABLED_PROPERTY,
-					GamaPreferences.Runtime.CORE_SERVER_LOG.getValue().toString());
+					ServerPreferences.SERVER_LOG.getValue().toString());
 			if ("false".equalsIgnoreCase(enabled)) return;
 			if (!"true".equalsIgnoreCase(enabled))
 				throw new IllegalArgumentException(ENABLED_PROPERTY + " must be true or false");
@@ -67,7 +66,7 @@ final class GamaServerExchangeLog implements AutoCloseable {
 		if (stopped) throw new IOException("The server has stopped");
 		if (file == null) {
 			final String directoryName = System.getProperty(DIRECTORY_PROPERTY,
-					GamaPreferences.Runtime.CORE_SERVER_LOG_DIRECTORY.getValue());
+					ServerPreferences.SERVER_LOG_DIRECTORY.getValue());
 			if (directoryName.isBlank()) throw new IllegalArgumentException("Server exchange log directory is empty");
 			final Path directory = Path.of(directoryName).toAbsolutePath();
 			Files.createDirectories(directory);

@@ -1,0 +1,16 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: GAMA Server
+Bundle-SymbolicName: gama.server;singleton:=true
+Bundle-Version: 0.0.0.qualifier
+Bundle-Vendor: UMMISCO
+Require-Bundle: gama.api,
+ gama.core,
+ gama.dependencies,
+ gama.dev,
+ org.eclipse.core.runtime
+Bundle-ActivationPolicy: lazy
+Export-Package: gama.server
+Bundle-ClassPath: .
+Bundle-RequiredExecutionEnvironment: JavaSE-25
+Automatic-Module-Name: gama.server

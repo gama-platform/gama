@@ -29,8 +29,9 @@ import gama.api.utils.prefs.GamaPreferences;
 import gama.api.utils.prefs.IPreferenceChangeListener.IPreferenceBeforeChangeListener;
 import gama.api.utils.server.CommandResponse;
 import gama.api.utils.server.GamaServerMessage;
-import gama.api.utils.server.GamaServerConsole;
-import gama.api.utils.server.GamaWebSocketServer;
+import gama.server.GamaServerConsole;
+import gama.server.GamaWebSocketServer;
+import gama.server.ServerPreferences;
 import gama.api.utils.server.IServerConfiguration;
 import gama.api.utils.server.MessageType;
 import gama.dev.DEBUG;
@@ -67,18 +68,18 @@ public class GamaGuiWebSocketServer extends GamaWebSocketServer implements IExpe
 	 */
 	public static void startGuiServer() {
 		if (GAMA.isInHeadLessMode()) return;
-		GamaPreferences.Runtime.CORE_SERVER_LOG.addChangeListener(LOGGING_PREFERENCE_LISTENER);
-		if (GamaPreferences.Runtime.CORE_SERVER_MODE.getValue()) { startServer(); }
-		GamaPreferences.Runtime.CORE_SERVER_MODE.onChange(enabled -> {
+		ServerPreferences.SERVER_LOG.addChangeListener(LOGGING_PREFERENCE_LISTENER);
+		if (ServerPreferences.SERVER_MODE.getValue()) { startServer(); }
+		ServerPreferences.SERVER_MODE.onChange(enabled -> {
 			if (enabled) {
 				startServer();
 			} else {
 				stopServer();
 			}
 		});
-		GamaPreferences.Runtime.CORE_SERVER_PORT.onChange(port -> control(() -> {
+		ServerPreferences.SERVER_PORT.onChange(port -> control(() -> {
 			if (GAMA.getServer() instanceof GamaGuiWebSocketServer server
-					&& server.getPort() != GamaPreferences.Runtime.CORE_SERVER_PORT.getValue()) {
+					&& server.getPort() != ServerPreferences.SERVER_PORT.getValue()) {
 				GAMA.setServer(null);
 				createGuiServer();
 			}
@@ -110,7 +111,7 @@ public class GamaGuiWebSocketServer extends GamaWebSocketServer implements IExpe
 	public static CompletableFuture<Void> restartServer(final int port) {
 		return control(() -> {
 			if (port < 1 || port > 65535) { throw new IllegalArgumentException("Server port must be between 1 and 65535"); }
-			GamaPreferences.setNewPreferences(Map.of(GamaPreferences.Runtime.CORE_SERVER_PORT.getKey(), port));
+			GamaPreferences.setNewPreferences(Map.of(ServerPreferences.SERVER_PORT.getKey(), port));
 			GAMA.setServer(null);
 			createGuiServer();
 		});
@@ -138,7 +139,7 @@ public class GamaGuiWebSocketServer extends GamaWebSocketServer implements IExpe
 				if (!(GAMA.getServer() instanceof GamaGuiWebSocketServer)
 						|| SERVER_CONSOLE.snapshot().state() != GamaServerConsole.State.RUNNING) {
 					SERVER_CONSOLE.setState(GamaServerConsole.State.FAILED,
-							GamaPreferences.Runtime.CORE_SERVER_PORT.getValue());
+							ServerPreferences.SERVER_PORT.getValue());
 				}
 				throw e;
 			}
@@ -149,9 +150,9 @@ public class GamaGuiWebSocketServer extends GamaWebSocketServer implements IExpe
 	 * Creates the gui server.
 	 */
 	private static void createGuiServer() {
-		final int port = GamaPreferences.Runtime.CORE_SERVER_PORT.getValue();
-		final int ping = GamaPreferences.Runtime.CORE_SERVER_PING.getValue();
-		final boolean noDelay = GamaPreferences.Runtime.CORE_SERVER_NO_DELAY.getValue();
+		final int port = ServerPreferences.SERVER_PORT.getValue();
+		final int ping = ServerPreferences.SERVER_PING.getValue();
+		final boolean noDelay = ServerPreferences.SERVER_NO_DELAY.getValue();
 		if (port < 1 || port > 65535) { throw new IllegalArgumentException("Server port must be between 1 and 65535"); }
 		final GamaGuiWebSocketServer server = new GamaGuiWebSocketServer(port, ping, noDelay);
 		GAMA.setServer(server);
