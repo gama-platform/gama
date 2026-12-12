@@ -31,6 +31,7 @@ import gama.api.types.geometry.GamaPointFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
+import gama.api.types.map.GamaMapFactory;
 import gama.api.types.map.IMap;
 import gama.api.types.matrix.GamaMatrixFactory;
 import gama.api.types.matrix.IField;
@@ -45,8 +46,8 @@ import one.util.streamex.IntStreamEx;
  * the following families:
  * <ul>
  *   <li><b>Sampling</b>: {@code rnd} (uniform integer / float / point), {@code rnd_choice} (weighted index
- *       or key sampling), {@code one_of} (uniform draw from a container), {@code sample} (draw without /
- *       with replacement).</li>
+ *       or key sampling), {@code boltzmann_choice} (score-based key sampling), {@code one_of} (uniform draw
+ *       from a container), {@code sample} (draw without / with replacement).</li>
  *   <li><b>Boolean</b>: {@code flip} (Bernoulli trial with a given probability).</li>
  *   <li><b>Continuous distributions</b>: {@code gauss} / {@code gauss_rnd} (Normal),
  *       {@code truncated_gauss} / {@code TGauss} (truncated Normal), {@code skew_gauss} (skewed Normal),
@@ -1127,6 +1128,142 @@ public class Random {
 	})
 	public static <T> T opRndCoice(final IScope scope, final IMap<T, ? extends Number> distribution) {
 		return RANDOM(scope).choiceIn(distribution);
+	}
+
+	@operator (
+			value = "boltzmann_distribution",
+			category = { IOperatorCategory.RANDOM },
+			concept = { IConcept.RANDOM },
+			type = IType.MAP,
+			index_type = ITypeProvider.KEY_TYPE_AT_INDEX + 1,
+			content_type = IType.FLOAT)
+	@doc (
+			value = "Returns a map with the same keys and their Boltzmann probabilities at temperature 1.0.",
+			examples = { @example (
+					value = "boltzmann_distribution([\"a\"::2, \"b\"::2])",
+					equals = "[\"a\"::0.5, \"b\"::0.5]",
+					returnType = "map<string,float>") },
+			see = { "boltzmann_choice", "rnd_choice" })
+	@tests ({
+			@test ("boltzmann_distribution([\"a\"::2, \"b\"::2]) = [\"a\"::0.5, \"b\"::0.5]"),
+			@test ("boltzmann_distribution([1::0, 2::-2]) = boltzmann_distribution([1::0, 2::-2], 1.0)")
+	})
+	public static <T> IMap<T, Double> opBoltzmannDistribution(final IScope scope, final IMap<T, ? extends Number> scores) {
+		return opBoltzmannDistribution(scope, scores, 1.0);
+	}
+
+	@operator (
+			value = "boltzmann_distribution",
+			category = { IOperatorCategory.RANDOM },
+			concept = { IConcept.RANDOM },
+			type = IType.MAP,
+			index_type = ITypeProvider.KEY_TYPE_AT_INDEX + 1,
+			content_type = IType.FLOAT)
+	@doc (
+			value = "Returns a map with the same keys and probabilities proportional to exp(score / temperature). A lower temperature favors higher scores more strongly.",
+			special_cases = { "Scores must be finite numbers. Negative scores are allowed.",
+					"The temperature must be finite and strictly positive.",
+					"An empty map returns an empty map, and nil returns nil." },
+			examples = { @example (
+					value = "round(boltzmann_distribution([\"a\"::2, \"b\"::0], 2.0)[\"a\"] * 1000) / 1000.0",
+					equals = "0.731",
+					returnType = "float") },
+			see = { "boltzmann_choice", "rnd_choice" })
+	@tests ({
+			@test ("""
+					map<string, float> probabilities <- boltzmann_distribution(["a"::2, "b"::0], 2.0);
+					round(probabilities["a"] * 1000) = 731 and round(probabilities["b"] * 1000) = 269"""),
+			@test ("""
+					string problem <- nil;
+					try { map<string, float> probabilities <- boltzmann_distribution(["a"::2], 0.0); }
+					catch { problem <- #current_error; }
+					assert problem != nil;""")
+	})
+	public static <T> IMap<T, Double> opBoltzmannDistribution(final IScope scope, final IMap<T, ? extends Number> scores,
+			final double temperature) {
+		if (!Double.isFinite(temperature) || temperature <= 0) {
+			throw GamaRuntimeException.error("The Boltzmann temperature must be finite and strictly positive", scope);
+		}
+		if (scores == null) return null;
+		final IMap<T, Double> probabilities = GamaMapFactory.create(scores.getGamlType().getKeyType(), Types.FLOAT,
+				scores.size());
+		double max = Double.NEGATIVE_INFINITY;
+		for (final var entry : scores.entrySet()) {
+			final Object value = entry.getValue();
+			if (!(value instanceof Number score) || !Double.isFinite(score.doubleValue())) {
+				throw GamaRuntimeException.error("Boltzmann scores must be finite numbers", scope);
+			}
+			final double numericScore = score.doubleValue();
+			max = Math.max(max, numericScore);
+			probabilities.put(entry.getKey(), numericScore);
+		}
+		double total = 0;
+		for (final var entry : probabilities.entrySet()) {
+			final double score = entry.getValue();
+			// Shift by the maximum before exponentiation. Scale first if subtracting extreme scores overflows.
+			final double difference = score - max;
+			final double exponent = Double.isFinite(difference) ? difference / temperature
+					: score / temperature - max / temperature;
+			final double weight = Math.exp(exponent);
+			entry.setValue(weight);
+			total += weight;
+		}
+		for (final var entry : probabilities.entrySet()) {
+			entry.setValue(entry.getValue() / total);
+		}
+		return probabilities;
+	}
+
+	@operator (
+			value = "boltzmann_choice",
+			category = { IOperatorCategory.RANDOM },
+			concept = { IConcept.RANDOM },
+			type = ITypeProvider.KEY_TYPE_AT_INDEX + 1)
+	@doc (
+			value = "Draws a key from a map of scores using their Boltzmann probabilities at temperature 1.0.",
+			examples = { @example (
+					value = "boltzmann_choice([\"a\"::2])",
+					equals = "\"a\"",
+					returnType = "string") },
+			see = { "boltzmann_distribution", "rnd_choice" })
+	@test ("boltzmann_choice([\"a\"::2]) = \"a\"")
+	public static <T> T opBoltzmannChoice(final IScope scope, final IMap<T, ? extends Number> scores) {
+		return opBoltzmannChoice(scope, scores, 1.0);
+	}
+
+	@operator (
+			value = "boltzmann_choice",
+			category = { IOperatorCategory.RANDOM },
+			concept = { IConcept.RANDOM },
+			type = ITypeProvider.KEY_TYPE_AT_INDEX + 1)
+	@doc (
+			value = "Draws a key from a map of scores with probabilities given by boltzmann_distribution at the specified temperature. The draw uses the simulation's random seed.",
+			special_cases = { "Scores must be finite numbers. Negative scores are allowed.",
+					"The temperature must be finite and strictly positive.",
+					"An empty map or nil returns nil." },
+			examples = { @example (
+					value = "boltzmann_choice([\"a\"::2, \"b\"::0], 0.001)",
+					equals = "\"a\"",
+					returnType = "string") },
+			see = { "boltzmann_distribution", "rnd_choice" })
+	@tests ({
+			@test ("boltzmann_choice([\"a\"::2, \"b\"::0], 0.001) = \"a\""),
+			@test ("""
+					string previous_rng <- rng;
+					float previous_seed <- seed;
+					rng <- "java";
+					seed <- 11.0;
+					string default_choice <- boltzmann_choice(["a"::2, "b"::0]);
+					seed <- 11.0;
+					string warmer_choice <- boltzmann_choice(["a"::2, "b"::0], 2.0);
+					rng <- previous_rng;
+					seed <- previous_seed;
+					default_choice = "a" and warmer_choice = "b"
+					""")
+	})
+	public static <T> T opBoltzmannChoice(final IScope scope, final IMap<T, ? extends Number> scores,
+			final double temperature) {
+		return opRndCoice(scope, opBoltzmannDistribution(scope, scores, temperature));
 	}
 
 	/**
