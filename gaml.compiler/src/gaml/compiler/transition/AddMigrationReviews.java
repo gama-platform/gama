@@ -116,7 +116,8 @@ final class AddMigrationReviews implements IFileTransformer {
 
 	private static final String GENERAL = "/* TODO GAMA 2026 (migration): Review runtime defaults and external "
 			+ "resources, including OBJ data, serialized saves, packages, Java plugins and clients. "
-			+ "This converter processes only GAML files; see MIGRATION_GUIDE_2026.md. */";
+			+ "This converter processes only GAML files; see "
+			+ "https://github.com/gama-platform/gama/wiki/Migrating-from-2025-06. */";
 
 	private static Rule rule(final String regex, final String kind, final String message) {
 		return new Rule(Pattern.compile(regex), kind, message);

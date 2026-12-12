@@ -102,14 +102,11 @@ Use current package and bundle names; do not use legacy `msi.gama.*` or
   patterns. For backgrounds that must survive Eclipse CSS theming, use
   `GamaColors.setBackground(...)`.
 - For display-coordinate changes, document defaults, units, reference frames
-  and compatibility. Check the relevant renderers and keep
-  `gama.documentation/files/input/markdown/DisplayCoordinates.md` and the
-  display-construction wiki aligned where applicable.
+  and compatibility. Check the relevant renderers and keep the wiki's
+  `DisplayCoordinates` and display-construction pages aligned where applicable.
 - For user-visible language or behavior changes, update the relevant
-  documentation and, where appropriate, `CHANGELOG_2026.md` and
-  `MIGRATION_GUIDE_2026.md`. These repository files are development drafts;
-  the edited references are the wiki pages `Changelog`,
+  wiki documentation and, where appropriate, the wiki pages `Changelog`,
   `Migrating-from-2025-06` (models) and `Migrating-plugins-from-2025-06`
-  (Java plugins), to which draft entries are carried over. Keep migration
+  (Java plugins). The wiki is the documentation reference. Keep migration
   converters consistent with the guide; flag intent-dependent migrations for
   modeler review rather than guessing.

@@ -68,7 +68,7 @@ import gama.core.outputs.layers.LayerData;
 				name = ChartLayerStatement.QUALITY,
 				type = { IType.FLOAT, IType.INT },
 				optional = true,
-				doc = @doc ("Raster scale for this chart only, between 0.1 and 2.0 inclusive: 1 is native device resolution, 2 supersamples, and values below 1 reduce resolution for speed. Evaluated at initialization. If omitted, uses the Chart raster scale preference. Applies to Java2D, OpenGL and OpenGL4; fonts and logical layout are unchanged. Raster memory limits still apply.")),
+				doc = @doc ("Raster scale for this chart only, between 0.1 and 2.0 inclusive: 1 is native device resolution, 2 supersamples, and values below 1 reduce resolution for speed. Evaluated at initialization. If omitted, uses the Chart raster scale preference. Applies to raster-backed charts, including OpenGL and OpenGL4; Java2D JFreeChart charts draw directly. Fonts and logical layout are unchanged. Raster memory limits still apply.")),
 				@facet (
 						name = LayerData.COORDINATES,
 						type = IType.STRING,
