@@ -114,7 +114,10 @@ public class SimulationLocal<T> {
 		ISimulationAgent sim = getRootOf(scope);
 		if (sim == null) return null;
 		Map<SimulationLocal<T>, T> map = getMap(sim);
-		if (map != null && map.containsKey(this)) return map.get(this);
+		if (map != null) {
+			final T value = map.get(this);
+			if (value != null || map.containsKey(this)) return value;
+		}
 		return setInitialValue(scope);
 	}
 
