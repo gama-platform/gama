@@ -35,6 +35,7 @@ import gama.api.types.color.IColor;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
 import gama.api.ui.IOutput;
+import gama.api.ui.layers.ILayer;
 import gama.api.annotations.validator;
 
 /**
@@ -232,6 +233,11 @@ public class OverlayStatement extends GraphicLayerStatement {
 	@Override
 	public LayerType getType(final IOutput output) {
 		return LayerType.OVERLAY;
+	}
+
+	@Override
+	public ILayer createLayer(final IOutput.Display output) {
+		return new OverlayLayer(this);
 	}
 
 	@Override

@@ -54,8 +54,6 @@ import gama.core.outputs.layers.MeshLayer;
 import gama.core.outputs.layers.OverlayLayer;
 import gama.core.outputs.layers.SpeciesLayer;
 import gama.core.outputs.layers.SpeciesLayerStatement;
-import gama.core.outputs.layers.charts.ChartLayer;
-import gama.core.outputs.layers.charts.ChartLayerStatement;
 import gama.dev.DEBUG;
 import gama.ui.experiment.menus.AgentsMenu;
 import gama.ui.shared.menus.GamaMenu;
@@ -84,7 +82,7 @@ public class DisplaySurfaceMenu {
 		layer_images.put(ImageLayer.class, GamaIcon.named(IGamaIcons.LAYER_IMAGE).image());
 		layer_images.put(OverlayLayer.class, GamaIcon.named(IGamaIcons.LAYER_IMAGE).image());
 		layer_images.put(SpeciesLayer.class, GamaIcon.named(IGamaIcons.LAYER_SPECIES).image());
-		layer_images.put(ChartLayer.class, GamaIcon.named(IGamaIcons.LAYER_CHART).image());
+		layer_images.put(ILayer.Chart.class, GamaIcon.named(IGamaIcons.LAYER_CHART).image());
 		layer_images.put(GraphicLayer.class, GamaIcon.named(IGamaIcons.LAYER_GRAPHICS).image());
 		layer_images.put(EventLayer.class, GamaIcon.named(IGamaIcons.LAYER_EVENT).image());
 	}
@@ -381,7 +379,10 @@ public class DisplaySurfaceMenu {
 				if (!layer.isControllable()) { continue; }
 				final MenuItem layerMenu = new MenuItem(menu, SWT.CASCADE);
 				layerMenu.setText(layer.getType() + ": " + layer.getName());
-				layerMenu.setImage(layer_images.get(layer.getClass()));
+				Image layerImage = layer_images.get(layer.getClass());
+				if (layerImage == null && layer instanceof ILayer.Chart)
+					layerImage = layer_images.get(ILayer.Chart.class);
+				layerMenu.setImage(layerImage);
 				final Menu submenu = new Menu(layerMenu);
 				layerMenu.setMenu(submenu);
 				GamaMenu.separate(submenu, "Actions");
@@ -414,7 +415,7 @@ public class DisplaySurfaceMenu {
 							surface.updateDisplay(true);
 						}, null);
 					}
-				} else if (definition instanceof ChartLayerStatement chart) {
+				} else if (definition instanceof ILayerStatement.Chart chart) {
 					if (chart.keepsHistory()) {
 						GamaMenu.action(submenu, "Save history...", t -> chart.saveHistory(), IGamaIcons.MENU_BROWSE);
 					}

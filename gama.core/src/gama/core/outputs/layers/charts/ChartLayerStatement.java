@@ -44,6 +44,8 @@ import gama.api.types.geometry.GamaPointFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.list.IList;
 import gama.api.ui.IOutput;
+import gama.api.ui.layers.ILayer;
+import gama.api.ui.layers.ILayerStatement;
 import gama.api.utils.prefs.GamaPreferences;
 import gama.core.outputs.layers.AbstractLayerStatement;
 import gama.core.outputs.layers.LayerData;
@@ -383,7 +385,7 @@ import gama.core.outputs.layers.LayerData;
 		see = { IKeyword.DISPLAY, IKeyword.AGENTS, IKeyword.EVENT, "graphics", IKeyword.GRID_LAYER,
 				IKeyword.IMAGE_LAYER, IKeyword.OVERLAY, IKeyword.QUADTREE, IKeyword.SPECIES_LAYER, IKeyword.TEXT })
 @validator (AbstractLayerStatement.CoordinatesValidator.class)
-public class ChartLayerStatement extends AbstractLayerStatement {
+public class ChartLayerStatement extends AbstractLayerStatement implements ILayerStatement.Chart {
 
 	/** The Constant QUALITY. */
 	public static final String QUALITY = "quality";
@@ -970,6 +972,11 @@ public class ChartLayerStatement extends AbstractLayerStatement {
 	@Override
 	public LayerType getType(final IOutput output) {
 		return LayerType.CHART;
+	}
+
+	@Override
+	public ILayer createLayer(final IOutput.Display output) {
+		return new ChartLayer(this);
 	}
 
 	@Override

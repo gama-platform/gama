@@ -41,6 +41,7 @@ import gama.api.gaml.types.IType;
 import gama.api.runtime.IExecutable;
 import gama.api.runtime.scope.IScope;
 import gama.api.ui.IOutput;
+import gama.api.ui.layers.ILayer;
 import gama.core.outputs.layers.AgentLayerStatement.AgentLayerValidator;
 import gama.gaml.statements.AspectStatement;
 
@@ -235,6 +236,11 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 	@Override
 	public LayerType getType(final IOutput o) {
 		return LayerType.AGENTS;
+	}
+
+	@Override
+	public ILayer createLayer(final IOutput.Display output) {
+		return new AgentLayer(this);
 	}
 
 	/**

@@ -35,6 +35,7 @@ import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.runtime.scope.IScope;
 import gama.api.ui.IOutput;
+import gama.api.ui.layers.ILayer;
 import gama.core.outputs.layers.GridLayerStatement.GridLayerSerializer;
 import gama.core.outputs.layers.GridLayerStatement.GridLayerValidator;
 
@@ -256,6 +257,11 @@ public class GridLayerStatement extends AbstractLayerStatement {
 
 		// if (out.getData().is3D()) return isFlatGrid ? LayerType.GRID : LayerType.GRID_AGENTS;
 		return isHexagonal ? LayerType.GRID_AGENTS : LayerType.GRID;
+	}
+
+	@Override
+	public ILayer createLayer(final IOutput.Display output) {
+		return isHexagonal ? new HexagonalGridLayer(this) : new GridLayer(this);
 	}
 
 	@Override
