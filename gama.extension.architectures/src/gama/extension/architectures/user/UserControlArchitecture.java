@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * UserControlArchitecture.java, in gama.core, is part of the source code of the
+ * UserControlArchitecture.java, in gama.extension.architectures, is part of the source code of the
  * GAMA modeling and simulation platform .
  *
  * (c) 2007-2024 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, TLU, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  * 
  ********************************************************************************************************/
-package gama.gaml.architecture.user;
+package gama.extension.architectures.user;
 
 import java.util.ArrayList;
 
@@ -23,8 +23,8 @@ import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
-import gama.gaml.architecture.fsm.FsmArchitecture;
-import gama.gaml.architecture.fsm.FsmStateStatement;
+import gama.extension.architectures.fsm.FsmArchitecture;
+import gama.extension.architectures.fsm.FsmStateStatement;
 
 /**
  * The Class UserControlArchitecture.

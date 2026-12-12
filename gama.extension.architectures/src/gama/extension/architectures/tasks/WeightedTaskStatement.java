@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * WeightedTaskStatement.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform
+ * WeightedTaskStatement.java, in gama.extension.architectures, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.gaml.architecture.tasks;
+package gama.extension.architectures.tasks;
 
 import java.util.Arrays;
 import java.util.List;
@@ -35,7 +35,6 @@ import gama.api.gaml.statements.AbstractStatementSequence;
 import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
 import gama.api.runtime.scope.IScope;
-import gama.gaml.architecture.tasks.WeightedTaskStatement.TaskValidator;
 
 /**
  * The Class WeightedTaskCommand. A simple definition of a task (set of commands) with a weight that can be computed
@@ -65,7 +64,7 @@ import gama.gaml.architecture.tasks.WeightedTaskStatement.TaskValidator;
 						optional = false,
 						doc = @doc ("the identifier of the task")) },
 		omissible = IKeyword.NAME)
-@validator (TaskValidator.class)
+@validator (WeightedTaskStatement.TaskValidator.class)
 @doc ("As reflex, a task is a sequence of statements that can be executed, at each time step, by the agent. If an agent owns several tasks, the scheduler chooses a task to execute based on its current priority weight value.")
 public class WeightedTaskStatement extends AbstractStatementSequence {
 

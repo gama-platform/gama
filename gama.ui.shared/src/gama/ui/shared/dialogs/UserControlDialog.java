@@ -33,7 +33,6 @@ import gama.api.GAMA;
 import gama.api.gaml.statements.IStatement;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
-import gama.gaml.architecture.user.UserPanelStatement;
 import gama.gaml.statements.UserCommandStatement;
 import gama.gaml.statements.UserInputStatement;
 import gama.ui.shared.interfaces.IParameterEditor;
@@ -108,8 +107,8 @@ public class UserControlDialog extends AbstractDetailsDialog {
 	public UserControlDialog(final IScope scope, final IStatement panel) {
 		super((Shell) null, "[" + scope.getAgent().getName() + "] " + panel.getName(), null, null);
 		setShellStyle(SWT.CLOSE | SWT.BORDER | SWT.TOOL | SWT.MODELESS | SWT.RESIZE);
-		if (panel instanceof UserPanelStatement ups) {
-			userCommands = ups.getUserCommands();
+		if (panel instanceof IStatement.UserPanel userPanel) {
+			userCommands = userPanel.getUserCommands();
 		} else {
 			userCommands = Collections.emptyList();
 		}

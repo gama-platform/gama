@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * FsmStateStatement.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform
+ * FsmStateStatement.java, in gama.extension.architectures, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.gaml.architecture.fsm;
+package gama.extension.architectures.fsm;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -45,7 +45,6 @@ import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.map.GamaMapFactory;
 import gama.api.types.map.IMap;
-import gama.gaml.architecture.fsm.FsmStateStatement.StateValidator;
 
 /**
  * The Class FsmStateStatement.
@@ -78,7 +77,7 @@ import gama.gaml.architecture.fsm.FsmStateStatement.StateValidator;
 						optional = false,
 						doc = @doc ("the identifier of the state")) },
 		omissible = IKeyword.NAME)
-@validator (StateValidator.class)
+@validator (FsmStateStatement.StateValidator.class)
 @doc (
 		value = "A state, like a reflex, can contains several statements that can be executed at each time step by the agent.",
 		usages = { @usage (

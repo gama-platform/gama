@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * UserPanelStatement.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform
+ * UserPanelStatement.java, in gama.extension.architectures, is part of the source code of the GAMA modeling and simulation platform
  * .
  *
  * (c) 2007-2024 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, TLU, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.gaml.architecture.user;
+package gama.extension.architectures.user;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,7 +32,7 @@ import gama.api.gaml.symbols.ISymbol;
 import gama.api.gaml.types.IType;
 import gama.api.runtime.scope.IScope;
 import gama.dev.THREADS;
-import gama.gaml.architecture.fsm.FsmStateStatement;
+import gama.extension.architectures.fsm.FsmStateStatement;
 import gama.gaml.statements.UserCommandStatement;
 
 /**
@@ -93,7 +93,7 @@ import gama.gaml.statements.UserCommandStatement;
 								value = "}",
 								isExecutable = false) }) },
 		see = { IKeyword.USER_COMMAND, IKeyword.USER_INIT, IKeyword.USER_INPUT })
-public class UserPanelStatement extends FsmStateStatement {
+public class UserPanelStatement extends FsmStateStatement implements IStatement.UserPanel {
 
 	/** The user commands. */
 	List<IStatement> userCommands = new ArrayList<>();

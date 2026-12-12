@@ -95,6 +95,10 @@
          version="0.0.0"/>
 
    <plugin
+         id="gama.extension.architectures"
+         version="0.0.0"/>
+
+   <plugin
          id="gama.extension.charts"
          version="0.0.0"/>
 

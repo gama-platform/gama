@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * FsmTransitionStatement.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform
+ * FsmTransitionStatement.java, in gama.extension.architectures, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.gaml.architecture.fsm;
+package gama.extension.architectures.fsm;
 
 import java.util.Arrays;
 import java.util.List;
@@ -37,8 +37,6 @@ import gama.api.gaml.statements.AbstractStatementSequence;
 import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
 import gama.api.runtime.scope.IScope;
-import gama.gaml.architecture.fsm.FsmTransitionStatement.TransitionSerializer;
-import gama.gaml.architecture.fsm.FsmTransitionStatement.TransitionValidator;
 
 /**
  * The Class FsmTransitionStatement.
@@ -61,8 +59,8 @@ import gama.gaml.architecture.fsm.FsmTransitionStatement.TransitionValidator;
 						optional = false,
 						doc = @doc ("the identifier of the next state")) },
 		omissible = IKeyword.WHEN)
-@validator (TransitionValidator.class)
-@serializer (TransitionSerializer.class)
+@validator (FsmTransitionStatement.TransitionValidator.class)
+@serializer (FsmTransitionStatement.TransitionSerializer.class)
 @doc (
 		value = "In an FSM architecture, `" + FsmTransitionStatement.TRANSITION
 				+ "` specifies the next state of the life cycle. The `to:` facet is mandatory and names the next state; the omissible facet is `when:`, so `transition to: s1 when: c;` can also be written `transition c to: s1;`. The transition occurs when the condition is fulfilled (it is always fulfilled if `when:` is omitted). The embedded statements are executed when the transition is triggered.",
