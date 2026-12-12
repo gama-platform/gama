@@ -53,7 +53,6 @@ import java.awt.image.BufferedImage;
 import java.awt.image.ImageObserver;
 import java.util.List;
 
-import org.jfree.chart.JFreeChart;
 import org.locationtech.jts.awt.PointTransformation;
 import org.locationtech.jts.awt.ShapeWriter;
 import org.locationtech.jts.geom.Coordinate;
@@ -851,7 +850,7 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 	@Override
 	public Rectangle2D drawChart(final IChart chart, final int rasterWidth, final int rasterHeight,
 			final boolean antiAlias) {
-		if (!(chart.getNativeChart() instanceof JFreeChart)) {
+		if (!chart.drawsDirectly()) {
 			final int width = Math.max(1, Math.abs(getLayerWidth()));
 			final int height = Math.max(1, Math.abs(getLayerHeight()));
 			final BufferedImage image = chart.getImage(width, height, rasterWidth, rasterHeight, antiAlias);

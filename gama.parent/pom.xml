@@ -152,6 +152,7 @@
 		<module>../gama.extension.sound</module>
 		<module>../gama.extension.stats</module>
 		<module>../gama.extension.maths</module>
+		<module>../gama.extension.charts</module>
 		<module>../gama.extension.image</module>
 		<module>../gama.extension.traffic</module>
 		<module>../gama.extension.network</module>

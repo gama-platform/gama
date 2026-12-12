@@ -69,6 +69,17 @@ public interface IChart {
 	default Object getNativeChart() { return null; }
 
 	/**
+	 * Whether {@link #draw(Graphics2D, Rectangle2D, boolean)} renders the chart directly at the target resolution.
+	 * Renderers drawing into a {@link Graphics2D} (e.g. Java2D) can then call it instead of rasterising the chart with
+	 * {@link #getImage(int, int, int, int, boolean)}.
+	 *
+	 * @return true if direct drawing is supported, false by default
+	 */
+	default boolean drawsDirectly() {
+		return false;
+	}
+
+	/**
 	 * Obtains model coordinates info for screen coordinates and user interaction.
 	 */
 	void getModelCoordinatesInfo(int xOnScreen, int yOnScreen, IDisplaySurface g, Point positionInPixels,
