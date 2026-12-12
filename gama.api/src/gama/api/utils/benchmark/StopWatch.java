@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <p>
  * When benchmarking is active a fresh {@code StopWatch} instance is allocated per call to
- * {@link gama.api.utils.benchmark.Benchmark#record(gama.api.runtime.scope.IScope, IBenchmarkable)}.
+ * {@link gama.api.utils.benchmark.IBenchmark#record(gama.api.runtime.scope.IScope, IBenchmarkable)}.
  * </p>
  */
 public class StopWatch implements Closeable {
@@ -64,7 +64,7 @@ public class StopWatch implements Closeable {
 	 * @param scope the scope
 	 * @param numbers the numbers
 	 */
-	StopWatch(final BenchmarkRecord scope, final BenchmarkRecord numbers) {
+	public StopWatch(final BenchmarkRecord scope, final BenchmarkRecord numbers) {
 		this.numbers = numbers;
 		this.scope = scope;
 	}

@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * EvidenceTheory.java, in gama.core, is part of the source code of the
+ * EvidenceTheory.java, in gama.extension.stats, is part of the source code of the
  * GAMA modeling and simulation platform .
  *
  * (c) 2007-2024 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, TLU, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  * 
  ********************************************************************************************************/
-package gama.gaml.operators.multi_criteria;
+package gama.extension.stats.multicriteria;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -20,14 +20,14 @@ import java.util.Map;
 /**
  * Implementation of the <b>Dempster–Shafer Evidence Theory</b> (also called the theory of belief
  * functions) for multi-criteria decision making. Given a set of {@link Candidate} objects and a
- * list of {@link CritereFonctionsCroyances} criteria, this class fuses the basic belief
+ * list of {@link BeliefFunctionCriterion} criteria, this class fuses the basic belief
  * assignments (BBAs) produced by each criterion across all candidates and selects the best
  * alternative by maximising the <em>pignistic probability</em>.
  *
  * <p>The algorithm proceeds in three main phases:
  * <ol>
  *   <li><b>Local fusion per candidate</b>: for each candidate, the BBAs produced by every
- *       criterion are combined using the Dempster combination rule ({@code fusionLesMassesLocales})
+ *       criterion are combined using the Dempster combination rule ({@code mergeLocalMasses})
  *       to yield a single aggregated BBA for that candidate.</li>
  *   <li><b>Hypothesis fusion</b>: the aggregated BBAs of all candidates are combined across
  *       the hypothesis space, building a {@code Propositions} object that holds a disjunctive
@@ -46,9 +46,9 @@ import java.util.Map;
  *
  * <p>Example usage:
  * <pre>{@code
- * LinkedList<CritereFonctionsCroyances> criteria = new LinkedList<>();
- * criteria.add(new CritereFctCroyancesBasique("cost", 0.0, 0.1, 0.8, 0.1, 0.8, 1.0));
- * criteria.add(new CritereFctCroyancesBasique("quality", 0.0, 0.8, 0.1, 0.8, 0.1, 1.0));
+ * LinkedList<BeliefFunctionCriterion> criteria = new LinkedList<>();
+ * criteria.add(new BasicBeliefCriterion("cost", 0.0, 0.1, 0.8, 0.1, 0.8, 1.0));
+ * criteria.add(new BasicBeliefCriterion("quality", 0.0, 0.8, 0.1, 0.8, 0.1, 1.0));
  *
  * LinkedList<Candidate> candidates = new LinkedList<>();
  * // ... populate candidates ...
@@ -58,8 +58,8 @@ import java.util.Map;
  * }</pre>
  *
  * @author PTaillandier
- * @see CritereFonctionsCroyances
- * @see CritereFctCroyancesBasique
+ * @see BeliefFunctionCriterion
+ * @see BasicBeliefCriterion
  * @see Candidate
  */
 public class EvidenceTheory {
@@ -68,50 +68,49 @@ public class EvidenceTheory {
 	 * Combines the BBAs of two independent evidence sources using Dempster's combination rule.
 	 * The resulting masses are computed as:
 	 * <ul>
-	 *   <li>{@code pour12 = m1.pour*m2.pour + m1.pour*m2.ign + m1.ign*m2.pour}</li>
-	 *   <li>{@code contre12 = m1.contre*m2.contre + m1.contre*m2.ign + m1.ign*m2.contre}</li>
+	 *   <li>{@code inFavor12 = m1.inFavor*m2.inFavor + m1.inFavor*m2.ign + m1.ign*m2.inFavor}</li>
+	 *   <li>{@code against12 = m1.against*m2.against + m1.against*m2.ign + m1.ign*m2.against}</li>
 	 *   <li>{@code ign12 = m1.ign * m2.ign}</li>
-	 *   <li>{@code conflit12 = m1.pour*m2.contre + m1.contre*m2.pour + ...}</li>
+	 *   <li>{@code conflict12 = m1.inFavor*m2.against + m1.against*m2.inFavor + ...}</li>
 	 * </ul>
 	 *
 	 * @param m1
 	 *            the BBA of the first evidence source; must not be {@code null}
 	 * @param m2
 	 *            the BBA of the second evidence source; must not be {@code null}
-	 * @return a new {@code MassesCroyances} representing the Dempster combination of {@code m1}
+	 * @return a new {@code BeliefMasses} representing the Dempster combination of {@code m1}
 	 *         and {@code m2}
 	 */
-	private MassesCroyances fusionLesMassesLocalesDeuxSources(final MassesCroyances m1, final MassesCroyances m2) {
-		// on instancie de nouvelles masses de croyance correspondant à la fusion de m1 et m2
-		final MassesCroyances fusion = new MassesCroyances();
-		// on met à jour les valeurs de ces masses de croyances
-		fusion.setPour(m1.pour * m2.pour + m1.pour * m2.ignorance + m1.ignorance * m2.pour);
-		fusion.setContre(m1.contre * m2.contre + m1.contre * m2.ignorance + m1.ignorance * m2.contre);
+	private BeliefMasses mergeTwoLocalMasses(final BeliefMasses m1, final BeliefMasses m2) {
+		// Create new belief masses corresponding to the merging of m1 and m2
+		final BeliefMasses fusion = new BeliefMasses();
+		// Update the values of these belief masses
+		fusion.setInFavor(m1.inFavor * m2.inFavor + m1.inFavor * m2.ignorance + m1.ignorance * m2.inFavor);
+		fusion.setAgainst(m1.against * m2.against + m1.against * m2.ignorance + m1.ignorance * m2.against);
 		fusion.setIgnorance(m1.ignorance * m2.ignorance);
-		fusion.setConflit(m1.pour * m2.contre + m1.contre * m2.pour
-				+ m1.conflit * (m2.pour + m2.contre + m2.ignorance + m2.conflit)
-				+ m2.conflit * (m1.pour + m1.contre + m1.ignorance));
+		fusion.setConflict(m1.inFavor * m2.against + m1.against * m2.inFavor
+				+ m1.conflict * (m2.inFavor + m2.against + m2.ignorance + m2.conflict)
+				+ m2.conflict * (m1.inFavor + m1.against + m1.ignorance));
 		return fusion;
 	}
 
 	/**
 	 * Sequentially combines a list of BBAs by applying the two-source Dempster rule
-	 * ({@link #fusionLesMassesLocalesDeuxSources}) pairwise from left to right. The result is the
+	 * ({@link #mergeTwoLocalMasses}) pairwise from left to right. The result is the
 	 * Dempster combination of all sources in the list.
 	 *
 	 * @param masses
-	 *            a non-empty linked list of {@code MassesCroyances} to fuse; must not be
+	 *            a non-empty linked list of {@code BeliefMasses} to fuse; must not be
 	 *            {@code null}
-	 * @return the combined {@code MassesCroyances}, or {@code null} if {@code masses} is empty
+	 * @return the combined {@code BeliefMasses}, or {@code null} if {@code masses} is empty
 	 */
-	private MassesCroyances fusionLesMassesLocales(final LinkedList<MassesCroyances> masses) {
-		MassesCroyances fusion = null;
-		// Parcours de l'ensemble des masses de croyances
-		for (final MassesCroyances mc : masses) {
-			// si ce n'est pas la première MassesCroyances de l'ensemble, on la fusionne avec les
-			// précédentes
+	private BeliefMasses mergeLocalMasses(final LinkedList<BeliefMasses> masses) {
+		BeliefMasses fusion = null;
+		// Iterate over all the belief masses
+		for (final BeliefMasses mc : masses) {
+			// If these are not the first belief masses of the set, merge them with the previous ones
 			if (fusion != null) {
-				fusion = fusionLesMassesLocalesDeuxSources(fusion, mc);
+				fusion = mergeTwoLocalMasses(fusion, mc);
 			} else {
 				fusion = mc;
 			}
@@ -123,14 +122,14 @@ public class EvidenceTheory {
 	 * Builds the full proposition space by fusing the per-candidate BBAs using Dempster's rule
 	 * across the candidate hypothesis space.
 	 *
-	 * @param candidats
+	 * @param candidateMasses
 	 *            a map from each {@link Candidate} (hypothesis) to its aggregated
-	 *            {@code MassesCroyances}; must not be {@code null}
+	 *            {@code BeliefMasses}; must not be {@code null}
 	 * @return a {@code Propositions} object containing the fused propositions and their belief
 	 *         masses
 	 */
-	private Propositions fusionHypotheses(final Map<Candidate, MassesCroyances> candidats) {
-		final Propositions fusion = new Propositions(candidats);
+	private Propositions mergeHypotheses(final Map<Candidate, BeliefMasses> candidateMasses) {
+		final Propositions fusion = new Propositions(candidateMasses);
 		return fusion;
 	}
 
@@ -138,56 +137,55 @@ public class EvidenceTheory {
 	 * Builds the proposition space in simple mode, where each candidate's BBA is treated as an
 	 * independent, non-fused proposition without cross-candidate combination.
 	 *
-	 * @param candidats
-	 *            a map from each {@link Candidate} to its aggregated {@code MassesCroyances};
+	 * @param candidateMasses
+	 *            a map from each {@link Candidate} to its aggregated {@code BeliefMasses};
 	 *            must not be {@code null}
 	 * @return a {@code Propositions} object built from the individual candidate BBAs without
 	 *         cross-candidate Dempster fusion
 	 */
-	private Propositions buildPropositions(final Map<Candidate, MassesCroyances> candidats) {
-		return new Propositions(candidats, true);
+	private Propositions buildPropositions(final Map<Candidate, BeliefMasses> candidateMasses) {
+		return new Propositions(candidateMasses, true);
 	}
 
 	/**
 	 * Fuses the BBAs produced by all criteria for a single candidate into one aggregated BBA. For
-	 * each criterion the three masses ({@code pour}, {@code contre}, {@code ignorance}) are read
+	 * each criterion the three masses ({@code inFavor}, {@code against}, {@code ignorance}) are read
 	 * from the criterion using the candidate's criterion value, assembled into a
-	 * {@code MassesCroyances}, and then all criteria masses are combined sequentially with
+	 * {@code BeliefMasses}, and then all criteria masses are combined sequentially with
 	 * Dempster's rule.
 	 *
-	 * @param criteres
+	 * @param criteria
 	 *            the ordered list of criteria whose BBAs are to be combined; must not be
 	 *            {@code null}
-	 * @param valeursCourantes
+	 * @param currentValues
 	 *            the map from criterion name to numeric value for the current candidate; must
-	 *            contain an entry for every criterion in {@code criteres}
-	 * @return the aggregated {@code MassesCroyances} for this candidate after fusing all criteria
+	 *            contain an entry for every criterion in {@code criteria}
+	 * @return the aggregated {@code BeliefMasses} for this candidate after fusing all criteria
 	 */
-	private MassesCroyances fusionCriteres(final LinkedList<CritereFonctionsCroyances> criteres,
-			final Map<String, Double> valeursCourantes) {
-		final LinkedList<MassesCroyances> masses = new LinkedList<>();
-		// Parcours des critères
-		for (final CritereFonctionsCroyances cfc : criteres) {
-			final double valC = valeursCourantes.get(cfc.getNom()).doubleValue();
+	private BeliefMasses mergeCriteria(final LinkedList<BeliefFunctionCriterion> criteria,
+			final Map<String, Double> currentValues) {
+		final LinkedList<BeliefMasses> masses = new LinkedList<>();
+		// Iterate over the criteria
+		for (final BeliefFunctionCriterion cfc : criteria) {
+			final double valC = currentValues.get(cfc.getName()).doubleValue();
 
-			// Pour chaque critère, on instancie à un objet MassesCroyances. Initialisation des
-			// masses de croyances
-			final MassesCroyances mc = new MassesCroyances(cfc.masseCroyancePour(valC), cfc.masseCroyanceContre(valC),
-					cfc.masseCroyanceIgnorance(valC), 0);
+			// For each criterion, create and initialise a BeliefMasses object
+			final BeliefMasses mc = new BeliefMasses(cfc.beliefMassInFavor(valC), cfc.beliefMassAgainst(valC),
+					cfc.beliefMassIgnorance(valC), 0);
 			masses.add(mc);
 		}
-		// On renvoie les masses de croyances obtenues après fusion des critères
-		return fusionLesMassesLocales(masses);
+		// Return the belief masses obtained after merging the criteria
+		return mergeLocalMasses(masses);
 	}
 
 	/**
 	 * Selects the best {@link Candidate} from the supplied list by applying Evidence Theory
 	 * multi-criteria decision making. First, per-candidate BBAs are computed by fusing all
-	 * criteria masses ({@link #fusionCriteres}). Then the propositions are built (either in simple
+	 * criteria masses ({@link #mergeCriteria}). Then the propositions are built (either in simple
 	 * or full hypothesis-fusion mode). Finally, the candidate that maximises the pignistic
 	 * probability is returned.
 	 *
-	 * @param criteres
+	 * @param criteria
 	 *            the list of criteria with their belief functions; must not be {@code null}
 	 * @param cands
 	 *            the list of candidates to evaluate; must not be {@code null} or empty
@@ -197,27 +195,26 @@ public class EvidenceTheory {
 	 * @return the candidate with the highest pignistic probability, or {@code null} if
 	 *         {@code cands} is empty
 	 */
-	public Candidate decision(final LinkedList<CritereFonctionsCroyances> criteres, final LinkedList<Candidate> cands,
+	public Candidate decision(final LinkedList<BeliefFunctionCriterion> criteria, final LinkedList<Candidate> cands,
 			final boolean simple) {
-		// Parcours de l'ensemble des candidats possibles
-		final Map<Candidate, MassesCroyances> candidats = new HashMap<>();
+		// Iterate over all the possible candidates
+		final Map<Candidate, BeliefMasses> candidateMasses = new HashMap<>();
 		for (final Candidate cand : cands) {
-			// on calcul pour chaque candidat, les masses de croyances obtenues après fusion des
-			// critères
-			candidats.put(cand, fusionCriteres(criteres, cand.getValCriteria()));
+			// For each candidate, compute the belief masses obtained after merging the criteria
+			candidateMasses.put(cand, mergeCriteria(criteria, cand.getValCriteria()));
 		}
 
-		// on fusionne entre elles les hypothèses
+		// Merge the hypotheses together
 		Propositions propositions = null;
 		if (simple) {
-			propositions = buildPropositions(candidats);
+			propositions = buildPropositions(candidateMasses);
 		} else {
-			propositions = fusionHypotheses(candidats);
+			propositions = mergeHypotheses(candidateMasses);
 		}
 
-		// on choisit le meilleur candidat (le meilleur intervalle) : celui qui maximise la
-		// probabilité pignistique
-		return choixCandidat(propositions, cands);
+		// Choose the best candidate (the best interval): the one that maximises the pignistic
+		// probability
+		return chooseCandidate(propositions, cands);
 	}
 
 	/**
@@ -232,19 +229,19 @@ public class EvidenceTheory {
 	 * @return the candidate with the highest pignistic probability, or {@code null} if
 	 *         {@code candidates} is empty
 	 */
-	private Candidate choixCandidat(final Propositions propositions, final LinkedList<Candidate> candidates) {
-		// Parcours de l'ensemble des candidats
+	private Candidate chooseCandidate(final Propositions propositions, final LinkedList<Candidate> candidates) {
+		// Iterate over all the candidates
 		Candidate bestCand = null;
 		double probaMax = -1;
 		for (final Candidate cand : candidates) {
-			// On calcul pour chacun la probabilité pignistique que ce candidat soit le bon
+			// Compute, for each one, the pignistic probability that this candidate is the right one
 			final double proba = probaPignistic(cand, propositions);
 			if (proba > probaMax) {
 				probaMax = proba;
 				bestCand = cand;
 			}
 		}
-		// on renvoit le candidat qui maximise la probabilité pignistic
+		// Return the candidate that maximises the pignistic probability
 		return bestCand;
 	}
 
@@ -266,18 +263,18 @@ public class EvidenceTheory {
 	 * @return the pignistic probability that {@code cand} is the best choice, in {@code [0, 1]}
 	 */
 	private double probaPignistic(final Candidate cand, final Propositions propositions) {
-		// on calcul le coefficient de normalisation
+		// Compute the normalisation coefficient
 		final double coeffNorm = propositions.getCoeffNorm();
-		// On parcours la liste des propositions
+		// Iterate over the list of propositions
 		double proba = 0;
 		for (final Proposition prop : propositions.propositions) {
-			// Si la propositions dit que ce candidat peut être le bon, on la prend on compte dans
-			// le calcul de la proba pignistic
-			if (prop.getHypothese().contains(cand)) {
-				proba += prop.getMasseCroyance() / prop.getHypothese().size();
+			// If the proposition states that this candidate may be the right one, take it into account
+			// in the computation of the pignistic probability
+			if (prop.getHypothesis().contains(cand)) {
+				proba += prop.getBeliefMass() / prop.getHypothesis().size();
 			}
 		}
-		// on normalise la proba
+		// Normalise the probability
 		return proba * coeffNorm;
 	}
 
@@ -289,31 +286,31 @@ public class EvidenceTheory {
 	 * Holds the four basic belief assignment (BBA) masses for a single source (criterion or
 	 * aggregation of criteria) in the Dempster–Shafer framework:
 	 * <ul>
-	 *   <li>{@code pour} ("for"): belief that the candidate <em>is</em> the best choice.</li>
-	 *   <li>{@code contre} ("against"): belief that the candidate is <em>not</em> the best
+	 *   <li>{@code inFavor} ("for"): belief that the candidate <em>is</em> the best choice.</li>
+	 *   <li>{@code against} ("against"): belief that the candidate is <em>not</em> the best
 	 *       choice.</li>
 	 *   <li>{@code ignorance}: residual uncertainty uncommitted to either hypothesis.</li>
-	 *   <li>{@code conflit}: mass arising from contradictions between sources during Dempster
+	 *   <li>{@code conflict}: mass arising from contradictions between sources during Dempster
 	 *       combination; used for the normalisation coefficient.</li>
 	 * </ul>
 	 * The four values should sum to {@code 1} after a complete combination step.
 	 *
 	 * @author PTaillandier
 	 */
-	private class MassesCroyances {
+	private class BeliefMasses {
 
 		/**
 		 * Belief mass representing the evidence in favour of the hypothesis "this candidate is the
 		 * best choice". Must be in {@code [0, 1]}.
 		 */
-		double pour;
+		double inFavor;
 
 		/**
 		 * Belief mass representing the evidence against the hypothesis "this candidate is the best
 		 * choice" (equivalently, evidence that some other candidate is better). Must be in
 		 * {@code [0, 1]}.
 		 */
-		double contre;
+		double against;
 
 		/**
 		 * Belief mass representing the uncertainty: the source does not know whether the candidate
@@ -325,33 +322,33 @@ public class EvidenceTheory {
 		 * Belief mass representing the conflict accumulated during Dempster combination when two
 		 * sources assign mass to mutually exclusive propositions. Must be in {@code [0, 1]}.
 		 */
-		double conflit;
+		double conflict;
 
 		/**
-		 * Constructs a fully initialised {@code MassesCroyances} with the four specified masses.
+		 * Constructs a fully initialised {@code BeliefMasses} with the four specified masses.
 		 *
-		 * @param pour
+		 * @param inFavor
 		 *            the "for" belief mass; must be in {@code [0, 1]}
-		 * @param contre
+		 * @param against
 		 *            the "against" belief mass; must be in {@code [0, 1]}
 		 * @param ignorance
 		 *            the ignorance mass; must be in {@code [0, 1]}
-		 * @param conflit
+		 * @param conflict
 		 *            the conflict mass arising from Dempster combination; must be in {@code [0, 1]}
 		 */
-		public MassesCroyances(final double pour, final double contre, final double ignorance, final double conflit) {
+		public BeliefMasses(final double inFavor, final double against, final double ignorance, final double conflict) {
 			super();
-			this.pour = pour;
-			this.contre = contre;
+			this.inFavor = inFavor;
+			this.against = against;
 			this.ignorance = ignorance;
-			this.conflit = conflit;
+			this.conflict = conflict;
 		}
 
 		/**
-		 * Constructs a {@code MassesCroyances} with all masses initialised to zero. Fields should
+		 * Constructs a {@code BeliefMasses} with all masses initialised to zero. Fields should
 		 * be set via the individual setters before use.
 		 */
-		public MassesCroyances() {}
+		public BeliefMasses() {}
 
 		/**
 		 * Returns a string representation showing the four mass values.
@@ -360,18 +357,18 @@ public class EvidenceTheory {
 		 */
 		@Override
 		public String toString() {
-			return "pour : " + pour + " - contre : " + contre + " - ignorance : " + ignorance + " - conflit : "
-					+ conflit;
+			return "in favor: " + inFavor + " - against: " + against + " - ignorance: " + ignorance + " - conflict: "
+					+ conflict;
 		}
 
 		/**
 		 * Sets the "against" belief mass.
 		 *
-		 * @param contre
+		 * @param against
 		 *            the new "against" mass; must be in {@code [0, 1]}
 		 */
-		public void setContre(final double contre) {
-			this.contre = contre;
+		public void setAgainst(final double against) {
+			this.against = against;
 		}
 
 		/**
@@ -387,21 +384,21 @@ public class EvidenceTheory {
 		/**
 		 * Sets the "for" belief mass.
 		 *
-		 * @param pour
+		 * @param inFavor
 		 *            the new "for" mass; must be in {@code [0, 1]}
 		 */
-		public void setPour(final double pour) {
-			this.pour = pour;
+		public void setInFavor(final double inFavor) {
+			this.inFavor = inFavor;
 		}
 
 		/**
 		 * Sets the conflict belief mass.
 		 *
-		 * @param conflit
+		 * @param conflict
 		 *            the new conflict mass; must be in {@code [0, 1]}
 		 */
-		public void setConflit(final double conflit) {
-			this.conflit = conflit;
+		public void setConflict(final double conflict) {
+			this.conflict = conflict;
 		}
 	}
 
@@ -409,9 +406,9 @@ public class EvidenceTheory {
 	 * Represents a single disjunctive <em>proposition</em> in the Dempster–Shafer frame of
 	 * discernment. A proposition is characterised by:
 	 * <ul>
-	 *   <li>A <em>hypothesis set</em> ({@code hypothese}): the subset of {@link Candidate}
+	 *   <li>A <em>hypothesis set</em> ({@code hypothesis}): the subset of {@link Candidate}
 	 *       objects that are considered compatible with this proposition.</li>
-	 *   <li>A <em>belief mass</em> ({@code masseCroyance}): the amount of evidence committed to
+	 *   <li>A <em>belief mass</em> ({@code beliefMass}): the amount of evidence committed to
 	 *       this proposition; the empty set carries the conflict mass.</li>
 	 *   <li>A stable numeric identifier ({@code id}) derived from the sorted indices of the
 	 *       candidates in the hypothesis set, used for fast equality checks and map look-ups.</li>
@@ -426,26 +423,26 @@ public class EvidenceTheory {
 		 * by this proposition. An empty list represents the conflict proposition (empty set in
 		 * the frame of discernment).
 		 */
-		final LinkedList<Candidate> hypothese;
+		final LinkedList<Candidate> hypothesis;
 
 		/**
 		 * The basic belief mass assigned to this proposition, in {@code [0, 1]}. It is
 		 * accumulated across fusions when multiple propositions with the same {@code id} are merged
-		 * by {@link Propositions#ajouteProposition}.
+		 * by {@link Propositions#addProposition}.
 		 */
-		double masseCroyance;
+		double beliefMass;
 
 		/**
 		 * A stable integer identifier for this proposition, computed as the hash code of the
 		 * sorted list of candidate indices in the hypothesis set. Used for fast equality checks
-		 * and as a map key in {@link Propositions#ajouteProposition}.
+		 * and as a map key in {@link Propositions#addProposition}.
 		 */
 		final int id;
 
 		/**
 		 * Constructs a {@code Proposition} with the given hypothesis set and initial belief mass.
 		 * The {@link #id} is computed from the sorted indices of all candidates in
-		 * {@code hypothese}.
+		 * {@code hypothesis}.
 		 *
 		 * @param hypothese
 		 *            the list of candidates that constitute the hypothesis; an empty list denotes
@@ -453,12 +450,12 @@ public class EvidenceTheory {
 		 * @param masseCroyance
 		 *            the initial belief mass assigned to this proposition; must be in {@code [0, 1]}
 		 */
-		public Proposition(final LinkedList<Candidate> hypothese, final double masseCroyance) {
+		public Proposition(final LinkedList<Candidate> hypothesis, final double beliefMass) {
 			super();
-			this.hypothese = hypothese;
-			this.masseCroyance = masseCroyance;
+			this.hypothesis = hypothesis;
+			this.beliefMass = beliefMass;
 			final List<Integer> cands = new ArrayList<>();
-			for (final Candidate cand : hypothese) {
+			for (final Candidate cand : hypothesis) {
 				cands.add(cand.getIndex());
 			}
 			Collections.sort(cands);
@@ -472,7 +469,7 @@ public class EvidenceTheory {
 		 */
 		@Override
 		public String toString() {
-			return this.hypothese.toString() + " : " + masseCroyance;
+			return this.hypothesis.toString() + " : " + beliefMass;
 		}
 
 		/**
@@ -480,8 +477,8 @@ public class EvidenceTheory {
 		 *
 		 * @return the belief mass in {@code [0, 1]}
 		 */
-		public double getMasseCroyance() {
-			return masseCroyance;
+		public double getBeliefMass() {
+			return beliefMass;
 		}
 
 		/**
@@ -489,8 +486,8 @@ public class EvidenceTheory {
 		 *
 		 * @return the hypothesis set; an empty list denotes the conflict proposition
 		 */
-		public LinkedList<Candidate> getHypothese() {
-			return hypothese;
+		public LinkedList<Candidate> getHypothesis() {
+			return hypothesis;
 		}
 
 		/**
@@ -577,94 +574,93 @@ public class EvidenceTheory {
 		 * fusion. All candidate BBAs are iteratively combined so that every disjunctive subset
 		 * of candidates gets a fused belief mass.
 		 *
-		 * @param candidats
-		 *            a map from each {@link Candidate} to its aggregated {@code MassesCroyances};
+		 * @param candidateMasses
+		 *            a map from each {@link Candidate} to its aggregated {@code BeliefMasses};
 		 *            must not be {@code null}
 		 */
-		public Propositions(final Map<Candidate, MassesCroyances> candidats) {
+		public Propositions(final Map<Candidate, BeliefMasses> candidateMasses) {
 			this.propositions = new LinkedList<>();
 			coeffNorm = 1;
-			init(candidats, false);
+			init(candidateMasses, false);
 		}
 
 		/**
 		 * Constructs a {@code Propositions} object with a selectable combination mode.
 		 *
-		 * @param candidats
-		 *            a map from each {@link Candidate} to its aggregated {@code MassesCroyances};
+		 * @param candidateMasses
+		 *            a map from each {@link Candidate} to its aggregated {@code BeliefMasses};
 		 *            must not be {@code null}
 		 * @param simple
 		 *            when {@code true} each candidate's BBA is added independently (no
 		 *            cross-candidate Dempster fusion); when {@code false} full cross-candidate
 		 *            fusion is performed (equivalent to calling {@link #Propositions(Map)})
 		 */
-		public Propositions(final Map<Candidate, MassesCroyances> candidats, final boolean simple) {
+		public Propositions(final Map<Candidate, BeliefMasses> candidateMasses, final boolean simple) {
 			this.propositions = new LinkedList<>();
 			coeffNorm = 1;
-			init(candidats, simple);
+			init(candidateMasses, simple);
 		}
 
 		/**
 		 * Initialises the proposition set from the per-candidate BBAs. In simple mode every
 		 * candidate is initialised independently via {@link #initPropositions}. In full mode the
 		 * first candidate initialises the set and each subsequent candidate's propositions are
-		 * fused with the existing set using {@link #fusionPropositions}.
+		 * fused with the existing set using {@link #mergePropositions}.
 		 *
-		 * @param candidats
+		 * @param candidateMasses
 		 *            the map from candidate to its aggregated BBA; must not be {@code null}
 		 * @param simple
 		 *            {@code true} for independent initialisation, {@code false} for full fusion
 		 */
-		private void init(final Map<Candidate, MassesCroyances> candidats, final boolean simple) {
-			for (final Candidate cand : candidats.keySet()) {
-				final MassesCroyances mc1 = candidats.get(cand);
+		private void init(final Map<Candidate, BeliefMasses> candidateMasses, final boolean simple) {
+			for (final Candidate cand : candidateMasses.keySet()) {
+				final BeliefMasses mc1 = candidateMasses.get(cand);
 				if (simple) {
-					initPropositions(cand, mc1, candidats);
+					initPropositions(cand, mc1, candidateMasses);
 				} else {
-					// si c'est le premier candidat que l'on traite, on initialise les propositions avec
-					// celui-ci
+					// If this is the first candidate processed, initialise the propositions with it
 					if (propositions.isEmpty()) {
-						initPropositions(cand, mc1, candidats);
+						initPropositions(cand, mc1, candidateMasses);
 					} else {
-						// cas où des candidats ont déjà été traités -> dans ce cas fusion
-						// des propositions précédemment obtenues avec ces nouvelles propositions
+						// Some candidates have already been processed: merge the propositions obtained
+						// previously with these new propositions
 
-						// initialisation proposition pour : il faut apparier le vecteur de valeurs
-						// courant avec cet intervalle
-						final LinkedList<Candidate> pourSet = new LinkedList<>();
-						pourSet.add(cand);
-						final Proposition propp = new Proposition(pourSet, mc1.pour);
+						// Initialise the "in favor" proposition: the current value vector must be
+						// matched with this interval
+						final LinkedList<Candidate> inFavorSet = new LinkedList<>();
+						inFavorSet.add(cand);
+						final Proposition propp = new Proposition(inFavorSet, mc1.inFavor);
 
-						// initialisation proposition contre : il ne faut pas apparier le vecteur de
-						// valeurs courant avec cet intervalle
-						final LinkedList<Candidate> contreSet = new LinkedList<>();
+						// Initialise the "against" proposition: the current value vector must not be
+						// matched with this interval
+						final LinkedList<Candidate> againstSet = new LinkedList<>();
 						final LinkedList<Candidate> ignoSet = new LinkedList<>();
-						for (final Candidate cand2 : candidats.keySet()) {
+						for (final Candidate cand2 : candidateMasses.keySet()) {
 							ignoSet.add(cand2);
 							if (cand == cand2) {
 								continue;
 							}
-							contreSet.add(cand2);
+							againstSet.add(cand2);
 						}
-						final Proposition propc = new Proposition(contreSet, mc1.contre);
+						final Proposition propc = new Proposition(againstSet, mc1.against);
 						final Proposition propi = new Proposition(ignoSet, mc1.ignorance);
 
-						// initialisation proposition conflit (deux critères qui donne des indications
-						// contradictoires)
-						final Proposition propConflit = new Proposition(new LinkedList<Candidate>(), mc1.conflit);
+						// Initialise the "conflict" proposition (two criteria giving contradictory
+						// indications)
+						final Proposition propConflict = new Proposition(new LinkedList<Candidate>(), mc1.conflict);
 
 						final Map<Integer, Proposition> propositionsTmp = new HashMap<>();
-						// on fusionne ces nouvelles propositions avec les propositions déjà
-						// présentes dans l'ensemble propositions
+						// Merge these new propositions with those already present in the set of
+						// propositions
 						for (final Proposition prop : propositions) {
-							final Proposition propFus1 = fusionPropositions(propp, prop);
-							ajouteProposition(propositionsTmp, propFus1);
-							final Proposition propFus2 = fusionPropositions(propc, prop);
-							ajouteProposition(propositionsTmp, propFus2);
-							final Proposition propFus3 = fusionPropositions(propi, prop);
-							ajouteProposition(propositionsTmp, propFus3);
-							final Proposition propFus4 = fusionPropositions(propConflit, prop);
-							ajouteProposition(propositionsTmp, propFus4);
+							final Proposition mergedProp1 = mergePropositions(propp, prop);
+							addProposition(propositionsTmp, mergedProp1);
+							final Proposition mergedProp2 = mergePropositions(propc, prop);
+							addProposition(propositionsTmp, mergedProp2);
+							final Proposition mergedProp3 = mergePropositions(propi, prop);
+							addProposition(propositionsTmp, mergedProp3);
+							final Proposition mergedProp4 = mergePropositions(propConflict, prop);
+							addProposition(propositionsTmp, mergedProp4);
 						}
 						propositions = new LinkedList<>();
 						propositions.addAll(propositionsTmp.values());
@@ -682,19 +678,18 @@ public class EvidenceTheory {
 		 * @param propositionsTmp
 		 *            the working map from proposition identifier to proposition object; must not
 		 *            be {@code null}
-		 * @param propFus
+		 * @param mergedProp
 		 *            the proposition to add or merge; must not be {@code null}
 		 */
-		public void ajouteProposition(final Map<Integer, Proposition> propositionsTmp, final Proposition propFus) {
-			// s'il y a déjà une proposition similaire (avec le même nom) dans le dictionnaire
-			// propositionsTmp, on la récupère
-			final Proposition propExiste = propositionsTmp.get(propFus.id);
-			// si il n'y en a pas, on ajoute directement la nouvelle proposition
-			if (propExiste == null) {
-				propositionsTmp.put(propFus.id, propFus);
+		public void addProposition(final Map<Integer, Proposition> propositionsTmp, final Proposition mergedProp) {
+			// If a similar proposition (with the same id) is already in propositionsTmp, retrieve it
+			final Proposition propExists = propositionsTmp.get(mergedProp.id);
+			// Otherwise, add the new proposition directly
+			if (propExists == null) {
+				propositionsTmp.put(mergedProp.id, mergedProp);
 			} else {
-				propExiste.masseCroyance += propFus.masseCroyance;
-				propositionsTmp.put(propExiste.id, propExiste);
+				propExists.beliefMass += mergedProp.beliefMass;
+				propositionsTmp.put(propExists.id, propExists);
 			}
 		}
 
@@ -710,30 +705,29 @@ public class EvidenceTheory {
 		 * @return a new {@code Proposition} whose hypothesis is the intersection of the two input
 		 *         hypothesis sets and whose mass is {@code prop1.mass * prop2.mass}
 		 */
-		public Proposition fusionPropositions(final Proposition prop1, final Proposition prop2) {
-			Proposition propFus = null;
-			final LinkedList<Candidate> fusSet = new LinkedList<>();
-			// La proposition obtenue après fusion a pour ensemble d'hypothèses, l'intersection
-			// entre l'ensemble d'hypothèse de prop1 et de prop2
-			for (final Candidate hyp : prop1.getHypothese()) {
-				if (prop2.getHypothese().contains(hyp)) {
-					fusSet.add(hyp);
+		public Proposition mergePropositions(final Proposition prop1, final Proposition prop2) {
+			Proposition mergedProp = null;
+			final LinkedList<Candidate> mergedSet = new LinkedList<>();
+			// The set of hypotheses of the merged proposition is the intersection of the sets of
+			// hypotheses of prop1 and prop2
+			for (final Candidate hyp : prop1.getHypothesis()) {
+				if (prop2.getHypothesis().contains(hyp)) {
+					mergedSet.add(hyp);
 				}
 			}
-			// On instancie cette nouvelle proposition avec la valeur de masse de croyance
-			// correspondante
-			propFus = new Proposition(fusSet, prop1.getMasseCroyance() * prop2.getMasseCroyance());
-			return propFus;
+			// Create this new proposition with the corresponding belief mass
+			mergedProp = new Proposition(mergedSet, prop1.getBeliefMass() * prop2.getBeliefMass());
+			return mergedProp;
 		}
 
 		/**
 		 * Initialises the proposition list for the given candidate by creating four base
 		 * propositions:
 		 * <ol>
-		 *   <li><b>pour</b>: hypothesis = {cand}, mass = {@code mc1.pour}</li>
-		 *   <li><b>contre</b>: hypothesis = all other candidates, mass = {@code mc1.contre}</li>
+		 *   <li><b>in favor</b>: hypothesis = {cand}, mass = {@code mc1.inFavor}</li>
+		 *   <li><b>against</b>: hypothesis = all other candidates, mass = {@code mc1.against}</li>
 		 *   <li><b>ignorance</b>: hypothesis = all candidates, mass = {@code mc1.ignorance}</li>
-		 *   <li><b>conflit</b>: hypothesis = {} (empty), mass = {@code mc1.conflit}</li>
+		 *   <li><b>conflict</b>: hypothesis = {} (empty), mass = {@code mc1.conflict}</li>
 		 * </ol>
 		 * The four propositions are added directly to {@link #propositions}.
 		 *
@@ -741,40 +735,39 @@ public class EvidenceTheory {
 		 *            the candidate being initialised as a hypothesis
 		 * @param mc1
 		 *            the aggregated BBA for {@code cand}
-		 * @param candidats
-		 *            the full candidate map, used to build the "contre" and "ignorance" hypothesis
+		 * @param candidateMasses
+		 *            the full candidate map, used to build the "against" and "ignorance" hypothesis
 		 *            sets; must not be {@code null}
 		 */
-		public void initPropositions(final Candidate cand, final MassesCroyances mc1,
-				final Map<Candidate, MassesCroyances> candidats) {
-			// initialisation proposition pour : ce candidat est le meilleur
-			final LinkedList<Candidate> pourSet = new LinkedList<>();
-			pourSet.add(cand);
+		public void initPropositions(final Candidate cand, final BeliefMasses mc1,
+				final Map<Candidate, BeliefMasses> candidateMasses) {
+			// Initialise the "in favor" proposition: this candidate is the best
+			final LinkedList<Candidate> inFavorSet = new LinkedList<>();
+			inFavorSet.add(cand);
 
-			final Proposition propp = new Proposition(pourSet, mc1.pour);
+			final Proposition propp = new Proposition(inFavorSet, mc1.inFavor);
 			propositions.add(propp);
 
-			// initialisation proposition contre : ce candidat n est pas le meilleur
-			// équivalent à proportion : l'un des autres candidats est meilleur
-			// initialisation proposition ignorance : l'un des candidats est le meilleur
-			final LinkedList<Candidate> contreSet = new LinkedList<>();
+			// Initialise the "against" proposition: this candidate is not the best, i.e. one of the
+			// other candidates is better. Initialise the "ignorance" proposition: one of the candidates
+			// is the best
+			final LinkedList<Candidate> againstSet = new LinkedList<>();
 			final LinkedList<Candidate> ignoSet = new LinkedList<>();
-			for (final Candidate c : candidats.keySet()) {
+			for (final Candidate c : candidateMasses.keySet()) {
 				ignoSet.add(c);
 				if (c != cand) {
-					contreSet.add(c);
+					againstSet.add(c);
 				}
 			}
 
-			final Proposition propc = new Proposition(contreSet, mc1.contre);
+			final Proposition propc = new Proposition(againstSet, mc1.against);
 			propositions.add(propc);
 			final Proposition propi = new Proposition(ignoSet, mc1.ignorance);
 			propositions.add(propi);
 
-			// initialisation proposition conflit (deux critères qui donne des indications
-			// contradictoires)
-			final Proposition propConflit = new Proposition(new LinkedList<Candidate>(), mc1.conflit);
-			propositions.add(propConflit);
+			// Initialise the "conflict" proposition (two criteria giving contradictory indications)
+			final Proposition propConflict = new Proposition(new LinkedList<Candidate>(), mc1.conflict);
+			propositions.add(propConflict);
 		}
 
 		/**
@@ -785,8 +778,8 @@ public class EvidenceTheory {
 		 */
 		public void computeCoeffNorm() {
 			for (final Proposition prop : propositions) {
-				if (prop.hypothese.isEmpty()) {
-					coeffNorm = 1.0 == prop.masseCroyance ? 1.0 : 1.0 / (1.0 - prop.masseCroyance);
+				if (prop.hypothesis.isEmpty()) {
+					coeffNorm = 1.0 == prop.beliefMass ? 1.0 : 1.0 / (1.0 - prop.beliefMass);
 					return;
 				}
 			}

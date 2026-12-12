@@ -287,4 +287,13 @@ public interface IGamlTextValidator {
 		return new GamlCompilationError.Location(location[0], 0, location[1]);
 	}
 
+	/**
+	 * Returns the source text written by the modeler for an EMF object (without leading or trailing hidden tokens).
+	 *
+	 * @param source
+	 *            the EMF object whose source text is sought
+	 * @return the source text, or {@code null} if the object is not attached to a parsed source
+	 */
+	String getSourceText(EObject source);
+
 }

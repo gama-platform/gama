@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
 import java.util.prefs.Preferences;
 
 import org.eclipse.core.runtime.preferences.ConfigurationScope;
@@ -41,7 +42,7 @@ import gama.api.types.map.IMap;
 import gama.api.ui.IGui;
 import gama.api.ui.NullGuiHandler;
 import gama.api.ui.layers.ISnapshotMaker;
-import gama.api.utils.benchmark.Benchmark;
+import gama.api.utils.benchmark.IBenchmark;
 import gama.api.utils.benchmark.IBenchmarkable;
 import gama.api.utils.benchmark.StopWatch;
 import gama.api.utils.files.IFileMetadataProvider;
@@ -148,6 +149,16 @@ public class GAMA {
 	 *            the JSON encoder/decoder implementation
 	 */
 	public static void setJsonEncoder(final IJson json) { __JSON__ = json; }
+
+	/**
+	 * Sets the factory used to create the benchmark agent of experiments that should be benchmarked.
+	 *
+	 * @param factory
+	 *            the benchmark factory
+	 */
+	public static void setBenchmarkFactory(final Function<IExperimentSpecies, IBenchmark> factory) {
+		benchmarkFactory = factory;
+	}
 
 	/**
 	 * Sets the file metadata provider for the platform.
@@ -355,7 +366,10 @@ public class GAMA {
 	// ==================================================================================
 
 	/** The benchmark agent for performance monitoring */
-	private static Benchmark benchmarkAgent;
+	private static IBenchmark benchmarkAgent;
+
+	/** The factory creating benchmark agents (contributed by the platform core) */
+	private static Function<IExperimentSpecies, IBenchmark> benchmarkFactory;
 
 	// ==================================================================================
 	// EXPERIMENT MANAGEMENT
@@ -1129,7 +1143,9 @@ public class GAMA {
 	 *            the experiment to start benchmarking for
 	 */
 	public static void startBenchmark(final IExperimentSpecies experiment) {
-		if (experiment.shouldBeBenchmarked()) { benchmarkAgent = new Benchmark(experiment); }
+		if (benchmarkFactory != null && experiment.shouldBeBenchmarked()) {
+			benchmarkAgent = benchmarkFactory.apply(experiment);
+		}
 	}
 
 	/**

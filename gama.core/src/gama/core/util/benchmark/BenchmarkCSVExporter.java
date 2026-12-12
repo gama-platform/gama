@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * BenchmarkCSVExporter.java, in gama.api, is part of the source code of the GAMA modeling and simulation platform
+ * BenchmarkCSVExporter.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.utils.benchmark;
+package gama.core.util.benchmark;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -21,6 +21,8 @@ import gama.api.compilation.descriptions.IDescription;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.kernel.species.IExperimentSpecies;
 import gama.api.runtime.scope.IScope;
+import gama.api.utils.benchmark.BenchmarkRecord;
+import gama.api.utils.benchmark.IBenchmarkable;
 import gama.api.utils.collections.GamaNode;
 import gama.api.utils.collections.GamaTree.Order;
 import gama.api.utils.csv.CsvWriter;

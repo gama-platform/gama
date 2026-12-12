@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * PreferenceType5.java, in gama.core, is part of the source code of the
+ * PreferenceType5.java, in gama.extension.stats, is part of the source code of the
  * GAMA modeling and simulation platform .
  *
  * (c) 2007-2024 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, TLU, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  * 
  ********************************************************************************************************/
-package gama.gaml.operators.multi_criteria;
+package gama.extension.stats.multicriteria;
 
 /**
  * PROMETHEE <b>Type V</b> (linear with indifference zone) preference function. This is one of
@@ -29,14 +29,14 @@ package gama.gaml.operators.multi_criteria;
  * <p>Example usage:
  * <pre>{@code
  * // Indifference below 0.1, strict preference above 0.8, linear in between
- * FonctionPreference f = new PreferenceType5(0.1, 0.8);
- * double pref = f.valeur(0.5); // returns (0.5 - 0.1) / (0.8 - 0.1) ≈ 0.571
+ * PreferenceFunction f = new PreferenceType5(0.1, 0.8);
+ * double pref = f.value(0.5); // returns (0.5 - 0.1) / (0.8 - 0.1) ≈ 0.571
  * }</pre>
  *
- * @see FonctionPreference
+ * @see PreferenceFunction
  * @see Promethee
  */
-public class PreferenceType5 implements FonctionPreference {
+public class PreferenceType5 implements PreferenceFunction {
 
 	/**
 	 * The indifference threshold. When the performance difference between two candidates is at
@@ -68,7 +68,7 @@ public class PreferenceType5 implements FonctionPreference {
 	 * @return the preference degree in {@code [0, 1]}
 	 */
 	@Override
-	public double valeur(double diff) {
+	public double value(double diff) {
 		if (diff <= q)
 			return 0;
 		if (diff <= p)
@@ -99,7 +99,7 @@ public class PreferenceType5 implements FonctionPreference {
 	 * @return a new {@code PreferenceType5} instance with the same {@code q} and {@code p}
 	 */
 	@Override
-	public FonctionPreference copie() {
+	public PreferenceFunction copy() {
 		return new PreferenceType5(q, p);
 	}
 

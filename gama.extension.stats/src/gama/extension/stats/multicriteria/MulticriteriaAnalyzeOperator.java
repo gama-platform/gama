@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * MulticriteriaAnalyzeOperator.java, in gama.core, is part of the source code of the GAMA modeling and simulation
+ * MulticriteriaAnalyzeOperator.java, in gama.extension.stats, is part of the source code of the GAMA modeling and simulation
  * platform .
  *
  * (c) 2007-2024 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, TLU, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.gaml.operators.multi_criteria;
+package gama.extension.stats.multicriteria;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -324,7 +324,7 @@ public class MulticriteriaAnalyzeOperator {
 		int cpt = 0;
 		final LinkedList<Candidate> candidates = new LinkedList<>();
 		final List<String> criteriaStr = new LinkedList<>();
-		final Map<String, FonctionPreference> fctPrefCrit = new HashMap<>();
+		final Map<String, PreferenceFunction> fctPrefCrit = new HashMap<>();
 		final Map<String, Double> weight = new Hashtable<>();
 		for (final Map<String, Object> critMap : criteriaMap) {
 			final String name = (String) critMap.get(IKeyword.NAME);
@@ -353,7 +353,7 @@ public class MulticriteriaAnalyzeOperator {
 		}
 		final Promethee promethee = new Promethee(criteriaStr);
 		promethee.setFctPrefCrit(fctPrefCrit);
-		promethee.setPoidsCrit(weight);
+		promethee.setCriterionWeights(weight);
 
 		for (final List cand : cands) {
 			final Map<String, Double> valCriteria = new HashMap<>();
@@ -457,11 +457,11 @@ public class MulticriteriaAnalyzeOperator {
 			veto.put(name, vf);
 		}
 		final Electre electre = new Electre(criteriaStr);
-		electre.setPoids(weight);
+		electre.setWeights(weight);
 		electre.setIndifference(indifference);
 		electre.setPreference(preference);
 		electre.setVeto(veto);
-		electre.setSeuilCoupe(fuzzyCut);
+		electre.setCutThreshold(fuzzyCut);
 
 		for (final List cand : cands) {
 			final Map<String, Double> valCriteria = new HashMap<>();
@@ -564,28 +564,28 @@ public class MulticriteriaAnalyzeOperator {
 		final Map<String, Boolean> maximizeCrit = new HashMap<>();
 		final LinkedList<Candidate> candidates = new LinkedList<>();
 		final List<String> criteriaStr = new LinkedList<>();
-		final LinkedList<CritereFonctionsCroyances> criteresFC = new LinkedList<>();
+		final LinkedList<BeliefFunctionCriterion> beliefCriteria = new LinkedList<>();
 		for (final Map<String, Object> critMap : criteriaMap) {
 			final String name = (String) critMap.get(IKeyword.NAME);
 			criteriaStr.add(name);
 			final Object s1r = critMap.get("s1");
-			Double s1 = 0.0, s2 = 1.0, v1Pour = 0.0, v2Pour = 1.0, v1Contre = 0.0, v2Contre = 0.0;
+			Double s1 = 0.0, s2 = 1.0, v1InFavor = 0.0, v2InFavor = 1.0, v1Against = 0.0, v2Against = 0.0;
 			if (s1r != null) { s1 = Cast.asFloat(scope, s1r); }
 			final Object s2r = critMap.get("s2");
 			if (s2r != null) { s2 = Cast.asFloat(scope, s2r); }
 			final Object v1pr = critMap.get("v1p");
-			if (v1pr != null) { v1Pour = Cast.asFloat(scope, v1pr); }
+			if (v1pr != null) { v1InFavor = Cast.asFloat(scope, v1pr); }
 			final Object v2pr = critMap.get("v2p");
-			if (v2pr != null) { v2Pour = Cast.asFloat(scope, v2pr); }
+			if (v2pr != null) { v2InFavor = Cast.asFloat(scope, v2pr); }
 			final Object v1cr = critMap.get("v1c");
-			if (v1cr != null) { v1Contre = Cast.asFloat(scope, v1cr); }
+			if (v1cr != null) { v1Against = Cast.asFloat(scope, v1cr); }
 			final Object v2cr = critMap.get("v2c");
-			if (v2cr != null) { v2Contre = Cast.asFloat(scope, v2cr); }
+			if (v2cr != null) { v2Against = Cast.asFloat(scope, v2cr); }
 			final Object max = critMap.get("maximize");
 			if (max instanceof Boolean) { maximizeCrit.put(name, (Boolean) max); }
-			final CritereFonctionsCroyances cfc =
-					new CritereFctCroyancesBasique(name, s1, v2Pour, v1Pour, v1Contre, v2Contre, s2);
-			criteresFC.add(cfc);
+			final BeliefFunctionCriterion cfc =
+					new BasicBeliefCriterion(name, s1, v2InFavor, v1InFavor, v1Against, v2Against, s2);
+			beliefCriteria.add(cfc);
 		}
 		final EvidenceTheory evt = new EvidenceTheory();
 		for (final List cand : cands) {
@@ -604,7 +604,7 @@ public class MulticriteriaAnalyzeOperator {
 		final LinkedList<Candidate> candsFilter = filtering(candidates, maximizeCrit);
 		if (candsFilter.isEmpty()) return scope.getRandom().between(0, candidates.size() - 1);
 		// DEBUG.LOG("candfilter : " + candsFilter);
-		final Candidate decision = evt.decision(criteresFC, candsFilter, simple);
+		final Candidate decision = evt.decision(beliefCriteria, candsFilter, simple);
 		// DEBUG.LOG("decision : " + decision.getIndex());
 
 		return decision.getIndex();

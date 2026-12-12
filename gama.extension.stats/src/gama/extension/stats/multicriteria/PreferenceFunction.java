@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * FonctionPreference.java, in gama.core, is part of the source code of the
+ * PreferenceFunction.java, in gama.extension.stats, is part of the source code of the
  * GAMA modeling and simulation platform .
  *
  * (c) 2007-2024 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, TLU, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  * 
  ********************************************************************************************************/
-package gama.gaml.operators.multi_criteria;
+package gama.extension.stats.multicriteria;
 
 /**
  * Contract for a PROMETHEE preference function. In the PROMETHEE (Preference Ranking Organisation
@@ -33,7 +33,7 @@ package gama.gaml.operators.multi_criteria;
  * @see PreferenceType5
  * @see PreferenceType6
  */
-public interface FonctionPreference {
+public interface PreferenceFunction {
 
 	/**
 	 * Evaluates the preference degree for a performance difference of {@code diff} between two
@@ -54,14 +54,14 @@ public interface FonctionPreference {
 	 *            candidate
 	 * @return the preference degree in {@code [0, 1]}
 	 */
-	public double valeur(double diff);
+	public double value(double diff);
 
 	/**
 	 * Creates and returns a deep copy of this preference function, preserving all parameter
 	 * values. Used by the {@link Promethee} copy constructor to avoid shared mutable state.
 	 *
-	 * @return a new {@code FonctionPreference} instance with the same type and parameters as this
+	 * @return a new {@code PreferenceFunction} instance with the same type and parameters as this
 	 *         one
 	 */
-	public FonctionPreference copie();
+	public PreferenceFunction copy();
 }

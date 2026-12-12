@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * PreferenceType6.java, in gama.core, is part of the source code of the
+ * PreferenceType6.java, in gama.extension.stats, is part of the source code of the
  * GAMA modeling and simulation platform .
  *
  * (c) 2007-2024 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, TLU, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  * 
  ********************************************************************************************************/
-package gama.gaml.operators.multi_criteria;
+package gama.extension.stats.multicriteria;
 
 /**
  * PROMETHEE <b>Type VI</b> (Gaussian) preference function. This is one of the six standard
@@ -30,14 +30,14 @@ package gama.gaml.operators.multi_criteria;
  * <p>Example usage:
  * <pre>{@code
  * // Gaussian preference with inflection at s = 0.5
- * FonctionPreference f = new PreferenceType6(0.5);
- * double pref = f.valeur(0.5); // returns 1 - exp(0.25 / -0.5) ≈ 0.394
+ * PreferenceFunction f = new PreferenceType6(0.5);
+ * double pref = f.value(0.5); // returns 1 - exp(0.25 / -0.5) ≈ 0.394
  * }</pre>
  *
- * @see FonctionPreference
+ * @see PreferenceFunction
  * @see Promethee
  */
-public class PreferenceType6 implements FonctionPreference {
+public class PreferenceType6 implements PreferenceFunction {
 
 	/**
 	 * The Gaussian shape parameter (analogous to a standard deviation). It controls the
@@ -65,7 +65,7 @@ public class PreferenceType6 implements FonctionPreference {
 	 * @return the preference degree in {@code [0, 1)}; approaches {@code 1} as {@code diff → ∞}
 	 */
 	@Override
-	public double valeur(final double diff) {
+	public double value(final double diff) {
 		if (diff <= 0) { return 0; }
 
 		return 1 - Math.exp(diff * diff / valSquare);
@@ -91,7 +91,7 @@ public class PreferenceType6 implements FonctionPreference {
 	 * @return a new {@code PreferenceType6} instance with the same {@code s}
 	 */
 	@Override
-	public FonctionPreference copie() {
+	public PreferenceFunction copy() {
 		return new PreferenceType6(s);
 	}
 

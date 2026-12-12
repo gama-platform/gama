@@ -45,7 +45,7 @@
  * 
  * <h3>Benchmarking:</h3>
  * <ul>
- *   <li>{@link gama.api.utils.benchmark.Benchmark} - Benchmarking framework</li>
+ *   <li>{@link gama.api.utils.benchmark.IBenchmark} - Benchmarking framework (implemented in gama.core)</li>
  *   <li>{@link gama.api.utils.benchmark.IBenchmarkable} - Interface for benchmarkable code</li>
  *   <li>{@link gama.api.utils.benchmark.StopWatch} - Simple stopwatch utility</li>
  * </ul>

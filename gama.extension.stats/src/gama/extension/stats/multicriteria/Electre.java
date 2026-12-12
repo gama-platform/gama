@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * Electre.java, in gama.core, is part of the source code of the
+ * Electre.java, in gama.extension.stats, is part of the source code of the
  * GAMA modeling and simulation platform .
  *
  * (c) 2007-2024 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, TLU, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  * 
  ********************************************************************************************************/
-package gama.gaml.operators.multi_criteria;
+package gama.extension.stats.multicriteria;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Implementation of the <b>ELECTRE III</b> (ELimination Et Choix Traduisant la REalité) outranking
+ * Implementation of the <b>ELECTRE III</b> (<em>ELimination Et Choix Traduisant la REalité</em>, i.e. elimination and choice expressing reality) outranking
  * multi-criteria decision making algorithm. ELECTRE III selects the best {@link Candidate} from a
  * set of alternatives by computing pairwise <em>credibility indices</em> (also called outranking
  * degrees) and declaring candidate A to <em>outrank</em> candidate B when A's global credibility
@@ -39,9 +39,9 @@ import java.util.Map;
  * <p>Example usage:
  * <pre>{@code
  * Electre electre = new Electre(List.of("cost", "distance", "safety"));
- * electre.getPoids().put("cost",     10.0);
- * electre.getPoids().put("distance",  5.0);
- * electre.getPoids().put("safety",    8.0);
+ * electre.getWeights().put("cost",     10.0);
+ * electre.getWeights().put("distance",  5.0);
+ * electre.getWeights().put("safety",    8.0);
  * electre.getPreference().put("cost",   0.2);
  * electre.getVeto().put("cost",         0.6);
  * Candidate best = electre.decision(candidates);
@@ -57,7 +57,7 @@ public class Electre {
 	 * criterion names and must match those in each {@link Candidate}'s value map. Defaults to
 	 * {@code 5.0} for every criterion passed to the constructor.
 	 */
-	private Map<String, Double> poids = new HashMap<>();
+	private Map<String, Double> weights = new HashMap<>();
 
 	/**
 	 * The credibility threshold (also called the "cutting level") used to determine whether an
@@ -65,7 +65,7 @@ public class Electre {
 	 * ({@code A1 outranks A2}) when the global credibility index of A1 over A2 is at least this
 	 * value. Must be in {@code [0, 1]}; the default value is {@code 0.7}.
 	 */
-	private double seuilCoupe = 0.7;
+	private double cutThreshold = 0.7;
 
 	/**
 	 * Per-criterion preference thresholds. The preference threshold {@code p} of a criterion
@@ -97,22 +97,22 @@ public class Electre {
 	 * The list of criterion names in the order they were originally provided. Maintained to ensure
 	 * a consistent iteration order when serializing the configuration via {@link #toString()}.
 	 */
-	private final List<String> critereOrdonnes;
+	private final List<String> orderedCriteria;
 
 	/**
 	 * Constructs an {@code Electre} instance for the given set of criteria. Each criterion is
 	 * initialised with default parameter values: weight = {@code 5.0}, preference threshold =
 	 * {@code 0.3}, indifference threshold = {@code 0.1}, and veto threshold = {@code 0.0}.
 	 *
-	 * @param critereOrdonnes
+	 * @param orderedCriteria
 	 *            the ordered list of criterion names; each name must later appear as a key in
 	 *            every {@link Candidate}'s criterion-value map
 	 */
-	public Electre(final List<String> critereOrdonnes) {
+	public Electre(final List<String> orderedCriteria) {
 		super();
-		this.critereOrdonnes = critereOrdonnes;
-		for (final String param : critereOrdonnes) {
-			poids.put(param, 5d);
+		this.orderedCriteria = orderedCriteria;
+		for (final String param : orderedCriteria) {
+			weights.put(param, 5d);
 			preference.put(param, 0.3);
 			indifference.put(param, 0.1);
 			veto.put(param, 0d);
@@ -130,23 +130,23 @@ public class Electre {
 	 *
 	 * @return a mutable map from criterion name to its weight; never {@code null}
 	 */
-	public Map<String, Double> getPoids() {
-		return poids;
+	public Map<String, Double> getWeights() {
+		return weights;
 	}
 
 	/**
 	 * Replaces the per-criterion weight map and rebuilds the ordered criterion list accordingly.
-	 * After this call {@link #getCritereOrdonnes()} returns the keys of {@code poids} in sorted
+	 * After this call {@link #getOrderedCriteria()} returns the keys of {@code weights} in sorted
 	 * order.
 	 *
-	 * @param poids
+	 * @param weights
 	 *            the new map from criterion name to weight; must not be {@code null}
 	 */
-	public void setPoids(final Map<String, Double> poids) {
-		this.poids = poids;
-		critereOrdonnes.clear();
-		critereOrdonnes.addAll(poids.keySet());
-		Collections.sort(critereOrdonnes);
+	public void setWeights(final Map<String, Double> weights) {
+		this.weights = weights;
+		orderedCriteria.clear();
+		orderedCriteria.addAll(weights.keySet());
+		Collections.sort(orderedCriteria);
 	}
 
 	/**
@@ -172,11 +172,11 @@ public class Electre {
 				relation[i][j] = 0;
 				relation[j][i] = 0;
 
-				final String relationPaire = relation(act1, act2);
-				if ("A1_P_A2".equals(relationPaire)) {
+				final String pairRelation = relation(act1, act2);
+				if ("A1_P_A2".equals(pairRelation)) {
 					relation[i][j] = 1;
 					relation[j][i] = -1;
-				} else if ("A2_P_A1".equals(relationPaire)) {
+				} else if ("A2_P_A1".equals(pairRelation)) {
 					relation[i][j] = -1;
 					relation[j][i] = 1;
 				}
@@ -266,7 +266,7 @@ public class Electre {
 
 	/**
 	 * Determines the outranking relation between two candidates by computing their global
-	 * credibility indices and comparing them against the cutting threshold {@link #seuilCoupe}.
+	 * credibility indices and comparing them against the cutting threshold {@link #cutThreshold}.
 	 * Returns one of the following string tokens:
 	 * <ul>
 	 *   <li>{@code "A1_P_A2"}: {@code val1} strictly outranks {@code val2}</li>
@@ -282,27 +282,27 @@ public class Electre {
 	 * @return a string token encoding the outranking relation between {@code val1} and {@code val2}
 	 */
 	private String relation(final Candidate val1, final Candidate val2) {
-		// On commence par calculer pour chaque critère les concordances et les discordances entre
-		// le vecteur courant et le vecteur de ref
+		// First compute, for each criterion, the concordance and discordance between the current
+		// vector and the reference vector
 		double concordGA1A2 = 0;
 		double concordGA2A1 = 0;
 
-		double poidsTot = 0;
-		for (final String crit : poids.keySet()) {
-			final double poidsCrit = poids.get(crit).doubleValue();
+		double totalWeight = 0;
+		for (final String crit : weights.keySet()) {
+			final double criterionWeight = weights.get(crit).doubleValue();
 			final double a1 = val1.getValCriteria().get(crit).doubleValue();
 			final double a2 = val2.getValCriteria().get(crit).doubleValue();
-			poidsTot += poidsCrit;
-			concordGA1A2 += poidsCrit * concordance(a1, a2, crit);
-			concordGA2A1 += poidsCrit * concordance(a2, a1, crit);
+			totalWeight += criterionWeight;
+			concordGA1A2 += criterionWeight * concordance(a1, a2, crit);
+			concordGA2A1 += criterionWeight * concordance(a2, a1, crit);
 
 		}
-		concordGA1A2 /= poidsTot;
-		concordGA2A1 /= poidsTot;
+		concordGA1A2 /= totalWeight;
+		concordGA2A1 /= totalWeight;
 
 		double TA1A2 = 1;
 		double TA2A1 = 1;
-		for (final String crit : poids.keySet()) {
+		for (final String crit : weights.keySet()) {
 			final double a1 = val1.getValCriteria().get(crit).doubleValue();
 			final double a2 = val2.getValCriteria().get(crit).doubleValue();
 
@@ -317,15 +317,15 @@ public class Electre {
 			}
 		}
 
-		final double credibiliteGlobaleA1A2 = concordGA1A2 * TA1A2;
-		final double credibiliteGlobaleA2A1 = concordGA2A1 * TA2A1;
+		final double globalCredibilityA1A2 = concordGA1A2 * TA1A2;
+		final double globalCredibilityA2A1 = concordGA2A1 * TA2A1;
 
-		// on déduit enfin de ces valeurs la relation existante entre les deux vecteurs de valeurs
-		if (credibiliteGlobaleA1A2 < seuilCoupe) {
-			if (credibiliteGlobaleA2A1 < seuilCoupe) { return "A1_R_A2"; }
+		// Finally, derive from these values the relation between the two value vectors
+		if (globalCredibilityA1A2 < cutThreshold) {
+			if (globalCredibilityA2A1 < cutThreshold) { return "A1_R_A2"; }
 			return "A2_P_A1";
 		}
-		if (credibiliteGlobaleA2A1 < seuilCoupe) { return "A1_P_A2"; }
+		if (globalCredibilityA2A1 < cutThreshold) { return "A1_P_A2"; }
 		return "A1_I_A2";
 	}
 
@@ -338,9 +338,9 @@ public class Electre {
 	 */
 	@Override
 	public String toString() {
-		String str = this.seuilCoupe + ",";
-		for (final String crit : critereOrdonnes) {
-			str += crit + ":" + poids.get(crit) + "," + preference.get(crit) + "," + indifference.get(crit) + ","
+		String str = this.cutThreshold + ",";
+		for (final String crit : orderedCriteria) {
+			str += crit + ":" + weights.get(crit) + "," + preference.get(crit) + "," + indifference.get(crit) + ","
 					+ veto.get(crit);
 		}
 		return str;
@@ -351,19 +351,19 @@ public class Electre {
 	 *
 	 * @return the cutting threshold in {@code [0, 1]}; default is {@code 0.7}
 	 */
-	public double getSeuilCoupe() {
-		return seuilCoupe;
+	public double getCutThreshold() {
+		return cutThreshold;
 	}
 
 	/**
 	 * Sets the credibility cutting threshold.
 	 *
-	 * @param seuilCoupe
+	 * @param cutThreshold
 	 *            the new cutting threshold; must be in {@code [0, 1]}; a higher value makes the
 	 *            outranking relation harder to achieve
 	 */
-	public void setSeuilCoupe(final double seuilCoupe) {
-		this.seuilCoupe = seuilCoupe;
+	public void setCutThreshold(final double cutThreshold) {
+		this.cutThreshold = cutThreshold;
 	}
 
 	/**
@@ -425,12 +425,12 @@ public class Electre {
 
 	/**
 	 * Returns the ordered list of criterion names as supplied at construction time (or last
-	 * updated by {@link #setPoids(Map)}).
+	 * updated by {@link #setWeights(Map)}).
 	 *
 	 * @return the ordered list of criterion names; never {@code null}
 	 */
-	public List<String> getCritereOrdonnes() {
-		return critereOrdonnes;
+	public List<String> getOrderedCriteria() {
+		return orderedCriteria;
 	}
 
 }

@@ -10,10 +10,8 @@ Require-Bundle: gama.dependencies,
  gama.annotations;visibility:=reexport,
  gama.processor;visibility:=reexport,
  org.eclipse.core.filesystem,
- org.eclipse.xtext,
  gama.api;visibility:=reexport,
- com.google.guava;bundle-version="[33.5.0,34.0.0)",
- gaml.compiler
+ com.google.guava;bundle-version="[33.5.0,34.0.0)"
 Bundle-ActivationPolicy: lazy
 Export-Package: gama.core,
  gama.core.agent;
@@ -249,6 +247,7 @@ Export-Package: gama.core,
    gama.core.util.matrix,
    gama.core.common.geometry,
    gama.core.util.path",
+ gama.core.util.benchmark,
  gama.core.util.color,
  gama.core.util.file;
   uses:="gama.dependencies.kabeja.dxf,
@@ -409,7 +408,6 @@ Export-Package: gama.core,
    gama.core.kernel.experiment,
    gama.core.util.path,
    org.jgrapht.alg.drawing.model",
- gama.gaml.operators.multi_criteria;uses:="gama.core.util,gama.core.runtime",
  gama.gaml.operators.spatial,
  gama.gaml.skills;
   uses:="gama.core.util,

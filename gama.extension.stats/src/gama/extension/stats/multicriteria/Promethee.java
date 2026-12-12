@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * Promethee.java, in gama.core, is part of the source code of the
+ * Promethee.java, in gama.extension.stats, is part of the source code of the
  * GAMA modeling and simulation platform .
  *
  * (c) 2007-2024 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, TLU, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  * 
  ********************************************************************************************************/
-package gama.gaml.operators.multi_criteria;
+package gama.extension.stats.multicriteria;
 
 import java.util.Collection;
 import java.util.Hashtable;
@@ -25,7 +25,7 @@ import gama.api.GAMA;
  * alternative.
  *
  * <p>For every ordered pair of candidates {@code (A, B)} and for each criterion, the preference
- * degree {@code P(A, B)} is evaluated by the criterion's {@link FonctionPreference} using the
+ * degree {@code P(A, B)} is evaluated by the criterion's {@link PreferenceFunction} using the
  * performance difference {@code val_A - val_B}. The weighted aggregate preference index is then:
  * <pre>
  *   Π(A, B) = Σ_j  w_j * P_j(A, B)
@@ -46,7 +46,7 @@ import gama.api.GAMA;
  * <p>Example usage:
  * <pre>{@code
  * Map<String, Double> weights = Map.of("cost", 3.0, "quality", 5.0);
- * Map<String, FonctionPreference> prefs = Map.of(
+ * Map<String, PreferenceFunction> prefs = Map.of(
  *     "cost",    new PreferenceType5(0.05, 0.4),
  *     "quality", new PreferenceType6(0.3)
  * );
@@ -55,7 +55,7 @@ import gama.api.GAMA;
  * }</pre>
  *
  * @see Candidate
- * @see FonctionPreference
+ * @see PreferenceFunction
  * @see PreferenceType5
  * @see PreferenceType6
  */
@@ -67,30 +67,30 @@ public class Promethee {
 	 * must match those in each {@link Candidate}'s criterion-value map and those in
 	 * {@link #fctPrefCrit}.
 	 */
-	private Map<String, Double> poidsCrit;
+	private Map<String, Double> criterionWeights;
 
 	/**
-	 * A map from criterion name to its {@link FonctionPreference}. For each criterion the
+	 * A map from criterion name to its {@link PreferenceFunction}. For each criterion the
 	 * preference function translates the raw performance difference between two candidates into a
 	 * preference degree in {@code [0, 1]}. Keys must match those in each {@link Candidate}'s
-	 * criterion-value map and those in {@link #poidsCrit}.
+	 * criterion-value map and those in {@link #criterionWeights}.
 	 */
-	private Map<String, FonctionPreference> fctPrefCrit;
+	private Map<String, PreferenceFunction> fctPrefCrit;
 
 	/**
 	 * Constructs a {@code Promethee} instance with fully specified weight and preference-function
 	 * maps.
 	 *
-	 * @param poidsCrit
+	 * @param criterionWeights
 	 *            a map from criterion name to its weight; must not be {@code null} and keys must
 	 *            match those in each {@link Candidate}'s value map
 	 * @param fctPrefCrit
-	 *            a map from criterion name to its {@link FonctionPreference}; must not be
-	 *            {@code null} and must share the same keys as {@code poidsCrit}
+	 *            a map from criterion name to its {@link PreferenceFunction}; must not be
+	 *            {@code null} and must share the same keys as {@code criterionWeights}
 	 */
-	public Promethee(final Map<String, Double> poidsCrit, final Map<String, FonctionPreference> fctPrefCrit) {
+	public Promethee(final Map<String, Double> criterionWeights, final Map<String, PreferenceFunction> fctPrefCrit) {
 		super();
-		this.poidsCrit = poidsCrit;
+		this.criterionWeights = criterionWeights;
 		this.fctPrefCrit = fctPrefCrit;
 	}
 
@@ -100,16 +100,16 @@ public class Promethee {
 	 * Weights are drawn from a uniform integer distribution in {@code [0, 9]} using the current
 	 * GAMA random generator.
 	 *
-	 * @param criteres
+	 * @param criteria
 	 *            the collection of criterion names for which the instance is initialised; must not
 	 *            be {@code null}; each name must later appear as a key in every {@link Candidate}'s
 	 *            criterion-value map
 	 */
-	public Promethee(final Collection<String> criteres) {
-		poidsCrit = new Hashtable<>();
+	public Promethee(final Collection<String> criteria) {
+		criterionWeights = new Hashtable<>();
 		fctPrefCrit = new Hashtable<>();
-		for (final String crit : criteres) {
-			poidsCrit.put(crit, Double.valueOf(GAMA.getCurrentRandom().between(0, 9)));
+		for (final String crit : criteria) {
+			criterionWeights.put(crit, Double.valueOf(GAMA.getCurrentRandom().between(0, 9)));
 			fctPrefCrit.put(crit, new PreferenceType5(0.1, 0.8));
 		}
 	}
@@ -117,19 +117,19 @@ public class Promethee {
 	/**
 	 * Deep-copy constructor. Creates a new {@code Promethee} instance that is a fully independent
 	 * copy of {@code promethee}, duplicating both the weight map and the preference-function
-	 * objects (via {@link FonctionPreference#copie()}).
+	 * objects (via {@link PreferenceFunction#copy()}).
 	 *
 	 * @param promethee
 	 *            the source {@code Promethee} instance to copy; must not be {@code null}
 	 */
 	public Promethee(final Promethee promethee) {
-		poidsCrit = new Hashtable<>();
-		for (final String crit : promethee.poidsCrit.keySet()) {
-			poidsCrit.put(crit, promethee.poidsCrit.get(crit));
+		criterionWeights = new Hashtable<>();
+		for (final String crit : promethee.criterionWeights.keySet()) {
+			criterionWeights.put(crit, promethee.criterionWeights.get(crit));
 		}
 		fctPrefCrit = new Hashtable<>();
-		for (final String crit : promethee.poidsCrit.keySet()) {
-			fctPrefCrit.put(crit, promethee.fctPrefCrit.get(crit).copie());
+		for (final String crit : promethee.criterionWeights.keySet()) {
+			fctPrefCrit.put(crit, promethee.fctPrefCrit.get(crit).copy());
 		}
 	}
 
@@ -152,7 +152,7 @@ public class Promethee {
 	 *         {@code locations} is empty
 	 */
 	public Candidate decision(final LinkedList<Candidate> locations) {
-		Candidate meilleureLoc = null;
+		Candidate bestIndex = null;
 		double outRankingMax = -Double.MAX_VALUE;
 		for (final Candidate loc1 : locations) {
 			double outRankingPlus = 0;
@@ -164,12 +164,12 @@ public class Promethee {
 				double PiXA = 0;
 				double PiAX = 0;
 				for (final String crit : fctPrefCrit.keySet()) {
-					final double poids = poidsCrit.get(crit).doubleValue();
-					final FonctionPreference fctPref = fctPrefCrit.get(crit);
+					final double weight = criterionWeights.get(crit).doubleValue();
+					final PreferenceFunction fctPref = fctPrefCrit.get(crit);
 					final double valLoc1 = loc1.getValCriteria().get(crit).doubleValue();
 					final double valLoc2 = loc2.getValCriteria().get(crit).doubleValue();
-					PiXA += poids * fctPref.valeur(valLoc1 - valLoc2);
-					PiAX += poids * fctPref.valeur(valLoc2 - valLoc1);
+					PiXA += weight * fctPref.value(valLoc1 - valLoc2);
+					PiAX += weight * fctPref.value(valLoc2 - valLoc1);
 				}
 				outRankingPlus += PiXA;
 				outRankingMoins += PiAX;
@@ -179,30 +179,30 @@ public class Promethee {
 			final double outRanking = outRankingPlus - outRankingMoins;
 			if (outRanking > outRankingMax) {
 				outRankingMax = outRanking;
-				meilleureLoc = loc1;
+				bestIndex = loc1;
 			}
 		}
-		return meilleureLoc;
+		return bestIndex;
 	}
 
 	/**
 	 * Returns a string representation showing the current per-criterion weight map.
 	 *
-	 * @return a string of the form {@code "Poids : {criterion=weight, ...}"}
+	 * @return a string of the form {@code "Weights: {criterion=weight, ...}"}
 	 */
 	@Override
 	public String toString() {
-		return "Poids : " + poidsCrit;
+		return "Weights: " + criterionWeights;
 	}
 
 	/**
 	 * Returns the per-criterion preference-function map. The returned map is mutable and changes
 	 * will affect subsequent {@link #decision} calls.
 	 *
-	 * @return a mutable map from criterion name to its {@link FonctionPreference}; never
+	 * @return a mutable map from criterion name to its {@link PreferenceFunction}; never
 	 *         {@code null}
 	 */
-	public Map<String, FonctionPreference> getFctPrefCrit() {
+	public Map<String, PreferenceFunction> getFctPrefCrit() {
 		return fctPrefCrit;
 	}
 
@@ -210,10 +210,10 @@ public class Promethee {
 	 * Replaces the per-criterion preference-function map.
 	 *
 	 * @param fctPrefCrit
-	 *            the new map from criterion name to its {@link FonctionPreference}; must not be
-	 *            {@code null} and must share the same keys as {@link #poidsCrit}
+	 *            the new map from criterion name to its {@link PreferenceFunction}; must not be
+	 *            {@code null} and must share the same keys as {@link #criterionWeights}
 	 */
-	public void setFctPrefCrit(final Map<String, FonctionPreference> fctPrefCrit) {
+	public void setFctPrefCrit(final Map<String, PreferenceFunction> fctPrefCrit) {
 		this.fctPrefCrit = fctPrefCrit;
 	}
 
@@ -223,19 +223,19 @@ public class Promethee {
 	 *
 	 * @return a mutable map from criterion name to its weight; never {@code null}
 	 */
-	public Map<String, Double> getPoidsCrit() {
-		return poidsCrit;
+	public Map<String, Double> getCriterionWeights() {
+		return criterionWeights;
 	}
 
 	/**
 	 * Replaces the per-criterion weight map.
 	 *
-	 * @param poidsCrit
+	 * @param criterionWeights
 	 *            the new map from criterion name to weight; must not be {@code null} and must
 	 *            share the same keys as {@link #fctPrefCrit}
 	 */
-	public void setPoidsCrit(final Map<String, Double> poidsCrit) {
-		this.poidsCrit = poidsCrit;
+	public void setCriterionWeights(final Map<String, Double> criterionWeights) {
+		this.criterionWeights = criterionWeights;
 	}
 
 	/**
@@ -248,7 +248,7 @@ public class Promethee {
 		final int prime = 31;
 		int result = 1;
 		result = prime * result + (fctPrefCrit == null ? 0 : fctPrefCrit.hashCode());
-		result = prime * result + (poidsCrit == null ? 0 : poidsCrit.hashCode());
+		result = prime * result + (criterionWeights == null ? 0 : criterionWeights.hashCode());
 		return result;
 	}
 
@@ -258,7 +258,7 @@ public class Promethee {
 	 * @param obj
 	 *            the object to compare with this instance
 	 * @return {@code true} if {@code obj} is a {@code Promethee} with equal {@code fctPrefCrit}
-	 *         and {@code poidsCrit} maps; {@code false} otherwise
+	 *         and {@code criterionWeights} maps; {@code false} otherwise
 	 */
 	@Override
 	public boolean equals(final Object obj) {
@@ -269,9 +269,9 @@ public class Promethee {
 		if (fctPrefCrit == null) {
 			if (other.fctPrefCrit != null) { return false; }
 		} else if (!fctPrefCrit.equals(other.fctPrefCrit)) { return false; }
-		if (poidsCrit == null) {
-			if (other.poidsCrit != null) { return false; }
-		} else if (!poidsCrit.equals(other.poidsCrit)) { return false; }
+		if (criterionWeights == null) {
+			if (other.criterionWeights != null) { return false; }
+		} else if (!criterionWeights.equals(other.criterionWeights)) { return false; }
 		return true;
 	}
 

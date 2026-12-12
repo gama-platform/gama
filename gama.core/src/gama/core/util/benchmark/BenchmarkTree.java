@@ -1,19 +1,20 @@
 /*******************************************************************************************************
  *
- * BenchmarkTree.java, in gama.api, is part of the source code of the GAMA modeling and simulation platform (v.2025-03).
+ * BenchmarkTree.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
  *
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.utils.benchmark;
+package gama.core.util.benchmark;
 
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.compilation.descriptions.IExperimentDescription;
 import gama.api.compilation.descriptions.IModelDescription;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.expressions.IOperator;
+import gama.api.utils.benchmark.IBenchmarkable;
 import gama.api.utils.collections.GamaNode;
 import gama.api.utils.collections.GamaTree;
 

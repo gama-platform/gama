@@ -7,18 +7,23 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.utils.benchmark;
+package gama.core.util.benchmark;
 
 import java.util.concurrent.ConcurrentHashMap;
 
 import gama.api.kernel.species.IExperimentSpecies;
 import gama.api.runtime.scope.IScope;
-import gama.api.utils.benchmark.Benchmark.ScopeRecord;
+import gama.api.utils.benchmark.BenchmarkRecord;
+import gama.api.utils.benchmark.IBenchmark;
+import gama.api.utils.benchmark.IBenchmarkable;
+import gama.api.utils.benchmark.StopWatch;
+import gama.core.util.benchmark.Benchmark.ScopeRecord;
 
 /**
- * The Class Benchmark.
+ * Records the time spent in each benchmarkable element of an experiment, per execution scope, and reports it to the
+ * console and to CSV files when disposed.
  */
-public class Benchmark extends ConcurrentHashMap<IScope, ScopeRecord> {
+public class Benchmark extends ConcurrentHashMap<IScope, ScopeRecord> implements IBenchmark {
 
 	/**
 	 * The Class ScopeRecord.
@@ -84,6 +89,7 @@ public class Benchmark extends ConcurrentHashMap<IScope, ScopeRecord> {
 	 *            the symbol
 	 * @return the stop watch
 	 */
+	@Override
 	public StopWatch record(final IScope scope, final IBenchmarkable symbol) {
 		return computeIfAbsent(scope, ScopeRecord::new).getStopWatchFor(symbol).start();
 	}
@@ -94,6 +100,7 @@ public class Benchmark extends ConcurrentHashMap<IScope, ScopeRecord> {
 	 * @param experiment
 	 *            the experiment
 	 */
+	@Override
 	public void saveAndDispose(final IExperimentSpecies experiment) {
 		new BenchmarkConsolePrinter().print(this);
 		new BenchmarkCSVExporter().save(experiment, this);
