@@ -17,6 +17,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -31,9 +32,12 @@ import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
+import org.eclipse.core.runtime.Platform;
+import org.eclipse.core.runtime.URIUtil;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.equinox.app.IApplication;
 import org.eclipse.equinox.app.IApplicationContext;
+import org.eclipse.osgi.service.datalocation.Location;
 import org.w3c.dom.Document;
 
 import com.google.inject.Injector;
@@ -52,6 +56,7 @@ import gama.api.ui.NullGuiHandler;
 import gama.api.utils.prefs.GamaPreferences;
 import gama.api.utils.server.IGamaServer;
 import gama.dev.DEBUG;
+import gama.dev.logging.GamaLogFile;
 import gama.headless.batch.ModelLibraryRunner;
 import gama.headless.batch.ModelLibraryTester;
 import gama.headless.batch.ModelLibraryValidator;
@@ -419,6 +424,7 @@ public class HeadlessApplication implements IApplication {
 	@Override
 	public Object start(final IApplicationContext context) throws Exception {
 
+		openLogFile();
 		final Map<String, String[]> mm = context.getArguments();
 		final List<String> args = Arrays.asList(mm.get("application.args"));
 
@@ -490,6 +496,18 @@ public class HeadlessApplication implements IApplication {
 		}
 
 		return null;
+	}
+
+	/** Opens the GAMA log file (if requested by gama.log.destination) in the workspace given by -data. */
+	private static void openLogFile() {
+		final Location location = Platform.getInstanceLocation();
+		if (location == null || !location.isSet()) return;
+		try {
+			final var file = URIUtil.toFile(URIUtil.toURI(location.getURL()));
+			if (file != null) { GamaLogFile.open(file.toPath()); }
+		} catch (final URISyntaxException | RuntimeException e) {
+			DEBUG.ERR("Unable to locate the workspace for the GAMA log file", e);
+		}
 	}
 
 	/** Whether the verbose flag is given. */
@@ -662,7 +680,7 @@ public class HeadlessApplication implements IApplication {
 			try {
 				XMLWriter ou = null;
 				if (tunnelingMode) {
-					ou = new XMLWriter(new BufferedWriter(new OutputStreamWriter(System.out)));
+					ou = new XMLWriter(new BufferedWriter(new OutputStreamWriter(GamaLogFile.console())));
 				} else {
 					ou = new XMLWriter(
 							Globals.OUTPUT_PATH + "/" + Globals.OUTPUT_FILENAME + sim.getExperimentID() + ".xml");

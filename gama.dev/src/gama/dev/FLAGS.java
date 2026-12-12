@@ -52,6 +52,22 @@ public class FLAGS {
 	}
 
 	/**
+	 * Returns the value of a named system property if it is set, and otherwise the default value passed in parameter
+	 *
+	 * @param name
+	 *            the name of the property
+	 * @param def
+	 *            the default value to use if the property is not defined
+	 * @return either the value of the property passed as an argument to GAMA or the default value
+	 */
+	private static String get(final String name, final String def) {
+		String v = System.getProperty(name);
+		if (v == null) return def;
+		System.out.println(STRINGS.PAD("> FLAG  : " + name, 55, ' ') + STRINGS.PAD(" set to", 15, '_') + " " + v);
+		return v;
+	}
+
+	/**
 	 * Used in DEBUG, set to true to enable logging the debug messages (DEBUG.OUT(...), DEBUG.ERR(...) which will follow
 	 * the declaration of DEBUG.OFF() on the classes). Set to false to suppress all debug logging (but regular logging
 	 * using DEBUG.LOG(...) or DEBUG.TIMER(...) will still operate). True by default.
@@ -69,6 +85,12 @@ public class FLAGS {
 
 	/** Used in DEBUG, set to true to enable legacy logging through GamaLogger, custom implementation of SLF4J. */
 	public static final boolean ENABLE_LEGACY_LOGGING = get("enable_legacy_logging", true);
+
+	/**
+	 * Used in GamaLogFile. Where the platform output (DEBUG.*, System.out, System.err) goes: "console" (default),
+	 * "file" (DEBUG output only in <workspace>/.metadata/gama.log, System.out/err in both) or "both".
+	 */
+	public static final String LOG_DESTINATION = get("gama.log.destination", "console");
 
 	/**
 	 * Used in GamaPreferences, true to save the preferences in the global (managed by the JRE) preference store or

@@ -20,6 +20,7 @@
 -Dorg.eclipse.ecf.provider.filetransfer.retrieve.readTimeout=6000
 -Denable_logging=true 
 -Denable_debug=true
+-Dgama.log.destination=both
 -Duse_global_preference_store=true 
 -Dcast_container_contents=true
 -Dswt.autoScale=exact
