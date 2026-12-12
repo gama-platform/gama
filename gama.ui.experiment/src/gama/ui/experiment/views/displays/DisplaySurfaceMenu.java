@@ -26,13 +26,11 @@ import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.events.SelectionListener;
 import org.eclipse.swt.graphics.Image;
-import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.MenuItem;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.ToolItem;
-import org.jfree.chart.JFreeChart;
 
 import com.google.common.collect.Iterables;
 
@@ -41,7 +39,6 @@ import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.SystemInfo;
 import gama.api.types.list.IList;
-import gama.api.ui.displays.IChart;
 import gama.api.ui.displays.IDisplaySurface;
 import gama.api.ui.layers.ILayer;
 import gama.api.ui.layers.LayerCoordinates;
@@ -418,17 +415,6 @@ public class DisplaySurfaceMenu {
 						}, null);
 					}
 				} else if (definition instanceof ChartLayerStatement chart) {
-					final IChart output = chart.getOutput();
-					if (output != null && output.getNativeChart() instanceof JFreeChart nativeChart) {
-						GamaMenu.action(submenu, "Properties", t -> {
-							Point p = WorkbenchHelper.getDisplay().getCursorLocation();
-							p.x -= 100;
-							p.y += 100;
-							final SWTChartEditor editor = new SWTChartEditor(WorkbenchHelper.getDisplay(), nativeChart, p);
-							editor.open();
-							surface.updateDisplay(true);
-						}, IGamaIcons.CHART_PARAMETERS);
-					}
 					if (chart.keepsHistory()) {
 						GamaMenu.action(submenu, "Save history...", t -> chart.saveHistory(), IGamaIcons.MENU_BROWSE);
 					}
