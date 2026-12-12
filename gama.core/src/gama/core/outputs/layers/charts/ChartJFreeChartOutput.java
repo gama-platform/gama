@@ -602,7 +602,7 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 				final int series = xy.getSeriesIndex();
 				final double xx = data.getXValue(series, index);
 				final double yy = data.getYValue(series, index);
-				final XYPlot plot = (XYPlot) getJFChart().getPlot();
+				final XYPlot plot = (XYPlot) chart.getPlot();
 				final ValueAxis xAxis = plot.getDomainAxis(series);
 				final ValueAxis yAxis = plot.getRangeAxis(series);
 				final boolean xInt = xx % 1 == 0;

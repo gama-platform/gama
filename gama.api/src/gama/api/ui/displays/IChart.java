@@ -14,8 +14,6 @@ import java.awt.Point;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 
-import org.jfree.chart.JFreeChart;
-
 import gama.api.runtime.scope.IScope;
 
 /**
@@ -69,15 +67,6 @@ public interface IChart {
 	 * @return native chart object or null
 	 */
 	default Object getNativeChart() { return null; }
-
-	/**
-	 * Returns the JFreeChart instance if the chart engine is JFreeChart.
-	 *
-	 * @return JFreeChart instance or null
-	 */
-	default JFreeChart getJFChart() {
-		return getNativeChart() instanceof JFreeChart jfc ? jfc : null;
-	}
 
 	/**
 	 * Obtains model coordinates info for screen coordinates and user interaction.

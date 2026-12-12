@@ -15,8 +15,6 @@ import static gama.annotations.constants.IKeyword.ANCHOR;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import org.jfree.chart.JFreeChart;
-
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.facet;
@@ -561,16 +559,6 @@ public class ChartLayerStatement extends AbstractLayerStatement {
 	@Override
 	public void setChildren(final Iterable<? extends ISymbol> commands) {
 		dataDeclaration.setChildren(commands);
-	}
-
-	/**
-	 * Gets the chart.
-	 *
-	 * @return the chart
-	 */
-	public JFreeChart getChart() {
-		// should be changed, used in LayerSideControls to open an editor...
-		return chartOutput.getJFChart();
 	}
 
 	/**
