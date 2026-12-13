@@ -144,7 +144,7 @@ public class GamaMessageType extends GamaType<IMessage> {
 	 * @return true, null messages are accepted
 	 */
 	@Override
-	protected boolean acceptNullInstances() {
+	public boolean acceptNullInstances() {
 		return true;
 	}
 

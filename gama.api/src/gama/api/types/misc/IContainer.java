@@ -35,20 +35,20 @@ import one.util.streamex.StreamEx;
 
 /**
  * The fundamental interface for all collection-like structures in GAMA.
- * 
+ *
  * <p>
  * IContainer provides a unified abstraction over diverse collection types including lists, maps, matrices, graphs,
  * populations (species), files, and pairs. This uniformity allows GAML operators to work consistently across different
  * container types.
  * </p>
- * 
+ *
  * <h2>Type Parameters</h2>
  * <ul>
  * <li><strong>KeyType:</strong> The type used to address/index elements (int for lists, point for matrices, any type
  * for maps)</li>
  * <li><strong>ValueType:</strong> The type of elements stored in the container</li>
  * </ul>
- * 
+ *
  * <h2>Core Capabilities</h2>
  * <p>
  * All containers support:
@@ -61,7 +61,7 @@ import one.util.streamex.StreamEx;
  * <li><strong>Conversion:</strong> listValue(), mapValue(), matrixValue()</li>
  * <li><strong>Manipulation:</strong> reverse(), copy()</li>
  * </ul>
- * 
+ *
  * <h2>Nested Interfaces</h2>
  * <p>
  * IContainer defines specialized capabilities through nested interfaces:
@@ -72,7 +72,7 @@ import one.util.streamex.StreamEx;
  * <li><strong>{@link Addressable}:</strong> Combines IContainer with ToGet (readable containers)</li>
  * <li><strong>{@link Modifiable}:</strong> Combines IContainer with ToSet (writable containers)</li>
  * </ul>
- * 
+ *
  * <h2>Container Types</h2>
  * <p>
  * Different GAMA types implement IContainer with different key/value semantics:
@@ -86,7 +86,7 @@ import one.util.streamex.StreamEx;
  * <li><strong>Files:</strong> Delegate to their content container</li>
  * <li><strong>Pairs:</strong> KeyType=key type, ValueType=value type (single entry)</li>
  * </ul>
- * 
+ *
  * <h2>Conversion Operations</h2>
  * <p>
  * Every container can be converted to other container types:
@@ -96,7 +96,7 @@ import one.util.streamex.StreamEx;
  * <li><strong>To map:</strong> mapValue() - creates key-value pairs</li>
  * <li><strong>To matrix:</strong> matrixValue() - reshapes into 2D grid</li>
  * </ul>
- * 
+ *
  * <h2>Streaming and Iteration</h2>
  * <p>
  * Containers support Java 8 streams for functional-style operations:
@@ -106,44 +106,44 @@ import one.util.streamex.StreamEx;
  * <li>{@link #parallelStream(IScope)} - Parallel stream for concurrent processing</li>
  * <li>{@link #iterable(IScope)} - Java iterable for for-each loops</li>
  * </ul>
- * 
+ *
  * <h2>Usage Examples</h2>
- * 
+ *
  * <pre>
  * // Querying containers
  * IContainer&lt;?, ?&gt; container = ...;
  * int size = container.length(scope);
  * boolean empty = container.isEmpty(scope);
  * boolean hasElement = container.contains(scope, someValue);
- * 
+ *
  * // Accessing elements
  * Object first = container.firstValue(scope);
  * Object last = container.lastValue(scope);
  * Object random = container.anyValue(scope);
- * 
+ *
  * // Converting between types
  * IList&lt;?&gt; list = container.listValue(scope, Types.NO_TYPE, false);
  * IMap&lt;?, ?&gt; map = container.mapValue(scope, Types.NO_TYPE, Types.NO_TYPE, false);
  * IMatrix&lt;?&gt; matrix = container.matrixValue(scope, Types.NO_TYPE, false);
- * 
+ *
  * // Streaming
  * container.stream(scope)
  *          .filter(v -&gt; condition(v))
  *          .map(v -&gt; transform(v))
  *          .forEach(v -&gt; process(v));
- * 
+ *
  * // Modifiable containers
  * if (container instanceof IContainer.Modifiable) {
  *     IContainer.Modifiable&lt;?, ?, ?, ?&gt; modifiable = (IContainer.Modifiable&lt;?, ?, ?, ?&gt;) container;
  *     modifiable.addValue(scope, newValue);
  * }
  * </pre>
- * 
+ *
  * @param <KeyType>
  *            the type used to address elements in the container
  * @param <ValueType>
  *            the type of elements stored in the container
- * 
+ *
  * @author drogoul
  * @since GAMA 1.0
  */
@@ -151,7 +151,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Returns a copy of this container.
-	 * 
+	 *
 	 * <p>
 	 * The copy semantics depend on the container type:
 	 * </p>
@@ -172,7 +172,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Gets the GAMA container type of this container.
-	 * 
+	 *
 	 * <p>
 	 * Returns a {@link IContainerType} which includes information about both the container kind (list, map, matrix,
 	 * etc.) and the types of keys and values it contains.
@@ -185,7 +185,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Converts this container to a list.
-	 * 
+	 *
 	 * <p>
 	 * The conversion semantics depend on the container type:
 	 * </p>
@@ -209,7 +209,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Converts this container to a matrix.
-	 * 
+	 *
 	 * <p>
 	 * The conversion semantics depend on the container type:
 	 * </p>
@@ -232,7 +232,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Converts this container to a matrix with specific dimensions.
-	 * 
+	 *
 	 * <p>
 	 * Elements are taken from this container and arranged into a matrix of the specified size. If there are fewer
 	 * elements than cells, remaining cells are filled with default values. If there are more elements, excess elements
@@ -253,7 +253,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Converts this container to a map.
-	 * 
+	 *
 	 * <p>
 	 * The conversion semantics depend on the container type:
 	 * </p>
@@ -282,7 +282,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Returns an iterable over the container's values.
-	 * 
+	 *
 	 * <p>
 	 * This method allows containers to be used in Java for-each loops and other iteration contexts. The order of
 	 * iteration depends on the container type (insertion order for maps, index order for lists, etc.).
@@ -296,12 +296,12 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Returns a sequential stream of the container's values.
-	 * 
+	 *
 	 * <p>
 	 * This method provides access to Java 8 stream operations for functional-style processing. The stream is optimized
 	 * to minimize overhead - for containers that are already Java collections, it returns their native stream.
 	 * </p>
-	 * 
+	 *
 	 * <p>
 	 * The default implementation handles both Collection-based containers and other types by converting to a list if
 	 * necessary.
@@ -322,13 +322,13 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Returns a parallel stream of the container's values.
-	 * 
+	 *
 	 * <p>
 	 * This method creates a stream that can process elements concurrently, which can significantly improve performance
 	 * for large containers and CPU-intensive operations. The stream uses GAMA's agent parallel executor for proper
 	 * thread management.
 	 * </p>
-	 * 
+	 *
 	 * <p>
 	 * <strong>Note:</strong> Be cautious when using parallel streams with operations that modify shared state or use
 	 * random number generators, as these may not be thread-safe.
@@ -344,7 +344,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Interface for containers that support element retrieval by key or index.
-	 * 
+	 *
 	 * <p>
 	 * This interface defines the read operations for addressable containers. Implementations can retrieve individual
 	 * elements using a key/index, or multiple elements using a list of keys/indices.
@@ -359,7 +359,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 		/**
 		 * Gets the element at the specified key/index.
-		 * 
+		 *
 		 * <p>
 		 * The behavior depends on the container type:
 		 * </p>
@@ -381,7 +381,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 		/**
 		 * Gets multiple elements using a list of keys/indices.
-		 * 
+		 *
 		 * <p>
 		 * This method is called from GAML when accessing a container with a list of indices. The container is
 		 * responsible for extracting each index and returning the corresponding value.
@@ -401,7 +401,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Interface combining IContainer with read capabilities.
-	 * 
+	 *
 	 * <p>
 	 * Addressable containers can be read from using keys/indices. This interface simply combines {@link IContainer}
 	 * with {@link ToGet}, potentially with different type parameters for the addressing operations.
@@ -421,7 +421,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Interface combining IContainer with write capabilities.
-	 * 
+	 *
 	 * <p>
 	 * Modifiable containers support adding, setting, and removing elements. This interface simply combines
 	 * {@link IContainer} with {@link ToSet}, potentially with different type parameters for the modification
@@ -444,7 +444,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 	/**
 	 * Interface for containers that support element modification and removal.
-	 * 
+	 *
 	 * <p>
 	 * This interface defines all write operations for mutable containers: adding elements (with or without an index),
 	 * setting elements at specific indices, and removing elements (by value, by index, or in bulk).
@@ -459,7 +459,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 		/**
 		 * Adds a value to the container.
-		 * 
+		 *
 		 * <p>
 		 * The exact behavior depends on the container type:
 		 * </p>
@@ -478,7 +478,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 		/**
 		 * Adds a value at a specific index/key.
-		 * 
+		 *
 		 * <p>
 		 * The behavior depends on the container type:
 		 * </p>
@@ -499,7 +499,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 		/**
 		 * Sets the value at a specific index/key.
-		 * 
+		 *
 		 * <p>
 		 * Unlike {@link #addValueAtIndex(IScope, Object, Object)}, this typically requires that the index already
 		 * exists (for lists) or replaces an existing value (for maps/matrices).
@@ -516,7 +516,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 		/**
 		 * Adds all values from another container.
-		 * 
+		 *
 		 * <p>
 		 * This method adds elements without replacing existing ones. For lists, elements are appended. For maps, new
 		 * pairs are added.
@@ -545,7 +545,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 		/**
 		 * Sets all elements in the container to a single value.
-		 * 
+		 *
 		 * <p>
 		 * For matrices and grids, this fills all cells. For lists, this may replace all elements or set a default
 		 * value.
@@ -600,7 +600,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 
 		/**
 		 * Removes all occurrences of a specific value.
-		 * 
+		 *
 		 * <p>
 		 * Unlike {@link #removeValue(IScope, Object)} which removes only the first occurrence, this removes all
 		 * occurrences.
@@ -651,16 +651,14 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 					@usage ("if it is a population, contains returns true if the operand is an agent of the population, false otherwise"),
 					@usage ("if it is a graph, contains can be written 'contains_edge' and  returns true if the operand is an edge of the graph, false otherwise (use 'contains_node' for testing the presence of a node)") },
 			see = { "contains_all", "contains_any", "contains_key" })
-	@tests ({
-			@test ("['aa'::'bb', 13::14] contains 'bb'"),
+	@tests ({ @test ("['aa'::'bb', 13::14] contains 'bb'"),
 			@test ("map<string, int> src <- [\"a\"::1, \"b\"::2]; list l1 <- list(src); l1 contains 1 = true"),
 			@test ("map<string, int> src2 <- [\"a\"::1, \"b\"::2]; list l12 <- list(src2); l12 contains 2 = true"),
 			@test ("map<string, int> scores <- [\"a\"::1, \"b\"::2]; scores contains_value 2"),
 			@test ("map<string, int> scores2 <- [\"a\"::1, \"b\"::2]; not (scores2 contains_value 3)"),
 			@test ("matrix<int> m <- matrix([[1, 2, 3], [4, 5, 6]]); m contains 5"),
 			@test ("matrix<int> m2 <- matrix([[1, 2, 3], [4, 5, 6]]); not (m2 contains 7)"),
-			@test ("list<int> numbers <- [1, 2, 3, 4, 5]; (numbers contains 3) = true")
-	})
+			@test ("list<int> numbers <- [1, 2, 3, 4, 5]; (numbers contains 3) = true") })
 	boolean contains(IScope scope, Object o) throws GamaRuntimeException;
 
 	/**
@@ -700,11 +698,9 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 					@usage ("if it is a file, contains_key is applied to the file contents -- a container"),
 					@usage ("if it is a graph, contains_key returns true if the graph contains the corresponding vertex") },
 			see = { "contains_all", "contains", "contains_any" })
-	@tests ({
-			@test ("['aa'::'bb', 13::14] contains_key 'aa'"),
+	@tests ({ @test ("['aa'::'bb', 13::14] contains_key 'aa'"),
 			@test ("map<string, int> scores <- [\"a\"::1, \"b\"::2]; scores contains_key \"a\""),
-			@test ("map<string, int> scores2 <- [\"a\"::1, \"b\"::2]; not (scores2 contains_key \"z\")")
-	})
+			@test ("map<string, int> scores2 <- [\"a\"::1, \"b\"::2]; not (scores2 contains_key \"z\")") })
 	boolean containsKey(IScope scope, Object o) throws GamaRuntimeException;
 
 	/**
@@ -747,10 +743,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 					@usage (
 							value = "for a matrix of object or geometry, it will return nil if the matrix is empty") },
 			see = { "last" })
-	@tests ({
-			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; first(numbers) = 3"),
-			@test ("first([]) = nil")
-	})
+	@tests ({ @test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; first(numbers) = 3"), @test ("first([]) = nil") })
 	ValueType firstValue(IScope scope) throws GamaRuntimeException;
 
 	/**
@@ -793,10 +786,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 					@usage (
 							value = "for a matrix of object or geometry, it will return nil if the matrix is empty") },
 			see = { "first" })
-	@tests ({
-			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; last(numbers) = 6"),
-			@test ("last([]) = nil")
-	})
+	@tests ({ @test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; last(numbers) = 6"), @test ("last([]) = nil") })
 	ValueType lastValue(IScope scope) throws GamaRuntimeException;
 
 	/**
@@ -830,8 +820,7 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 							examples = { @example (
 									value = "length(matrix([[\"c11\",\"c12\",\"c13\"],[\"c21\",\"c22\",\"c23\"]]))",
 									equals = "6") }) })
-	@tests ({
-			@test ("map<string, int> src <- [\"a\"::1, \"b\"::2]; list l1 <- list(src); length(l1) = 2"),
+	@tests ({ @test ("map<string, int> src <- [\"a\"::1, \"b\"::2]; list l1 <- list(src); length(l1) = 2"),
 			@test ("map<string, int> src2 <- [\"a\"::1, \"b\"::2]; list<pair<string, int>> lp <- src2.pairs; length(lp) = 2"),
 			// the operators do not modify their operands
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; length(numbers) = 8"),
@@ -846,14 +835,12 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 			@test ("map<string, int> m16 <- [\"a\"::1, \"b\"::2, \"c\"::3, \"d\"::4]; length(m16.values where (each > 3)) = 1"),
 			@test ("map<string, int> m17 <- [\"a\"::1, \"b\"::2]; map<string, int> m2 <- [\"c\"::3, \"d\"::4]; map<string, int> m3 <- m17 + m2; length(m3) = 4"),
 			@test ("map<string, int> m18 <- [\"a\"::1, \"b\"::2]; map<string, int> m22 <- [\"c\"::3, \"d\"::4]; map<string, int> m32 <- m18 + m22; map<string, int> m4 <- m32 - [\"c\"::3]; length(m4) = 3"),
-			@test ("matrix<int> m19 <- matrix([[1, 2], [3, 4]]); list<int> l12 <- m19 collect (each * 10); length(l12) = 4"),
+			@test ("matrix<int> m19 <- matrix([[1, 2], [3, 4]]); matrix<int> l12 <- m19 collect (each * 10); length(l12) = 4"),
 			@test ("map<string, int> src3 <- [\"x\"::1, \"y\"::2]; list<pair<string, int>> l13 <- src3.pairs; length(l13) = 2"),
 			@test ("map<string, int> m110 <- map([\"a\"::10, \"b\"::20]); length(m110) = 2"),
-			@test ("length([1,2,3,4.4])=4"),
-			@test ("list<int> vList<- [12,13]; length(vList)=2"),
+			@test ("length([1,2,3,4.4])=4"), @test ("list<int> vList<- [12,13]; length(vList)=2"),
 			// Testing ranges
-			@test ("list<int> zList <- [1,2,3,4,5]; length(zList[1::3]) = 2")
-	})
+			@test ("list<int> zList <- [1,2,3,4,5]; length(zList[1::3]) = 2") })
 	int length(IScope scope);
 
 	/**
@@ -898,16 +885,13 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 							value = "if it is a matrix of int, float or object, it will return true if all elements are respectively 0, 0.0 or null, and false otherwise"),
 					@usage (
 							value = "if it is a matrix of geometry, it will return true if the matrix contains no cell, and false otherwise") })
-	@tests ({
-			@test ("list<int> numbers <- [1, 2, 3, 4, 5]; !empty(numbers where (each > 3)) = true"),
+	@tests ({ @test ("list<int> numbers <- [1, 2, 3, 4, 5]; !empty(numbers where (each > 3)) = true"),
 			@test ("map<string, int> m1 <- [\"a\"::1, \"b\"::2]; m1[\"c\"] <- 3; m1[\"a\"] <- 10; remove key: \"b\" from: m1; m1 <- []; empty(m1) = true"),
 			@test ("map<string, int> m12 <- [\"a\"::1, \"b\"::2, \"c\"::3, \"d\"::4]; !empty(m12.values where (each > 3)) = true"),
 			@test ("matrix<int> m13 <- matrix([[1, 2], [3, 4]]); !empty(list(m13) where (each > 0)) = true"),
 			@test ("matrix<int> m14 <- matrix([[1, 2], [3, 4]]); !empty(list(m14) where (each > 3)) = true"),
-			@test ("empty(list(nil))"),
-			@test ("empty(map(nil))"),
-			@test ("graph empty_graph <- graph([]); empty(empty_graph.vertices)")
-	})
+			@test ("empty(list(nil))"), @test ("empty(map(nil))"),
+			@test ("graph empty_graph <- graph([]); empty(empty_graph.vertices)") })
 	static boolean isEmpty(final IScope scope, final IContainer<?, ?> container) {
 		return container == null || container.isEmpty(scope);
 	}
@@ -999,16 +983,12 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 									value = "bug b <- one_of(bug);  	// Given a previously defined species bug, b is one of the created bugs, e.g. bug3",
 									isExecutable = false) }) },
 			see = { "contains" })
-	@tests ({
-			@test ("one_of([]) = nil"),
-			@test ("int i  <- any([1,2,3]); [1,2,3] contains i"),
+	@tests ({ @test ("one_of([]) = nil"), @test ("int i  <- any([1,2,3]); [1,2,3] contains i"),
 			@test ("string sMat <- one_of(matrix([[\"c11\",\"c12\",\"c13\"],[\"c21\",\"c22\",\"c23\"]])); matrix([[\"c11\",\"c12\",\"c13\"],[\"c21\",\"c22\",\"c23\"]]) contains sMat"),
 			@test ("agent b <- one_of(agents);"),
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers contains one_of(numbers)"),
-			@test ("one_of([7]) = 7"),
-			@test ("any([]) = nil"),
-			@test ("list<int> l1 <- [1, 2, 3, 4, 5]; int choice <- any(l1); l1 contains choice = true")
-	})
+			@test ("one_of([7]) = 7"), @test ("any([]) = nil"),
+			@test ("list<int> l1 <- [1, 2, 3, 4, 5]; int choice <- any(l1); l1 contains choice = true") })
 	ValueType anyValue(IScope scope);
 
 }

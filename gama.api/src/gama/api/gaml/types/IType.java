@@ -354,6 +354,15 @@ public interface IType<Support> extends IGamlDescription, ITyped, IJsonable {
 	}
 
 	/**
+	 * Determines whether this type accepts {@code null}/{@code nil} as a valid instance.
+	 *
+	 * @return {@code true} if the default value is {@code null}, {@code false} otherwise
+	 */
+	default boolean acceptNullInstances() {
+		return getDefault() == null;
+	}
+
+	/**
 	 * Returns the variable kind constant for this type, used in GAML grammar and variable declarations.
 	 *
 	 * <p>
