@@ -143,6 +143,12 @@ public class GamaFloatMatrix extends GamaMatrix<Double> implements IImageProvide
 		java.lang.System.arraycopy(objects, 0, getMatrix(), 0, Math.min(objects.length, rows * cols));
 	}
 
+	/** Internal constructor taking direct ownership of an already-allocated backing array (no copy). */
+	private GamaFloatMatrix(final int cols, final int rows, final double[] ownedMatrix, final boolean adopt) {
+		super(cols, rows, Types.FLOAT);
+		setMatrix(ownedMatrix);
+	}
+
 	/**
 	 * Instantiates a new gama float matrix.
 	 *
@@ -277,22 +283,23 @@ public class GamaFloatMatrix extends GamaMatrix<Double> implements IImageProvide
 		if (numCols != gfm.numCols)
 			throw GamaRuntimeException.error(" The dimensions of the matrices do not correspond", scope);
 		final double[] mab = ArrayUtils.addAll(getMatrix(), gfm.getMatrix());
-		return new GamaFloatMatrix(numCols, numRows + gfm.getRows(scope), mab);
+		return new GamaFloatMatrix(numCols, numRows + gfm.numRows, mab, true);
 	}
 
-	/**
-	 * Take two matrices (with the same number of rows) and create a big matrix putting the second matrix on the right
-	 * side of the first matrix
-	 *
-	 * @param two
-	 *            matrix to concatenate
-	 * @return the matrix concatenated
-	 */
 	public IMatrix _opAppendHorizontally(final IScope scope, final GamaFloatMatrix b) {
-		final IMatrix aprime = _reverse(scope);
-		final IMatrix bprime = b._reverse(scope);
-		final IMatrix c = aprime._opAppendVertically(scope, bprime);
-		return c._reverse(scope);
+		if (numRows != b.numRows)
+			throw GamaRuntimeException.error(" The dimensions of the matrices do not correspond", scope);
+		final int bCols = b.numCols;
+		final int newCols = numCols + bCols;
+		final double[] srcA = getMatrix();
+		final double[] srcB = b.getMatrix();
+		final double[] dst = new double[newCols * numRows];
+		for (int r = 0; r < numRows; r++) {
+			final int dstOff = r * newCols;
+			System.arraycopy(srcA, r * numCols, dst, dstOff, numCols);
+			System.arraycopy(srcB, r * bCols, dst, dstOff + numCols, bCols);
+		}
+		return new GamaFloatMatrix(newCols, numRows, dst, true);
 	}
 
 	@Override
@@ -309,23 +316,24 @@ public class GamaFloatMatrix extends GamaMatrix<Double> implements IImageProvide
 
 	@Override
 	public IMatrix _reverse(final IScope scope) throws GamaRuntimeException {
-		final GamaFloatMatrix result = new GamaFloatMatrix(numRows, numCols);
-		for (int i = 0; i < numCols; i++) {
-			for (int j = 0; j < numRows; j++) {
-				final double val = get(scope, i, j);
-				result.set(scope, j, i, val);
-			}
+		final double[] src = getMatrix();
+		final double[] dst = new double[src.length];
+		for (int r = 0; r < numRows; r++) {
+			final int srcRow = r * numCols;
+			for (int c = 0; c < numCols; c++) { dst[c * numRows + r] = src[srcRow + c]; }
 		}
-		return result;
+		return new GamaFloatMatrix(numRows, numCols, dst, true);
 	}
 
 	@Override
 	public IMatrix copy(final IScope scope, final IPoint size, final boolean copy) {
 		if (size == null) {
-			if (copy) return new GamaFloatMatrix(numCols, numRows, Arrays.copyOf(getMatrix(), matrix.length));
+			if (copy) return new GamaFloatMatrix(numCols, numRows, Arrays.copyOf(getMatrix(), matrix.length), true);
 			return this;
 		}
-		return new GamaFloatMatrix((int) size.getX(), (int) size.getY(), Arrays.copyOf(getMatrix(), matrix.length));
+		final int newCols = (int) size.getX();
+		final int newRows = (int) size.getY();
+		return new GamaFloatMatrix(newCols, newRows, getMatrix());
 	}
 
 	@Override
