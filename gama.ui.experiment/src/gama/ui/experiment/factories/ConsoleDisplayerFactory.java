@@ -236,6 +236,7 @@ public class ConsoleDisplayerFactory extends AbstractServiceFactory {
 			if (!show) {
 				hideView(IGui.CONSOLE_VIEW_ID);
 				hideView(IGui.INTERACTIVE_CONSOLE_VIEW_ID);
+				hideView(IGui.SERVER_CONSOLE_VIEW_ID);
 			} else {
 				synchronized (bufferLock) { replayingBuffer = true; }
 				// Use VIEW_VISIBLE (not VIEW_ACTIVATE) for both console views so they are shown without being
