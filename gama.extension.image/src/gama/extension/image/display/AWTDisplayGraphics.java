@@ -39,6 +39,7 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.GraphicsConfiguration;
 import java.awt.Image;
 import java.awt.Shape;
 import java.awt.Stroke;
@@ -51,6 +52,7 @@ import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.ImageObserver;
+import java.awt.image.VolatileImage;
 import java.util.List;
 
 import org.locationtech.jts.awt.PointTransformation;
@@ -111,6 +113,7 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 	private Graphics2D currentRenderer, overlayRenderer, normalRenderer;
 
 	private BufferedImage frameBuffer, sceneBeforeOverlay;
+	private VolatileImage meshBuffer;
 	private boolean adaptiveOverlay;
 	private AdaptiveColor.Background adaptiveOverlayBackground;
 	private Boolean adaptiveDraws;
@@ -213,7 +216,9 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 		if (normalRenderer != null) { normalRenderer.dispose(); }
 		if (overlayRenderer != null) { overlayRenderer.dispose(); }
 		if (sceneBeforeOverlay != null) { sceneBeforeOverlay.flush(); }
+		if (meshBuffer != null) { meshBuffer.flush(); }
 		frameBuffer = sceneBeforeOverlay = null;
+		meshBuffer = null;
 	}
 
 	@Override
@@ -361,17 +366,15 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 			imageTransform.scale(curWidth / img.getWidth(), curHeight / img.getHeight());
 		}
 		final Object interpolation = currentRenderer.getRenderingHint(KEY_INTERPOLATION);
-		if (attributes instanceof MeshDrawingAttributes
-				&& (interpolation == null || VALUE_INTERPOLATION_NEAREST_NEIGHBOR.equals(interpolation))) {
-			// Accelerated nearest-neighbor drawImage can round clipped source pixels and stretch zoomed cells.
-			final Graphics2D renderer = (Graphics2D) currentRenderer.create();
-			try {
-				renderer.transform(imageTransform);
-				final Rectangle2D bounds = new Rectangle2D.Double(0, 0, img.getWidth(), img.getHeight());
-				renderer.setPaint(new TexturePaint(img, bounds));
-				renderer.fill(bounds);
-			} finally {
-				renderer.dispose();
+		if (attributes instanceof MeshDrawingAttributes) {
+			if (interpolation == null || VALUE_INTERPOLATION_NEAREST_NEIGHBOR.equals(interpolation)) {
+				if ((attributes.getAngle() == null || attributes.getAngle() == 0d) && curWidth > 0 && curHeight > 0) {
+					drawNearestMeshImage(img, curX, curY, curWidth, curHeight);
+				} else {
+					currentRenderer.drawImage(img, imageTransform, null);
+				}
+			} else {
+				drawSmoothMeshImage(img);
 			}
 		} else {
 			currentRenderer.drawImage(img, imageTransform, null);
@@ -380,6 +383,150 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 		rect.setRect(curX, curY, curWidth, curHeight);
 		if (highlight) { highlightRectangleInPixels(rect); }
 		return rect.getBounds2D();
+	}
+
+	/**
+	 * Draws a smoothed grid/mesh image using GPU-accelerated bilinear scaling when available.
+	 * On pipelines like macOS Metal, BICUBIC and direct BILINEAR from a freshly modified BufferedImage fall back to
+	 * CPU resampling; uploading 1:1 to a cached VolatileImage lets the GPU perform the bilinear scale.
+	 */
+	private void drawSmoothMeshImage(final BufferedImage img) {
+		final int w = img.getWidth();
+		final int h = img.getHeight();
+		if (w <= 0 || h <= 0) return;
+
+		final Object prevInterpolation = currentRenderer.getRenderingHint(KEY_INTERPOLATION);
+		try {
+			currentRenderer.setRenderingHint(KEY_INTERPOLATION, VALUE_INTERPOLATION_BILINEAR);
+			final GraphicsConfiguration gc = currentRenderer.getDeviceConfiguration();
+			if (gc == null) {
+				currentRenderer.drawImage(img, imageTransform, null);
+				return;
+			}
+			final int transparency = img.getColorModel().getTransparency();
+			if (meshBuffer == null || meshBuffer.getWidth() != w || meshBuffer.getHeight() != h
+					|| meshBuffer.getTransparency() != transparency) {
+				if (meshBuffer != null) { meshBuffer.flush(); }
+				meshBuffer = gc.createCompatibleVolatileImage(w, h, transparency);
+			}
+			if (meshBuffer.validate(gc) == VolatileImage.IMAGE_INCOMPATIBLE) {
+				meshBuffer.flush();
+				meshBuffer = gc.createCompatibleVolatileImage(w, h, transparency);
+				meshBuffer.validate(gc);
+			}
+			if (!meshBuffer.getCapabilities().isAccelerated()) {
+				currentRenderer.drawImage(img, imageTransform, null);
+				return;
+			}
+			final Graphics2D upload = meshBuffer.createGraphics();
+			try {
+				upload.setComposite(AlphaComposite.Src);
+				upload.setRenderingHint(KEY_INTERPOLATION, VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+				upload.drawImage(img, 0, 0, null);
+			} finally {
+				upload.dispose();
+			}
+			currentRenderer.drawImage(meshBuffer, imageTransform, null);
+		} finally {
+			if (prevInterpolation != null) { currentRenderer.setRenderingHint(KEY_INTERPOLATION, prevInterpolation); }
+		}
+	}
+
+	/**
+	 * Draws a nearest-neighbor grid/mesh image without triggering Java2D's accelerated clipped-source rounding (#927)
+	 * or falling back to slow software TexturePaint rasterization on GPU pipelines (e.g. macOS Metal).
+	 */
+	private void drawNearestMeshImage(final BufferedImage img, final double curX, final double curY,
+			final double curWidth, final double curHeight) {
+		final int imgW = img.getWidth();
+		final int imgH = img.getHeight();
+		if (imgW <= 0 || imgH <= 0) return;
+
+		final Shape clipShape = currentRenderer.getClip();
+		final Rectangle2D clip = clipShape == null ? null : clipShape.getBounds2D();
+		if (clip == null || curX >= clip.getMinX() && curY >= clip.getMinY() && curX + curWidth <= clip.getMaxX()
+				&& curY + curHeight <= clip.getMaxY()) {
+			currentRenderer.drawImage(img, imageTransform, null);
+			return;
+		}
+
+		final double clipX1 = clip.getMinX(), clipY1 = clip.getMinY();
+		final double clipX2 = clip.getMaxX(), clipY2 = clip.getMaxY();
+		if (curX + curWidth <= clipX1 || curX >= clipX2 || curY + curHeight <= clipY1 || curY >= clipY2) return;
+
+		final double cellW = curWidth / imgW;
+		final double cellH = curHeight / imgH;
+		final int sx1 = Math.max(0, (int) Math.floor((clipX1 - curX) / cellW));
+		final int sy1 = Math.max(0, (int) Math.floor((clipY1 - curY) / cellH));
+		final int sx2 = Math.min(imgW, (int) Math.ceil((clipX2 - curX) / cellW));
+		final int sy2 = Math.min(imgH, (int) Math.ceil((clipY2 - curY) / cellH));
+		if (sx1 >= sx2 || sy1 >= sy2) return;
+
+		// Split into at most 3x3 axis-aligned segments (partially clipped outer cells + fully visible interior)
+		// so every drawImage call stays strictly inside the clip and avoids accelerated source-rect rounding.
+		final int ix1 = curX + sx1 * cellW < clipX1 ? sx1 + 1 : sx1;
+		final int ix2 = curX + sx2 * cellW > clipX2 ? sx2 - 1 : sx2;
+		final int iy1 = curY + sy1 * cellH < clipY1 ? sy1 + 1 : sy1;
+		final int iy2 = curY + sy2 * cellH > clipY2 ? sy2 - 1 : sy2;
+
+		final int[] xs1 = new int[3], xs2 = new int[3];
+		final double[] dx1 = new double[3], dx2 = new double[3];
+		final int nx = buildClippedGridSegments(sx1, sx2, ix1, ix2, curX, cellW, clipX1, clipX2, xs1, xs2, dx1, dx2);
+
+		final int[] ys1 = new int[3], ys2 = new int[3];
+		final double[] dy1 = new double[3], dy2 = new double[3];
+		final int ny = buildClippedGridSegments(sy1, sy2, iy1, iy2, curY, cellH, clipY1, clipY2, ys1, ys2, dy1, dy2);
+
+		for (int yi = 0; yi < ny; yi++) {
+			final int sh = ys2[yi] - ys1[yi];
+			final double dh = dy2[yi] - dy1[yi];
+			if (sh <= 0 || dh <= 0) { continue; }
+			for (int xi = 0; xi < nx; xi++) {
+				final int sw = xs2[xi] - xs1[xi];
+				final double dw = dx2[xi] - dx1[xi];
+				if (sw <= 0 || dw <= 0) { continue; }
+				final BufferedImage sub = xs1[xi] == 0 && ys1[yi] == 0 && sw == imgW && sh == imgH ? img
+						: img.getSubimage(xs1[xi], ys1[yi], sw, sh);
+				imageTransform.setToTranslation(dx1[xi], dy1[yi]);
+				imageTransform.scale(dw / sw, dh / sh);
+				currentRenderer.drawImage(sub, imageTransform, null);
+			}
+		}
+	}
+
+	private static int buildClippedGridSegments(final int s1, final int s2, final int i1, final int i2,
+			final double origin, final double cell, final double clip1, final double clip2, final int[] outS1,
+			final int[] outS2, final double[] outD1, final double[] outD2) {
+		if (s2 - s1 == 1) {
+			outS1[0] = s1;
+			outS2[0] = s2;
+			outD1[0] = Math.max(clip1, origin + s1 * cell);
+			outD2[0] = Math.min(clip2, origin + s2 * cell);
+			return 1;
+		}
+		int n = 0;
+		if (s1 < i1) {
+			outS1[n] = s1;
+			outS2[n] = i1;
+			outD1[n] = Math.max(clip1, origin + s1 * cell);
+			outD2[n] = origin + i1 * cell;
+			n++;
+		}
+		if (i1 < i2) {
+			outS1[n] = i1;
+			outS2[n] = i2;
+			outD1[n] = origin + i1 * cell;
+			outD2[n] = origin + i2 * cell;
+			n++;
+		}
+		if (i2 < s2) {
+			outS1[n] = i2;
+			outS2[n] = s2;
+			outD1[n] = origin + i2 * cell;
+			outD2[n] = Math.min(clip2, origin + s2 * cell);
+			n++;
+		}
+		return n;
 	}
 
 	/**
