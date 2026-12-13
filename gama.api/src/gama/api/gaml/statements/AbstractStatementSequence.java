@@ -151,9 +151,9 @@ public class AbstractStatementSequence extends AbstractStatement {
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
 		Object lastResult = null;
 		for (final IStatement command : commands) {
-			final IExecutionResult result = scope.execute(command);
-			if (!result.passed()) return lastResult;
-			lastResult = result.getValue();
+			final Object result = scope.executeInCurrentContext(command);
+			if (result == IScope.EXECUTION_FAILED) return lastResult;
+			lastResult = result;
 		}
 		return lastResult;
 	}

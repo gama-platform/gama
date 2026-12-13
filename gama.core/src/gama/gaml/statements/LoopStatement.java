@@ -636,21 +636,34 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 
 		@Override
 		public Object runIn(final IScope scope) throws GamaRuntimeException {
-			final Object[] result = new Object[1];
 			final int from = intFrom(scope);
 			final int to = intTo(scope);
 			final boolean reverse = from > to;
 			final int step = intStep(scope) * stepSign(reverse);
-			if (from == to) {
-				loopBody(scope, from, result);
-				return result[0];
+			if (from != to && (reverse ? step > 0 : step < 0)) return null;
+			Object result = null;
+			scope.push(LoopStatement.this);
+			try {
+				if (from == to) {
+					if (!scope.interrupted()) {
+						scope.resetLoopContext(LoopStatement.this, varName, from);
+						result = LoopStatement.super.privateExecuteIn(scope);
+						scope.getAndClearContinueStatus();
+					}
+					return result;
+				}
+				// Widen the counter so crossing an int boundary cannot wrap it back into the range.
+				for (long i = from; reverse ? i >= to : i <= to; i += step) {
+					if (scope.interrupted()) { break; }
+					scope.resetLoopContext(LoopStatement.this, varName, (int) i);
+					result = LoopStatement.super.privateExecuteIn(scope);
+					final FlowStatus status = scope.getAndClearContinueStatus();
+					if (status != FlowStatus.NORMAL && status != FlowStatus.CONTINUE) { break; }
+				}
+			} finally {
+				scope.pop(LoopStatement.this);
 			}
-			if (reverse ? step > 0 : step < 0) return null;
-			// Widen the counter so crossing an int boundary cannot wrap it back into the range.
-			for (long i = from; reverse ? i >= to : i <= to; i += step) {
-				if (BREAK_STATUSES.contains(loopBody(scope, (int) i, result))) { break; }
-			}
-			return result[0];
+			return result;
 		}
 
 	}
@@ -723,20 +736,33 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 
 		@Override
 		public Object runIn(final IScope scope) throws GamaRuntimeException {
-			final Object[] result = new Object[1];
 			final double from = doubleFrom(scope);
 			final double to = doubleTo(scope);
 			final boolean reverse = from > to;
 			final double step = doubleStep(scope) * stepSign(reverse);
-			if (from == to) {
-				loopBody(scope, from, result);
-				return result[0];
+			if (from != to && (reverse ? step > 0 : step < 0)) return null;
+			Object result = null;
+			scope.push(LoopStatement.this);
+			try {
+				if (from == to) {
+					if (!scope.interrupted()) {
+						scope.resetLoopContext(LoopStatement.this, varName, from);
+						result = LoopStatement.super.privateExecuteIn(scope);
+						scope.getAndClearContinueStatus();
+					}
+					return result;
+				}
+				for (double i = from; reverse ? i >= to : i <= to; i += step) {
+					if (scope.interrupted()) { break; }
+					scope.resetLoopContext(LoopStatement.this, varName, i);
+					result = LoopStatement.super.privateExecuteIn(scope);
+					final FlowStatus status = scope.getAndClearContinueStatus();
+					if (status != FlowStatus.NORMAL && status != FlowStatus.CONTINUE) { break; }
+				}
+			} finally {
+				scope.pop(LoopStatement.this);
 			}
-			if (reverse ? step > 0 : step < 0) return null;
-			for (double i = from; reverse ? i >= to : i <= to; i += step) {
-				if (BREAK_STATUSES.contains(loopBody(scope, i, result))) { break; }
-			}
-			return result[0];
+			return result;
 		}
 
 	}
@@ -762,12 +788,23 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 
 		@Override
 		public Object runIn(final IScope scope) throws GamaRuntimeException {
-			final Object[] result = new Object[1];
 			final Object obj = overExpression.value(scope);
 			final Iterable list =
 					!(obj instanceof IContainer c) ? GamaListFactory.castToList(scope, obj) : c.iterable(scope);
-			for (final Object each : list) { if (BREAK_STATUSES.contains(loopBody(scope, each, result))) { break; } }
-			return result[0];
+			Object result = null;
+			scope.push(LoopStatement.this);
+			try {
+				for (final Object each : list) {
+					if (scope.interrupted()) { break; }
+					scope.resetLoopContext(LoopStatement.this, varName, each);
+					result = LoopStatement.super.privateExecuteIn(scope);
+					final FlowStatus status = scope.getAndClearContinueStatus();
+					if (status != FlowStatus.NORMAL && status != FlowStatus.CONTINUE) { break; }
+				}
+			} finally {
+				scope.pop(LoopStatement.this);
+			}
+			return result;
 		}
 	}
 
@@ -796,10 +833,22 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 
 		@Override
 		public Object runIn(final IScope scope) throws GamaRuntimeException {
-			final Object[] result = new Object[1];
 			final int max = constantTimes == null ? Cast.asInt(scope, timesExpression.value(scope)) : constantTimes;
-			for (int i = 0; i < max; i++) { if (BREAK_STATUSES.contains(loopBody(scope, null, result))) { break; } }
-			return result[0];
+			if (max <= 0) return null;
+			Object result = null;
+			scope.push(LoopStatement.this);
+			try {
+				for (int i = 0; i < max; i++) {
+					if (scope.interrupted()) { break; }
+					scope.resetLoopContext(LoopStatement.this, varName, null);
+					result = LoopStatement.super.privateExecuteIn(scope);
+					final FlowStatus status = scope.getAndClearContinueStatus();
+					if (status != FlowStatus.NORMAL && status != FlowStatus.CONTINUE) { break; }
+				}
+			} finally {
+				scope.pop(LoopStatement.this);
+			}
+			return result;
 		}
 
 	}
@@ -824,11 +873,19 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 
 		@Override
 		public Object runIn(final IScope scope) throws GamaRuntimeException {
-			final Object[] result = new Object[1];
-			while (!scope.interrupted() && Cast.asBool(scope, cond.value(scope))) {
-				if (BREAK_STATUSES.contains(loopBody(scope, null, result))) { break; }
+			Object result = null;
+			scope.push(LoopStatement.this);
+			try {
+				while (!scope.interrupted() && Cast.asBool(scope, cond.value(scope))) {
+					result = LoopStatement.super.privateExecuteIn(scope);
+					final FlowStatus status = scope.getAndClearContinueStatus();
+					if (status != FlowStatus.NORMAL && status != FlowStatus.CONTINUE) { break; }
+					scope.resetLoopContext(LoopStatement.this, null, null);
+				}
+			} finally {
+				scope.pop(LoopStatement.this);
 			}
-			return result[0];
+			return result;
 		}
 
 	}

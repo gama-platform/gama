@@ -585,7 +585,7 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public final boolean interrupted() {
-		if (INTERRUPTING_STATUSES.contains(flowStatus)) return true;
+		if (flowStatus != FlowStatus.NORMAL) return true;
 		final IExperimentAgent experiment = getExperiment();
 		return experiment != null && experiment.isCancellationRequested();
 	}
@@ -667,7 +667,10 @@ public class ExecutionScope implements IScope {
 	 * @param agent
 	 *            the new root
 	 */
-	protected void setRoot(final ITopLevelAgent agent) { additionalContext.rootAgent = agent; }
+	protected void setRoot(final ITopLevelAgent agent) {
+		additionalContext.rootAgent = agent;
+		additionalContext.experiment = agent == null ? null : agent.getExperiment();
+	}
 
 	/**
 	 * Method pop()
@@ -819,6 +822,41 @@ public class ExecutionScope implements IScope {
 	}
 
 	@Override
+	public Object executeInCurrentContext(final IStatement statement) {
+		if (statement == null) return EXECUTION_FAILED;
+		final IObject target = getCurrentObjectOrAgent();
+		if (!canContinue(target)) return EXECUTION_FAILED;
+		final boolean hasInvocation = statement instanceof IStatement.WithArgs || statement instanceof IStatement.Remote;
+		Invocation previous = null;
+		try (StopWatch w = GAMA.benchmark(this, statement)) {
+			final IAgent agent = getAgent();
+			if (hasInvocation) {
+				previous = setInvocation(new Invocation(statement, null, null, agent));
+			} else {
+				statement.setRuntimeArgs(this, null);
+				statement.setMyself(agent);
+			}
+			return statement.executeOn(this);
+		} catch (final Exception g) {
+			GAMA.reportAndThrowIfNeeded(this, g instanceof GamaRuntimeException e ? e : create(g, this), true);
+			return EXECUTION_FAILED;
+		} finally {
+			if (hasInvocation) { setInvocation(previous); }
+		}
+	}
+
+	@Override
+	public void resetLoopContext(final ISymbol loopSymbol, final String varName, final Object value) {
+		if (executionContext instanceof ExecutionContext ec && !ec.isShared()) {
+			ec.resetForLoop(varName, value);
+		} else {
+			pop(loopSymbol);
+			push(loopSymbol);
+			if (varName != null) { setVarValue(varName, value, true); }
+		}
+	}
+
+	@Override
 	public boolean executeDraw(final IStatement.Draw statement) {
 		if (!canContinue(getCurrentObjectOrAgent())) return false;
 		try (StopWatch w = GAMA.benchmark(this, statement)) {
@@ -843,6 +881,14 @@ public class ExecutionScope implements IScope {
 	@Override
 	public void stackArguments(final Arguments actualArgs, final IObject caller) {
 		if (actualArgs == null) return;
+		if (actualArgs.hasEvaluatedValues()) {
+			final int count = actualArgs.getEvaluatedCount();
+			final String[] keys = actualArgs.getEvaluatedKeys();
+			final Object[] vals = actualArgs.getEvaluatedValues();
+			for (int i = 0; i < count; i++) { addVarWithValue(keys[i], vals[i]); }
+			return;
+		}
+		if (actualArgs.isEmpty()) return;
 		boolean callerPushed = false;
 		if (caller != null) { callerPushed = push(caller); }
 		try {
@@ -1175,9 +1221,20 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public Object getGlobalVarValue(final String name) throws GamaRuntimeException {
-		final IObject owner = findAttributeOwner(name);
-		if (owner == null) throw GamaRuntimeException.error("No accessible global variable named " + name, this);
-		return owner.getDirectVarValue(this, name);
+		IObject current = getCurrentObjectOrAgent();
+		if (current == null) { current = getRoot(); }
+		while (current != null) {
+			final IVariable var = current.getSpecies().getVar(name);
+			if (var != null) return var.value(this, current);
+			if (current instanceof ITopLevelAgent) { break; }
+			if (current instanceof IAgent agent) {
+				current = agent.getHost();
+			} else {
+				final ISimulationAgent owner = current.getModelOwner();
+				current = owner == null || owner.dead() ? null : owner;
+			}
+		}
+		throw GamaRuntimeException.error("No accessible global variable named " + name, this);
 	}
 
 	@Override
@@ -1192,9 +1249,23 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public void setGlobalVarValue(final String name, final Object v) throws GamaRuntimeException {
-		final IObject owner = findAttributeOwner(name);
-		if (owner == null) throw GamaRuntimeException.error("No accessible global variable named " + name, this);
-		owner.setDirectVarValue(this, name, v);
+		IObject current = getCurrentObjectOrAgent();
+		if (current == null) { current = getRoot(); }
+		while (current != null) {
+			final IVariable var = current.getSpecies().getVar(name);
+			if (var != null) {
+				var.setVal(this, current, v);
+				return;
+			}
+			if (current instanceof ITopLevelAgent) { break; }
+			if (current instanceof IAgent agent) {
+				current = agent.getHost();
+			} else {
+				final ISimulationAgent owner = current.getModelOwner();
+				current = owner == null || owner.dead() ? null : owner;
+			}
+		}
+		throw GamaRuntimeException.error("No accessible global variable named " + name, this);
 	}
 
 	/**
@@ -1295,9 +1366,13 @@ public class ExecutionScope implements IScope {
 
 	@Override
 	public IExperimentAgent getExperiment() {
+		IExperimentAgent exp = additionalContext.experiment;
+		if (exp != null) return exp;
 		final ITopLevelAgent root = getRoot();
 		if (root == null) return null;
-		return root.getExperiment();
+		exp = root.getExperiment();
+		if (exp != null) { additionalContext.experiment = exp; }
+		return exp;
 	}
 
 	@Override

@@ -42,12 +42,12 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 		scope.addVarWithValue(IKeyword.MYSELF, invocation == null ? null : invocation.myself());
 		Object lastResult = null;
 		for (final IStatement command : commands) {
-			final IExecutionResult result = scope.execute(command);
-			if (!result.passed()) return lastResult;
-			FlowStatus fs = scope.getAndClearContinueStatus();
+			final Object result = scope.executeInCurrentContext(command);
+			if (result == IScope.EXECUTION_FAILED) return lastResult;
+			final FlowStatus fs = scope.getAndClearContinueStatus();
 			if (scope.interrupted() || fs == FlowStatus.BREAK) return lastResult;
 			if (fs == FlowStatus.CONTINUE) { continue; }
-			lastResult = result.getValue();
+			lastResult = result;
 		}
 		return lastResult;
 	}

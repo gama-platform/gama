@@ -237,6 +237,8 @@ public interface IExecutionResult {
 	 */
 	static IExecutionResult withValue(final Object value) {
 		if (value == null) return PASSED_WITH_NULL;
+		if (value == Boolean.TRUE) return PASSED;
+		if (value == Boolean.FALSE) return PASSED_WITH_FALSE;
 		return (WithValue) () -> value;
 	}
 
