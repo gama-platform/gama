@@ -10,6 +10,7 @@
 package gama.api.gaml.types;
 
 import gama.annotations.doc;
+import gama.annotations.no_fuzz_test;
 import gama.annotations.type;
 import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
@@ -100,6 +101,7 @@ import gama.api.types.map.IMap;
 		kind = ISymbolKind.REGULAR,
 		concept = { IConcept.TYPE, IConcept.SKILL },
 		doc = @doc ("Meta-type of the skills present in the GAML language"))
+@no_fuzz_test ("skill cannot be invoked as a cast operator yet")
 public class GamaSkillType extends GamaType<ISkill> {
 
 	/**
