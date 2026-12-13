@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Set;
 
 import com.google.common.collect.HashMultimap;
@@ -124,20 +125,51 @@ public class JavaUtils {
 					concat(transform(skillClasses, each -> allInterfacesOf(each, in))), allInterfacesOf(baseClass, in));
 			final Iterable<Class> extensions = concat(transform(basis, each -> allSuperclassesOf(each, in)));
 			final Set<Class> classes = newHashSet(concat(basis, extensions));
-			final ArrayList<Class> classes2 = new ArrayList(classes);
-			Collections.sort(classes2, (o1, o2) -> {
-				if (o1 == o2) return 0;
-				if (o1.isAssignableFrom(o2)) return -1;
-				if (o2.isAssignableFrom(o1)) return 1;
-				if (o1.isInterface() && !o2.isInterface()) return -1;
-				if (o2.isInterface() && !o1.isInterface()) {}
-				return 1;
-			});
-
-			IMPLEMENTATION_CLASSES.put(key, classes2);
+			IMPLEMENTATION_CLASSES.put(key, sortImplementationClasses(classes));
 		}
 		return IMPLEMENTATION_CLASSES.get(key);
 
+	}
+
+	/**
+	 * Sorts implementation classes in a deterministic topological order where every supertype (superclass or
+	 * superinterface) precedes all of its subtypes. Because {@code isAssignableFrom} is only a partial order, sorting
+	 * directly with a comparator can violate transitivity when unrelated classes intervene, letting a superclass appear
+	 * after its subclass depending on {@link Set} iteration order.
+	 */
+	private static List<Class> sortImplementationClasses(final Set<Class> classes) {
+		final List<Class> nodes = new ArrayList<>(classes);
+		final int n = nodes.size();
+		final int[] inDegree = new int[n];
+		final List<List<Integer>> subtypes = new ArrayList<>(n);
+		for (int i = 0; i < n; i++) { subtypes.add(new ArrayList<>()); }
+		for (int i = 0; i < n; i++) {
+			final Class<?> supertype = nodes.get(i);
+			for (int j = 0; j < n; j++) {
+				if (i != j && supertype.isAssignableFrom(nodes.get(j))) {
+					subtypes.get(i).add(j);
+					inDegree[j]++;
+				}
+			}
+		}
+		final PriorityQueue<Integer> ready = new PriorityQueue<>((i, j) -> {
+			final Class<?> a = nodes.get(i);
+			final Class<?> b = nodes.get(j);
+			if (a.isInterface() != b.isInterface()) return a.isInterface() ? -1 : 1;
+			return a.getName().compareTo(b.getName());
+		});
+		for (int i = 0; i < n; i++) {
+			if (inDegree[i] == 0) { ready.add(i); }
+		}
+		final List<Class> ordered = new ArrayList<>(n);
+		while (!ready.isEmpty()) {
+			final int u = ready.poll();
+			ordered.add(nodes.get(u));
+			for (final int v : subtypes.get(u)) {
+				if (--inDegree[v] == 0) { ready.add(v); }
+			}
+		}
+		return ordered;
 	}
 
 }
