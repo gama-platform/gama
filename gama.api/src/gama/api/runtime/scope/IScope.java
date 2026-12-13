@@ -416,6 +416,37 @@ public interface IScope extends Closeable, IBenchmarkable {
 		return execute(executable, getCurrentObjectOrAgent(), null);
 	}
 
+	/** Sentinel returned by {@link #executeInCurrentContext(IStatement)} when execution fails or is interrupted. */
+	Object EXECUTION_FAILED = new Object();
+
+	/**
+	 * Executes a statement in the current agent context without allocating an {@link IExecutionResult} wrapper.
+	 *
+	 * @param statement
+	 *            the statement to execute
+	 * @return the raw statement return value, or {@link #EXECUTION_FAILED} if execution failed or was interrupted
+	 */
+	default Object executeInCurrentContext(final IStatement statement) {
+		final IExecutionResult result = execute(statement);
+		return result.passed() ? result.getValue() : EXECUTION_FAILED;
+	}
+
+	/**
+	 * Resets the current loop execution frame in place if unshared, or pushes a fresh one if retained by a fork/copy.
+	 *
+	 * @param loopSymbol
+	 *            the owning loop symbol
+	 * @param varName
+	 *            optional loop variable name
+	 * @param value
+	 *            optional loop variable value
+	 */
+	default void resetLoopContext(final ISymbol loopSymbol, final String varName, final Object value) {
+		pop(loopSymbol);
+		push(loopSymbol);
+		if (varName != null) { setVarValue(varName, value, true); }
+	}
+
 	/** Execute a draw whose return value is consumed by the graphics' aspect envelope, not by the caller. */
 	default boolean executeDraw(final IStatement.Draw statement) {
 		return execute(statement).passed();

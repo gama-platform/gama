@@ -237,6 +237,9 @@ public interface IExecutionResult {
 	 */
 	static IExecutionResult withValue(final Object value) {
 		if (value == null) return PASSED_WITH_NULL;
+		// Reuse singleton results for boxed booleans to avoid per-statement lambda allocation.
+		if (value == Boolean.TRUE) return PASSED;
+		if (value == Boolean.FALSE) return PASSED_WITH_FALSE;
 		return (WithValue) () -> value;
 	}
 
