@@ -20,6 +20,7 @@ import static gama.annotations.constants.IKeyword.SPECIES;
 import static gama.annotations.constants.IKeyword.WITH;
 import static gama.annotations.support.ISymbolKind.SEQUENCE_STATEMENT;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -455,19 +456,24 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 			throw GamaRuntimeException.error("Impossible to determine the species of the agents to create", scope);
 		checkPopulationValidity(pop, scope);
 
-		// We grab whatever initial values are defined (from CSV, GIS, or user)
-		final List<Map<String, Object>> inits = GamaListFactory.create(Types.MAP, max == null ? 10 : max);
 		final Object source = getSource(scope);
 		IList<? extends IAgent> agents = null;
-		for (final ICreateDelegate delegate : GamaAdditionRegistry.getCreateDelegates()) {
-			if (delegate.acceptSource(scope, source)) {
-				delegate.createFrom(scope, inits, max, source, init.get(), this);
-				if (delegate.handlesCreation()) { agents = delegate.createAgents(scope, pop, inits, this, sequence); }
-				break;
+		if (source == null && init.get() == null) {
+			final int count = max == null ? 1 : max;
+			agents = createAgents(scope, pop, count, Collections.emptyList());
+		} else {
+			// We grab whatever initial values are defined (from CSV, GIS, or user)
+			final List<Map<String, Object>> inits = GamaListFactory.create(Types.MAP, max == null ? 10 : max);
+			for (final ICreateDelegate delegate : GamaAdditionRegistry.getCreateDelegates()) {
+				if (delegate.acceptSource(scope, source)) {
+					delegate.createFrom(scope, inits, max, source, init.get(), this);
+					if (delegate.handlesCreation()) { agents = delegate.createAgents(scope, pop, inits, this, sequence); }
+					break;
+				}
 			}
+			// and we create and return the agent(s)
+			if (agents == null) { agents = createAgents(scope, pop, inits); }
 		}
-		// and we create and return the agent(s)
-		if (agents == null) { agents = createAgents(scope, pop, inits); }
 		if (returns != null) { returns.setVal(scope, agents, false); }
 		return agents;
 	}
@@ -519,6 +525,11 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 	 */
 	public IList<? extends IAgent> createAgents(final IScope scope, final IPopulation<? extends IAgent> population,
 			final List<Map<String, Object>> inits) {
+		return createAgents(scope, population, inits.size(), inits);
+	}
+
+	private IList<? extends IAgent> createAgents(final IScope scope, final IPopulation<? extends IAgent> population,
+			final int count, final List<Map<String, Object>> inits) {
 		if (population == null) return GamaListFactory.getEmptyList();
 		// final boolean hasSequence = sequence != null && !sequence.isEmpty();
 		boolean shouldBeScheduled = false;
@@ -530,7 +541,7 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 		}
 		// As we are in the create statement, the agents are not restored
 		final IList<? extends IAgent> list =
-				population.createAgents(scope, inits.size(), inits, false, shouldBeScheduled, sequence);
+				population.createAgents(scope, count, inits, false, shouldBeScheduled, sequence);
 
 		// hqnghi in case of creating experiment of micro-models, we must
 		// implicitely initialize it and its simulation output
@@ -562,12 +573,19 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 	public void fillWithUserInit(final IScope scope, final Map values) {
 		final Arguments currentInit = init.get();
 		if (currentInit == null) return;
+		if (from == null) {
+			for (final Map.Entry<String, gama.api.gaml.expressions.IExpressionDescription> entry : currentInit
+					.entrySet()) {
+				values.put(entry.getKey(), entry.getValue().getExpression().value(scope));
+			}
+			return;
+		}
 		scope.pushReadAttributes(values);
 		try {
-			currentInit.forEachArgument((k, v) -> {
-				values.put(k, v.getExpression().value(scope));
-				return true;
-			});
+			for (final Map.Entry<String, gama.api.gaml.expressions.IExpressionDescription> entry : currentInit
+					.entrySet()) {
+				values.put(entry.getKey(), entry.getValue().getExpression().value(scope));
+			}
 		} finally {
 			scope.popReadAttributes();
 		}

@@ -10,6 +10,8 @@
  ********************************************************************************************************/
 package gama.api.gaml.types;
 
+import java.util.regex.Pattern;
+
 import gama.annotations.doc;
 import gama.annotations.test;
 import gama.annotations.tests;
@@ -129,8 +131,21 @@ public class GamaIntegerType extends GamaType<Integer> {
 	 * @param param optional radix parameter (Integer)
 	 * @return the parsed integer value, or 0 if parsing fails
 	 */
+	/** Precompiled pattern matching Unicode space separators (\\p{Zs}). */
+	private static final Pattern SPACE_SEPARATOR_PATTERN = Pattern.compile("\\p{Zs}");
+
+	private static String stripSpaceSeparators(final String s) {
+		for (int i = 0, len = s.length(); i < len; i++) {
+			final char c = s.charAt(i);
+			if (c == ' ' || c >= 0x80 && Character.getType(c) == Character.SPACE_SEPARATOR) {
+				return SPACE_SEPARATOR_PATTERN.matcher(s).replaceAll("");
+			}
+		}
+		return s;
+	}
+
 	private static Integer castFromString(final String s, final Object param) {
-		String n = s.replaceAll("\\p{Zs}", "");
+		String n = stripSpaceSeparators(s);
 		try {
 			if (n.startsWith("#")) return Integer.parseInt(n.substring(1), 16);
 			int radix = 10;
