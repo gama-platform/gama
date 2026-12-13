@@ -9,7 +9,7 @@
  ********************************************************************************************************/
 package gama.api.gaml.types;
 
-import java.util.stream.IntStream;
+import java.util.Arrays;
 
 import gama.annotations.doc;
 import gama.annotations.example;
@@ -395,21 +395,26 @@ public class Cast {
 	public static IList list_with(final IScope scope, final String eachName, final Integer size,
 			final IExpression fillExpr) {
 		if (fillExpr == null || size <= 0) return GamaListFactory.create(Types.NO_TYPE);
-		final Object[] contents = new Object[size];
 		final IType contentType = fillExpr.getGamlType();
 
-		// Use parallel fill for constant expressions, sequential for others
 		if (fillExpr.isConst()) {
-			final Object value = fillExpr.value(scope);
-			GamaExecutorService
-					.executeThreaded(() -> IntStream.range(0, size).parallel().forEach(i -> contents[i] = value));
-		} else {
+			final Object raw = fillExpr.value(scope);
+			final Object value = contentType.cast(scope, raw, null, false);
+			final Object[] contents = new Object[size];
+			Arrays.fill(contents, value);
+			return GamaListFactory.createWithoutCasting(contentType, contents);
+		}
+		final IList result = GamaListFactory.create(contentType, size);
+		final Object previous = scope.getEach(eachName);
+		try {
 			for (int i = 0; i < size; i++) {
 				scope.setEach(eachName, i);
-				contents[i] = fillExpr.value(scope);
+				result.addValue(scope, fillExpr.value(scope));
 			}
+		} finally {
+			scope.setEach(eachName, previous);
 		}
-		return GamaListFactory.create(scope, contentType, contents);
+		return result;
 	}
 
 	/**

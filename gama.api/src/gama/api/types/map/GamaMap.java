@@ -417,8 +417,8 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 	 */
 	@Override
 	public V lastValue(final IScope scope) throws GamaRuntimeException {
-		if (length(scope) == 0) return null;
-		return Iterators.getLast(values().iterator());
+		if (isEmpty()) return null;
+		return sequencedValues().getLast();
 	}
 
 	/**
@@ -707,11 +707,10 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 	 */
 	@Override
 	public void removeValue(final IScope scope, final Object value) {
-		// Dont know what to do... Removing the first pair with value = value ?
-		final Collection<V> values = values();
-		for (V v : values) {
-			if (Objects.equal(v, value)) {
-				values.remove(v);
+		final java.util.Iterator<V> it = values().iterator();
+		while (it.hasNext()) {
+			if (Objects.equal(it.next(), value)) {
+				it.remove();
 				return;
 			}
 		}
