@@ -13,10 +13,8 @@ package gama.api.runtime.scope;
 import java.util.HashMap;
 import java.util.Map;
 
-import gama.annotations.constants.IKeyword;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.ITypesManager;
-import gama.api.kernel.simulation.IExperimentAgent;
 import gama.api.kernel.simulation.ITopLevelAgent;
 import gama.api.types.topology.ITopology;
 import gama.api.ui.IGui;
@@ -183,10 +181,7 @@ class SpecialContext {
 	 */
 	volatile Map<String, Object> data;
 
-	/** Fast slot for the canonical {@code "each"} iterator variable to avoid per-iterator HashMap churn. */
-	Object defaultEach;
-
-	/** The each map - storage for non-default iterator variables (e.g. named iterators). */
+	/** The each map - storage for iterator variables like "each" in loops */
 	Map<String, Object> each;
 
 	/** The current topology - defines spatial relationships and agent positioning */
@@ -194,9 +189,6 @@ class SpecialContext {
 
 	/** The root agent - typically the experiment or top-level simulation agent */
 	ITopLevelAgent rootAgent;
-
-	/** Cached experiment agent resolved from {@link #rootAgent} to avoid repeated host walks. */
-	IExperimentAgent experiment;
 
 	/** The GUI - provides access to user interface services */
 	IGui gui;
@@ -220,12 +212,10 @@ class SpecialContext {
 	 * </p>
 	 */
 	void clear() {
-		defaultEach = null;
 		each = null;
 		data = null;
 		topology = null;
 		rootAgent = null;
-		experiment = null;
 		gui = null;
 		types = null;
 		currentError = null;
@@ -265,14 +255,12 @@ class SpecialContext {
 		if (specialContext == null) return;
 		// Addresses #725 by avoiding the pollution of a scope by another
 		// each = specialContext.each;
-		defaultEach = null;
 		each = null;
 
 		// Shared: the map is copied on write (see setData())
 		data = specialContext.data;
 		topology = specialContext.topology;
 		rootAgent = specialContext.rootAgent;
-		experiment = specialContext.experiment;
 		gui = specialContext.gui;
 		types = specialContext.types;
 		currentError = specialContext.currentError;
@@ -367,7 +355,6 @@ class SpecialContext {
 	 * @return the current value of the iterator variable, or null if not found or if each map is null
 	 */
 	Object getEach(final String name) {
-		if (name == IKeyword.EACH || IKeyword.EACH.equals(name)) return defaultEach;
 		return each == null ? null : each.get(name);
 	}
 
@@ -394,15 +381,12 @@ class SpecialContext {
 	 *            the value to assign to the iterator variable
 	 */
 	void setEach(final String key, final Object value) {
-		if (key == IKeyword.EACH || IKeyword.EACH.equals(key)) {
-			defaultEach = value;
-			return;
-		}
 		if (value == null) {
 			if (each == null) return;
 			each.remove(key);
+			if (each.isEmpty()) { each = null; }
 		} else {
-			if (each == null) { each = new HashMap<>(4); }
+			if (each == null) { each = new HashMap<>(); }
 			each.put(key, value);
 		}
 	}

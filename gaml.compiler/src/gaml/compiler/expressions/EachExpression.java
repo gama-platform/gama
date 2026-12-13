@@ -14,10 +14,7 @@ import gama.api.compilation.documentation.GamlConstantDocumentation;
 import gama.api.compilation.documentation.IGamlDocumentation;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.types.IType;
-import gama.api.gaml.types.Types;
-import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
-import gama.api.types.geometry.IPoint;
 
 /**
  * The Class EachExpression.
@@ -41,18 +38,7 @@ public class EachExpression extends VariableExpression {
 		// see Issue #return scope.getVarValue(getName());
 		// Issue #2521. Extra step to coerce the type of 'each' to what's expected by the expression (problem with ints
 		// and floats)
-		final Object val = scope.getEach(getName());
-		if (val == null || type == Types.NO_TYPE) return type.cast(scope, val, null, false);
-		final int id = type.id();
-		if (id == IType.INT && val instanceof Integer || id == IType.FLOAT && val instanceof Double
-				|| id == IType.STRING && val instanceof String || id == IType.BOOL && val instanceof Boolean
-				|| id == IType.POINT && val instanceof IPoint)
-			return val;
-		if (val instanceof IAgent a) {
-			final String speciesName = type.getSpeciesName();
-			if (speciesName != null && speciesName.equals(a.getSpeciesName())) return val;
-		}
-		return type.cast(scope, val, null, false);
+		return type.cast(scope, scope.getEach(getName()), null, false);
 	}
 
 	@Override
