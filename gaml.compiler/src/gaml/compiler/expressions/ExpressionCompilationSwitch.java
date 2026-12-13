@@ -1102,7 +1102,11 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 						return FACTORY.createOperator("internal_between", context.getContext(), object, container,
 								e);
 				}
-				if (keyType != Types.NO_TYPE && !keyType.isAssignableFrom(elementType)
+				// 'nil' has type unknown (NO_TYPE), which is not assignable to keyType, but is a valid key
+				// whenever keyType accepts null instances (e.g. string, agent, geometry).
+				final boolean isValidNil =
+						e.equals(GAML.getExpressionFactory().getNil()) && keyType.acceptNullInstances();
+				if (keyType != Types.NO_TYPE && !isValidNil && !keyType.isAssignableFrom(elementType)
 						&& (!isMatrix || elementType.id() != IType.INT)) {
 					context.getContext().warning("a " + contType.toString() + " should not be accessed using a "
 							+ elementType.toString() + " index", IGamlIssue.WRONG_TYPE, eExpr);

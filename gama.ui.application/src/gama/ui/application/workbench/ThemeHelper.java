@@ -376,7 +376,7 @@ public class ThemeHelper {
 						swt-unselected-tabs-color: %s;
 					}
 					""".formatted(color, color, color, color)) + cssText);
-			doc.addStyleSheet(engine.parseStyleSheet(reader));
+			engine.parseStyleSheet(reader);
 			engine.reapply();
 
 		} catch (CSSParseException e) {

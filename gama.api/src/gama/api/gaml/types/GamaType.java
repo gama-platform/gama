@@ -694,7 +694,8 @@ public abstract class GamaType<Support> implements IType<Support> {
 	 *
 	 * @return true if the default value is null, false otherwise
 	 */
-	protected boolean acceptNullInstances() {
+	@Override
+	public boolean acceptNullInstances() {
 		return getDefault() == null;
 	}
 

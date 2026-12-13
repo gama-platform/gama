@@ -226,6 +226,9 @@ public class ParametricType implements IContainerType<IContainer<?, ?>> {
 	public IContainer<?, ?> getDefault() { return type.getDefault(); }
 
 	@Override
+	public boolean acceptNullInstances() { return type.acceptNullInstances(); }
+
+	@Override
 	public IContainer<?, ?> createDefaultValue(final IScope scope) {
 		final IContainer<?, ?> value = type.createDefaultValue(scope);
 		return value == null ? null : cast(scope, value, null, false);
