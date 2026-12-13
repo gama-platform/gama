@@ -10,6 +10,8 @@
  ********************************************************************************************************/
 package gama.api.gaml.statements;
 
+import java.util.Map;
+
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.facet;
@@ -27,10 +29,12 @@ import gama.api.compilation.descriptions.IExperimentDescription;
 import gama.api.compilation.serialization.StatementSerializer;
 import gama.api.compilation.validation.ActionValidator;
 import gama.api.exceptions.GamaRuntimeException;
+import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.expressions.IExpressionDescription;
 import gama.api.gaml.statements.ActionStatement.ActionSerializer;
 import gama.api.gaml.symbols.Arguments;
 import gama.api.gaml.types.IType;
+import gama.api.kernel.object.IObject;
 import gama.api.kernel.simulation.IExperimentAgent;
 import gama.api.kernel.simulation.ISimulationAgent;
 import gama.api.runtime.scope.IScope;
@@ -339,7 +343,38 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 	 * @return the complemented arguments
 	 */
 	@Override
+	protected void stackCallArguments(final IScope scope, final Arguments callerArgs, final IObject caller) {
+		if (callerArgs != null) { scope.stackArguments(callerArgs, caller); }
+		if (formalArgs.isEmpty()) return;
+		if (callerArgs != null && callerArgs.size() >= formalArgs.size()) {
+			boolean allProvided = true;
+			for (final String formalName : formalArgs.keySet()) {
+				if (!callerArgs.hasArg(formalName)) {
+					allProvided = false;
+					break;
+				}
+			}
+			if (allProvided) return;
+		}
+		boolean callerPushed = false;
+		if (caller != null) { callerPushed = scope.push(caller); }
+		try {
+			for (final Map.Entry<String, IExpressionDescription> entry : formalArgs.entrySet()) {
+				final String formalName = entry.getKey();
+				if (callerArgs == null || !callerArgs.hasArg(formalName)) {
+					final IExpressionDescription desc = entry.getValue();
+					final IExpression expr = desc == null ? null : desc.getExpression();
+					if (expr != null) { scope.addVarWithValue(formalName, expr.value(scope)); }
+				}
+			}
+		} finally {
+			if (callerPushed) { scope.pop(caller); }
+		}
+	}
+
+	@Override
 	protected Arguments actualArgs(final Arguments args) {
+		if (formalArgs.isEmpty()) return args;
 		final Arguments result = new Arguments(args);
 		result.complementWith(formalArgs);
 		return result;

@@ -273,6 +273,16 @@ public class DoStatement extends AbstractStatementSequence {
 	 *             if the action throws a runtime error
 	 */
 	@Override
+	public void enterScope(final IScope scope) {
+		// with_scope = false: DoStatement delegates directly to ActionCallOperator, which manages the callee's scope
+	}
+
+	@Override
+	public void leaveScope(final IScope scope) {
+		// with_scope = false
+	}
+
+	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
 		if (function == null) return null;
 		return function.value(scope);
