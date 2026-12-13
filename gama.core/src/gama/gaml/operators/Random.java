@@ -1163,15 +1163,43 @@ public class Random {
 	public static IList opSample(final IScope scope, final IList x, final int nb, final boolean replacement) {
 		if (nb < 0.0) throw GamaRuntimeException
 				.create(new RuntimeException("The number of elements of the sample should be positive."), scope);
-		final IList result = GamaListFactory.create(x.getGamlType());
-		final IList source = replacement ? x : x.copy(scope);
-		while (result.size() < nb && !source.isEmpty()) {
-			final int i = RANDOM(scope).between(0, source.size() - 1);
-			if (replacement) {
-				result.add(source.get(i));
-			} else {
-				result.add(source.remove(i));
+		final int n = x.size();
+		if (nb == 0 || n == 0) return GamaListFactory.create(x.getGamlType().getContentType(), 0);
+		final int count = replacement ? nb : Math.min(nb, n);
+		final IList result = GamaListFactory.create(x.getGamlType().getContentType(), count);
+		final IRandom rand = RANDOM(scope);
+		if (replacement) {
+			for (int k = 0; k < count; k++) { result.add(x.get(rand.between(0, n - 1))); }
+			return result;
+		}
+		if (n <= 32) {
+			final IList source = x.copy(scope);
+			while (result.size() < count && !source.isEmpty()) {
+				result.add(source.remove(rand.between(0, source.size() - 1)));
 			}
+			return result;
+		}
+		// O(N + count log N) Fenwick tree preserving exact index-order semantics of ArrayList.remove(i)
+		final int[] bit = new int[n + 1];
+		for (int i = 1; i <= n; i++) {
+			bit[i]++;
+			final int p = i + (i & -i);
+			if (p <= n) { bit[p] += bit[i]; }
+		}
+		final int highestBit = Integer.highestOneBit(n);
+		for (int drawn = 0; drawn < count; drawn++) {
+			int target = rand.between(0, n - drawn - 1) + 1;
+			int idx = 0;
+			for (int step = highestBit; step > 0; step >>= 1) {
+				final int next = idx + step;
+				if (next <= n && bit[next] < target) {
+					idx = next;
+					target -= bit[next];
+				}
+			}
+			final int chosen = idx + 1;
+			result.add(x.get(chosen - 1));
+			for (int i = chosen; i <= n; i += i & -i) { bit[i]--; }
 		}
 		return result;
 	}
@@ -1214,20 +1242,75 @@ public class Random {
 		if (weights == null) return opSample(scope, x, nb, replacement);
 		if (nb < 0.0) throw GamaRuntimeException
 				.create(new RuntimeException("The number of elements of the sample should be positive."), scope);
-		if (weights.size() != x.size()) throw GamaRuntimeException.create(
+		final int n = x.size();
+		if (weights.size() != n) throw GamaRuntimeException.create(
 				new RuntimeException("The number of weights should be equal to the number of elements of the source."),
 				scope);
-		final IList result = GamaListFactory.create(x.getGamlType());
-		final IList source = replacement ? x : x.copy(scope);
-		final IList weights_s = replacement ? weights : weights.copy(scope);
-		while (result.size() < nb && !source.isEmpty()) {
-			final int i = opRndChoice(scope, weights_s);
-			if (replacement) {
-				result.add(source.get(i));
-			} else {
-				result.add(source.remove(i));
-				weights_s.remove(i);
+		if (nb == 0 || n == 0) return GamaListFactory.create(x.getGamlType().getContentType(), 0);
+		final int count = replacement ? nb : Math.min(nb, n);
+		final IList result = GamaListFactory.create(x.getGamlType().getContentType(), count);
+		if (n <= 16 || replacement) {
+			final IList source = replacement ? x : x.copy(scope);
+			final IList weights_s = replacement ? weights : weights.copy(scope);
+			while (result.size() < count && !source.isEmpty()) {
+				final int i = opRndChoice(scope, weights_s);
+				if (replacement) {
+					result.add(source.get(i));
+				} else {
+					result.add(source.remove(i));
+					weights_s.remove(i);
+				}
 			}
+			return result;
+		}
+		// O(N + count log N) weighted Fenwick tree without replacement
+		final double[] w = new double[n];
+		final double[] bit = new double[n + 1];
+		double totalWeight = 0.0;
+		for (int i = 0; i < n; i++) {
+			final double wi = Cast.asFloat(scope, weights.get(i));
+			if (wi < 0.0) throw GamaRuntimeException.error("Weights in sample must be non-negative", scope);
+			w[i] = wi;
+			totalWeight += wi;
+			final int bi = i + 1;
+			bit[bi] += wi;
+			final int p = bi + (bi & -bi);
+			if (p <= n) { bit[p] += bit[bi]; }
+		}
+		final IRandom rand = RANDOM(scope);
+		final int highestBit = Integer.highestOneBit(n);
+		for (int drawn = 0; drawn < count; drawn++) {
+			if (totalWeight <= 0.0) {
+				// Fallback if remaining weights are all zero: pick first remaining element
+				for (int j = 0; j < n; j++) {
+					if (w[j] >= 0.0) {
+						result.add(x.get(j));
+						w[j] = -1.0;
+						break;
+					}
+				}
+				continue;
+			}
+			double target = rand.next() * totalWeight;
+			int idx = 0;
+			for (int step = highestBit; step > 0; step >>= 1) {
+				final int next = idx + step;
+				if (next <= n && bit[next] <= target) {
+					idx = next;
+					target -= bit[next];
+				}
+			}
+			int chosen = Math.min(idx, n - 1);
+			while (chosen < n && w[chosen] <= 0.0) { chosen++; }
+			if (chosen >= n) {
+				chosen = idx;
+				while (chosen >= 0 && w[chosen] <= 0.0) { chosen--; }
+			}
+			result.add(x.get(chosen));
+			final double wi = w[chosen];
+			w[chosen] = -1.0;
+			totalWeight -= wi;
+			for (int i = chosen + 1; i <= n; i += i & -i) { bit[i] -= wi; }
 		}
 		return result;
 	}
