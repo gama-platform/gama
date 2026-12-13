@@ -733,12 +733,13 @@ public interface IPopulation<T extends IAgent>
 	boolean isDisposing();
 
 	/**
-	 * Snapshots all currently living agents into a fresh array in a single pass.
+	 * Returns an array of all currently living agents for iteration/execution (avoiding copies where backed by a
+	 * fixed array such as {@code GridPopulation}).
 	 *
-	 * @return an array of living agents
+	 * @return an array of living agents (as {@link IShape}[] so grid matrices can be returned without copying)
 	 */
-	default IAgent[] toLivingAgentsArray() {
-		return toArray(new IAgent[0]);
+	default IShape[] toLivingAgentsArray() {
+		return toArray();
 	}
 
 }

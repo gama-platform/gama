@@ -134,18 +134,13 @@ global {
       }
 }
 
-species river {
-	aspect default {
-		draw shape color: #red;
-	}
-}
+species river;
 
 experiment hydro mode: gui {
 	parameter "input water" var: input_water <- 1.0;
 	output {
-		display d renderer:2d antialias:false{
-			grid cell border: #black;
-			//species river;
+		display d renderer:3d antialias:false{
+			grid cell  transparency: 0;
 		}
 	}
 }

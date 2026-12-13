@@ -274,6 +274,12 @@ public class GridPopulation extends AbstractPopulation<IAgent> implements IPopul
 		return Arrays.copyOf(agentsContainer.matrix, agentsContainer.matrix.length, IAgent[].class);
 	}
 
+	@Override
+	public IShape[] toLivingAgentsArray() {
+		if (agentsContainer == null || agentsContainer.matrix == null) return EMPTY;
+		return agentsContainer.matrix;
+	}
+
 	/**
 	 * Size.
 	 *
@@ -576,7 +582,11 @@ public class GridPopulation extends AbstractPopulation<IAgent> implements IPopul
 	@SuppressWarnings ("unchecked")
 	@Override
 	public <T> T[] toArray(final T[] a) {
-		return (T[]) getGrid().matrix;
+		final IShape[] matrix = getGrid().matrix;
+		if (matrix == null) return (T[]) Arrays.copyOf(EMPTY, 0, a.getClass());
+		// Preserve the requested runtime array component type (getGrid().matrix is IShape[], not IAgent[]).
+		if (a.getClass() == IShape[].class) return (T[]) matrix;
+		return (T[]) Arrays.copyOf(matrix, matrix.length, a.getClass());
 	}
 
 	/**
