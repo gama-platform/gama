@@ -22,6 +22,7 @@ import java.util.concurrent.CompletableFuture;
 
 import org.eclipse.jface.text.DocumentEvent;
 import org.eclipse.jface.text.IDocumentListener;
+import org.eclipse.jface.text.ITextViewer;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.events.DisposeEvent;
@@ -148,7 +149,17 @@ public class InteractiveConsoleView extends GamaViewPart implements IToolbarDeco
 	}
 
 	@Override
+	public <T> T getAdapter(final Class<T> adapter) {
+		// Eclipse's native Find overlay obtains its text control through the part's viewer adapter.
+		if (adapter == ITextViewer.class && viewer != null) return adapter.cast(viewer);
+		return super.getAdapter(adapter);
+	}
+
+	@Override
 	public void ownCreatePartControl(final Composite p) {
+		final GridLayout layout = new GridLayout(1, false);
+		layout.marginWidth = layout.marginHeight = 0;
+		p.setLayout(layout);
 		msgConsole = new IOConsole("GAMA Console", null);
 		if (ThemeHelper.usesCustomBackgrounds()) { msgConsole.setBackground(IGamaColors.LIST_BACKGROUND.color()); }
 		reader = new BufferedReader(new InputStreamReader(msgConsole.getInputStream()));
@@ -161,6 +172,7 @@ public class InteractiveConsoleView extends GamaViewPart implements IToolbarDeco
 		stream.setActivateOnWrite(false);
 		errorWriter = new OutputStreamWriter(stream);
 		viewer = new IOConsoleViewer(p, msgConsole);
+		viewer.getControl().setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
 		viewer.setWordWrap(true);
 		viewer.getTextWidget().setToolTipText(

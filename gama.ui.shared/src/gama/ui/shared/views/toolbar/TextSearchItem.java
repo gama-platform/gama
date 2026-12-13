@@ -23,13 +23,11 @@ import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.graphics.RGB;
-import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Listener;
-import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.ToolItem;
 import org.eclipse.ui.IActionBars;
 import org.eclipse.ui.IEditorPart;
@@ -135,19 +133,9 @@ public final class TextSearchItem {
 				action.run();
 			}
 		});
-		final Shell shell = part.getSite().getShell();
-		// final Listener reposition = event -> action.positionPopup();
-		// viewer.getControl().addListener(SWT.Move, reposition);
-		// viewer.getControl().addListener(SWT.Resize, reposition);
-		// shell.addListener(SWT.Move, reposition);
-		// shell.addListener(SWT.Resize, reposition);
 		// Release the search target before TextViewer's own text-widget disposal listener runs.
 		viewer.getControl().getParent().addDisposeListener(event -> {
 			action.close(null);
-			// if (!shell.isDisposed()) {
-			// shell.removeListener(SWT.Move, reposition);
-			// shell.removeListener(SWT.Resize, reposition);
-			// }
 			part.getSite().getPage().removePartListener(listener);
 			contexts.deactivateContext(context);
 			if (bars.getGlobalActionHandler(ActionFactory.FIND.getId()) == action) {
@@ -162,10 +150,8 @@ public final class TextSearchItem {
 		private final TextViewer viewer;
 		private final ReadOnlyTarget target;
 		private FindReplaceOverlay overlay;
-		// private Shell popup;
 		private RGB popupBackground;
 		private boolean closing;
-		private boolean positioning;
 
 		SearchAction(final IViewPart part, final TextViewer viewer) {
 			super("Find");
@@ -186,41 +172,21 @@ public final class TextSearchItem {
 				close(null);
 			}
 			if (overlay == null || overlay.getContainerControl().isDisposed()) {
-				// A view is not an editor target: isolate the native overlay from the workbench shell's layout.
-				// popup = new Shell(part.getSite().getShell(), SWT.TOOL | SWT.NO_TRIM);
-				// The native view fallback probes a temporary search field and freezes its colors.
-				// GamaColors.setBackground(background, popup);
-				// popup.setBackgroundMode(SWT.INHERIT_FORCE);
-				overlay = new FindReplaceOverlay(part.getSite().getPart(), target);
+				overlay = new FindReplaceOverlay(part, target);
 				popupBackground = background.getRGB();
 				final Composite control = overlay.getContainerControl();
+				// The native overlay positions itself over the viewer, not in the console's layout.
+				final GridData layoutData = new GridData();
+				layoutData.exclude = true;
+				control.setLayoutData(layoutData);
 				setFindBackground(control, background);
-				// popup.setLayout(new FillLayout());
-				final Point preferred = control.computeSize(SWT.DEFAULT, SWT.DEFAULT);
-				final Rectangle monitor = viewer.getTextWidget().getMonitor().getClientArea();
-				// popup.setSize(Math.min(monitor.width, Math.max(600, preferred.x)), preferred.y);
-				// control.addListener(SWT.Move, event -> positionPopup());
-				// control.addListener(SWT.Resize, event -> positionPopup());
-				// control.addListener(SWT.Hide, event -> {
-				// target.endSession();
-				// popup.setVisible(false);
-				// if (!closing && !viewer.getControl().isDisposed()
-				// && part.getSite().getPage().getActivePart() == part) {
-				// part.setFocus();
-				// }
-				// });
-				// popup.addListener(SWT.Close, event -> {
-				// event.doit = false;
-				// close(part);
-				// });
+				control.addListener(SWT.Hide, event -> target.endSession());
 			}
 			target.beginSession();
-			// popup.setVisible(true);
 			overlay.open();
 			if (!centerFindActions(overlay.getContainerControl())) {
 				DEBUG.ERR("Unable to locate the console Find action row");
 			}
-			// positionPopup();
 		}
 
 		private Color editorBackground() {
@@ -236,33 +202,16 @@ public final class TextSearchItem {
 			return configured == null ? viewer.getTextWidget().getBackground() : GamaColors.get(configured).color();
 		}
 
-		// private void positionPopup() {
-		// if (closing || positioning || popup == null || popup.isDisposed() || viewer.getControl().isDisposed())
-		// return;
-		// positioning = true;
-		// try {
-		// // Fill the popup instead of masking the native overlay's editor-relative margins.
-		// // popup.layout(true, true);
-		// final Rectangle bounds = popup.getClientArea();
-		// final Rectangle monitor = viewer.getTextWidget().getMonitor().getClientArea();
-		// final Point anchor = viewer.getTextWidget().toDisplay(viewer.getTextWidget().getSize().x, 0);
-		// final int x = Math.max(monitor.x,
-		// Math.min(anchor.x - bounds.width, monitor.x + monitor.width - bounds.width));
-		// final int y = Math.max(monitor.y, Math.min(anchor.y, monitor.y + monitor.height - bounds.height));
-		// // popup.setLocation(x, y);
-		// } finally {
-		// positioning = false;
-		// }
-		// }
-
 		void close(final IWorkbenchPart restoreFocus) {
 			if (closing || overlay == null) return;
 			closing = true;
 			try {
-				if (!overlay.getContainerControl().isDisposed()) { overlay.close(); }
+				if (!overlay.getContainerControl().isDisposed()) {
+					overlay.close();
+					// Native close only hides the controls; release their command contexts before forgetting them.
+					overlay.getContainerControl().dispose();
+				}
 				target.endSession();
-				// if (popup != null && !popup.isDisposed()) { popup.dispose(); }
-				// popup = null;
 				popupBackground = null;
 				overlay = null;
 				if (restoreFocus != null && restoreFocus != part) {

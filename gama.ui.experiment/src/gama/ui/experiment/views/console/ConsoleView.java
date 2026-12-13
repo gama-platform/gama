@@ -20,9 +20,12 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 
+import org.eclipse.jface.text.ITextViewer;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.DisposeEvent;
 import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Menu;
@@ -117,13 +120,24 @@ public class ConsoleView extends GamaViewPart implements IToolbarDecoratedView.S
 
 	@Override
 	public void ownCreatePartControl(final Composite parent) {
+		final GridLayout layout = new GridLayout(1, false);
+		layout.marginWidth = layout.marginHeight = 0;
+		parent.setLayout(layout);
 		setCharacterLimit(GamaPreferences.Interface.CORE_CONSOLE_SIZE.getValue());
 		GamaPreferences.Interface.CORE_CONSOLE_SIZE.addChangeListener(sizeListener);
 		if (ThemeHelper.usesCustomBackgrounds()) { msgConsole.setBackground(IGamaColors.LIST_BACKGROUND.color()); }
 		viewer = new IOConsoleViewer(parent, msgConsole);
+		viewer.getControl().setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 		viewer.setWordWrap(GamaPreferences.Interface.CORE_CONSOLE_WRAP.getValue());
 		ConsoleContextMenuHelper.install(viewer.getTextWidget(), this::reset, false);
 		TextSearchItem.bind(this, viewer);
+	}
+
+	@Override
+	public <T> T getAdapter(final Class<T> adapter) {
+		// Eclipse's native Find overlay obtains its text control through the part's viewer adapter.
+		if (adapter == ITextViewer.class && viewer != null) return adapter.cast(viewer);
+		return super.getAdapter(adapter);
 	}
 
 	/**
