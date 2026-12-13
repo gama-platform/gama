@@ -225,41 +225,31 @@ public class GraphTopology extends AbstractTopology {
 		final GamaSpatialGraph graph = (GamaSpatialGraph) getPlaces();
 		IShape sourceN = source;
 		IShape targetN = target;
-		boolean targetNode = graph.getVertexMap().containsKey(target);
-		final boolean isAgentVertex = graph.isEmpty(scope) ? false : graph.getVertices().get(0) instanceof IAgent;
+		final var vertexMap = graph.getVertexMap();
+		final var srcVertex = vertexMap.get(source);
+		final var tgtVertex = vertexMap.get(target);
+		boolean sourceNode = srcVertex != null;
+		boolean targetNode = tgtVertex != null;
+		if (sourceNode && srcVertex.getKey() instanceof IShape canonical) { sourceN = canonical; }
+		if (targetNode && tgtVertex.getKey() instanceof IShape canonical) { targetN = canonical; }
+		final boolean isAgentVertex =
+				!vertexMap.isEmpty() && vertexMap.keySet().iterator().next() instanceof IAgent;
 		final boolean targetNSame = isAgentVertex == target instanceof IAgent;
 		final boolean sourceNSame = isAgentVertex == source instanceof IAgent;
-		boolean sourceNode = graph.getVertexMap().containsKey(source);
 
-		if (sourceNode) {
-			for (final IShape v : graph.getVertexMap().keySet()) {
-				if (v.equals(source)) {
-					sourceN = v;
-					break;
-				}
+		if (!sourceNSame && !sourceNode) {
+			final IShape found = graph.findVertexAtLocation(source.getLocation());
+			if (found != null) {
+				sourceN = found;
+				sourceNode = true;
 			}
 		}
-		if (targetNode) {
-			for (final IShape v : graph.getVertexMap().keySet()) {
-				if (v.equals(target)) {
-					targetN = v;
-					break;
-				}
+		if (!targetNSame && !targetNode) {
+			final IShape found = graph.findVertexAtLocation(target.getLocation());
+			if (found != null) {
+				targetN = found;
+				targetNode = true;
 			}
-		}
-		if (!sourceNSame && !sourceNode || !targetNSame && !targetNode) {
-			for (final Object ed : graph.getVertices()) {
-				if (((IShape) ed).getLocation().equals(source.getLocation())) {
-					sourceN = (IShape) ed;
-					sourceNode = true;
-				}
-				if (((IShape) ed).getLocation().equals(target.getLocation())) {
-					targetN = (IShape) ed;
-					targetNode = true;
-				}
-				if (sourceNode && targetNode) { break; }
-			}
-
 		}
 		if (sourceNode && targetNode)
 			return graph.getPathComputer().computeShortestPathBetween(scope, sourceN, targetN);
@@ -1153,12 +1143,8 @@ public class GraphTopology extends AbstractTopology {
 		}
 		final List<IList<IShape>> edgesList =
 				getPlaces().getPathComputer().computeKBestRoutesBetween(scope, nodeS, nodeT, k);
-		for (IList<IShape> edges : edgesList) {
-			/**
-			 * TODO AD: PROBLEM HERE. Why is edges recomputed immediately ?
-			 */
-			edges = getPlaces().getPathComputer().computeBestRouteBetween(scope, nodeS, nodeT);
-			if (edges.isEmpty() || edges.get(0) == null) { continue; }
+		for (final IList<IShape> edges : edgesList) {
+			if (edges == null || edges.isEmpty() || edges.get(0) == null) { continue; }
 
 			if (!sourceNode) { edges.add(0, edgeS); }
 			if (!targetNode) { edges.add(edges.size(), edgeT); }
@@ -1224,7 +1210,7 @@ public class GraphTopology extends AbstractTopology {
 				final IShape ag = (IShape) ob;
 				if (filter.accept(scope, source, ag)) {
 					IShape rd = null;
-					if (graph.getEdges().contains(ag)) {
+					if (graph.containsEdge(ag)) {
 						rd = ag;
 					} else {
 						double minDist = Double.POSITIVE_INFINITY;
@@ -1321,17 +1307,20 @@ public class GraphTopology extends AbstractTopology {
 		// A better solution is required !!! this solution is just here to
 		// ensure the consistency of the closest operator on graph !
 
-		final List<IAgent> listAgents = new ArrayList();
+		final List<IAgent> listAgents = new ArrayList<>();
 		listAgents.addAll(filter.getAgents(scope).listValue(scope, Types.AGENT, false));
 		listAgents.remove(source);
 		scope.getRandom().shuffleInPlace(listAgents);
-		final Ordering<IAgent> ordering = Ordering.natural().onResultOf(input -> distanceBetween(scope, source, input));
-		if (listAgents.size() <= number) {
-			Collections.sort(listAgents, ordering);
-			return GamaListFactory.wrap(Types.AGENT, listAgents);
+		final List<java.util.Map.Entry<IAgent, Double>> scored = new ArrayList<>(listAgents.size());
+		for (final IAgent ag : listAgents) {
+			final Double d = distanceBetween(scope, source, ag);
+			scored.add(java.util.Map.entry(ag, d == null ? Double.POSITIVE_INFINITY : d));
 		}
-
-		return GamaListFactory.wrap(Types.AGENT, ordering.leastOf(listAgents, number));
+		scored.sort(java.util.Comparator.comparingDouble(java.util.Map.Entry::getValue));
+		final int limit = Math.min(number, scored.size());
+		final List<IAgent> result = new ArrayList<>(limit);
+		for (int i = 0; i < limit; i++) { result.add(scored.get(i).getKey()); }
+		return GamaListFactory.wrap(Types.AGENT, result);
 
 	}
 }
