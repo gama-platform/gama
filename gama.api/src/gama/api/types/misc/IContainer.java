@@ -868,20 +868,17 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 		return length(scope);
 	}
 
-	/**
-	 * Checks if is empty.
-	 *
-	 * @param scope
-	 *            the scope
-	 * @return true, if is empty
-	 */
+	/** Checks whether this container has no elements. */
+	boolean isEmpty(IScope scope);
+
+	/** Keeps the GAML predicate true for typed nil without turning nil lists or maps into empty containers. */
 	@operator (
 			value = "empty",
 			can_be_const = true,
 			category = { IOperatorCategory.CONTAINER },
 			concept = { IConcept.CONTAINER })
 	@doc (
-			value = "true if the operand is empty, false otherwise.",
+			value = "true if the operand is empty or nil, false otherwise.",
 			masterDoc = true,
 			comment = "the empty operator behavior depends on the nature of the operand",
 			usages = { @usage (
@@ -904,7 +901,6 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 	@tests ({
 			@test ("list<int> numbers <- [1, 2, 3, 4, 5]; !empty(numbers where (each > 3)) = true"),
 			@test ("map<string, int> m1 <- [\"a\"::1, \"b\"::2]; m1[\"c\"] <- 3; m1[\"a\"] <- 10; remove key: \"b\" from: m1; m1 <- []; empty(m1) = true"),
-			// Any / All using empty/where
 			@test ("map<string, int> m12 <- [\"a\"::1, \"b\"::2, \"c\"::3, \"d\"::4]; !empty(m12.values where (each > 3)) = true"),
 			@test ("matrix<int> m13 <- matrix([[1, 2], [3, 4]]); !empty(list(m13) where (each > 0)) = true"),
 			@test ("matrix<int> m14 <- matrix([[1, 2], [3, 4]]); !empty(list(m14) where (each > 3)) = true"),
@@ -912,7 +908,9 @@ public interface IContainer<KeyType, ValueType> extends IValue {
 			@test ("empty(map(nil))"),
 			@test ("graph empty_graph <- graph([]); empty(empty_graph.vertices)")
 	})
-	boolean isEmpty(IScope scope);
+	static boolean isEmpty(final IScope scope, final IContainer<?, ?> container) {
+		return container == null || container.isEmpty(scope);
+	}
 
 	/**
 	 * Reverse.

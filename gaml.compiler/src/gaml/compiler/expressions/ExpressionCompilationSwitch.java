@@ -233,7 +233,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 			Assert.populationIsAccessible(context.getContext(), toCast, typeObject);
 		} else if (type.isAgentType() && type.id() != IType.AGENT && (toCast.getGamlType().id() == IType.INT
 				|| toCast.getGamlType().id() == IType.POINT)) {
-			// The generic agent cast never looks up a population, so it is allowed in experiments
+			// Unlike the generic agent cast, a species cast from an index or point looks up a population.
 			Assert.populationIsAccessible(context.getContext(), type.getSpecies(), typeObject);
 		}
 
