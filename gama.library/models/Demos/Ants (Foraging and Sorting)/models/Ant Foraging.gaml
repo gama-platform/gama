@@ -251,7 +251,7 @@ experiment "3D View" mode: gui parent:base{
 	parameter 'Number:' var: ants_number <- 30 category: 'Environment and Population';
 	parameter 'Grid dimension:' var: gridsize <- 100 category: 'Environment and Population';
 	parameter 'Number of food depots:' var: number_of_food_places <- 5 min: 1 category: 'Environment and Population';
-	output synchronized: true{
+	output synchronized: false {
 		display "Ants3D" renderer: opengl4 show_fps: true antialias: false{
 			camera 'default' location: {50.0,134.8682,105.6514} target: {50.0,59.403,0.0};
 			grid ant_grid elevation: grid_values triangulation: true texture: terrain refresh: false;

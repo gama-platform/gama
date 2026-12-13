@@ -44,7 +44,7 @@ global skills: [flooding] {
 
 	init {
 		create building from: buildings_file;
-		create dyke from: dykes_file with: [will_break::string(read("BREAK")) = "YES", date_s::string(read("DATE"))];
+		create dyke (will_break:string(read("BREAK")) = "YES", date_s:string(read("DATE"))) from: dykes_file ;
 		ask dyke where each.will_break {
 			breach_date <- date([1926, int(copy_between(date_s, 3, 5)), int(copy_between(date_s, 0, 2)), breach_hour, 0, 0]);
 		}
@@ -57,8 +57,8 @@ global skills: [flooding] {
 			q_dates <+ date([int(mdy[2]), int(mdy[0]), int(mdy[1]), 0, 0, 0]);
 			q_values <+ float(r[1]);
 		}
-		do set_hydrograph dates: q_dates discharges: q_values;
-		do initialize_flooding dem: terrain rivers: river_file dykes: dyke;
+		do set_hydrograph (dates: q_dates, discharges: q_values);
+		do initialize_flooding (dem: terrain, rivers: river_file, dykes: dyke);
 		write "Flood engine ready: " + floodable_cells + " cells reachable from the river before any breach";
 	}
 
@@ -68,7 +68,7 @@ global skills: [flooding] {
 			d.opened <- true;
 			write "" + current_date + ": breach opened (" + cut + " cells cut)";
 		}
-		do flooding_step;
+		do flooding_step();
 		ask building {
 			depth <- flood_depth[location];
 		}
@@ -77,7 +77,7 @@ global skills: [flooding] {
 	reflex end when: current_date >= end_date {
 		write "End of the event. Peak flooded area: " + ((peak_flooded_area / 1e6) with_precision 2) + " km2, "
 			+ (building count (each.depth > 1.0)) + " buildings under more than 1 m of water";
-		do pause;
+		experiment.pause();
 	}
 }
 
@@ -100,7 +100,7 @@ species building {
 	}
 }
 
-experiment "Fast bathtub" type: gui {
+experiment "Fast bathtub" mode: gui {
 	parameter "Stage at the lowest discharge (m)" var: base_stage category: "River";
 	parameter "Stage at the highest discharge (m)" var: peak_stage category: "River";
 	parameter "Gauge datum offset (m)" var: datum_offset min: -5.0 max: 5.0 category: "River";
@@ -110,18 +110,18 @@ experiment "Fast bathtub" type: gui {
 
 	output {
 		layout #split;
-		display "Flood" type: 3d axes: false background: #black {
+		display "Flood" renderer: 3d axes: false background: #black {
 			mesh terrain scale: 0 color: palette([#darkolivegreen, #khaki, #burlywood, #saddlebrown]) refresh: false;
 			mesh water_depth scale: 0 color: palette(reverse(brewer_colors("Blues"))) no_data: 0.0 transparency: 0.2;
 			species dyke;
 			species building;
 		}
-		display "Arrival time" type: 3d axes: false background: #black {
+		display "Arrival time" renderer: 3d axes: false background: #black {
 			mesh terrain scale: 0 grayscale: true refresh: false;
 			mesh arrival_time scale: 0 color: palette([#red, #yellow, #cyan]) no_data: -1.0;
 		}
-		display "Time series" type: 2d {
-			chart "1926 flood" type: series x_label: "hours since 20 Jul 00:00" {
+		display "Time series" renderer: 2d {
+			chart "1926 flood" kind: series x_label: "hours since 20 Jul 00:00" {
 				data "River stage (m)" value: river_stage color: #blue marker: false;
 				data "Discharge (1000 m3/s)" value: discharge / 1000 color: #darkblue marker: false;
 				data "Flooded area (km2)" value: flooded_area / 1e6 color: #red marker: false;
