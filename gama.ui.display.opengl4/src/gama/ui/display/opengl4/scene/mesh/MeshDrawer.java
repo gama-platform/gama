@@ -344,9 +344,16 @@ public class MeshDrawer extends ObjectDrawer<MeshObject, OpenGL> {
 	 * @return the min max
 	 */
 	public void getMinMax(final double[] data, final double noData) {
-		final var stats = DoubleStreamEx.of(data).parallel().filter(f -> f != noData).summaryStatistics();
-		minMax[0] = stats.getMin();
-		minMax[1] = stats.getMax();
+		double min = Double.POSITIVE_INFINITY;
+		double max = Double.NEGATIVE_INFINITY;
+		for (final double f : data) {
+			if (f != noData) {
+				if (f < min) { min = f; }
+				if (f > max) { max = f; }
+			}
+		}
+		minMax[0] = min;
+		minMax[1] = max;
 	}
 
 	/**
@@ -437,8 +444,11 @@ public class MeshDrawer extends ObjectDrawer<MeshObject, OpenGL> {
 				double y2 = -(j + 1) * cy;
 				var z = get(data, i, j);
 				if (z == noData) { continue; }
-				vertexBuffer.put(new float[] { (float) x1, (float) y1, (float) z, (float) x2, (float) y1, (float) z,
-						(float) x2, (float) y2, (float) z, (float) x1, (float) y2, (float) z });
+				final float fx1 = (float) x1, fx2 = (float) x2;
+				final float fy1 = (float) y1, fy2 = (float) y2;
+				final float fz = (float) z;
+				vertexBuffer.put(fx1).put(fy1).put(fz).put(fx2).put(fy1).put(fz)
+						.put(fx2).put(fy2).put(fz).put(fx1).put(fy2).put(fz);
 				setColor(z, i, j);
 				setColor(z, i + 1, j);
 				setColor(z, i + 1, j + 1);

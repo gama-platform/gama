@@ -1639,7 +1639,7 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 		if (SHOULD_DRAW_ROTATION_SPHERE) { drawRotation(drawRotation); }
 		setDisplayLighting(previousDisplayLighting);
 		setDisplayWireframe(previousDisplayWireframe);
-		gl.glFinish();
+		gl.glFlush();
 	}
 
 	/**
