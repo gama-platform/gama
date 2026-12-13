@@ -77,6 +77,40 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	/** The agents container. */
 	private final IList<T> agentsContainer;
 
+	/** O(1) identity index map from agent to its slot in {@link #agentsContainer}; guarded by {@link #agentsContainer}. */
+	private final Map<Object, Integer> agentSlots = new java.util.IdentityHashMap<>();
+
+	/** Number of null tombstone slots currently in {@link #agentsContainer}; guarded by {@link #agentsContainer}. */
+	private int tombstoneCount = 0;
+
+	/** Compacts null tombstones out of {@link #agentsContainer} while preserving creation order. Caller must hold monitor. */
+	private void compactTombstones() {
+		if (tombstoneCount == 0) return;
+		int write = 0;
+		final int n = agentsContainer.size();
+		for (int read = 0; read < n; read++) {
+			final T a = agentsContainer.get(read);
+			if (a != null) {
+				if (write != read) {
+					agentsContainer.set(write, a);
+					agentSlots.put(a, write);
+				}
+				write++;
+			}
+		}
+		if (write < n) { agentsContainer.subList(write, n).clear(); }
+		tombstoneCount = 0;
+	}
+
+	/** Rebuilds {@link #agentSlots} after positional insertions/removals. Caller must hold monitor. */
+	private void rebuildAgentSlots() {
+		agentSlots.clear();
+		for (int i = 0, n = agentsContainer.size(); i < n; i++) {
+			final T a = agentsContainer.get(i);
+			if (a != null) { agentSlots.put(a, i); }
+		}
+	}
+
 	/** The mirror management. */
 	private final MirrorPopulationManagement mirrorManagement;
 
@@ -230,23 +264,26 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 		if (number == 0) return GamaListFactory.getEmptyList();
 		final IList<T> list = GamaListFactory.create(getGamlType().getContentType(), number);
 		final IAgentConstructor constr = species.getDescription().getConstructor();
+		final boolean hasInitialValues = initialValues != null && !initialValues.isEmpty();
 		for (int i = 0; i < number; i++) {
 			final T a = (T) constr.createOneAgent(this, currentAgentIndex++);
 			// Try to grab the location earlier
-			if (initialValues != null && !initialValues.isEmpty()) {
+			if (hasInitialValues) {
 				final Map<String, Object> init = initialValues.get(i);
-				final Object val = init.get(SHAPE);
-				final Object loc = init.get(LOCATION);
-				if (val != null) {
-					if (val instanceof IPoint p) {
-						a.setGeometry(GamaShapeFactory.createFrom(p));
-					} else {
-						a.setGeometry((IShape) val);
+				if (init != null && !init.isEmpty()) {
+					final Object val = init.get(SHAPE);
+					final Object loc = init.get(LOCATION);
+					if (val != null) {
+						if (val instanceof IPoint p) {
+							a.setGeometry(GamaShapeFactory.createFrom(p));
+						} else {
+							a.setGeometry((IShape) val);
+						}
+						init.remove(SHAPE);
+					} else if (loc != null) {
+						a.setLocation(scope, (IPoint) loc);
+						init.remove(LOCATION);
 					}
-					init.remove(SHAPE);
-				} else if (loc != null) {
-					a.setLocation(scope, (IPoint) loc);
-					init.remove(LOCATION);
 				}
 			}
 			list.add(a);
@@ -292,23 +329,35 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
+	private static final Object ABSENT_INIT = new Object();
+
 	@SuppressWarnings ("null")
 	public void createVariablesFor(final IScope scope, final List<T> agents,
 			final List<? extends Map<String, Object>> initialValues) throws GamaRuntimeException {
 		if (agents == null || agents.isEmpty()) return;
 		final boolean empty = initialValues == null || initialValues.isEmpty();
-		Map<String, Object> inits;
 		for (int i = 0, n = agents.size(); i < n; i++) {
 			final IAgent a = agents.get(i);
-			inits = empty ? EMPTY_MAP : initialValues.get(i);
-			for (final IVariable var : orderedVars) {
-				final boolean provided = !empty && allowVarInitToBeOverridenByExternalInit(var)
-						&& inits.containsKey(var.getName());
-				var.initializeWith(scope, a, provided ? inits.get(var.getName()) : null, provided);
-			}
-			// Added to fix #3266 -- saves the values of the "extra" attributes found in the files
-			if (!empty) {
-				inits.forEach((name, v) -> { if (!orderedVarNames.contains(name)) { a.setAttribute(name, v); } });
+			final Map<String, Object> inits = empty ? EMPTY_MAP : initialValues.get(i);
+			final boolean agentHasInits = !empty && inits != null && !inits.isEmpty();
+			if (!agentHasInits) {
+				for (final IVariable var : orderedVars) { var.initializeWith(scope, a, null, false); }
+			} else {
+				for (final IVariable var : orderedVars) {
+					if (allowVarInitToBeOverridenByExternalInit(var)) {
+						final Object v = inits.getOrDefault(var.getName(), ABSENT_INIT);
+						if (v != ABSENT_INIT) {
+							var.initializeWith(scope, a, v, true);
+							continue;
+						}
+					}
+					var.initializeWith(scope, a, null, false);
+				}
+				// Added to fix #3266 -- saves the values of the "extra" attributes found in the files
+				for (final Map.Entry<String, Object> entry : inits.entrySet()) {
+					final String name = entry.getKey();
+					if (!orderedVarNames.contains(name)) { a.setAttribute(name, entry.getValue()); }
+				}
 			}
 		}
 	}
@@ -378,6 +427,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public T get(final IScope scope, final Integer index) throws GamaRuntimeException {
 		synchronized (agentsContainer) {
+			if (tombstoneCount > 0) { compactTombstones(); }
 			final int size = agentsContainer.size();
 			if (index < 0 || index >= size) {
 				throw GamaRuntimeException.error("Index " + index + " out of bounds for population '"
@@ -405,12 +455,50 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	public List<T> internalListOfAgents(final boolean makeCopy, final boolean onlyLiving) {
 		if (onlyLiving) {
 			synchronized (agentsContainer) {
-				return Lists.newArrayList(Iterables.filter(agentsContainer, a -> a != null && !a.dead()));
+				final int n = agentsContainer.size();
+				final List<T> result = new ArrayList<>(Math.max(0, n - tombstoneCount));
+				for (int i = 0; i < n; i++) {
+					final T a = agentsContainer.get(i);
+					if (a != null && !a.dead()) { result.add(a); }
+				}
+				return result;
 			}
 		}
-		if (!makeCopy) return agentsContainer;
 		synchronized (agentsContainer) {
+			if (tombstoneCount > 0) { compactTombstones(); }
+			if (!makeCopy) return agentsContainer;
 			return new ArrayList<>(agentsContainer);
+		}
+	}
+
+	@Override
+	public IAgent[] toLivingAgentsArray() {
+		synchronized (agentsContainer) {
+			final int n = agentsContainer.size();
+			final int approx = Math.max(0, n - tombstoneCount);
+			if (approx == 0) return new IAgent[0];
+			final IAgent[] buf = new IAgent[approx];
+			int count = 0;
+			for (int i = 0; i < n; i++) {
+				final T a = agentsContainer.get(i);
+				if (a != null && !a.dead()) { buf[count++] = a; }
+			}
+			return count == buf.length ? buf : java.util.Arrays.copyOf(buf, count);
+		}
+	}
+
+	@Override
+	public boolean contains(final Object o) {
+		synchronized (agentsContainer) {
+			return agentSlots.containsKey(o);
+		}
+	}
+
+	@Override
+	public <A> A[] toArray(final A[] a) {
+		synchronized (agentsContainer) {
+			if (tombstoneCount > 0) { compactTombstones(); }
+			return agentsContainer.toArray(a);
 		}
 	}
 
@@ -418,7 +506,8 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	public int size() {
 		synchronized (agentsContainer) {
 			int count = 0;
-			for (final T agent : agentsContainer) {
+			for (int i = 0, n = agentsContainer.size(); i < n; i++) {
+				final T agent = agentsContainer.get(i);
 				if (agent != null && !agent.dead()) { count++; }
 			}
 			return count;
@@ -428,7 +517,8 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public boolean isEmpty() {
 		synchronized (agentsContainer) {
-			for (final T agent : agentsContainer) {
+			for (int i = 0, n = agentsContainer.size(); i < n; i++) {
+				final T agent = agentsContainer.get(i);
 				if (agent != null && !agent.dead()) return false;
 			}
 			return true;
@@ -442,42 +532,102 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 
 	@Override
 	public boolean add(final T e) {
-		synchronized (agentsContainer) { return agentsContainer.add(e); }
+		synchronized (agentsContainer) {
+			final int idx = agentsContainer.size();
+			agentsContainer.add(e);
+			if (e != null) { agentSlots.put(e, idx); }
+			return true;
+		}
 	}
 
 	@Override
 	public void add(final int index, final T e) {
-		synchronized (agentsContainer) { agentsContainer.add(index, e); }
+		synchronized (agentsContainer) {
+			if (tombstoneCount > 0) { compactTombstones(); }
+			agentsContainer.add(index, e);
+			rebuildAgentSlots();
+		}
 	}
 
 	@Override
 	public boolean addAll(final Collection<? extends T> c) {
-		synchronized (agentsContainer) { return agentsContainer.addAll(c); }
+		synchronized (agentsContainer) {
+			int idx = agentsContainer.size();
+			final boolean changed = agentsContainer.addAll(c);
+			if (changed) {
+				for (int i = idx, n = agentsContainer.size(); i < n; i++) {
+					final T a = agentsContainer.get(i);
+					if (a != null) { agentSlots.put(a, i); }
+				}
+			}
+			return changed;
+		}
 	}
 
 	@Override
 	public boolean addAll(final int index, final Collection<? extends T> c) {
-		synchronized (agentsContainer) { return agentsContainer.addAll(index, c); }
+		synchronized (agentsContainer) {
+			if (tombstoneCount > 0) { compactTombstones(); }
+			final boolean changed = agentsContainer.addAll(index, c);
+			if (changed) { rebuildAgentSlots(); }
+			return changed;
+		}
 	}
 
 	@Override
 	public boolean remove(final Object o) {
-		synchronized (agentsContainer) { return agentsContainer.remove(o); }
+		synchronized (agentsContainer) {
+			final Integer slot = agentSlots.remove(o);
+			if (slot != null) {
+				final int idx = slot;
+				final int last = agentsContainer.size() - 1;
+				if (idx == last) {
+					agentsContainer.remove(last);
+				} else if (idx >= 0 && idx < last && agentsContainer.get(idx) == o) {
+					agentsContainer.set(idx, null);
+					tombstoneCount++;
+					if (tombstoneCount > 64 && tombstoneCount * 2 >= agentsContainer.size()) { compactTombstones(); }
+				}
+				return true;
+			}
+			final boolean removed = agentsContainer.remove(o);
+			if (removed) { rebuildAgentSlots(); }
+			return removed;
+		}
 	}
 
 	@Override
 	public T remove(final int index) {
-		synchronized (agentsContainer) { return agentsContainer.remove(index); }
+		synchronized (agentsContainer) {
+			if (tombstoneCount > 0) { compactTombstones(); }
+			final T removed = agentsContainer.remove(index);
+			rebuildAgentSlots();
+			return removed;
+		}
 	}
 
 	@Override
 	public boolean removeAll(final Collection<?> c) {
-		synchronized (agentsContainer) { return agentsContainer.removeAll(c); }
+		synchronized (agentsContainer) {
+			final boolean changed = agentsContainer.removeAll(c);
+			if (changed) {
+				compactTombstones();
+				rebuildAgentSlots();
+			}
+			return changed;
+		}
 	}
 
 	@Override
 	public boolean retainAll(final Collection<?> c) {
-		synchronized (agentsContainer) { return agentsContainer.retainAll(c); }
+		synchronized (agentsContainer) {
+			final boolean changed = agentsContainer.retainAll(c);
+			if (changed) {
+				compactTombstones();
+				rebuildAgentSlots();
+			}
+			return changed;
+		}
 	}
 
 	@Override

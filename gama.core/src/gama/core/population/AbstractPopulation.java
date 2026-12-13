@@ -263,7 +263,7 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 
 	@Override
 	public IContainer<?, ? extends IAgent> getAgents(final IScope scope) {
-		return GamaListFactory.create(scope, getGamlType().getContentType(), internalListOfAgents(false, true));
+		return GamaListFactory.wrap(getGamlType().getContentType(), internalListOfAgents(false, true));
 	}
 
 	@Override
