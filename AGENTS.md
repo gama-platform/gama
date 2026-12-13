@@ -14,6 +14,9 @@ guidance on runtime errors and warnings.
   existing non-UI checks where appropriate; leave UI testing to the user.
 - Write code, identifiers, comments and documentation in English. Reply in the
   user's language.
+- When changing behavior, add or update a short comment near the change if the
+  reason is not evident from the code. Explain the constraint, edge case, or
+  compatibility rule the change addresses, not what the code already says.
 
 ## Repository map
 
