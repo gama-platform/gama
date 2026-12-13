@@ -201,7 +201,7 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	 * @return evaluated {@link Arguments}, or {@code null} when this action accepts no arguments
 	 */
 	public Arguments getRuntimeArgs(final IScope scope) {
-		if (parameters == null || parameters.isEmpty()) return null;
+		if (parameters == null) return null;
 		return parameters.evaluateAgainst(scope);
 	}
 

@@ -96,20 +96,9 @@ public class AbstractStatementSequenceWithArgs extends AbstractStatementSequence
 	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
 		final Invocation invocation = scope.takeInvocation(this);
-		final Arguments callerArgs = invocation == null ? null : invocation.args();
-		final gama.api.kernel.object.IObject caller = invocation == null ? null : invocation.caller();
-		stackCallArguments(scope, callerArgs, caller);
+		final Arguments args = actualArgs(invocation == null ? null : invocation.args());
+		scope.stackArguments(args, invocation == null ? null : invocation.caller());
 		return super.privateExecuteIn(scope);
-	}
-
-	/**
-	 * Stacks the arguments for one call onto the current execution context. Subclasses with formal defaults can
-	 * override this to push caller arguments and missing defaults without allocating a merged {@link Arguments} copy.
-	 */
-	protected void stackCallArguments(final IScope scope, final Arguments callerArgs,
-			final gama.api.kernel.object.IObject caller) {
-		final Arguments args = actualArgs(callerArgs);
-		scope.stackArguments(args, caller);
 	}
 
 	/**
