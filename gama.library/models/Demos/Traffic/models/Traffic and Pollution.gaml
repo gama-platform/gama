@@ -88,7 +88,7 @@ species people skills: [moving] {
 		} }
 
 	aspect default {
-		// TODO GAMA 2026-06 Correction to the headings -- needs to be verified
+		// TODO GAMA 2026-12 Correction to the headings -- needs to be verified
 		draw rectangle(4,10) rotate: (heading+90) color:( #dodgerblue) depth: 3;
 		draw rectangle(4, 6) rotate: (heading+90) color:( #dodgerblue) depth: 4;
 	} }
