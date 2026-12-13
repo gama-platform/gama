@@ -127,12 +127,19 @@ public class OperatorProcessor extends ElementProcessor<operator> {
 	 */
 	private void buildHelperCall(final StringBuilder sb, final boolean hasScope, final boolean isStatic,
 			final String[] classes, final String methodCall) {
-		final boolean unary = classes.length == 1;
-		final boolean binary = classes.length == 2;
+		final int arity = classes.length;
+		final boolean direct = arity >= 1 && arity <= 4;
 		sb.append(',');
-		if (unary || binary) {
-			sb.append("(gama.api.additions.IGamaGetter.").append(unary ? "Unary" : "Binary")
-					.append(")(s,o0").append(binary ? ",o1" : "").append(")->");
+		if (direct) {
+			final String iface = switch (arity) {
+				case 1 -> "Unary";
+				case 2 -> "Binary";
+				case 3 -> "Ternary";
+				default -> "Quaternary";
+			};
+			sb.append("(gama.api.additions.IGamaGetter.").append(iface).append(")(s");
+			for (int i = 0; i < arity; i++) { sb.append(",o").append(i); }
+			sb.append(")->");
 		} else {
 			sb.append("(s,o)->");
 		}
@@ -142,13 +149,13 @@ public class OperatorProcessor extends ElementProcessor<operator> {
 			sb.append(methodCall).append('(').append(firstArg);
 		} else {
 			final String methodName = extractMethod(methodCall, false);
-			sb.append("((").append(classes[0]).append(')').append(unary || binary ? "o0" : "o[0]")
+			sb.append("((").append(classes[0]).append(')').append(direct ? "o0" : "o[0]")
 					.append(").").append(methodName).append('(').append(firstArg);
 		}
 		if (start < classes.length) {
 			if (hasScope) { sb.append(','); }
 			for (int i = start; i < classes.length; i++) {
-				param(sb, classes[i], unary || binary ? "o" + i : "o[" + i + "]");
+				param(sb, classes[i], direct ? "o" + i : "o[" + i + "]");
 				sb.append(i != classes.length - 1 ? "," : "");
 			}
 		}
