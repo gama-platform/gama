@@ -1431,14 +1431,6 @@ public class GamaPreferences {
 						.among(BufferingUtils.BUFFERING_STRATEGIES.stream().toList())
 						.in(External.NAME, External.FILE_IO).inPlayer(false);
 
-		/**
-		 * Super-advanced GAML-only control. Enables reuse of short-lived runtime objects, which may reduce allocation
-		 * and garbage-collection pressure but can retain memory and expose object-reset bugs.
-		 */
-		public static final Pref<Boolean> USE_POOLING =
-				create("pref_use_pooling", "Use object pooling (experimental)", false, IType.BOOL, true)
-						.in(NAME, UNSAFE).inPlayer(false).hidden();
-
 	}
 
 	/**

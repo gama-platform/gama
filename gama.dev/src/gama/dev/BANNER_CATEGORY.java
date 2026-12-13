@@ -40,8 +40,6 @@ public enum BANNER_CATEGORY {
 	TESTS,
 
 	/** The geotls. */
-	GEOTLS,
-	/** The pool. */
-	POOL;
+	GEOTLS;
 
 }

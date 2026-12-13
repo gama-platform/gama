@@ -430,9 +430,8 @@ public abstract class AbstractTopology implements ITopology {
 			final int number) {
 		// insertAgents(scope, filter);
 		if (!isTorus()) {
-			try (ICollector<IAgent> alreadyChosen = Collector.getList()) {
-				return getSpatialIndex().firstAtDistance(scope, source, 0, filter, number, alreadyChosen);
-			}
+			ICollector<IAgent> alreadyChosen = Collector.getList();
+			return getSpatialIndex().firstAtDistance(scope, source, 0, filter, number, alreadyChosen);
 		}
 		final Geometry g0 = returnToroidalGeom(source.getGeometry());
 		final Map<Geometry, IAgent> agents = getTororoidalAgents(source, scope, filter);
@@ -554,17 +553,16 @@ public abstract class AbstractTopology implements ITopology {
 		// FOR TORUS ENVIRONMENTS ONLY
 
 		final Geometry g0 = returnToroidalGeom(source.getGeometry());
-		try (ICollector<IAgent> agents = Collector.getOrderedSet()) {
-			final Map<Geometry, IAgent> agentsMap = getTororoidalAgents(source, scope, filter);
-			final IAgent sourceAgent = source.getAgent();
-			for (final Geometry g1 : agentsMap.keySet()) {
-				final IAgent ag = agentsMap.get(g1);
-				if (sourceAgent != null && ag == sourceAgent) { continue; }
-				final double dist = g0.distance(g1);
-				if (dist <= distance) { agents.add(ag); }
-			}
-			return agents.items();
+		ICollector<IAgent> agents = Collector.getOrderedSet();
+		final Map<Geometry, IAgent> agentsMap = getTororoidalAgents(source, scope, filter);
+		final IAgent sourceAgent = source.getAgent();
+		for (final Geometry g1 : agentsMap.keySet()) {
+			final IAgent ag = agentsMap.get(g1);
+			if (sourceAgent != null && ag == sourceAgent) { continue; }
+			final double dist = g0.distance(g1);
+			if (dist <= distance) { agents.add(ag); }
 		}
+		return agents.items();
 
 	}
 
@@ -621,37 +619,32 @@ public abstract class AbstractTopology implements ITopology {
 		// insertAgents(scope, f);
 		if (!isTorus()) {
 			final IEnvelope envelope = source.getEnvelope();
-			try {
-				final Collection<IAgent> shapes = getSpatialIndex().allInEnvelope(scope, source, envelope, f, covered);
-				final PreparedGeometry pg = pgFact.create(source.getInnerGeometry());
-				shapes.removeIf(each -> {
-					if (each.dead()) return true;
-					final Geometry geom = each.getInnerGeometry();
-					return !accept(pg, geom, relation);
-				});
-				return shapes;
-			} finally {
-				envelope.dispose();
-			}
+			final Collection<IAgent> shapes = getSpatialIndex().allInEnvelope(scope, source, envelope, f, covered);
+			final PreparedGeometry pg = pgFact.create(source.getInnerGeometry());
+			shapes.removeIf(each -> {
+				if (each.dead()) return true;
+				final Geometry geom = each.getInnerGeometry();
+				return !accept(pg, geom, relation);
+			});
+			return shapes;
 		}
-		try (final ICollector<IAgent> result = Collector.getOrderedSet()) {
+		final ICollector<IAgent> result = Collector.getOrderedSet();
 
-			for (final IShape sourceSub : source.getGeometries()) {
-				final Geometry sourceTo = returnToroidalGeom(sourceSub);
-				final PreparedGeometry pg = pgFact.create(sourceTo);
-				final Map<Geometry, IAgent> agentsMap = getTororoidalAgents(source, scope, f);
-				for (final Geometry sh : agentsMap.keySet()) {
-					final IAgent ag = agentsMap.get(sh);
-					if (ag != null && !ag.dead()) {
-						if (source.getAgent() != null && ag == source.getAgent()) { continue; }
-						final Geometry geom = ag.getInnerGeometry();
+		for (final IShape sourceSub : source.getGeometries()) {
+			final Geometry sourceTo = returnToroidalGeom(sourceSub);
+			final PreparedGeometry pg = pgFact.create(sourceTo);
+			final Map<Geometry, IAgent> agentsMap = getTororoidalAgents(source, scope, f);
+			for (final Geometry sh : agentsMap.keySet()) {
+				final IAgent ag = agentsMap.get(sh);
+				if (ag != null && !ag.dead()) {
+					if (source.getAgent() != null && ag == source.getAgent()) { continue; }
+					final Geometry geom = ag.getInnerGeometry();
 
-						if (accept(pg, geom, relation)) { result.add(ag); }
-					}
+					if (accept(pg, geom, relation)) { result.add(ag); }
 				}
 			}
-			return result.items();
 		}
+		return result.items();
 	}
 
 	@Override

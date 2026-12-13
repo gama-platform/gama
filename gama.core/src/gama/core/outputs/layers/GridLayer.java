@@ -106,10 +106,9 @@ public class GridLayer extends AbstractLayer {
 
 	@Override
 	public Set<IAgent> collectAgentsAt(final int x, final int y, final IDisplaySurface g) {
-		try (Collector.AsOrderedSet<IAgent> result = Collector.getOrderedSet()) {
-			result.add(getData().getGrid().getAgentAt(getModelCoordinatesFrom(x, y, g)));
-			return result.items();
-		}
+		Collector.AsOrderedSet<IAgent> result = Collector.getOrderedSet();
+		result.add(getData().getGrid().getAgentAt(getModelCoordinatesFrom(x, y, g)));
+		return result.items();
 	}
 
 	@Override

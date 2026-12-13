@@ -24,7 +24,6 @@ import com.google.common.collect.Sets;
 import gama.api.gaml.types.Types;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
-import gama.api.utils.PoolUtils;
 import gama.api.utils.random.IRandom;
 
 /**
@@ -63,18 +62,6 @@ public abstract class Collector<E, C extends Collection<E>> implements ICollecto
 	 * @return the ordered set
 	 */
 	public static final <T> Collector.AsOrderedSet<T> getOrderedSet() { return new AsOrderedSet<>(); }
-
-	/**
-	 * Release.
-	 *
-	 * @param <T>
-	 *            the generic type
-	 * @param coll
-	 *            the coll
-	 */
-	public static final <T> void release(final ICollector<T> coll) {
-		if (coll != null) { coll.clear(); }
-	}
 
 	@SuppressWarnings ("unchecked")
 	@Override
@@ -329,13 +316,5 @@ public abstract class Collector<E, C extends Collection<E>> implements ICollecto
 	@Override
 	public void clear() {
 		collect = null;
-	}
-
-	/**
-	 * Close.
-	 */
-	@Override
-	public void close() {
-		if (PoolUtils.POOL) { Collector.release(this); }
 	}
 }

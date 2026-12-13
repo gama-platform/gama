@@ -704,15 +704,14 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 	@Override
 	public IList<IShape> getVertexList() {
 		if (graph == null) {
-			try (final Collector.AsList<IShape> vertices = Collector.getList()) {
-				IShape g = null;
-				for (final Object ed : getEdgeList()) {
-					g = (IShape) ed;
-					vertices.add(GeometryUtils.getFirstPointOf(g));
-				}
-				if (g != null) { vertices.add(GeometryUtils.getLastPointOf(g)); }
-				return vertices.items();
+			final Collector.AsList<IShape> vertices = Collector.getList();
+			IShape g = null;
+			for (final Object ed : getEdgeList()) {
+				g = (IShape) ed;
+				vertices.add(GeometryUtils.getFirstPointOf(g));
 			}
+			if (g != null) { vertices.add(GeometryUtils.getLastPointOf(g)); }
+			return vertices.items();
 		}
 		return getPathVertexList();
 	}
@@ -724,17 +723,16 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 	 */
 	public IList<IShape> getPathVertexList() {
 		final Graph<IShape, IShape> g = getGraph();
-		try (final Collector.AsList<IShape> list = Collector.getList()) {
-			IShape v = getStartVertex();
-			list.add(v);
-			IShape vPrev = null;
-			for (final IShape e : getEdgeList()) {
-				vPrev = v;
-				v = getOppositeVertex(g, e, v);
-				if (!v.equals(vPrev)) { list.add(v); }
-			}
-			return list.items();
+		final Collector.AsList<IShape> list = Collector.getList();
+		IShape v = getStartVertex();
+		list.add(v);
+		IShape vPrev = null;
+		for (final IShape e : getEdgeList()) {
+			vPrev = v;
+			v = getOppositeVertex(g, e, v);
+			if (!v.equals(vPrev)) { list.add(v); }
 		}
+		return list.items();
 	}
 
 	/**

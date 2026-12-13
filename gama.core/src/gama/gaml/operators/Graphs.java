@@ -335,14 +335,13 @@ public class Graphs {
 
 				return nb == 2;
 			}
-			try (ICollector<IPoint> cp = Collector.getSet()) {
-				final IPoint[] lp1 = GeometryUtils.getPointsOf(p1);
-				for (final IPoint pt : GeometryUtils.getPointsOf(p2)) {
-					if (ArrayUtils.contains(lp1, pt)) { cp.add(pt); }
-				}
-
-				return cp.size() == 2;
+			ICollector<IPoint> cp = Collector.getSet();
+			final IPoint[] lp1 = GeometryUtils.getPointsOf(p1);
+			for (final IPoint pt : GeometryUtils.getPointsOf(p2)) {
+				if (ArrayUtils.contains(lp1, pt)) { cp.add(pt); }
 			}
+
+			return cp.size() == 2;
 		}
 
 		/**

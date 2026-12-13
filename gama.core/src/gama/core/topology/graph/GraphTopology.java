@@ -105,35 +105,30 @@ public class GraphTopology extends AbstractTopology {
 		final IAgentFilter filter = In.edgesOf(getPlaces());
 		final IEnvelope bounds = GamaEnvelopeFactory.of(endpoint);
 		final IEnvelope world = scope.getSimulation().getEnvelope();
-		try {
-			final double maxRadius = Math.max(
-					Math.max(Math.abs(world.getMaxX() - bounds.getMinX()),
-							Math.abs(world.getMinX() - bounds.getMaxX())),
-					Math.max(Math.abs(world.getMaxY() - bounds.getMinY()),
-							Math.abs(world.getMinY() - bounds.getMaxY())));
-			if (Double.isFinite(maxRadius) && !bounds.isNull()) {
-				double radius = 0;
-				while (true) {
-					final Collection<IAgent> candidates =
-							pathEdgesInEnvelope(scope, endpoint, index, filter, bounds, radius);
-					if (!candidates.isEmpty()) {
-						final List<IShape> nearest = closestPathEdges(endpoint, candidates);
-						if (nearest.isEmpty()) { break; }
-						final double distance = endpoint.euclidianDistanceTo(nearest.getFirst());
-						// A nonempty square need not contain the nearest edge: complete the search to this upper bound.
-						if (distance <= radius) return nearest;
-						if (!Double.isFinite(distance)) { break; }
-						return closestPathEdges(endpoint,
-								pathEdgesInEnvelope(scope, endpoint, index, filter, bounds, distance));
-					}
-					if (radius >= maxRadius) { break; }
-					radius = radius == 0 ? maxRadius / 1024 : Math.min(maxRadius, radius * 2);
-					if (radius == 0) { break; }
+		final double maxRadius = Math.max(
+				Math.max(Math.abs(world.getMaxX() - bounds.getMinX()),
+						Math.abs(world.getMinX() - bounds.getMaxX())),
+				Math.max(Math.abs(world.getMaxY() - bounds.getMinY()),
+						Math.abs(world.getMinY() - bounds.getMaxY())));
+		if (Double.isFinite(maxRadius) && !bounds.isNull()) {
+			double radius = 0;
+			while (true) {
+				final Collection<IAgent> candidates =
+						pathEdgesInEnvelope(scope, endpoint, index, filter, bounds, radius);
+				if (!candidates.isEmpty()) {
+					final List<IShape> nearest = closestPathEdges(endpoint, candidates);
+					if (nearest.isEmpty()) { break; }
+					final double distance = endpoint.euclidianDistanceTo(nearest.getFirst());
+					// A nonempty square need not contain the nearest edge: complete the search to this upper bound.
+					if (distance <= radius) return nearest;
+					if (!Double.isFinite(distance)) { break; }
+					return closestPathEdges(endpoint,
+							pathEdgesInEnvelope(scope, endpoint, index, filter, bounds, distance));
 				}
+				if (radius >= maxRadius) { break; }
+				radius = radius == 0 ? maxRadius / 1024 : Math.min(maxRadius, radius * 2);
+				if (radius == 0) { break; }
 			}
-		} finally {
-			bounds.dispose();
-			world.dispose();
 		}
 		// Graphs whose edges are not available in the simulation index still use exhaustive attachment lookup.
 		return closestPathEdges(endpoint, getPlaces().edgeSet());
@@ -162,11 +157,7 @@ public class GraphTopology extends AbstractTopology {
 		final IEnvelope search = GamaEnvelopeFactory.of(Math.nextDown(bounds.getMinX() - radius),
 				Math.nextUp(bounds.getMaxX() + radius), Math.nextDown(bounds.getMinY() - radius),
 				Math.nextUp(bounds.getMaxY() + radius), -Double.MAX_VALUE, Double.MAX_VALUE);
-		try {
-			return index.allInEnvelope(scope, endpoint, search, filter, false, false);
-		} finally {
-			search.dispose();
-		}
+		return index.allInEnvelope(scope, endpoint, search, filter, false, false);
 	}
 
 	/**
@@ -1164,74 +1155,73 @@ public class GraphTopology extends AbstractTopology {
 		final ISpatialGraph graph = this.getPlaces();
 		boolean searchEdges = false;
 		boolean searchVertices = false;
-		try (ICollector<IAgent> agents = Collector.getOrderedSet()) {
-			IShape realS = null;
-			IShape tcr = null;
-			if (graph.containsEdge(source)) {
-				realS = source;
+		ICollector<IAgent> agents = Collector.getOrderedSet();
+		IShape realS = null;
+		IShape tcr = null;
+		if (graph.containsEdge(source)) {
+			realS = source;
+		} else {
+			double minDist = Double.POSITIVE_INFINITY;
+			for (final IShape e : graph.getEdges()) {
+				final double d = e.euclidianDistanceTo(source);
+				if (d < minDist) {
+					minDist = d;
+					tcr = e;
+				}
+			}
+			if (source.euclidianDistanceTo(graph.getEdgeSource(tcr)) < source
+					.euclidianDistanceTo(graph.getEdgeTarget(tcr))) {
+				realS = graph.getEdgeSource(tcr);
 			} else {
-				double minDist = Double.POSITIVE_INFINITY;
-				for (final IShape e : graph.getEdges()) {
-					final double d = e.euclidianDistanceTo(source);
-					if (d < minDist) {
-						minDist = d;
-						tcr = e;
-					}
-				}
-				if (source.euclidianDistanceTo(graph.getEdgeSource(tcr)) < source
-						.euclidianDistanceTo(graph.getEdgeTarget(tcr))) {
-					realS = graph.getEdgeSource(tcr);
-				} else {
-					realS = graph.getEdgeTarget(tcr);
-				}
+				realS = graph.getEdgeTarget(tcr);
 			}
-			if (filter.getSpecies() != null) {
-				searchEdges = filter.getSpecies() == graph.getEdgeSpecies();
-				searchVertices = filter.getSpecies() == graph.getVertexSpecies();
-			}
-			if (searchEdges) {
-				final Set<IShape> edgs = getNeighborsOfRec(scope, realS, true, distance, graph, new LinkedHashSet<>());
-				for (final IShape ed : edgs) { agents.add(ed.getAgent()); }
-				return agents.items();
-			}
-			if (searchVertices) {
-				final Set<IShape> nds = getNeighborsOfRec(scope, realS, false, distance, graph, new LinkedHashSet<>());
-				for (final IShape nd : nds) { agents.add(nd.getAgent()); }
-				return agents.items();
-			}
-			IContainer agentsTotest = null;
-			if (filter.getSpecies() != null) {
-				agentsTotest = filter.getSpecies().getAgents(scope);
-			} else {
-				agentsTotest = scope.getSimulation().getAgents(scope);
-			}
-			final Set<IShape> edges = getNeighborsOfRec(scope, realS, true, distance, graph, new LinkedHashSet<>());
-			for (final Object ob : agentsTotest.iterable(scope)) {
-				final IShape ag = (IShape) ob;
-				if (filter.accept(scope, source, ag)) {
-					IShape rd = null;
-					if (graph.containsEdge(ag)) {
-						rd = ag;
-					} else {
-						double minDist = Double.POSITIVE_INFINITY;
-						for (final IShape e : graph.getEdges()) {
-							final double d = e.euclidianDistanceTo(ag);
-							if (d < minDist) {
-								minDist = d;
-								rd = e;
-							}
-						}
-					}
-
-					if (edges.contains(rd) && this.distanceBetween(scope, source, ag) <= distance) {
-						agents.add(ag.getAgent());
-					}
-
-				}
-			}
-
+		}
+		if (filter.getSpecies() != null) {
+			searchEdges = filter.getSpecies() == graph.getEdgeSpecies();
+			searchVertices = filter.getSpecies() == graph.getVertexSpecies();
+		}
+		if (searchEdges) {
+			final Set<IShape> edgs = getNeighborsOfRec(scope, realS, true, distance, graph, new LinkedHashSet<>());
+			for (final IShape ed : edgs) { agents.add(ed.getAgent()); }
 			return agents.items();
 		}
+		if (searchVertices) {
+			final Set<IShape> nds = getNeighborsOfRec(scope, realS, false, distance, graph, new LinkedHashSet<>());
+			for (final IShape nd : nds) { agents.add(nd.getAgent()); }
+			return agents.items();
+		}
+		IContainer agentsTotest = null;
+		if (filter.getSpecies() != null) {
+			agentsTotest = filter.getSpecies().getAgents(scope);
+		} else {
+			agentsTotest = scope.getSimulation().getAgents(scope);
+		}
+		final Set<IShape> edges = getNeighborsOfRec(scope, realS, true, distance, graph, new LinkedHashSet<>());
+		for (final Object ob : agentsTotest.iterable(scope)) {
+			final IShape ag = (IShape) ob;
+			if (filter.accept(scope, source, ag)) {
+				IShape rd = null;
+				if (graph.containsEdge(ag)) {
+					rd = ag;
+				} else {
+					double minDist = Double.POSITIVE_INFINITY;
+					for (final IShape e : graph.getEdges()) {
+						final double d = e.euclidianDistanceTo(ag);
+						if (d < minDist) {
+							minDist = d;
+							rd = e;
+						}
+					}
+				}
+
+				if (edges.contains(rd) && this.distanceBetween(scope, source, ag) <= distance) {
+					agents.add(ag.getAgent());
+				}
+
+			}
+		}
+
+		return agents.items();
 
 	}
 
@@ -1256,28 +1246,27 @@ public class GraphTopology extends AbstractTopology {
 	 */
 	public Set<IShape> getNeighborsOfRec(final IScope scope, final IShape currentSource, final boolean edge,
 			final double currentDist, final ISpatialGraph graph, final Set<IShape> alr) throws GamaRuntimeException {
-		try (Collector.AsOrderedSet<IShape> edges = Collector.getOrderedSet()) {
-			final Set<IShape> eds =
-					graph.isDirected() ? graph.outgoingEdgesOf(currentSource) : graph.edgesOf(currentSource);
-			if (!edge) { edges.add(currentSource.getAgent()); }
-			for (final IShape ed : eds) {
-				if (alr.contains(ed)) { continue; }
-				alr.add(ed);
-				final double dist = getPlaces().getEdgeWeight(ed);
-				if (edge) { edges.add(ed); }
-				if (currentDist - dist > 0) {
-					IShape nextNode = null;
-					if (graph.isDirected()) {
-						nextNode = graph.getEdgeTarget(ed);
-					} else {
-						nextNode = currentSource == graph.getEdgeTarget(ed) ? graph.getEdgeSource(ed)
-								: graph.getEdgeTarget(ed);
-					}
-					edges.addAll(getNeighborsOfRec(scope, nextNode, edge, currentDist - dist, graph, alr));
+		Collector.AsOrderedSet<IShape> edges = Collector.getOrderedSet();
+		final Set<IShape> eds =
+				graph.isDirected() ? graph.outgoingEdgesOf(currentSource) : graph.edgesOf(currentSource);
+		if (!edge) { edges.add(currentSource.getAgent()); }
+		for (final IShape ed : eds) {
+			if (alr.contains(ed)) { continue; }
+			alr.add(ed);
+			final double dist = getPlaces().getEdgeWeight(ed);
+			if (edge) { edges.add(ed); }
+			if (currentDist - dist > 0) {
+				IShape nextNode = null;
+				if (graph.isDirected()) {
+					nextNode = graph.getEdgeTarget(ed);
+				} else {
+					nextNode = currentSource == graph.getEdgeTarget(ed) ? graph.getEdgeSource(ed)
+							: graph.getEdgeTarget(ed);
 				}
+				edges.addAll(getNeighborsOfRec(scope, nextNode, edge, currentDist - dist, graph, alr));
 			}
-			return edges.items();
 		}
+		return edges.items();
 	}
 
 	@Override

@@ -13,8 +13,6 @@ package gama.api.utils.geometry;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 
-import gama.api.utils.interfaces.IDisposable;
-
 /**
  * The Interface IIntersectable.
  *
@@ -22,7 +20,7 @@ import gama.api.utils.interfaces.IDisposable;
  * Defines the ability of a geometry or spatial object to test intersection with envelopes and coordinates.
  * </p>
  */
-public interface IIntersectable extends IDisposable {
+public interface IIntersectable {
 
 	/**
 	 * Tests intersection in full 3D (X, Y and Z are all considered).

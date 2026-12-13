@@ -147,29 +147,27 @@ public class AStar<V, E> {
 	 * @return the i list
 	 */
 	public IList<E> buildPath(final ASNode target) {
-		try (final Collector.AsList<E> path = Collector.getList();
+		final Collector.AsList<E> path = Collector.getList();
+		final Collector.AsList<ASNode> thePath = Collector.getList();
+		ASNode node = target;
 
-				final Collector.AsList<ASNode> thePath = Collector.getList();) {
-			ASNode node = target;
-
-			while (node != null) {
-				thePath.add(node);
-				node = node.parent;
-			}
-
-			final int n = thePath.size();
-
-			if (n > 1) {
-				ASNode follow = thePath.items().get(n - 2);
-				path.add(follow.edge);
-				for (int i = n - 3; i >= 0; i--) {
-					follow = thePath.items().get(i);
-					path.add(follow.edge);
-				}
-			}
-
-			return path.items();
+		while (node != null) {
+			thePath.add(node);
+			node = node.parent;
 		}
+
+		final int n = thePath.size();
+
+		if (n > 1) {
+			ASNode follow = thePath.items().get(n - 2);
+			path.add(follow.edge);
+			for (int i = n - 3; i >= 0; i--) {
+				follow = thePath.items().get(i);
+				path.add(follow.edge);
+			}
+		}
+
+		return path.items();
 	}
 
 	/**

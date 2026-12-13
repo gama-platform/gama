@@ -1552,14 +1552,13 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 	 */
 	@Override
 	public IContainer<?, GraphObjectToAdd> buildValues(final IScope scope, final IContainer objects) {
-		try (final Collector.AsList list = Collector.getList()) {
-			if (!(objects instanceof gama.core.util.graph.NodesToAdd)) {
-				for (final Object o : objects.iterable(scope)) { list.add(buildValue(scope, o)); }
-			} else {
-				for (final Object o : objects.iterable(scope)) { list.add(buildValue(scope, new NodeToAdd(o, 0d))); }
-			}
-			return list.items();
+		final Collector.AsList list = Collector.getList();
+		if (!(objects instanceof gama.core.util.graph.NodesToAdd)) {
+			for (final Object o : objects.iterable(scope)) { list.add(buildValue(scope, o)); }
+		} else {
+			for (final Object o : objects.iterable(scope)) { list.add(buildValue(scope, new NodeToAdd(o, 0d))); }
 		}
+		return list.items();
 	}
 
 	/**

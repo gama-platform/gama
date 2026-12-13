@@ -247,26 +247,25 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 		// cmd = new ClassicalLVEquations(getDescription()).LV(vars, params);
 		// }
 		// }
-		try (final Collector.AsList<ISymbol> others = Collector.getList()) {
-			for (final ISymbol s : cmd) {
-				if (s instanceof SingleEquationStatement s2) {
-					s2.establishVar();
-					for (int i = 0; i < s2.getVars().size(); i++) {
-						final IExpression v = s2.getVar(i);
-						if (s2.getOrder() > 0) {
-							final IPair p1 = GamaPairFactory.createWith(null, s2, Types.AGENT, Types.NO_TYPE);
-							equations.put(equations.size(), p1);
-							final IPair p2 = GamaPairFactory.createWith(null, v, Types.AGENT, Types.NO_TYPE);
-							variables_diff.put(variables_diff.size(), p2);
-						}
+		final Collector.AsList<ISymbol> others = Collector.getList();
+		for (final ISymbol s : cmd) {
+			if (s instanceof SingleEquationStatement s2) {
+				s2.establishVar();
+				for (int i = 0; i < s2.getVars().size(); i++) {
+					final IExpression v = s2.getVar(i);
+					if (s2.getOrder() > 0) {
+						final IPair p1 = GamaPairFactory.createWith(null, s2, Types.AGENT, Types.NO_TYPE);
+						equations.put(equations.size(), p1);
+						final IPair p2 = GamaPairFactory.createWith(null, v, Types.AGENT, Types.NO_TYPE);
+						variables_diff.put(variables_diff.size(), p2);
 					}
-					variable_time = s2.getVarTime();
-				} else {
-					others.add(s);
 				}
+				variable_time = s2.getVarTime();
+			} else {
+				others.add(s);
 			}
-			super.setChildren(others.items());
 		}
+		super.setChildren(others.items());
 	}
 
 	// static {

@@ -139,12 +139,8 @@ public class ShapeDrawer implements IDrawDelegate {
 		// Early visibility culling: skip all transform work for shapes outside the visible region
 		if (GamaPreferences.Displays.DISPLAY_ONLY_VISIBLE.getValue() && !scope.getExperiment().isHeadless()) {
 			final IEnvelope e = shape.getEnvelope();
-			try {
 				final IEnvelope visible = scope.getGraphics().getVisibleRegion();
 				if (visible != null && !visible.intersects(e)) return null;
-			} finally {
-				e.dispose();
-			}
 		}
 
 		if (scope.getGraphics().supportsGeometryCommands()) {

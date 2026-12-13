@@ -34,7 +34,6 @@
  * 
  * <h3>Collections and Data Structures:</h3>
  * <ul>
- *   <li>{@link gama.api.utils.PoolUtils} - Object pooling utilities</li>
  *   <li>{@link gama.api.utils.AttributeHolder} - Holder for named attributes</li>
  * </ul>
  * 
@@ -84,16 +83,6 @@
  * Benchmark.beginSection("my_operation");
  * // ... code to benchmark
  * Benchmark.endSection("my_operation");
- * }</pre>
- * 
- * <h3>Using Object Pools:</h3>
- * <pre>{@code
- * Object obj = PoolUtils.getPool().get();
- * try {
- *     // Use object
- * } finally {
- *     PoolUtils.getPool().release(obj);
- * }
  * }</pre>
  * 
  * @author Alexis Drogoul

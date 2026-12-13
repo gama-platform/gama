@@ -239,13 +239,15 @@ public class GamaField extends GamaFloatMatrix implements IField {
 
 	@Override
 	public void getValuesInto(final IScope scope, final String varName, final double minValue, final double[] input) {
-		System.arraycopy(matrix, 0, input, 0, input.length);
-		for (int i = 0; i < input.length; i++) { if (input[i] < minValue) { input[i] = 0; } }
+		// Copy only up to the field's own size so callers may pass a larger reusable scratch buffer.
+		final int length = Math.min(matrix.length, input.length);
+		System.arraycopy(matrix, 0, input, 0, length);
+		for (int i = 0; i < length; i++) { if (input[i] < minValue) { input[i] = 0; } }
 	}
 
 	@Override
 	public void getValuesInto(final IScope scope, final String varName, final double[] input) {
-		System.arraycopy(matrix, 0, input, 0, input.length);
+		System.arraycopy(matrix, 0, input, 0, Math.min(matrix.length, input.length));
 	}
 
 	/**

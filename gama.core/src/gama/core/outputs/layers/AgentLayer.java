@@ -197,17 +197,16 @@ public class AgentLayer extends AbstractLayer {
 
 	@Override
 	public Set<IAgent> collectAgentsAt(final int x, final int y, final IDisplaySurface g) {
-		try (final Collector.AsOrderedSet<IAgent> selectedAgents = Collector.getOrderedSet()) {
-			final Rectangle2D selection = new Rectangle2D.Double();
-			selection.setFrameFromCenter(x, y, x + IDisplaySurface.SELECTION_SIZE / 2,
-					y + IDisplaySurface.SELECTION_SIZE / 2);
-			shapes.forEachPair((a, b) -> {
-				if (b.intersects(selection)) { selectedAgents.add(a); }
-				return true;
-			});
+		final Collector.AsOrderedSet<IAgent> selectedAgents = Collector.getOrderedSet();
+		final Rectangle2D selection = new Rectangle2D.Double();
+		selection.setFrameFromCenter(x, y, x + IDisplaySurface.SELECTION_SIZE / 2,
+				y + IDisplaySurface.SELECTION_SIZE / 2);
+		shapes.forEachPair((a, b) -> {
+			if (b.intersects(selection)) { selectedAgents.add(a); }
+			return true;
+		});
 
-			return selectedAgents.items();
-		}
+		return selectedAgents.items();
 	}
 
 	@Override

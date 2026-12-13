@@ -57,12 +57,6 @@ public class GamaEnvelope extends Envelope implements IEnvelope {
 	 */
 	GamaEnvelope() {}
 
-	@Override
-	public void dispose() {
-		setToNull();
-		GamaEnvelopeFactory.release(this);
-	}
-
 	/**
 	 * Serial number for compatibility with different versions.
 	 */

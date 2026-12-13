@@ -147,14 +147,13 @@ public class SpatialStatistics {
 				GamaListFactory.create(Types.LIST.of(agents.getGamlType().getContentType()));
 		final IAgentFilter filter = In.list(scope, agents);
 		if (filter == null) return groups;
-		try (Collector.AsOrderedSet<IAgent> clusteredCells = Collector.getOrderedSet()) {
-			for (final IAgent ag : agents.iterable(scope)) {
-				if (!clusteredCells.contains(ag)) {
-					groups.add(simpleClusteringByDistanceRec(scope, filter, distance, clusteredCells, ag));
-				}
+		Collector.AsOrderedSet<IAgent> clusteredCells = Collector.getOrderedSet();
+		for (final IAgent ag : agents.iterable(scope)) {
+			if (!clusteredCells.contains(ag)) {
+				groups.add(simpleClusteringByDistanceRec(scope, filter, distance, clusteredCells, ag));
 			}
-			return groups;
 		}
+		return groups;
 	}
 
 	/**

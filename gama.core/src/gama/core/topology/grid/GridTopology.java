@@ -311,10 +311,9 @@ public class GridTopology extends AbstractTopology {
 			// case where the filter is the complete population set
 			if (filter instanceof IPopulationSet) return placesConcerned;
 			// otherwise, we return only the accepted cells
-			try (ICollector<IAgent> agents = Collector.getOrderedSet()) {
-				for (final IAgent ag : placesConcerned) { if (filter.accept(scope, null, ag)) { agents.add(ag); } }
-				return agents.items();
-			}
+			ICollector<IAgent> agents = Collector.getOrderedSet();
+			for (final IAgent ag : placesConcerned) { if (filter.accept(scope, null, ag)) { agents.add(ag); } }
+			return agents.items();
 
 		}
 		// Otherwise, we return all the agents that intersect the geometry

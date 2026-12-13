@@ -217,9 +217,7 @@ public class GamaQuadTree implements ISpatialIndex {
 
 	@Override
 	public void dispose() {
-		final Set<IIntersectable> removed = Collections.newSetFromMap(new IdentityHashMap<>());
-		root.dispose(removed);
-		removed.forEach(IIntersectable::dispose);
+		root.dispose();
 	}
 
 	private boolean isCovered(final IEnvelope env) {
@@ -354,10 +352,7 @@ public class GamaQuadTree implements ISpatialIndex {
 	@Override
 	public void update(final IEnvelope previous, final IAgent agent) {
 		if (previous != null && !previous.isNull() && previous.getWidth() == 0 && previous.getHeight() == 0
-				&& agent.isPoint() && root.updatePoint(previous, agent.getLocation(), agent)) {
-			previous.dispose();
-			return;
-		}
+				&& agent.isPoint() && root.updatePoint(previous, agent.getLocation(), agent)) return;
 		ISpatialIndex.super.update(previous, agent);
 	}
 
@@ -366,16 +361,10 @@ public class GamaQuadTree implements ISpatialIndex {
 		final IEnvelope current = previous == null ? agent.getEnvelope() : previous;
 		if (current == null) return;
 		if (current.getArea() == 0.0) {
-			final IIntersectable removed = root.remove(current.center(), agent);
-			if (removed != null && removed != current) { removed.dispose(); }
-			current.dispose();
+			root.remove(current.center(), agent);
 			return;
 		}
-		final Set<IIntersectable> removed = Collections.newSetFromMap(new IdentityHashMap<>());
-		root.remove(current, agent, removed);
-		// Leaves can share a key: release it only after every reference has been removed.
-		removed.add(current);
-		removed.forEach(IIntersectable::dispose);
+		root.remove(current, agent);
 	}
 
 	// -------------------------------------------------------------------------
@@ -402,13 +391,12 @@ public class GamaQuadTree implements ISpatialIndex {
 	private Collection<IAgent> findIntersects(final IScope scope, final IShape source, final IEnvelope r,
 			final IAgentFilter filter, final boolean shuffle) {
 		// Addresses Issue 722: explicit shuffle + duplicate removal via ordered-set collector
-		try (final ICollector<IAgent> list = Collector.getOrderedSet()) {
-			root.findIntersects(r, list);
-			if (list.isEmpty()) return GamaListFactory.create();
-			filter.filter(scope, source, list);
-			if (shuffle) { list.shuffleInPlaceWith(scope.getRandom()); }
-			return list.items();
-		}
+		final ICollector<IAgent> list = Collector.getOrderedSet();
+		root.findIntersects(r, list);
+		if (list.isEmpty()) return GamaListFactory.create();
+		filter.filter(scope, source, list);
+		if (shuffle) { list.shuffleInPlaceWith(scope.getRandom()); }
+		return list.items();
 	}
 
 	// -------------------------------------------------------------------------
@@ -436,84 +424,72 @@ public class GamaQuadTree implements ISpatialIndex {
 	public Collection<IAgent> allAtDistance(final IScope scope, final IShape source, final double dist,
 			final IAgentFilter f) {
 		final IEnvelope env = buildSearchEnvelope(source, dist);
-		try {
-			final Collection<IAgent> result = findIntersects(scope, source, env, f);
-			if (result.isEmpty()) return GamaListFactory.create();
-			result.removeIf(each -> source.euclidianDistanceTo(each) > dist);
-			return result;
-		} finally {
-			env.dispose();
-		}
+		final Collection<IAgent> result = findIntersects(scope, source, env, f);
+		if (result.isEmpty()) return GamaListFactory.create();
+		result.removeIf(each -> source.euclidianDistanceTo(each) > dist);
+		return result;
 	}
 
 	@Override
 	public Collection<IAgent> firstAtDistance(final IScope scope, final IShape source, final double dist,
 			final IAgentFilter f, final int number, final Collection<IAgent> alreadyChosen) {
 		final IEnvelope env = buildSearchEnvelope(source, dist);
-		try {
-			final Collection<IAgent> in_square = findIntersects(scope, source, env, f);
-			in_square.removeAll(alreadyChosen);
-			if (in_square.isEmpty()) return GamaListFactory.create();
-			if (in_square.size() <= number) return in_square;
-			final Ordering<IShape> ordering =
-					Ordering.natural().onResultOf(input -> source.euclidianDistanceTo(input));
-			if (number <= 0) return ordering.leastOf(in_square, number);
-			final List<DistanceCandidate> candidates = new ArrayList<>(in_square.size());
-			for (final IAgent agent : in_square) {
-				candidates.add(new DistanceCandidate(agent, source.euclidianDistanceTo(agent)));
-			}
-			final List<DistanceCandidate> nearest = Ordering.<Double>natural()
-					.onResultOf(DistanceCandidate::distance).leastOf(candidates, number);
-			final List<IAgent> result = new ArrayList<>(nearest.size());
-			for (final DistanceCandidate candidate : nearest) { result.add(candidate.agent()); }
-			return result;
-		} finally {
-			env.dispose();
+		final Collection<IAgent> in_square = findIntersects(scope, source, env, f);
+		in_square.removeAll(alreadyChosen);
+		if (in_square.isEmpty()) return GamaListFactory.create();
+		if (in_square.size() <= number) return in_square;
+		final Ordering<IShape> ordering =
+				Ordering.natural().onResultOf(input -> source.euclidianDistanceTo(input));
+		if (number <= 0) return ordering.leastOf(in_square, number);
+		final List<DistanceCandidate> candidates = new ArrayList<>(in_square.size());
+		for (final IAgent agent : in_square) {
+			candidates.add(new DistanceCandidate(agent, source.euclidianDistanceTo(agent)));
 		}
+		final List<DistanceCandidate> nearest = Ordering.<Double>natural()
+				.onResultOf(DistanceCandidate::distance).leastOf(candidates, number);
+		final List<IAgent> result = new ArrayList<>(nearest.size());
+		for (final DistanceCandidate candidate : nearest) { result.add(candidate.agent()); }
+		return result;
 	}
 
 	@Override
 	public IAgent firstAtDistance(final IScope scope, final IShape source, final double dist, final IAgentFilter f) {
 		if (!(dist > 0)) return null;
 		final IEnvelope env = source.getEnvelope();
-		try {
-			final PriorityQueue<NodeCandidate> pending = new PriorityQueue<>();
-			final Set<IAgent> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-			final List<IAgent> nearest = new ArrayList<>();
-			final List<IAgent> candidates = new ArrayList<>();
-			final QuadNode start = root;
-			pending.add(new NodeCandidate(start, distanceToBounds(env, start.bounds)));
-			double best = dist;
-			while (!pending.isEmpty()) {
-				final NodeCandidate next = pending.poll();
-				if (next.distance() > best) break;
-				final QuadNode[] children = next.node().children;
-				if (children != null) {
-					for (final QuadNode child : children) {
-						final double distance = distanceToBounds(env, child.bounds);
-						if (distance <= best) { pending.add(new NodeCandidate(child, distance)); }
-					}
-					continue;
+		final PriorityQueue<NodeCandidate> pending = new PriorityQueue<>();
+		final Set<IAgent> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+		final List<IAgent> nearest = new ArrayList<>();
+		final List<IAgent> candidates = new ArrayList<>();
+		final QuadNode start = root;
+		pending.add(new NodeCandidate(start, distanceToBounds(env, start.bounds)));
+		double best = dist;
+		while (!pending.isEmpty()) {
+			final NodeCandidate next = pending.poll();
+			if (next.distance() > best) break;
+			final QuadNode[] children = next.node().children;
+			if (children != null) {
+				for (final QuadNode child : children) {
+					final double distance = distanceToBounds(env, child.bounds);
+					if (distance <= best) { pending.add(new NodeCandidate(child, distance)); }
 				}
-				candidates.clear();
-				next.node().objects.forEach((agent, key) -> {
-					if (key != null && visited.add(agent)) { candidates.add(agent); }
-				});
-				if (f != null) { f.filter(scope, source, candidates); }
-				for (final IAgent agent : candidates) {
-					final double distance = agent.euclidianDistanceTo(source);
-					if (distance < best) {
-						best = distance;
-						nearest.clear();
-					}
-					if (distance == best && distance < dist) { nearest.add(agent); }
-				}
+				continue;
 			}
-			if (nearest.isEmpty()) return null;
-			return nearest.get(nearest.size() == 1 ? 0 : scope.getRandom().between(0, nearest.size() - 1));
-		} finally {
-			env.dispose();
+			candidates.clear();
+			next.node().objects.forEach((agent, key) -> {
+				if (key != null && visited.add(agent)) { candidates.add(agent); }
+			});
+			if (f != null) { f.filter(scope, source, candidates); }
+			for (final IAgent agent : candidates) {
+				final double distance = agent.euclidianDistanceTo(source);
+				if (distance < best) {
+					best = distance;
+					nearest.clear();
+				}
+				if (distance == best && distance < dist) { nearest.add(agent); }
+			}
 		}
+		if (nearest.isEmpty()) return null;
+		return nearest.get(nearest.size() == 1 ? 0 : scope.getRandom().between(0, nearest.size() - 1));
 	}
 
 	@Override
@@ -613,14 +589,13 @@ public class GamaQuadTree implements ISpatialIndex {
 		// ------------------------------------------------------------------
 
 		/**
-		 * Recursively clears this node and its children, collecting shared spatial keys for disposal after traversal.
+		 * Recursively clears this node and its children.
 		 */
-		public void dispose(final Set<IIntersectable> removed) {
-			objects.forEach((a, e) -> { if (e != null) { removed.add(e); } });
+		public void dispose() {
 			objects.clear();
 			final QuadNode[] ch = children;
 			if (ch != null) {
-				for (QuadNode c : ch) { if (c != null) { c.dispose(removed); } }
+				for (QuadNode c : ch) { if (c != null) { c.dispose(); } }
 				children = null;
 			}
 		}
@@ -678,9 +653,13 @@ public class GamaQuadTree implements ISpatialIndex {
 		// Removal
 		// ------------------------------------------------------------------
 
-		private IIntersectable remove(final IPoint p, final IShape a) {
+		private void remove(final IPoint p, final IShape a) {
 			final QuadNode[] ch = children;
-			return ch == null ? objects.remove(a) : ch[quadrant(p)].remove(p, a);
+			if (ch == null) {
+				objects.remove(a);
+			} else {
+				ch[quadrant(p)].remove(p, a);
+			}
 		}
 
 		private boolean updatePoint(final IEnvelope previous, final IPoint point, final IAgent agent) {
@@ -694,20 +673,18 @@ public class GamaQuadTree implements ISpatialIndex {
 			final IIntersectable old = objects.get(agent);
 			if (!(old instanceof IPoint)) return false;
 			objects.put(agent, point);
-			if (old != point && old != previous) { old.dispose(); }
 			return true;
 		}
 
-		private void remove(final IEnvelope e, final IShape a, final Set<IIntersectable> removed) {
+		private void remove(final IEnvelope e, final IShape a) {
 			final QuadNode[] ch = children;
 			if (ch == null) {
-				final IIntersectable env = objects.remove(a);
-				if (env != null) { removed.add(env); }
+				objects.remove(a);
 			} else {
-				if (ch[NW].bounds.intersects2D(e)) { ch[NW].remove(e, a, removed); }
-				if (ch[NE].bounds.intersects2D(e)) { ch[NE].remove(e, a, removed); }
-				if (ch[SW].bounds.intersects2D(e)) { ch[SW].remove(e, a, removed); }
-				if (ch[SE].bounds.intersects2D(e)) { ch[SE].remove(e, a, removed); }
+				if (ch[NW].bounds.intersects2D(e)) { ch[NW].remove(e, a); }
+				if (ch[NE].bounds.intersects2D(e)) { ch[NE].remove(e, a); }
+				if (ch[SW].bounds.intersects2D(e)) { ch[SW].remove(e, a); }
+				if (ch[SE].bounds.intersects2D(e)) { ch[SE].remove(e, a); }
 			}
 		}
 

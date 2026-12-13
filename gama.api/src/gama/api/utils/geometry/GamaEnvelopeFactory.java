@@ -24,7 +24,6 @@ import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
 import gama.api.types.list.IList;
-import gama.api.utils.PoolUtils;
 
 /**
  * A static factory for creating {@link IEnvelope} instances. This class provides methods to create envelopes (bounding
@@ -35,10 +34,6 @@ public class GamaEnvelopeFactory {
 
 	/** The envelope computers. */
 	private static List<IEnvelopeComputer> envelopeComputers = new ArrayList<>();
-
-	/** The Constant POOL. */
-	private static PoolUtils.ObjectPool<IEnvelope> POOL =
-			PoolUtils.create("Envelope", true, GamaEnvelope::new, (from, to) -> to.set(from), null);
 
 	/**
 	 * An immutable 2D {@link GamaEnvelope} that rejects all mutating operations.
@@ -80,12 +75,6 @@ public class GamaEnvelopeFactory {
 		 */
 		@Override
 		public void expandToInclude(final IPoint p) {}
-
-		/**
-		 * Dispose.
-		 */
-		@Override
-		public void dispose() {}
 
 		/**
 		 * Inits the.
@@ -320,7 +309,7 @@ public class GamaEnvelopeFactory {
 	 * @return a new empty envelope.
 	 */
 	public static IEnvelope create() {
-		return POOL.get();
+		return new GamaEnvelope();
 	}
 
 	/**
@@ -497,16 +486,6 @@ public class GamaEnvelopeFactory {
 	 */
 	public static IEnvelope ofImmutable(final double x1, final double x2, final double y1, final double y2) {
 		return new Immutable(x1, x2, y1, y2);
-	}
-
-	/**
-	 * Releases an envelope back to the pool, if pooling is implemented.
-	 *
-	 * @param envelope3d
-	 *            the envelope to release.
-	 */
-	public static void release(final IEnvelope envelope3d) {
-		POOL.release(envelope3d);
 	}
 
 	/**
