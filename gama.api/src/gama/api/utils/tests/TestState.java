@@ -30,7 +30,9 @@ public enum TestState implements IColored {
 	/** The passed. */
 	PASSED("passed"),
 	/** Tests and assertions whose execution was not reached. */
-	NOT_RUN("not reached");
+	NOT_RUN("not reached"),
+	/** A test that ran but contained no assertions. */
+	EMPTY("empty");
 
 	/** The name. */
 	private final String name;

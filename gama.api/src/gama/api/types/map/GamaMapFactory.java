@@ -590,8 +590,9 @@ public class GamaMapFactory {
 			map = create();
 			map.put(IKeyword.CONTENTS, (V) o);
 			return map;
-		} catch (Exception e) {
-			throw GamaRuntimeException.create(e, scope);
+		} catch (RuntimeException e) {
+			// Malformed JSON is a GAML input error, not an internal Java error.
+			throw GamaRuntimeException.error("Cannot cast string to map: invalid JSON", scope);
 		}
 
 	}

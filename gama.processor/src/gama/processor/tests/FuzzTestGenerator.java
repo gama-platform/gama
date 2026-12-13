@@ -430,6 +430,8 @@ public class FuzzTestGenerator {
 				""");
 		sb.append(ln).append(tab).append("}").append(ln);
 		for (final Map.Entry<String, Set<String>> test : tests.entrySet()) {
+			// A test with no generated calls has no assertions to execute, so omit it entirely.
+			if (test.getValue().isEmpty()) { continue; }
 			sb.append(ln).append(tab).append("test ").append(toGamlString(test.getKey())).append(" {");
 			sb.append(ln).append(tab).append(tab).append("string problem;");
 			for (final String call : test.getValue()) {

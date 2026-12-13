@@ -14,6 +14,9 @@ guidance on runtime errors and warnings.
   existing non-UI checks where appropriate; leave UI testing to the user.
 - Write code, identifiers, comments and documentation in English. Reply in the
   user's language.
+- When changing behavior, add or update a short comment near the change if the
+  reason is not evident from the code. Explain the constraint, edge case, or
+  compatibility rule the change addresses, not what the code already says.
 
 ## Repository map
 
@@ -43,7 +46,10 @@ Use current package and bundle names; do not use legacy `msi.gama.*` or
   installing, build them separately in that order, as in `travis/build.sh`.
   Eclipse's factory paths for `gama.api` and `gama.core` use
   `gama.processor/gama.processor.jar`; rebuild that jar when the processor
-  changes.
+  changes. This Eclipse jar must include both processor and annotation classes,
+  as specified in `gama.processor/Generate Processor.jardesc`: the factory path
+  does not load `gama.annotations` separately. Do not replace it with Maven's
+  processor-only jar from `gama.processor/target`.
 - For a focused compile, select affected bundles and any modified upstream
   bundles explicitly: Tycho can otherwise resolve installed bundles instead of
   changed sources. Disable the Maven build cache to ensure a fresh compile. For

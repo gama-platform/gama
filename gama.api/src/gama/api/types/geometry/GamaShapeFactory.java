@@ -615,7 +615,16 @@ public class GamaShapeFactory {
 			case ISpecies s -> geometriesToGeometry(scope, s.getPopulation(scope));
 			case IPair p -> pairToGeometry(scope, p);
 			case IGamaFile.WithGeometry f -> f.getGeometry(scope);
-			case IContainer c -> isPoints(scope, c) ? pointsToGeometry(scope, c) : geometriesToGeometry(scope, c);
+			case IContainer c -> {
+				// Points define one geometry; other containers need individual casts before the shape-only union.
+				if (isPoints(scope, c)) { yield pointsToGeometry(scope, c); }
+				final IList<IShape> shapes = GamaListFactory.create(Types.GEOMETRY);
+				for (final Object value : c.iterable(scope)) {
+					final IShape shape = castToShape(scope, value, false);
+					if (shape != null) { shapes.add(shape); }
+				}
+				yield geometriesToGeometry(scope, shapes);
+			}
 			case String s -> {
 				try {
 					yield createFrom(SHAPE_READER.read(s));

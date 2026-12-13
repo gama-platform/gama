@@ -148,9 +148,13 @@ public class OperatorProcessor extends ElementProcessor<operator> {
 		if (isStatic) {
 			sb.append(methodCall).append('(').append(firstArg);
 		} else {
+			// A nil receiver fails before the method can run, so report it at the GAML call site.
 			final String methodName = extractMethod(methodCall, false);
-			sb.append("((").append(classes[0]).append(')').append(direct ? "o0" : "o[0]")
-					.append(").").append(methodName).append('(').append(firstArg);
+			final String receiver = direct ? "o0" : "o[0]";
+			sb.append("{if (").append(receiver)
+					.append(" == null) throw gama.api.exceptions.GamaRuntimeException.error(\"Cannot apply ")
+					.append(methodName).append(" to nil\", s); return ((").append(classes[0]).append(')')
+					.append(receiver).append(").").append(methodName).append('(').append(firstArg);
 		}
 		if (start < classes.length) {
 			if (hasScope) { sb.append(','); }
@@ -160,6 +164,7 @@ public class OperatorProcessor extends ElementProcessor<operator> {
 			}
 		}
 		sb.append(")");
+		if (!isStatic) { sb.append(";}"); }
 	}
 
 	/**

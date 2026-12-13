@@ -114,7 +114,7 @@ public class Cast {
 			concept = { IConcept.CAST, IConcept.SKILL })
 	@doc (
 			value = "returns true if the left operand is an agent whose species implements the right-hand skill name")
-	@test ("simulation is_skill 'moving' = false")
+	@test ("self is_skill 'moving' = false")
 	public static Boolean isSkill(final IScope scope, final Object agent, final String skill) {
 		return agent instanceof IAgent a && a.getSpecies().implementsSkill(skill);
 	}
@@ -386,12 +386,9 @@ public class Cast {
 			examples = { @example (
 					value = "list_with(5,2)",
 					equals = "[2,2,2,2,2]") })
-	@tests ({
-			@test ("list_with(5,2) = [2,2,2,2,2]"),
-			@test ("5 list_with(i: i+1) = [1,2,3,4,5]"),
+	@tests ({ @test ("list_with(5,2) = [2,2,2,2,2]"), @test ("5 list_with(i: i+1) = [1,2,3,4,5]"),
 			@test ("5 list_with string(each / 2) = ['0.0','0.5','1.0','1.5','2.0']"),
-			@test ("list_with(3, 0) = [0, 0, 0]")
-	})
+			@test ("list_with(3, 0) = [0, 0, 0]") })
 	public static IList list_with(final IScope scope, final String eachName, final Integer size,
 			final IExpression fillExpr) {
 		if (fillExpr == null || size <= 0) return GamaListFactory.create(Types.NO_TYPE);

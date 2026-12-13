@@ -58,12 +58,12 @@ metrics.select_font_face("Gotham Black", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEI
 metrics.set_font_size(72)
 title_width = metrics.text_extents("GAMA")[2]
 metrics.select_font_face("Avenir Next", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-version_size = 72 * title_width / metrics.text_extents("2026-11")[2]
+version_size = 72 * title_width / metrics.text_extents("2026-12")[2]
 
 text("GAMA", 110, 72, "#242823", "Gotham Black", "normal")
 version = text(None, 170, version_size, "#28516a", "Avenir Next", "normal")
 ET.SubElement(version, f"{{{SVG}}}tspan").text = "2026-"
-ET.SubElement(version, f"{{{SVG}}}tspan", {"fill": "#9a432e"}).text = "11"
+ET.SubElement(version, f"{{{SVG}}}tspan", {"fill": "#9a432e"}).text = "12"
 text("https://gama-platform.org", 488, 18)
 text("\u00a9 UMMISCO & Partners 2007-2026", 516, 16)
 

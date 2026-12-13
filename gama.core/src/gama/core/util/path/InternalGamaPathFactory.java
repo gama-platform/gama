@@ -228,6 +228,8 @@ public class InternalGamaPathFactory implements IPathFactory {
 				return createFrom(scope, shape.getPoints(), false);
 			}
 			case IList ll -> {
+				// An empty list would otherwise be classified as edges, which need a first and last element.
+				if (ll.isEmpty(scope)) return null;
 				final IList<IShape> lobj = ll;
 				final IList<IShape> list = GamaListFactory.create(Types.GEOMETRY);
 				boolean isEdges = true;

@@ -12,6 +12,8 @@ package gama.api.utils;
 import org.locationtech.jts.index.quadtree.DoubleBits;
 import org.locationtech.jts.index.quadtree.IntervalSize;
 
+import gama.api.GAMA;
+import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.constants.GamlCoreConstants;
 
 /**
@@ -32,6 +34,12 @@ public class MathUtils {
 	 * @return
 	 */
 	public static double round(final Double v, final Integer precision) {
+		// Point rounding calls this helper directly, without the scalar operator's precision check.
+		if (precision == null || precision < 0 || precision >= TENS.length) {
+			throw GamaRuntimeException.error(
+					"with_precision: the precision must be between 0 and " + (TENS.length - 1) + " (inclusive)",
+					GAMA.getRuntimeScope());
+		}
 		final long t = TENS[precision]; // contains powers of ten.
 		return (double) (long) (v > 0 ? v * t + 0.5 : v * t - 0.5) / t;
 	}
