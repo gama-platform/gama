@@ -51,9 +51,7 @@ import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.ImageObserver;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.locationtech.jts.awt.PointTransformation;
 import org.locationtech.jts.awt.ShapeWriter;
@@ -116,29 +114,10 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 	private boolean adaptiveOverlay;
 	private AdaptiveColor.Background adaptiveOverlayBackground;
 	private Boolean adaptiveDraws;
-	private boolean observedAdaptiveDraw;
-	private boolean adaptiveRetryRequested;
-	private final Map<Float, BasicStroke> strokeCache = new HashMap<>();
 
 	public void setFrameBuffer(final BufferedImage image) { frameBuffer = image; }
 
-	public boolean consumeAdaptiveRetryRequested() {
-		final boolean requested = adaptiveRetryRequested;
-		adaptiveRetryRequested = false;
-		return requested;
-	}
-
-	private BasicStroke getStroke(final float width) {
-		BasicStroke cached = strokeCache.get(width);
-		if (cached == null) {
-			cached = new BasicStroke(width);
-			if (strokeCache.size() < 256) { strokeCache.put(width, cached); }
-		}
-		return cached;
-	}
-
 	public boolean needsAdaptiveText() {
-		if (observedAdaptiveDraw) return true;
 		if (adaptiveDraws == null) {
 			final boolean[] found = { false };
 			getSurface().getScope().getModel().getDescription().visitOwnChildrenRecursively(child -> {
@@ -146,16 +125,14 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 				final var item = child.getFacetExpr("geometry");
 				if (item == null || !item.getGamlType().isAssignableFrom(Types.STRING)) return true;
 				final var color = child.getFacetExpr("color");
-				found[0] |= color != null && color.isConst() && color.getConstValue() == AdaptiveColor.INSTANCE;
-				return !found[0];
+				found[0] |= color != null && (!color.isConst() || color.getConstValue() == AdaptiveColor.INSTANCE);
+				return true;
 			});
 			adaptiveDraws = found[0];
 		}
 		if (adaptiveDraws) return true;
-		for (final ILayer layer : getSurface().getManager().getItems()) {
-			if (layer.getDefinition() instanceof OverlayStatement overlay && overlay.mayUseAdaptiveText()) return true;
-		}
-		return false;
+		return getSurface().getManager().getItems().stream()
+				.anyMatch(layer -> layer.getDefinition() instanceof OverlayStatement overlay && overlay.mayUseAdaptiveText());
 	}
 
 	/** The temporary envelope. */
@@ -455,9 +432,7 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 				currentRenderer.getFontRenderContext()).getHeight();
 		if (attributes instanceof TextDrawingAttributes text && text.isAdaptiveDraw()) {
 			if (frameBuffer == null) {
-				observedAdaptiveDraw = true;
-				adaptiveRetryRequested = true;
-				return null;
+				throw new IllegalStateException("Adaptive text requires an image-backed Java2D renderer");
 			}
 			Rectangle2D textBounds = null;
 			final var location = attributes.getLocation();
@@ -570,11 +545,8 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 	@Override
 	public Rectangle2D drawGeometry(final GeometryDrawing command, final IDrawingAttributes attributes) {
 		Geometry source = command.normalizedSource();
+		final IPoint center = GamaCoordinateSequenceFactory.pointsOf(source).getCenter();
 		final var size = attributes.getSize();
-		final AxisAngle angle = attributes.getRotation();
-		final IPoint location = attributes.getLocation();
-		if (size == null && angle == null && location == null && !command.hasArrows())
-			return drawShape(source, attributes, sw);
 		double scale = 1;
 		boolean scaled = false;
 		if (size != null && source.getNumPoints() != 1) {
@@ -584,12 +556,11 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 							: size.getY() / envelope.getHeight());
 			if (Double.isFinite(factor)) { scale = factor; scaled = true; }
 		}
-		if (!scaled && angle == null && location == null && !command.hasArrows())
-			return drawShape(source, attributes, sw);
-		final IPoint center = GamaCoordinateSequenceFactory.pointsOf(source).getCenter();
 		final double factor = scale;
+		final AxisAngle angle = attributes.getRotation();
 		final Rotation3D rotation = angle == null ? null
 				: new Rotation3D.CenteredOn(new AxisAngle(angle.getAxis(), -angle.getAngle()), center);
+		final IPoint location = attributes.getLocation();
 		if (!scaled && (angle != null || location != null)
 				&& source instanceof org.locationtech.jts.geom.Polygonal && !source.isValid()) {
 			source = source.buffer(0);
@@ -660,7 +631,7 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 			}
 			if (isLine || border != null || attributes.isEmpty()) {
 				if (border != null) { currentRenderer.setColor(IColor.toAWTColor(border)); }
-				currentRenderer.setStroke(getStroke(attributes.getLineWidth().floatValue()));
+				currentRenderer.setStroke(new BasicStroke(attributes.getLineWidth().floatValue()));
 				currentRenderer.draw(s);
 			}
 			return s.getBounds2D();
