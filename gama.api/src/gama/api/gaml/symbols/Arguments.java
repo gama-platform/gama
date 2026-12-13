@@ -35,6 +35,11 @@ public class Arguments extends Facets {
 	/** Preserves insertion order of argument keys (used by getExpr(int index)). */
 	private List<String> keys;
 
+	/** Fast flat arrays populated by {@link #evaluateAgainst(IScope)} to avoid HashMap and constant-wrapper churn. */
+	private String[] evaluatedKeys;
+	private Object[] evaluatedValues;
+	private int evaluatedCount;
+
 	/**
 	 * The default caller, i.e. the agent in the context of which the arguments need to be evaluated when they are not
 	 * passed through {@link IScope#execute(gama.api.runtime.IExecutable, IObject, boolean, Arguments)} (which uses the
@@ -90,6 +95,74 @@ public class Arguments extends Facets {
 	public Arguments() {}
 
 	/**
+	 * Internal fast-path constructor for already-evaluated arguments (skips HashMap table allocation).
+	 */
+	private Arguments(final String[] evalKeys, final Object[] evalValues, final int evalCount, final IObject caller) {
+		super(0);
+		this.evaluatedKeys = evalKeys;
+		this.evaluatedValues = evalValues;
+		this.evaluatedCount = evalCount;
+		this.caller = caller;
+	}
+
+	/** Returns true when this instance holds pre-evaluated flat arrays from {@link #evaluateAgainst(IScope)}. */
+	public boolean hasEvaluatedValues() { return evaluatedKeys != null; }
+
+	/** Returns the evaluated argument names (only valid when {@link #hasEvaluatedValues()} is true). */
+	public String[] getEvaluatedKeys() { return evaluatedKeys; }
+
+	/** Returns the evaluated argument values (only valid when {@link #hasEvaluatedValues()} is true). */
+	public Object[] getEvaluatedValues() { return evaluatedValues; }
+
+	/** Returns the number of evaluated arguments. */
+	public int getEvaluatedCount() { return evaluatedCount; }
+
+	/**
+	 * Checks whether an argument with the given name is present in either evaluated or map storage.
+	 */
+	public boolean hasArg(final String name) {
+		if (evaluatedKeys != null) {
+			for (int i = 0; i < evaluatedCount; i++) { if (evaluatedKeys[i].equals(name)) return true; }
+			return false;
+		}
+		return containsKey(name);
+	}
+
+	@Override
+	public int size() {
+		return evaluatedKeys != null ? evaluatedCount : super.size();
+	}
+
+	@Override
+	public boolean isEmpty() {
+		return evaluatedKeys != null ? evaluatedCount == 0 : super.isEmpty();
+	}
+
+	@Override
+	public boolean containsKey(final Object key) {
+		if (evaluatedKeys != null) {
+			if (!(key instanceof String s)) return false;
+			for (int i = 0; i < evaluatedCount; i++) { if (evaluatedKeys[i].equals(s)) return true; }
+			return false;
+		}
+		return super.containsKey(key);
+	}
+
+	@Override
+	public IExpressionDescription get(final Object key) {
+		if (evaluatedKeys != null) {
+			if (key instanceof String s) {
+				for (int i = 0; i < evaluatedCount; i++) {
+					if (evaluatedKeys[i].equals(s))
+						return GAML.getExpressionDescriptionFactory().createConstantNoCache(evaluatedValues[i]);
+				}
+			}
+			return null;
+		}
+		return super.get(key);
+	}
+
+	/**
 	 * Creates a deep copy of this arguments map including the caller context.
 	 *
 	 * @return a new arguments map with copied entries and caller reference
@@ -128,15 +201,22 @@ public class Arguments extends Facets {
 	 * @return a new argument list containing the evaluated values
 	 */
 	public Arguments evaluateAgainst(final IScope scope) {
-		final Arguments result = new Arguments();
-		result.setCaller(caller);
-		forEach((s, e) -> {
-			final IExpression exp = getExpr(s);
+		if (evaluatedKeys != null) return this;
+		final int n = super.size();
+		if (n == 0) return new Arguments(new String[0], new Object[0], 0, caller);
+		final String[] evalKeys = new String[n];
+		final Object[] evalValues = new Object[n];
+		int count = 0;
+		for (final Map.Entry<String, IExpressionDescription> entry : entrySet()) {
+			final IExpressionDescription desc = entry.getValue();
+			final IExpression exp = desc == null ? null : desc.getExpression();
 			if (exp != null) {
-				result.put(s, GAML.getExpressionDescriptionFactory().createConstantNoCache(exp.value(scope)));
+				evalKeys[count] = entry.getKey();
+				evalValues[count] = exp.value(scope);
+				count++;
 			}
-		});
-		return result;
+		}
+		return new Arguments(evalKeys, evalValues, count, caller);
 	}
 
 	/**
@@ -191,6 +271,9 @@ public class Arguments extends Facets {
 	@Override
 	public void dispose() {
 		super.dispose();
+		evaluatedKeys = null;
+		evaluatedValues = null;
+		evaluatedCount = 0;
 		caller = null;
 	}
 
@@ -216,6 +299,14 @@ public class Arguments extends Facets {
 	 * @return true if all arguments were processed, false if visitor returned false
 	 */
 	public boolean forEachArgument(final BiConsumerWithPruning<String, IExpressionDescription> visitor) {
+		if (evaluatedKeys != null) {
+			for (int i = 0; i < evaluatedCount; i++) {
+				if (!visitor.process(evaluatedKeys[i],
+						GAML.getExpressionDescriptionFactory().createConstantNoCache(evaluatedValues[i])))
+					return false;
+			}
+			return true;
+		}
 		return forEachFacet(visitor);
 	}
 
