@@ -37,18 +37,6 @@ import gama.api.utils.random.IRandom;
 
 public abstract class Collector<E, C extends Collection<E>> implements ICollector<E> {
 
-	/** The Constant LISTS. */
-	private static final PoolUtils.ObjectPool<ICollector<?>> LISTS =
-			PoolUtils.create("Ordered Collectors", true, AsList::new, (from, to) -> to.set(from), ICollector::clear);
-
-	/** The Constant SETS. */
-	private static final PoolUtils.ObjectPool<ICollector<?>> SETS =
-			PoolUtils.create("Unique Collectors", true, AsSet::new, (from, to) -> to.set(from), ICollector::clear);
-
-	/** The Constant ORDERED_SETS. */
-	private static final PoolUtils.ObjectPool<ICollector<?>> ORDERED_SETS = PoolUtils.create(
-			"Unique Ordered Collectors", true, AsOrderedSet::new, (from, to) -> to.set(from), ICollector::clear);
-
 	/**
 	 * Gets the list.
 	 *
@@ -56,8 +44,7 @@ public abstract class Collector<E, C extends Collection<E>> implements ICollecto
 	 *            the generic type
 	 * @return the list
 	 */
-	@SuppressWarnings ("unchecked")
-	public static final <T> Collector.AsList<T> getList() { return (AsList<T>) LISTS.get(); }
+	public static final <T> Collector.AsList<T> getList() { return new AsList<>(); }
 
 	/**
 	 * Gets the sets the.
@@ -66,8 +53,7 @@ public abstract class Collector<E, C extends Collection<E>> implements ICollecto
 	 *            the generic type
 	 * @return the sets the
 	 */
-	@SuppressWarnings ("unchecked")
-	public static final <T> Collector.AsSet<T> getSet() { return (AsSet<T>) SETS.get(); }
+	public static final <T> Collector.AsSet<T> getSet() { return new AsSet<>(); }
 
 	/**
 	 * Gets the ordered set.
@@ -76,8 +62,7 @@ public abstract class Collector<E, C extends Collection<E>> implements ICollecto
 	 *            the generic type
 	 * @return the ordered set
 	 */
-	@SuppressWarnings ("unchecked")
-	public static final <T> Collector.AsOrderedSet<T> getOrderedSet() { return (AsOrderedSet<T>) ORDERED_SETS.get(); }
+	public static final <T> Collector.AsOrderedSet<T> getOrderedSet() { return new AsOrderedSet<>(); }
 
 	/**
 	 * Release.
@@ -88,11 +73,7 @@ public abstract class Collector<E, C extends Collection<E>> implements ICollecto
 	 *            the coll
 	 */
 	public static final <T> void release(final ICollector<T> coll) {
-		if (coll instanceof AsList) {
-			LISTS.release(coll);
-		} else if (coll instanceof AsOrderedSet) {
-			ORDERED_SETS.release(coll);
-		} else if (coll instanceof AsSet) { SETS.release(coll); }
+		if (coll != null) { coll.clear(); }
 	}
 
 	@SuppressWarnings ("unchecked")

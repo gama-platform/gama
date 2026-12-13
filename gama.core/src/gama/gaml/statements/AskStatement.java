@@ -233,6 +233,17 @@ public class AskStatement extends AbstractStatementSequence implements Breakable
 	@Override
 	public Object privateExecuteIn(final IScope scope) {
 		final Object t = target.value(scope);
+		if (t instanceof gama.api.kernel.agent.IPopulation pop) {
+			GamaExecutorService.execute(scope, sequence, pop.toLivingAgentsArray(), parallel);
+			return this;
+		}
+		if (t instanceof gama.api.kernel.species.ISpecies sp) {
+			final gama.api.kernel.agent.IPopulation<? extends IAgent> pop = sp.getPopulation(scope);
+			if (pop != null) {
+				GamaExecutorService.execute(scope, sequence, pop.toLivingAgentsArray(), parallel);
+				return this;
+			}
+		}
 		if (t instanceof IContainer ic) {
 			GamaExecutorService.execute(scope, sequence,
 					((IContainer<?, IAgent>) ic).listValue(scope, Types.AGENT, false), parallel);

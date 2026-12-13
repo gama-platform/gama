@@ -752,17 +752,68 @@ public class Containers {
 		public static IMatrix submatrix(final IScope scope, final IMatrix m1, final IList<Integer> columns,
 				final IList<Integer> rows) {
 			notNull(scope, m1);
-			for (Integer column : notNull(scope, columns)) { notNull(scope, column); }
-			for (Integer row : notNull(scope, rows)) { notNull(scope, row); }
-			final IPoint aimedDimensions = GamaPointFactory.create(columns.size(), rows.size());
+			final int nCols = notNull(scope, columns).size();
+			final int nRows = notNull(scope, rows).size();
+			final int[] colIdxArr = new int[nCols];
+			for (int i = 0; i < nCols; i++) { colIdxArr[i] = notNull(scope, columns.get(i)); }
+			final int[] rowIdxArr = new int[nRows];
+			for (int i = 0; i < nRows; i++) { rowIdxArr[i] = notNull(scope, rows.get(i)); }
+			final IPoint aimedDimensions = GamaPointFactory.create(nCols, nRows);
 			final IMatrix result = GamaMatrixFactory.createMatrixLike(scope, m1, aimedDimensions);
-
-			for (int colIdx = 0; colIdx < columns.size(); colIdx++) {
-				for (int rowIdx = 0; rowIdx < rows.size(); rowIdx++) {
-					result.set(scope, colIdx, rowIdx, m1.get(scope, columns.get(colIdx), rows.get(rowIdx)));
+			if (m1 instanceof gama.core.util.matrix.GamaFloatMatrix src
+					&& result instanceof gama.core.util.matrix.GamaFloatMatrix dst) {
+				final double[] s = src.getMatrix(), d = dst.getMatrix();
+				final int srcCols = src.numCols, srcRows = src.numRows;
+				for (int r = 0; r < nRows; r++) {
+					final int sr = rowIdxArr[r];
+					final int dRow = r * nCols;
+					if (sr < 0 || sr >= srcRows) { continue; }
+					final int sRow = sr * srcCols;
+					for (int c = 0; c < nCols; c++) {
+						final int sc = colIdxArr[c];
+						if (sc >= 0 && sc < srcCols) { d[dRow + c] = s[sRow + sc]; }
+					}
+				}
+				return result;
+			}
+			if (m1 instanceof gama.core.util.matrix.GamaIntMatrix src
+					&& result instanceof gama.core.util.matrix.GamaIntMatrix dst) {
+				final int[] s = src.getMatrix(), d = dst.getMatrix();
+				final int srcCols = src.numCols, srcRows = src.numRows;
+				for (int r = 0; r < nRows; r++) {
+					final int sr = rowIdxArr[r];
+					final int dRow = r * nCols;
+					if (sr < 0 || sr >= srcRows) { continue; }
+					final int sRow = sr * srcCols;
+					for (int c = 0; c < nCols; c++) {
+						final int sc = colIdxArr[c];
+						if (sc >= 0 && sc < srcCols) { d[dRow + c] = s[sRow + sc]; }
+					}
+				}
+				return result;
+			}
+			if (m1 instanceof gama.core.util.matrix.GamaObjectMatrix src
+					&& result instanceof gama.core.util.matrix.GamaObjectMatrix dst) {
+				final Object[] s = src.getMatrix(), d = dst.getMatrix();
+				final int srcCols = src.numCols, srcRows = src.numRows;
+				for (int r = 0; r < nRows; r++) {
+					final int sr = rowIdxArr[r];
+					final int dRow = r * nCols;
+					if (sr < 0 || sr >= srcRows) { continue; }
+					final int sRow = sr * srcCols;
+					for (int c = 0; c < nCols; c++) {
+						final int sc = colIdxArr[c];
+						if (sc >= 0 && sc < srcCols) { d[dRow + c] = s[sRow + sc]; }
+					}
+				}
+				return result;
+			}
+			for (int rowIdx = 0; rowIdx < nRows; rowIdx++) {
+				final int sr = rowIdxArr[rowIdx];
+				for (int colIdx = 0; colIdx < nCols; colIdx++) {
+					result.set(scope, colIdx, rowIdx, m1.get(scope, colIdxArr[colIdx], sr));
 				}
 			}
-
 			return result;
 		}
 
@@ -1514,7 +1565,16 @@ public class Containers {
 			@test ("list<int> numbers2 <- [3, 1, 4, 1, 5, 9, 2, 6]; not (numbers2 contains_all [9, 7])"),
 			@test ("list<int> numbers3 <- [3, 1, 4, 1, 5, 9, 2, 6]; list<int> picked <- 3 among numbers3; numbers3 contains_all picked") })
 	public static Boolean contains_all(final IScope scope, final IContainer c, final IContainer c2) {
-		return stream(scope, c2).allMatch(inContainer(scope, c));
+		if (c == null || c2 == null) return false;
+		if ((c instanceof IList || c instanceof IMap || c instanceof IMatrix) && c.length(scope) > 8
+				&& c2.length(scope) > 8) {
+			final Set<Object> set = new HashSet<>(c.length(scope));
+			for (final Object o : c.iterable(scope)) { set.add(o); }
+			for (final Object o : c2.iterable(scope)) { if (!set.contains(o)) return false; }
+			return true;
+		}
+		for (final Object o : c2.iterable(scope)) { if (!c.contains(scope, o)) return false; }
+		return true;
 	}
 
 	/**
@@ -1555,7 +1615,24 @@ public class Containers {
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers contains_any [100, 2]"),
 			@test ("list<int> numbers2 <- [3, 1, 4, 1, 5, 9, 2, 6]; not (numbers2 contains_any [100, 200])") })
 	public static Boolean contains_any(final IScope scope, final IContainer c, final IContainer c1) {
-		return stream(scope, c1).anyMatch(inContainer(scope, c));
+		if (c == null || c1 == null) return false;
+		if ((c instanceof IList || c instanceof IMap || c instanceof IMatrix) && c.length(scope) > 8
+				&& c1.length(scope) > 8) {
+			final int lenC = c.length(scope);
+			final int lenC1 = c1.length(scope);
+			if (lenC <= lenC1) {
+				final Set<Object> set = new HashSet<>(lenC);
+				for (final Object o : c.iterable(scope)) { set.add(o); }
+				for (final Object o : c1.iterable(scope)) { if (set.contains(o)) return true; }
+			} else {
+				final Set<Object> set = new HashSet<>(lenC1);
+				for (final Object o : c1.iterable(scope)) { set.add(o); }
+				for (final Object o : c.iterable(scope)) { if (set.contains(o)) return true; }
+			}
+			return false;
+		}
+		for (final Object o : c1.iterable(scope)) { if (c.contains(scope, o)) return true; }
+		return false;
 	}
 
 	/**
@@ -1614,7 +1691,16 @@ public class Containers {
 			@test ("last(10,[1::2, 3::4]) is list"), @test ("last([1,2,3]) = 3"), @test ("last([]) = nil"),
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; last(3, numbers) = [9, 2, 6]") })
 	public static IList last(final IScope scope, final Integer number, final IContainer c) {
-		int n = number < 0 ? 0 : number;
+		final int n = number < 0 ? 0 : number;
+		notNull(scope, c);
+		if (n == 0) return GamaListFactory.create(c.getGamlType().getContentType(), 0);
+		if (c instanceof IList<?> list) {
+			final int size = list.size();
+			final int start = Math.max(0, size - n);
+			final IList result = GamaListFactory.create(c.getGamlType().getContentType(), size - start);
+			for (int i = start; i < size; i++) { result.add(list.get(i)); }
+			return result;
+		}
 		return (IList) stream(scope, c).skip(Math.max(0, c.length(scope) - n)).toCollection(listLike(c));
 	}
 
@@ -2053,9 +2139,18 @@ public class Containers {
 			// removing a list removes every occurrence of its elements
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers - [1, 5] = [3, 4, 9, 2, 6]") })
 	public static IList minus(final IScope scope, final IContainer source, final IContainer l) {
-		final IList result =
-				notNull(scope, source).listValue(scope, source.getGamlType().getContentType(), false).copy(scope);
-		result.removeAll(notNull(scope, l).listValue(scope, Types.NO_TYPE, false));
+		final IList sourceList = notNull(scope, source).listValue(scope, source.getGamlType().getContentType(), false);
+		final IList removeList = notNull(scope, l).listValue(scope, Types.NO_TYPE, false);
+		if (removeList.isEmpty()) return sourceList.copy(scope);
+		if (sourceList.size() > 8 && removeList.size() > 8) {
+			final Set<Object> toRemove = new HashSet<>(removeList);
+			final IList result =
+					GamaListFactory.create(source.getGamlType().getContentType(), sourceList.size());
+			for (final Object o : sourceList) { if (!toRemove.contains(o)) { result.add(o); } }
+			return result;
+		}
+		final IList result = sourceList.copy(scope);
+		result.removeAll(removeList);
 		return result;
 	}
 
@@ -2510,9 +2605,26 @@ public class Containers {
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers last_with (each > 3) = 6") })
 	public static Object last_with(final IScope scope, final String eachName, final IContainer c,
 			final IExpression filter) {
-		return withEach(scope, eachName,
-				() -> stream(scope, c).filter(buildPredicateWithinEachScope(scope, eachName, filter))
-						.reduce((a, b) -> b).orElse(null));
+		notNull(scope, c);
+		final Object previous = scope.getEach(eachName);
+		try {
+			if (c instanceof IList<?> list) {
+				for (int i = list.size() - 1; i >= 0; i--) {
+					final Object elem = list.get(i);
+					scope.setEach(eachName, elem);
+					if (Cast.asBool(scope, filter.value(scope))) return elem;
+				}
+				return null;
+			}
+			Object lastMatch = null;
+			for (final Object elem : c.iterable(scope)) {
+				scope.setEach(eachName, elem);
+				if (Cast.asBool(scope, filter.value(scope))) { lastMatch = elem; }
+			}
+			return lastMatch;
+		} finally {
+			scope.setEach(eachName, previous);
+		}
 	}
 
 	/**
@@ -3538,13 +3650,20 @@ public class Containers {
 
 	public static IList collect(final IScope scope, final String eachName, final IContainer c,
 			final IExpression filter) {
-		final IList result = listOf(filter.getGamlType()).get();
-		return withEach(scope, eachName, () -> {
-			for (final Object value : notNull(scope, c).iterable(scope)) {
-				result.add(evaluateEach(scope, eachName, value, filter));
+		notNull(scope, c);
+		final Iterable<?> it = c.iterable(scope);
+		final int size = it instanceof java.util.Collection<?> col ? col.size() : c.length(scope);
+		final IList result = GamaListFactory.create(filter.getGamlType(), size);
+		final Object previous = scope.getEach(eachName);
+		try {
+			for (final Object value : it) {
+				scope.setEach(eachName, value);
+				result.add(filter.value(scope));
 			}
-			return result;
-		});
+		} finally {
+			scope.setEach(eachName, previous);
+		}
+		return result;
 	}
 
 	/**

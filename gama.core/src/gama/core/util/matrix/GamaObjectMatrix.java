@@ -138,6 +138,13 @@ public class GamaObjectMatrix extends GamaMatrix<Object> {
 		java.lang.System.arraycopy(objects, 0, getMatrix(), 0, Math.min(objects.length, rows * cols));
 	}
 
+	/** Internal constructor taking direct ownership of an already-allocated backing array (no copy). */
+	private GamaObjectMatrix(final int cols, final int rows, final Object[] ownedMatrix, final IType<?> contentsType,
+			final boolean adopt) {
+		super(cols, rows, contentsType);
+		setMatrix(ownedMatrix);
+	}
+
 	/**
 	 * Instantiates a new gama object matrix.
 	 *
@@ -219,24 +226,29 @@ public class GamaObjectMatrix extends GamaMatrix<Object> {
 		final Object[] mab = ArrayUtils.addAll(getMatrix(), other.getMatrix());
 		final IType<?> newContentsType =
 				GamaType.findCommonType(getGamlType().getContentType(), b.getGamlType().getContentType());
-		return new GamaObjectMatrix(numCols, numRows + b.getRows(scope), mab, newContentsType);
+		return new GamaObjectMatrix(numCols, numRows + other.numRows, mab, newContentsType, true);
 	}
-
-	/**
-	 * Take two matrices (with the same number of rows) and create a big matrix putting the second matrix on the right
-	 * side of the first matrix
-	 *
-	 * @param two
-	 *            matrix to concatenate
-	 * @return the matrix concatenated
-	 */
 
 	@Override
 	public GamaObjectMatrix _opAppendHorizontally(final IScope scope, final IMatrix b) {
-		final GamaObjectMatrix aprime = _reverse(scope);
-		final GamaObjectMatrix bprime = GamaObjectMatrix.from(b.getCols(scope), b.getRows(scope), b)._reverse(scope);
-		final GamaObjectMatrix c = (GamaObjectMatrix) aprime._opAppendVertically(scope, bprime);
-		return c._reverse(scope);
+		final GamaObjectMatrix other =
+				b instanceof GamaObjectMatrix gom ? gom : from(b.getCols(scope), b.getRows(scope), b);
+		if (other == null) return this;
+		if (numRows != other.numRows)
+			throw GamaRuntimeException.error(" The dimensions of the matrices do not correspond", scope);
+		final int bCols = other.numCols;
+		final int newCols = numCols + bCols;
+		final Object[] srcA = getMatrix();
+		final Object[] srcB = other.getMatrix();
+		final Object[] dst = new Object[newCols * numRows];
+		for (int r = 0; r < numRows; r++) {
+			final int dstOff = r * newCols;
+			System.arraycopy(srcA, r * numCols, dst, dstOff, numCols);
+			System.arraycopy(srcB, r * bCols, dst, dstOff + numCols, bCols);
+		}
+		final IType<?> newContentsType =
+				GamaType.findCommonType(getGamlType().getContentType(), b.getGamlType().getContentType());
+		return new GamaObjectMatrix(newCols, numRows, dst, newContentsType, true);
 	}
 
 	@Override
@@ -259,22 +271,23 @@ public class GamaObjectMatrix extends GamaMatrix<Object> {
 
 	@Override
 	public GamaObjectMatrix _reverse(final IScope scope) throws GamaRuntimeException {
-		final GamaObjectMatrix result = new GamaObjectMatrix(numRows, numCols, getGamlType().getContentType());
-		for (int i = 0; i < numCols; i++) {
-			for (int j = 0; j < numRows; j++) { result.set(scope, j, i, get(scope, i, j)); }
+		final Object[] src = getMatrix();
+		final Object[] dst = new Object[src.length];
+		for (int r = 0; r < numRows; r++) {
+			final int srcRow = r * numCols;
+			for (int c = 0; c < numCols; c++) { dst[c * numRows + r] = src[srcRow + c]; }
 		}
-		return result;
+		return new GamaObjectMatrix(numRows, numCols, dst, getGamlType().getContentType(), true);
 	}
 
 	@Override
 	public GamaObjectMatrix copy(final IScope scope, final IPoint size, final boolean copy) {
 		if (size == null) {
 			if (copy) return new GamaObjectMatrix(numCols, numRows, Arrays.copyOf(matrix, matrix.length),
-					getGamlType().getContentType());
+					getGamlType().getContentType(), true);
 			return this;
 		}
-		return new GamaObjectMatrix((int) size.getX(), (int) size.getY(), Arrays.copyOf(matrix, matrix.length),
-				getGamlType().getContentType());
+		return new GamaObjectMatrix((int) size.getX(), (int) size.getY(), matrix, getGamlType().getContentType());
 	}
 
 	@Override
@@ -365,7 +378,7 @@ public class GamaObjectMatrix extends GamaMatrix<Object> {
 	 */
 	@Override
 	public java.lang.Iterable<Object> iterable(final IScope scope) {
-		return ImmutableList.copyOf(getMatrix());
+		return Arrays.asList(getMatrix());
 	}
 
 	/**

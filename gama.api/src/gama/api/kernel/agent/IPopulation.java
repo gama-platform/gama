@@ -732,4 +732,13 @@ public interface IPopulation<T extends IAgent>
 	 */
 	boolean isDisposing();
 
+	/**
+	 * Snapshots all currently living agents into a fresh array in a single pass.
+	 *
+	 * @return an array of living agents
+	 */
+	default IAgent[] toLivingAgentsArray() {
+		return toArray(new IAgent[0]);
+	}
+
 }
