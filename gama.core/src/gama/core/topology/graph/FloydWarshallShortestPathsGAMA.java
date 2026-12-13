@@ -168,13 +168,18 @@ public class FloydWarshallShortestPathsGAMA<V, E> {
 
 		// run fw alg
 		for (int k = 0; k < n; k++) {
+			final double[] dk = d[k];
 			for (int i = 0; i < n; i++) {
+				final double[] di = d[i];
+				final double dik = di[k];
+				if (dik == Double.POSITIVE_INFINITY) { continue; }
+				final int[] bi = backtrace[i];
 				for (int j = 0; j < n; j++) {
-					final double ik_kj = d[i][k] + d[k][j];
-					if (ik_kj < d[i][j]) {
-						d[i][j] = ik_kj;
-						backtrace[i][j] = k;
-						diameter = diameter > d[i][j] ? diameter : d[i][j];
+					final double ik_kj = dik + dk[j];
+					if (ik_kj < di[j]) {
+						di[j] = ik_kj;
+						bi[j] = k;
+						if (ik_kj > diameter) { diameter = ik_kj; }
 					}
 				}
 			}
@@ -262,8 +267,15 @@ public class FloydWarshallShortestPathsGAMA<V, E> {
 	 * @return the shortest path impl
 	 */
 	private GraphPath<V, E> getShortestPathImpl(final V a, final V b) {
+		final boolean cachePaths = paths != null && graph.getPathComputer().isSaveComputedShortestPaths();
+		final Pair<V, V> cacheKey = cachePaths ? new Pair<>(a, b) : null;
+		if (cacheKey != null) {
+			final GraphPath<V, E> cached = paths.get(cacheKey);
+			if (cached != null) return cached;
+		}
 		int v_a = vertexIndices.getOrDefault(a, -1);
 		final int v_b = vertexIndices.getOrDefault(b, -1);
+		if (v_a < 0 || v_b < 0) return null;
 		int prev = v_a;
 		final List<E> edges = new ArrayList<>();
 		if (matrix != null) {
@@ -295,11 +307,8 @@ public class FloydWarshallShortestPathsGAMA<V, E> {
 		// no path, return null
 		if (edges.size() < 1) return null;
 		final GraphWalk<V, E> path = new GraphWalk<>(graph, a, b, edges, edges.size());
-		if (graph.getPathComputer().isSaveComputedShortestPaths()) {
-			final V v_i = vertices.get(v_a);
-			final V v_j = vertices.get(v_b);
-
-			paths.put(new Pair<>(v_i, v_j), path);
+		if (cacheKey != null) {
+			paths.put(cacheKey, path);
 			nShortestPaths++;
 		}
 		return path;
