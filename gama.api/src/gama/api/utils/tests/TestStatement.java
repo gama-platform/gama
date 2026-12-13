@@ -186,6 +186,11 @@ public class TestStatement extends AbstractStatementSequence implements IStateme
 				}
 				gui.displayTestSummary(scope, getSummary(), false);
 			}
+			// An executed test with no collected assertions should not be mistaken for an unreached test.
+			if (assertions.isEmpty() && getSummary().getState() == TestState.NOT_RUN
+					&& !gui.isTestStopRequested() && !scope.interrupted()) {
+				getSummary().setState(TestState.EMPTY);
+			}
 		} finally {
 			scope.disableTryMode();
 			if (gui.isTestStopRequested()) {
