@@ -641,31 +641,38 @@ public class Java2DDisplaySurface extends JPanel implements IDisplaySurface {
 		final Graphics2D target = (Graphics2D) g;
 		Graphics2D drawing = target;
 		try {
-			if (gg.needsAdaptiveText()) {
-				final double scaleX = Math.hypot(target.getTransform().getScaleX(), target.getTransform().getShearY());
-				final double scaleY = Math.hypot(target.getTransform().getScaleY(), target.getTransform().getShearX());
-				final int width = Math.max(1, (int) Math.ceil(getWidth() * scaleX));
-				final int height = Math.max(1, (int) Math.ceil(getHeight() * scaleY));
-				if (adaptiveFrame == null || adaptiveFrame.getWidth() != width || adaptiveFrame.getHeight() != height) {
-					if (adaptiveFrame != null) { adaptiveFrame.flush(); }
-					adaptiveFrame = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+			for (int pass = 0; pass < 2; pass++) {
+				if (drawing != target) {
+					drawing.dispose();
+					drawing = target;
 				}
-				drawing = adaptiveFrame.createGraphics();
-				drawing.scale(scaleX, scaleY);
-				drawing.setRenderingHints(target.getRenderingHints());
-				gg.setFrameBuffer(adaptiveFrame);
-			} else {
-				gg.setFrameBuffer(null);
-			}
-			super.paintComponent(drawing);
-			final Graphics2D g2d = (Graphics2D) drawing.create(getOrigin().x, getOrigin().y,
-					(int) Math.round(getDisplayWidth()), (int) Math.round(getDisplayHeight()));
-			try {
-				gg.setGraphics2D(g2d);
-				gg.setUntranslatedGraphics2D(drawing);
-				layerManager.drawLayersOn(gg);
-			} finally {
-				g2d.dispose();
+				if (gg.needsAdaptiveText()) {
+					final double scaleX = Math.hypot(target.getTransform().getScaleX(), target.getTransform().getShearY());
+					final double scaleY = Math.hypot(target.getTransform().getScaleY(), target.getTransform().getShearX());
+					final int width = Math.max(1, (int) Math.ceil(getWidth() * scaleX));
+					final int height = Math.max(1, (int) Math.ceil(getHeight() * scaleY));
+					if (adaptiveFrame == null || adaptiveFrame.getWidth() != width || adaptiveFrame.getHeight() != height) {
+						if (adaptiveFrame != null) { adaptiveFrame.flush(); }
+						adaptiveFrame = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+					}
+					drawing = adaptiveFrame.createGraphics();
+					drawing.scale(scaleX, scaleY);
+					drawing.setRenderingHints(target.getRenderingHints());
+					gg.setFrameBuffer(adaptiveFrame);
+				} else {
+					gg.setFrameBuffer(null);
+				}
+				super.paintComponent(drawing);
+				final Graphics2D g2d = (Graphics2D) drawing.create(getOrigin().x, getOrigin().y,
+						(int) Math.round(getDisplayWidth()), (int) Math.round(getDisplayHeight()));
+				try {
+					gg.setGraphics2D(g2d);
+					gg.setUntranslatedGraphics2D(drawing);
+					layerManager.drawLayersOn(gg);
+				} finally {
+					g2d.dispose();
+				}
+				if (!gg.consumeAdaptiveRetryRequested() || drawing != target) { break; }
 			}
 			if (drawing != target) { target.drawImage(adaptiveFrame, 0, 0, getWidth(), getHeight(), null); }
 			frames++;
