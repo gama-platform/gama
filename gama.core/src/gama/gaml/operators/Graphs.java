@@ -12,6 +12,7 @@ package gama.gaml.operators;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -1047,9 +1048,13 @@ public class Graphs {
 			}
 		}
 		if (mainCC != null) {
-			final Set vs = graph.vertexSet();
-			vs.removeAll(mainCC);
-			for (final Object v : vs) { newGraph.removeVertex(v); }
+			// Avoid mutating graph.vertexSet() (which is a live view backed by the input graph).
+			final Set mainCCSet = new HashSet<>(mainCC);
+			final List toRemove = new ArrayList<>();
+			for (final Object v : newGraph.vertexSet()) {
+				if (!mainCCSet.contains(v)) { toRemove.add(v); }
+			}
+			for (final Object v : toRemove) { newGraph.removeVertex(v); }
 		}
 
 		return newGraph;

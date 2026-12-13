@@ -215,10 +215,17 @@ public class _Vertex<E, V> extends GraphObject<IGraph<E, V>, E, V> {
 	public Set getEdges() {
 		Set<E> cached = cachedAllEdges;
 		if (cached != null) return cached;
-		if (inEdges.isEmpty()) {
-			cached = Collections.unmodifiableSet(outEdges);
+		// Always return an immutable snapshot rather than a live view of inEdges/outEdges:
+		// callers such as GamaGraph.removeVertex and disposeVertex iterate over edgesOf(v)
+		// while removing edges from the same vertex.
+		if (inEdges.isEmpty() && outEdges.isEmpty()) {
+			cached = Collections.emptySet();
+		} else if (inEdges.isEmpty()) {
+			cached = outEdges.size() == 1 ? Collections.singleton(outEdges.iterator().next())
+					: Collections.unmodifiableSet(new LinkedHashSet<>(outEdges));
 		} else if (outEdges.isEmpty()) {
-			cached = Collections.unmodifiableSet(inEdges);
+			cached = inEdges.size() == 1 ? Collections.singleton(inEdges.iterator().next())
+					: Collections.unmodifiableSet(new LinkedHashSet<>(inEdges));
 		} else {
 			final Set<E> result = new LinkedHashSet<>(inEdges.size() + outEdges.size());
 			result.addAll(inEdges);
