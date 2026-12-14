@@ -582,7 +582,7 @@ public class BatchAgent extends ExperimentAgent implements IExperimentAgent.Batc
 					running++;
 				}
 				if (running == 0) { break; }
-				informStatus(pop, remaining.getAsInt());
+				informStatus(running, remaining.getAsInt(), concurrency);
 				sim = finished.poll(100, TimeUnit.MILLISECONDS);
 				if (sim == null) { continue; }
 				running--;
@@ -603,16 +603,17 @@ public class BatchAgent extends ExperimentAgent implements IExperimentAgent.Batc
 	/**
 	 * Inform status.
 	 *
-	 * @param pop
-	 *            the pop
+	 * @param running
+	 *            the number of currently running simulations
 	 * @param waiting
 	 *            the number of simulations not yet started
+	 * @param concurrency
+	 *            the maximum number of concurrent simulations
 	 */
-	private void informStatus(final SimulationPopulation pop, final int waiting) {
+	private void informStatus(final int running, final int waiting, final int concurrency) {
 		getScope().getGui().getStatus()
-				.setStatus(finishedSimulations + " simulations finished | " + pop.getRunningSimulations().size()
-						+ " running | " + waiting + " waiting (using " + pop.getMaxNumberOfConcurrentSimulations()
-						+ " threads)", IStatusMessage.SIMULATION_ICON, null);
+				.setStatus(finishedSimulations + " simulations finished | " + running + " running | " + waiting
+						+ " waiting (using " + concurrency + " threads)", IStatusMessage.SIMULATION_ICON, null);
 		getScope().getGui().getStatus().updateExperimentStatus();
 	}
 

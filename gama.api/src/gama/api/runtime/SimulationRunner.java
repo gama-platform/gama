@@ -21,12 +21,14 @@ import java.util.Set;
 import java.util.concurrent.BlockingDeque;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -95,8 +97,11 @@ public class SimulationRunner implements ISimulationRunner {
 	/** Maps each simulation agent to its dedicated thread. */
 	final Map<ISimulationAgent, SimulationThread> threads = new ConcurrentHashMap<>();
 
-	/** Threads currently waiting in {@link SimulationThread#helpUntil(BooleanSupplier)} for a step permit. */
-	private final Set<SimulationThread> waitingForPermit = ConcurrentHashMap.newKeySet();
+	/** Fast-path reference when exactly one simulation thread is registered (most interactive/headless runs). */
+	private volatile SimulationThread singleThread;
+
+	/** FIFO queue of threads currently waiting for a step permit (avoids O(M^2) thundering-herd wakeups). */
+	private final ConcurrentLinkedQueue<SimulationThread> waitingForPermit = new ConcurrentLinkedQueue<>();
 
 	/** The concurrency level (number of simulations that can step concurrently, at least 1). */
 	final int concurrency;
@@ -145,7 +150,16 @@ public class SimulationRunner implements ISimulationRunner {
 	 */
 	private SimulationRunner(final int concurrency) {
 		this.concurrency = Math.max(1, concurrency);
-		this.stepPermits = new Semaphore(this.concurrency, true);
+		// Non-fair semaphore: we only call tryAcquire(), which ignores fairness anyway; FIFO order is handled by waitingForPermit.
+		this.stepPermits = new Semaphore(this.concurrency, false);
+	}
+
+	/** Wakes at most one live thread currently waiting for a step permit. */
+	private void wakeNextPermitWaiter() {
+		SimulationThread next;
+		while ((next = waitingForPermit.poll()) != null) {
+			if (next.awaitingPermit && next.post(WAKEUP)) return;
+		}
 	}
 
 	/** The way an autonomous simulation is run. */
@@ -219,6 +233,29 @@ public class SimulationRunner implements ISimulationRunner {
 
 		/** Set once no more task can be posted. Written under the lock of this thread. */
 		private volatile boolean terminated;
+
+		/** True while this thread is parked in {@link #acquirePermitWhileHelping()} waiting for a step permit. */
+		volatile boolean awaitingPermit;
+
+		/** Reusable single-simulation synchronized step handoff fields (avoids CountDownLatch + StepTask per step). */
+		private volatile Thread singleStepWaiter;
+		private volatile boolean singleStepDone;
+		private final Runnable singleStepTask = new Runnable() {
+			@Override
+			public void run() {
+				try {
+					if (!shutdown && !agent.dead()) { stepWithPermit(); }
+				} finally {
+					completeSingleStep();
+				}
+			}
+		};
+
+		void completeSingleStep() {
+			singleStepDone = true;
+			final Thread waiter = singleStepWaiter;
+			if (waiter != null) { LockSupport.unpark(waiter); }
+		}
 
 		/**
 		 * Instantiates a new simulation thread.
@@ -300,6 +337,8 @@ public class SimulationRunner implements ISimulationRunner {
 			}
 			if (task instanceof StepTask s) {
 				s.skip();
+			} else if (task == singleStepTask) {
+				completeSingleStep();
 			} else {
 				runTask(task);
 			}
@@ -307,12 +346,16 @@ public class SimulationRunner implements ISimulationRunner {
 		}
 
 		/** Runs the current batch without letting newly posted tasks indefinitely delay the next step. */
-		private void processPendingTasks() {
+		private boolean processPendingTasks() {
 			final int pending = mailbox.size();
+			if (pending == 0) return false;
+			boolean ranAny = false;
 			for (int i = 0; i < pending; i++) {
 				final Runnable task = mailbox.poll();
-				if (task == null || !handleWhileBusy(task)) return;
+				if (task == null || !handleWhileBusy(task)) return ranAny;
+				if (task != WAKEUP) { ranAny = true; }
 			}
+			return ranAny;
 		}
 
 		/**
@@ -321,52 +364,89 @@ public class SimulationRunner implements ISimulationRunner {
 		 * this one cannot deadlock.
 		 */
 		void stepWithPermit() {
-			if (!stepPermits.tryAcquire()) {
-				waitingForPermit.add(this);
-				try {
-					helpUntil(stepPermits::tryAcquire);
-				} finally {
-					waitingForPermit.remove(this);
-				}
-			}
+			if (!stepPermits.tryAcquire()) { acquirePermitWhileHelping(); }
 			try {
 				agent.step();
 			} finally {
 				stepPermits.release();
-				for (final SimulationThread waiting : waitingForPermit) { waiting.post(WAKEUP); }
+				if (!waitingForPermit.isEmpty()) { wakeNextPermitWaiter(); }
 			}
+		}
+
+		/**
+		 * Acquires a step permit while continuing to process incoming non-step mailbox tasks (deadlock prevention).
+		 * Uses event-driven {@link BlockingDeque#take()} and re-enqueues on stolen permits so zero polling occurs.
+		 */
+		private void acquirePermitWhileHelping() {
+			List<Runnable> deferred = null;
+			boolean poisoned = false, interrupted = false;
+			awaitingPermit = true;
+			try {
+				waitingForPermit.add(this);
+				while (!stepPermits.tryAcquire()) {
+					final Runnable task;
+					try {
+						task = mailbox.take();
+					} catch (final InterruptedException e) {
+						interrupted = true;
+						continue;
+					}
+					if (task == WAKEUP) {
+						if (stepPermits.tryAcquire()) { break; }
+						// Permit was acquired by another thread; re-register for the next release.
+						waitingForPermit.add(this);
+					} else if (task == POISON) {
+						poisoned = true;
+					} else if (task instanceof StepTask || task == singleStepTask || task instanceof AutonomyTask) {
+						if (deferred == null) { deferred = new ArrayList<>(2); }
+						deferred.add(task);
+					} else {
+						runTask(task);
+					}
+				}
+			} finally {
+				awaitingPermit = false;
+			}
+			if (deferred != null) {
+				for (int i = deferred.size() - 1; i >= 0; i--) { mailbox.addFirst(deferred.get(i)); }
+			}
+			if (poisoned) { mailbox.addLast(POISON); }
+			if (interrupted) { interrupt(); }
 		}
 
 		/**
 		 * Waits until a condition is met, while processing the tasks posted to this thread (except synchronized steps,
 		 * which are deferred), so that two simulations waiting for each other do not deadlock. Used to wait for a task
-		 * posted to another simulation thread or for a permit to step.
+		 * posted to another simulation thread.
 		 *
 		 * @param done
 		 *            the condition, evaluated repeatedly until it returns true
 		 */
 		void helpUntil(final BooleanSupplier done) {
 			if (done.getAsBoolean()) return;
-			final List<Runnable> deferred = new ArrayList<>();
+			List<Runnable> deferred = null;
 			boolean poisoned = false, interrupted = false;
 			while (!done.getAsBoolean()) {
 				final Runnable task;
 				try {
-					task = mailbox.poll(5, TimeUnit.MILLISECONDS);
+					task = mailbox.take();
 				} catch (final InterruptedException e) {
 					interrupted = true;
 					continue;
 				}
-				if (task == null) { continue; }
+				if (task == WAKEUP) { continue; }
 				if (task == POISON) {
 					poisoned = true;
-				} else if (task instanceof StepTask || task instanceof AutonomyTask) {
+				} else if (task instanceof StepTask || task == singleStepTask || task instanceof AutonomyTask) {
+					if (deferred == null) { deferred = new ArrayList<>(2); }
 					deferred.add(task);
 				} else {
 					runTask(task);
 				}
 			}
-			for (int i = deferred.size() - 1; i >= 0; i--) { mailbox.addFirst(deferred.get(i)); }
+			if (deferred != null) {
+				for (int i = deferred.size() - 1; i >= 0; i--) { mailbox.addFirst(deferred.get(i)); }
+			}
 			if (poisoned) { mailbox.addLast(POISON); }
 			if (interrupted) { interrupt(); }
 		}
@@ -390,14 +470,28 @@ public class SimulationRunner implements ISimulationRunner {
 		/** Steps the simulation as fast as possible until it is over, still processing the tasks posted meanwhile. */
 		void runFreely(final Autonomy a) {
 			boolean over = false, failed = false, notified = false;
+			// Track whether isOver was already confirmed false at the end of the previous iteration
+			// so we don't evaluate the GAML stop condition twice per step when no external tasks ran.
+			boolean overKnownFalse = false;
 			while (!over && isRunning(a)) {
 				try {
-					processPendingTasks();
-					while (isRunning(a) && a.isPaused.getAsBoolean() && !a.isOver.test(agent)) {
-						final Runnable task = mailbox.poll(10, TimeUnit.MILLISECONDS);
-						if (task != null) { handleWhileBusy(task); }
+					final boolean hadTasks = processPendingTasks();
+					boolean wasPaused = false;
+					while (isRunning(a) && a.isPaused.getAsBoolean()) {
+						wasPaused = true;
+						final Runnable task = mailbox.poll(25, TimeUnit.MILLISECONDS);
+						if (task != null) {
+							handleWhileBusy(task);
+							if (a.isOver.test(agent)) {
+								over = true;
+								break;
+							}
+						}
 					}
-					if (isRunning(a) && !a.isOver.test(agent)) { stepWithPermit(); }
+					if (!over && isRunning(a)) {
+						final boolean needCheck = !overKnownFalse || hadTasks || wasPaused;
+						if (!needCheck || !a.isOver.test(agent)) { stepWithPermit(); }
+					}
 				} catch (final InterruptedException e) {
 					// Only used to wake up the thread
 				} catch (final Throwable tg) {
@@ -406,7 +500,8 @@ public class SimulationRunner implements ISimulationRunner {
 					failed = true;
 				}
 				try {
-					over = failed || agent.dead() || a.isOver.test(agent);
+					over = over || failed || agent.dead() || a.isOver.test(agent);
+					overKnownFalse = !over;
 				} catch (final Throwable tg) {
 					EXCEPTION_HANDLER.uncaughtException(this, tg);
 					over = true;
@@ -432,6 +527,7 @@ public class SimulationRunner implements ISimulationRunner {
 			return thread;
 		});
 		if (scheduled) { t.scheduled = true; }
+		singleThread = threads.size() == 1 ? t : null;
 	}
 
 	@Override
@@ -445,7 +541,10 @@ public class SimulationRunner implements ISimulationRunner {
 	@Override
 	public void remove(final ISimulationAgent agent) {
 		final SimulationThread t = threads.remove(agent);
-		if (t != null) { t.terminate(); }
+		if (t != null) {
+			if (singleThread == t) { singleThread = null; }
+			t.terminate();
+		}
 	}
 
 	@Override
@@ -534,7 +633,34 @@ public class SimulationRunner implements ISimulationRunner {
 	 */
 	@Override
 	public void step() {
-		final List<SimulationThread> targets = new ArrayList<>();
+		// Fast path for the common single-simulation case: avoids ArrayList, entrySet iterator,
+		// CountDownLatch, and StepTask allocations while preserving single-thread affinity.
+		final SimulationThread single = singleThread;
+		if (single != null && threads.size() == 1) {
+			if (single.agent.dead()) {
+				remove(single.agent);
+				return;
+			}
+			if (!single.scheduled || single.autonomy != null) return;
+			single.singleStepDone = false;
+			single.singleStepWaiter = Thread.currentThread();
+			if (!single.post(single.singleStepTask)) {
+				single.singleStepWaiter = null;
+				return;
+			}
+			while (!single.singleStepDone) {
+				LockSupport.park(single);
+				if (Thread.interrupted()) {
+					Thread.currentThread().interrupt();
+					break;
+				}
+			}
+			single.singleStepWaiter = null;
+			return;
+		}
+		final int size = threads.size();
+		if (size == 0) return;
+		final List<SimulationThread> targets = new ArrayList<>(size);
 		for (final Map.Entry<ISimulationAgent, SimulationThread> entry : threads.entrySet()) {
 			// Dead simulations never step: counting them would block the experiment forever
 			if (entry.getKey().dead()) {
@@ -545,6 +671,7 @@ public class SimulationRunner implements ISimulationRunner {
 			if (t.scheduled && t.autonomy == null) { targets.add(t); }
 		}
 		if (targets.isEmpty()) return;
+		if (targets.size() == 1 && threads.size() == 1) { singleThread = targets.get(0); }
 		final CountDownLatch latch = new CountDownLatch(targets.size());
 		for (final SimulationThread t : targets) { if (!t.post(new StepTask(t.agent, latch))) { latch.countDown(); } }
 		try {
@@ -563,6 +690,7 @@ public class SimulationRunner implements ISimulationRunner {
 	@Override
 	public void dispose() {
 		shutdown = true;
+		singleThread = null;
 		final List<SimulationThread> all = new ArrayList<>(threads.values());
 		threads.clear();
 		for (final SimulationThread t : all) { t.terminate(); }
