@@ -341,7 +341,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 			final Map<String, Object> inits = empty ? EMPTY_MAP : initialValues.get(i);
 			final boolean agentHasInits = !empty && inits != null && !inits.isEmpty();
 			if (!agentHasInits) {
-				for (final IVariable var : orderedVars) { var.initializeWith(scope, a, null, false); }
+				for (final IVariable var : initVars) { var.initializeWith(scope, a, null, false); }
 			} else {
 				for (final IVariable var : orderedVars) {
 					if (allowVarInitToBeOverridenByExternalInit(var)) {
@@ -351,7 +351,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 							continue;
 						}
 					}
-					var.initializeWith(scope, a, null, false);
+					if (var.needsDefaultInitialization()) { var.initializeWith(scope, a, null, false); }
 				}
 				// Added to fix #3266 -- saves the values of the "extra" attributes found in the files
 				for (final Map.Entry<String, Object> entry : inits.entrySet()) {

@@ -117,6 +117,12 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 
 	private final boolean passiveCandidate;
 
+	/** Subset of {@link #orderedVars} that actually requires default initialization (skips read-only/dead built-ins). */
+	protected final IVariable[] initVars;
+
+	/** Cached listener flags for built-in variables notified during movement/geometry changes. */
+	protected final boolean hasLocationListener;
+
 	/** The is disposing. */
 	protected boolean isDisposing = false;
 	/** The notifier. */
@@ -136,7 +142,14 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 		final ITypeDescription ecd = species.getDescription();
 		this.type = Types.LIST.of(ecd.getModelDescription().getTypeNamed(species.getName()));
 		orderedVars = orderAttributes(ecd, v -> true, IVariableDescription.INIT_DEPENDENCIES_FACETS);
-		for (IVariable v : orderedVars) { orderedVarNames.add(v.getName()); }
+		final List<IVariable> toInit = new ArrayList<>(orderedVars.length);
+		for (final IVariable v : orderedVars) {
+			orderedVarNames.add(v.getName());
+			if (v.needsDefaultInitialization()) { toInit.add(v); }
+		}
+		initVars = toInit.toArray(new IVariable[0]);
+		final IVariable locVar = species.getVar(IKeyword.LOCATION);
+		hasLocationListener = locVar != null && locVar.hasChangeListeners();
 		updatableVars = orderAttributes(ecd, IVariableDescription::isUpdatable,
 				IVariableDescription.UPDATE_DEPENDENCIES_FACETS);
 		hashCode = Objects.hash(getSpecies(), getHost());
@@ -222,9 +235,12 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 	@Override
 	public boolean isDisposing() { return isDisposing; }
 
+	/** Returns true if the species declares any change listener on {@code location}. */
+	public boolean hasLocationListener() { return hasLocationListener; }
+
 	@Override
 	public void createVariablesFor(final IScope scope, final T agent) throws GamaRuntimeException {
-		for (final IVariable var : orderedVars) { var.initializeWith(scope, agent, null); }
+		for (final IVariable var : initVars) { var.initializeWith(scope, agent, null); }
 	}
 
 	@Override

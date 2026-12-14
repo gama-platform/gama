@@ -79,7 +79,8 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	/** The index. */
 	private final int index;
 
-	/** The dead. */
+	/** Flag avoiding an {@code "attached_graph"} attribute-map lookup on every agent move when unset. */
+	private boolean hasAttachedGraph;
 	protected volatile boolean dead = false;
 
 	/** The dying. */
@@ -235,19 +236,22 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 			// pop.hostChangesShape();
 			// }
 		}
-		final IGraph<IShape, Object> graph = (IGraph) getAttribute("attached_graph");
-		if (graph != null) {
-			final Set<Object> edgesToModify = graph.edgesOf(this);
-			for (final Object obj : edgesToModify) {
-				if (obj instanceof IAgent) {
-					final IShape ext1 = graph.getEdgeSource(obj);
-					final IShape ext2 = graph.getEdgeTarget(obj);
-					((IAgent) obj).setGeometry(GamaShapeFactory.buildLine(ext1.getLocation(), ext2.getLocation()));
+		if (hasAttachedGraph) {
+			final IGraph<IShape, Object> graph = (IGraph) getAttribute("attached_graph");
+			if (graph != null) {
+				final Set<Object> edgesToModify = graph.edgesOf(this);
+				for (final Object obj : edgesToModify) {
+					if (obj instanceof IAgent) {
+						final IShape ext1 = graph.getEdgeSource(obj);
+						final IShape ext2 = graph.getEdgeTarget(obj);
+						((IAgent) obj).setGeometry(GamaShapeFactory.buildLine(ext1.getLocation(), ext2.getLocation()));
+					}
 				}
 			}
-
 		}
-		notifyVarValueChange(IKeyword.LOCATION, newLocation);
+		if (!(population instanceof gama.core.population.AbstractPopulation<?> ap) || ap.hasLocationListener()) {
+			notifyVarValueChange(scope, IKeyword.LOCATION, newLocation);
+		}
 		return newLocation;
 
 	}
@@ -747,6 +751,12 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 			return IAgent.super.getAttribute(key, defaultValue);
 		final IMap<String, Object> att = getAttributes(false);
 		return att == null ? defaultValue : att.getOrDefault(key, defaultValue);
+	}
+
+	@Override
+	public void setAttribute(final String key, final Object value) {
+		if ("attached_graph".equals(key)) { hasAttachedGraph = value != null; }
+		IAgent.super.setAttribute(key, value);
 	}
 
 	/**

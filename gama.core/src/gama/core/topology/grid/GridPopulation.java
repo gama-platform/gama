@@ -17,6 +17,8 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
+import gama.annotations.constants.IKeyword;
+
 import com.google.common.collect.Iterators;
 import com.google.common.collect.Lists;
 
@@ -147,9 +149,17 @@ public class GridPopulation extends AbstractPopulation<IAgent> implements IPopul
 			}
 		}
 		try (TaskProgress progress = TaskProgress.begin(scope, "Initializing the agents of " + getName())) {
-			final long total = (long) n * (orderedVars.length + 1);
+			// Skip built-ins that need no default init, plus 'location' on grids when not redeclared (cells already have shapes).
+			final List<IVariable> gridInitVars = new ArrayList<>(initVars.length);
+			for (final IVariable var : initVars) {
+				if (IKeyword.LOCATION.equals(var.getName()) && !var.hasFacet(IKeyword.INIT) && !var.hasChangeListeners()) {
+					continue;
+				}
+				gridInitVars.add(var);
+			}
+			final long total = (long) n * (gridInitVars.size() + 1);
 			long done = 0;
-			for (final IVariable var : orderedVars) {
+			for (final IVariable var : gridInitVars) {
 				for (int i = 0; i < n; i++, done++) {
 					if (i % step == 0) { progress.report(done, total); }
 					final IAgent a = (IAgent) getGrid().matrix[i];

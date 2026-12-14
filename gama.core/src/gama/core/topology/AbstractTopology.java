@@ -283,14 +283,21 @@ public abstract class AbstractTopology implements ITopology {
 
 	@Override
 	public IPoint normalizeLocation(final IScope scope, final IPoint point, final boolean nullIfOutside) {
+		// Fast path: non-torus topology when out-of-bounds points are kept as-is (default on every agent move).
+		if (!isTorus() && !nullIfOutside) return point;
 
-		boolean covers = environment.getGeometry().covers(point);
+		final IShape envGeom = environment.getGeometry();
+		final boolean covers;
+		if (envGeom.getInnerGeometry() != null && envGeom.getInnerGeometry().isRectangle()) {
+			final IEnvelope env = envGeom.getEnvelope();
+			final double x = point.getX(), y = point.getY();
+			covers = x >= env.getMinX() && x <= env.getMaxX() && y >= env.getMinY() && y <= env.getMaxY();
+		} else {
+			covers = envGeom.covers(point);
+		}
 		if (covers) return point;
 
-		if (!isTorus()) {
-			if (nullIfOutside) return null;
-			return point;
-		}
+		if (!isTorus()) return null;
 
 		// final Point pt = GeometryUtils.GEOMETRY_FACTORY.createPoint(point);
 		// final AffineTransformation at = new AffineTransformation();

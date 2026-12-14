@@ -271,9 +271,7 @@ public interface IAgent extends IObject, IDelegatingShape, INamed, Comparable<IA
 	 * @return the name
 	 */
 	@Override
-	@getter (
-			value = IKeyword.NAME,
-			initializer = true)
+	@getter (IKeyword.NAME)
 	String getName();
 
 	/**
@@ -480,9 +478,14 @@ public interface IAgent extends IObject, IDelegatingShape, INamed, Comparable<IA
 	 * @param newValue
 	 */
 	default void notifyVarValueChange(final String varName, final Object newValue) {
-		IVariable var = getSpecies().getVar(varName);
-		if (var == null) return;
-		var.notifyOfValueChange(getScope(), this, null, newValue);
+		notifyVarValueChange(getScope(), varName, newValue);
+	}
+
+	/** Notifies any variable change listener using an already-available scope to avoid {@link #getScope()} lookup. */
+	default void notifyVarValueChange(final IScope scope, final String varName, final Object newValue) {
+		final IVariable var = getSpecies().getVar(varName);
+		if (var == null || !var.hasChangeListeners()) return;
+		var.notifyOfValueChange(scope, this, null, newValue);
 	}
 
 	/**

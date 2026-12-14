@@ -155,6 +155,19 @@ public interface IVariable extends ISymbol, IParameter {
 	 */
 	boolean isFunction();
 
+	/** Returns true if this variable has any GAML {@code on_change:} or Java {@code @listener} change listeners. */
+	default boolean hasChangeListeners() {
+		return true;
+	}
+
+	/**
+	 * Returns true if this variable must be initialized on newly created agents when no explicit initial value is
+	 * provided. Built-in getter-backed variables without storage or side effects return {@code false}.
+	 */
+	default boolean needsDefaultInitialization() {
+		return true;
+	}
+
 	/**
 	 * Checks if this variable represents a micro-population.
 	 *

@@ -752,14 +752,40 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	}
 
 	@Override
+	public boolean hasChangeListeners() {
+		return listeners != null && !listeners.isEmpty() || onChangeExpression != null || on_changer != null;
+	}
+
+	@Override
+	public boolean needsDefaultInitialization() {
+		// User-declared init facets and variables with change listeners must always run initialization.
+		if (initExpression != null || hasChangeListeners()) return true;
+		if (getDescription() != null && getDescription().isBuiltIn() && getter != null) {
+			// Getter-only built-ins (index, grid_x, grid_y, neighbors, host, members...) have no setter; calling
+			// initializeWith would only force MinimalAgent.attributes allocation to store a dead entry.
+			if (setter == null && initer == null) return false;
+			// Built-ins with no-op setters or lazy getters that do not need eager default allocation.
+			if (initer == null) {
+				final String n = getName();
+				if (IKeyword.PEERS.equals(n) || IKeyword.AGENTS.equals(n) || IKeyword.NAME.equals(n)
+						|| IKeyword.NEIGHBORS.equals(n) || "bands".equals(n) || "grid_value".equals(n)
+						|| "grid_x".equals(n) || "grid_y".equals(n) || IKeyword.INDEX.equals(n))
+					return false;
+			}
+		}
+		return true;
+	}
+
+	@Override
 	public void initializeWith(final IScope scope, final IObject gamaObject, final Object v, final boolean provided)
 			throws GamaRuntimeException {
-		try (StopWatch w = GAMA.benchmark(scope, this)) {
+		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(scope, this) : null;
+		try {
 			scope.setCurrentSymbol(this);
 			if (v != null || provided && (type.id() == IType.LIST || type.id() == IType.MAP)) {
 				_setVal(gamaObject, scope, v);
 			} else if (initExpression != null) {
-				_setVal(gamaObject, scope, scope.evaluate(initExpression, gamaObject).getValue());
+				_setVal(gamaObject, scope, scope.evaluateValue(initExpression, gamaObject));
 			} else if (initer != null) {
 				final Object val = initer.run(scope, gamaObject instanceof IAgent agent ? agent : scope.getAgent(),
 						gSkill == null ? gamaObject : gSkill);
@@ -771,6 +797,7 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 			e.addContext("in initializing attribute " + getName());
 			throw e;
 		} finally {
+			if (w != null) { w.close(); }
 			scope.setCurrentSymbol(null);
 		}
 	}
@@ -888,9 +915,9 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	@Override
 	public final void notifyOfValueChange(final IScope scope, final IObject agent, final Object oldValue,
 			final Object newValue) {
-		// so as to block internal notifications, since notifications are produced somewhere else in GAMA.
-		mustNotifyOfChanges = false;
-		internalNotifyOfValueChange(scope, agent, oldValue, newValue);
+		// Read before writing to avoid dirtying this shared AttributeDeclaration cache line on every parallel agent move.
+		if (mustNotifyOfChanges) { mustNotifyOfChanges = false; }
+		if (hasChangeListeners()) { internalNotifyOfValueChange(scope, agent, oldValue, newValue); }
 	}
 
 	/**

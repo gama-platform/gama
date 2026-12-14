@@ -110,9 +110,7 @@ public class GridSkill extends Skill {
 	 *            the agent
 	 * @return the value
 	 */
-	@getter (
-			value = "grid_value",
-			initializer = true)
+	@getter ("grid_value")
 	public final double getValue(final IAgent agent) {
 		return getGrid(agent).getValue(agent.getIndex());
 	}
@@ -126,9 +124,7 @@ public class GridSkill extends Skill {
 	 *            the agent
 	 * @return the bands
 	 */
-	@getter (
-			value = "bands",
-			initializer = true)
+	@getter ("bands")
 	public final IList<Double> getBands(final IScope scope, final IAgent agent) {
 		if (getGrid(agent).getBandsNumber(scope) == 1) {
 			final IList<Double> bd = GamaListFactory.create(null, Types.FLOAT);
@@ -239,9 +235,7 @@ public class GridSkill extends Skill {
 	 *            the agent
 	 * @return the neighbors
 	 */
-	@getter (
-			value = IKeyword.NEIGHBORS,
-			initializer = true)
+	@getter (IKeyword.NEIGHBORS)
 	public IList<IAgent> getNeighbors(final IScope scope, final IAgent agent) {
 		return GamaListFactory.create(scope, Types.AGENT,
 				getGrid(agent).getNeighborhood().getNeighborsIn(scope, agent.getIndex(), 1));
