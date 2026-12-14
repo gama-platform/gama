@@ -841,7 +841,8 @@ public class GamaBundleLoader {
 			final String classPath = ADDITIONS_PACKAGE_BASE + "." + shortcut + "." + ADDITIONS_CLASS_NAME;
 			Class<IGamlAdditions> clazz = null;
 			try {
-				clazz = (Class<IGamlAdditions>) GamaClassLoader.getInstance().loadClass(classPath);
+				// Load directly from the declaring bundle to avoid probing every previously registered bundle.
+				clazz = (Class<IGamlAdditions>) bundle.loadClass(classPath);
 				clazz.getConstructor().newInstance().initialize();
 			} catch (final ClassNotFoundException e) {
 				final String error = ">> Impossible to load additions from " + bundle + " because " + classPath
