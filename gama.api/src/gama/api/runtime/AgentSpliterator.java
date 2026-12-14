@@ -97,6 +97,7 @@ public class AgentSpliterator implements Spliterator<IAgent> {
 	 * @return a Spliterator that can partition the agents for parallel processing
 	 */
 	public static Spliterator<IAgent> of(final List<? extends IShape> agents, final int threshold) {
+		if (agents == null || agents.isEmpty()) { return Spliterators.<IAgent> emptySpliterator(); }
 		final int size = agents.size();
 		return new AgentSpliterator(agents.toArray(new IAgent[size]), 0, size, threshold);
 	}
@@ -147,7 +148,9 @@ public class AgentSpliterator implements Spliterator<IAgent> {
 	 */
 	@Override
 	public void forEachRemaining(final Consumer<? super IAgent> action) {
-		for (int i = begin; i < end; ++i) {
+		int i = begin;
+		begin = end;
+		for (; i < end; ++i) {
 			action.accept((IAgent) agents[i]);
 		}
 	}

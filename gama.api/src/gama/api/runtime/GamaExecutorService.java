@@ -15,7 +15,6 @@ import static gama.api.utils.prefs.GamaPreferences.create;
 import java.lang.Thread.UncaughtExceptionHandler;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinPool.ForkJoinWorkerThreadFactory;
 import java.util.concurrent.ForkJoinTask;
@@ -25,9 +24,9 @@ import java.util.concurrent.TimeUnit;
 import gama.api.GAMA;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
-import gama.api.gaml.types.GamaType;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.simulation.ISimulationAgent;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.FlowStatus;
 import gama.api.runtime.scope.IScope;
@@ -152,19 +151,6 @@ public abstract class GamaExecutorService {
 	/** The agent parallel executor. */
 	public static volatile ForkJoinPool AGENT_PARALLEL_EXECUTOR;
 
-	/**
-	 * Identity-based cache for constant, non-boolean parallelism expressions. Boolean expressions also depend on
-	 * the current thread-count preference and are evaluated on each call.
-	 *
-	 * <p>
-	 * Keyed by {@code (System.identityHashCode(expr) as long) << 32 | caller.ordinal()} so that we avoid the
-	 * cost of {@link IExpression#serializeToGaml(boolean)} (which may involve string allocation and traversal)
-	 * on every call. Constant expressions are compiled once per model and their identity never changes, so
-	 * identity-hash-code is a stable, collision-rare key for a small number of species.
-	 * </p>
-	 */
-	private static final ConcurrentHashMap<Long, Integer> PARALLELISM_IDENTITY_CACHE = new ConcurrentHashMap<>();
-
 	/** The Constant THREADS_NUMBER. */
 	public static final Pref<Integer> THREADS_NUMBER =
 			create("pref_parallel_threads",
@@ -172,11 +158,7 @@ public abstract class GamaExecutorService {
 							+ ")",
 					4, IType.INT, true).between(1, null)
 							.in(GamaPreferences.Runtime.NAME, GamaPreferences.Runtime.CONCURRENCY)
-							.onChange(newValue -> {
-								reset();
-								System.setProperty("java.util.concurrent.ForkJoinPool.common.parallelism",
-										String.valueOf(newValue));
-							});
+							.onChange(newValue -> reset());
 
 	/**
 	 * Reset.
@@ -192,7 +174,7 @@ public abstract class GamaExecutorService {
 	 * @param nb
 	 *            the new concurrency level
 	 */
-	public static void setConcurrencyLevel(final int nb) {
+	public static synchronized void setConcurrencyLevel(final int nb) {
 		if (AGENT_PARALLEL_EXECUTOR != null) {
 			AGENT_PARALLEL_EXECUTOR.shutdown();
 			try {
@@ -213,9 +195,7 @@ public abstract class GamaExecutorService {
 			return worker;
 		};
 
-		// Use FIFO (asyncMode = false) for better throughput with RecursiveTask-based
-		// divide-and-conquer (ParallelAgentRunner). FIFO keeps forked subtasks closer in
-		// cache and reduces work-stealing distance compared to the previous LIFO async mode.
+		// asyncMode = false (LIFO) matches RecursiveTask divide-and-conquer work stealing.
 		AGENT_PARALLEL_EXECUTOR = new ForkJoinPool(nb, factory, EXCEPTION_HANDLER, false);
 	}
 
@@ -234,6 +214,9 @@ public abstract class GamaExecutorService {
 		SIMULATION
 	}
 
+	/** Minimum chunk size used when {@code parallel: true} computes an adaptive splitting threshold. */
+	private static final int MIN_ADAPTIVE_THRESHOLD = 16;
+
 	/**
 	 * Returns the level of parallelism from an explicit model expression, or zero when it is omitted.
 	 *
@@ -246,34 +229,47 @@ public abstract class GamaExecutorService {
 	 * @return 0 for sequential execution, or a positive concurrency level or splitting threshold
 	 */
 	public static int getParallelism(final IScope scope, final IExpression concurrency, final Caller caller) {
-		if (concurrency != null && concurrency.isConst() && GamaType.of(concurrency).id() != IType.BOOL) {
-			// Use the expression's object identity as cache key. Constant expressions are
-			// compiled once; using System.identityHashCode avoids the serializeToGaml()
-			// string allocation of the previous string-concatenation approach.
-			final long cacheKey =
-					((long) System.identityHashCode(concurrency) << 32) | (caller.ordinal() & 0xFFFFFFFFL);
-			return PARALLELISM_IDENTITY_CACHE.computeIfAbsent(cacheKey,
-					k -> computeParallelism(scope, concurrency, caller));
-		}
-		return computeParallelism(scope, concurrency, caller);
+		if (concurrency == null) return caller == Caller.SIMULATION ? THREADS_NUMBER.getValue() : 0;
+		return switch (concurrency.getGamlType().id()) {
+			case IType.BOOL -> {
+				final Object val = concurrency.value(scope);
+				yield Boolean.FALSE.equals(val) || val == null ? 0 : THREADS_NUMBER.getValue();
+			}
+			case IType.INT -> {
+				final Object val = concurrency.value(scope);
+				yield val instanceof Integer i ? Math.abs(i) : 0;
+			}
+			default -> caller == Caller.SIMULATION ? THREADS_NUMBER.getValue() : 0;
+		};
 	}
 
 	/**
-	 * Computes the parallelism level based on the expression.
+	 * Resolves the splitting threshold for agent stepping / execution.
+	 *
+	 * <p>
+	 * Unlike {@link #getParallelism} (which returns thread counts for {@link Caller#SIMULATION}), boolean
+	 * {@code parallel: true} computes an adaptive chunk threshold sized to {@code size / (threads * 4)} (minimum 16)
+	 * so large populations are not over-split into thousands of tiny tasks, and falls back to sequential execution
+	 * when only 1 worker thread is configured. An explicit integer {@code parallel: k} preserves its chunk-threshold
+	 * semantics.
+	 * </p>
 	 */
-	private static int computeParallelism(final IScope scope, final IExpression concurrency, final Caller caller) {
-		switch (GamaType.of(concurrency).id()) {
-			case IType.BOOL: {
-				Boolean c = (Boolean) concurrency.value(scope);
-				if (Boolean.FALSE.equals(c)) return 0;
-				return THREADS_NUMBER.getValue();
+	private static int resolveThreshold(final IScope scope, final IExpression concurrency, final int size) {
+		if (concurrency == null || size <= 1) return 0;
+		final int threads = THREADS_NUMBER.getValue();
+		if (threads <= 1) return 0;
+		return switch (concurrency.getGamlType().id()) {
+			case IType.BOOL -> {
+				final Object val = concurrency.value(scope);
+				if (!Boolean.TRUE.equals(val)) { yield 0; }
+				yield Math.max(MIN_ADAPTIVE_THRESHOLD, size / (threads * 4));
 			}
-			case IType.INT:
-				return Math.abs((Integer) concurrency.value(scope));
-			default:
-				break;
-		}
-		return caller == Caller.SIMULATION ? THREADS_NUMBER.getValue() : 0;
+			case IType.INT -> {
+				final Object val = concurrency.value(scope);
+				yield val instanceof Integer i ? Math.abs(i) : 0;
+			}
+			default -> 0;
+		};
 	}
 
 	/**
@@ -306,9 +302,33 @@ public abstract class GamaExecutorService {
 		final IExpression schedule = species.getSchedule();
 		final IList<? extends IAgent> agents =
 				schedule == null ? pop : GamaListFactory.castToList(scope, schedule.value(scope));
-		final int threshold =
-				getParallelism(scope, species.getConcurrency(), species.isGrid() ? Caller.GRID : Caller.SPECIES);
-		return doStep(scope, agents.toArray(new IAgent[0]), threshold, species);
+		if (agents == null || agents.isEmpty()) return Boolean.TRUE;
+		final IAgent[] array = agents.toArray(new IAgent[0]);
+		final int threshold = resolveThreshold(scope, species.getConcurrency(), array.length);
+		return doStep(scope, array, array.length, threshold, species);
+	}
+
+	/**
+	 * Steps the first {@code length} agents of a pre-allocated buffer (used by populations that reuse a scratch
+	 * buffer for sequential stepping).
+	 */
+	public static <A extends IShape> boolean step(final IScope scope, final A[] array, final int length,
+			final ISpecies species) throws GamaRuntimeException {
+		final IExpression schedule = species.getSchedule();
+		final IShape[] scheduledAgents;
+		final int count;
+		if (schedule == null) {
+			if (array == null || length <= 0) return true;
+			scheduledAgents = array;
+			count = length;
+		} else {
+			final List<IAgent> agents = GamaListFactory.castToList(scope, schedule.value(scope));
+			if (agents == null || agents.isEmpty()) return true;
+			scheduledAgents = agents.toArray(new IAgent[0]);
+			count = scheduledAgents.length;
+		}
+		final int threshold = resolveThreshold(scope, species.getConcurrency(), count);
+		return doStep(scope, scheduledAgents, count, threshold, species);
 	}
 
 	/**
@@ -328,60 +348,34 @@ public abstract class GamaExecutorService {
 	 */
 	public static <A extends IShape> Boolean step(final IScope scope, final A[] array, final ISpecies species)
 			throws GamaRuntimeException {
-		final IExpression schedule = species.getSchedule();
-		final IShape[] scheduledAgents;
-		if (schedule == null) {
-			scheduledAgents = array;
-		} else {
-			final List<IAgent> agents = GamaListFactory.castToList(scope, schedule.value(scope));
-			scheduledAgents = agents.toArray(new IAgent[0]);
-		}
-		final int threshold =
-				getParallelism(scope, species.getConcurrency(), species.isGrid() ? Caller.GRID : Caller.SPECIES);
-		return doStep(scope, scheduledAgents, threshold, species);
+		return step(scope, array, array == null ? 0 : array.length, species);
 	}
 
 	/**
 	 * Do step.
-	 *
-	 * @param <A>
-	 *            the generic type
-	 * @param scope
-	 *            the scope
-	 * @param array
-	 *            the array
-	 * @param threshold
-	 *            the threshold
-	 * @param species
-	 *            the species
-	 * @return the boolean
 	 */
-	private static <A extends IShape> Boolean doStep(final IScope scope, final A[] array, final int threshold,
-			final ISpecies species) {
-		try (final StopWatch w = GAMA.benchmark(scope, species)) {
+	private static <A extends IShape> boolean doStep(final IScope scope, final A[] array, final int count,
+			final int threshold, final ISpecies species) {
+		if (count <= 0) return true;
+		final StopWatch w = GAMA.benchmark(scope, species);
+		try {
 			int concurrency = threshold;
-			if (array.length <= threshold) { concurrency = 0; }
+			if (count <= threshold) { concurrency = 0; }
 			switch (concurrency) {
 				case 0:
-					for (final A aa : array) {
-						final IAgent agent = (IAgent) aa;
+					for (int i = 0; i < count; i++) {
+						final IAgent agent = (IAgent) array[i];
 						if (agent == null || agent.dead()) {
-							continue; // add this condition to avoid the activation
-							// of dead agents
+							continue; // add this condition to avoid the activation of dead agents
 						}
 						if (!scope.step(agent).passed()) return false;
 					}
-					break;
+					return true;
 				case 1: {
-					// Each agent is submitted as a separate task; each task gets its own scope copy to
-					// avoid sharing mutable scope state across concurrent threads. All tasks are
-					// submitted to the pool and joined before returning so that the caller always sees
-					// completed results rather than fire-and-forget side effects.
-					// A worker can help a nested run while joining: its task list must be invocation-local.
-					final ArrayList<ForkJoinTask<?>> tasks = new ArrayList<>(array.length);
+					final ArrayList<ForkJoinTask<?>> tasks = new ArrayList<>(count);
 					try {
-						for (final A aa : array) {
-							final IAgent agent = (IAgent) aa;
+						for (int i = 0; i < count; i++) {
+							final IAgent agent = (IAgent) array[i];
 							if (agent == null || agent.dead()) { continue; }
 							submitFork(scope, tasks, fork -> fork.step(agent));
 						}
@@ -390,13 +384,16 @@ public abstract class GamaExecutorService {
 						throw failure;
 					}
 					joinTasks(tasks, null);
-					break;
+					return true;
 				}
-				default:
-					ParallelAgentRunner.step(scope, array, threshold);
+				default: {
+					final IShape[] slice = count == array.length ? array : java.util.Arrays.copyOf(array, count);
+					return Boolean.TRUE.equals(ParallelAgentRunner.step(scope, slice, threshold));
+				}
 			}
+		} finally {
+			if (w != null) { w.close(); }
 		}
-		return true;
 	}
 
 	/**
@@ -417,7 +414,8 @@ public abstract class GamaExecutorService {
 	 */
 	public static <A extends IShape> void execute(final IScope scope, final IExecutable executable, final A[] array,
 			final IExpression parallel) throws GamaRuntimeException {
-		int threshold = getParallelism(scope, parallel, Caller.NONE);
+		if (array == null || array.length == 0) return;
+		int threshold = parallel == null ? 0 : resolveThreshold(scope, parallel, array.length);
 		if (array.length <= threshold) { threshold = 0; }
 		switch (threshold) {
 			case 0:
@@ -427,23 +425,21 @@ public abstract class GamaExecutorService {
 				}
 				return;
 			// Break doesnt really make sense for parallel execution
-		case 1: {
-			// Each agent is submitted as a separate task; each task gets its own scope copy to
-			// avoid sharing mutable scope state across concurrent threads. All tasks are
-			// submitted to the pool and joined before returning.
-			final ArrayList<ForkJoinTask<?>> tasks = new ArrayList<>(array.length);
-			try {
-				for (final A aa : array) {
-					final IAgent agent = (IAgent) aa;
-					submitFork(scope, tasks, fork -> fork.execute(executable, agent, null));
+			case 1: {
+				final ArrayList<ForkJoinTask<?>> tasks = new ArrayList<>(array.length);
+				try {
+					for (final A aa : array) {
+						final IAgent agent = (IAgent) aa;
+						if (agent == null || agent.dead()) { continue; }
+						submitFork(scope, tasks, fork -> fork.execute(executable, agent, null));
+					}
+				} catch (final RuntimeException | Error failure) {
+					joinTasks(tasks, failure);
+					throw failure;
 				}
-			} catch (final RuntimeException | Error failure) {
-				joinTasks(tasks, failure);
-				throw failure;
+				joinTasks(tasks, null);
+				return;
 			}
-			joinTasks(tasks, null);
-			return;
-		}
 			default:
 				ParallelAgentRunner.execute(scope, executable, array, threshold);
 		}
@@ -452,9 +448,14 @@ public abstract class GamaExecutorService {
 	private static void submitFork(final IScope scope, final ArrayList<ForkJoinTask<?>> tasks,
 			final java.util.function.Consumer<IScope> action) {
 		final IScope fork = scope.fork(" - parallel - ");
+		final ISimulationAgent sim = fork.getSimulation();
 		final ForkJoinTask<?> task = ForkJoinTask.adapt(() -> {
 			try {
-				action.accept(fork);
+				if (sim == null || SimulationContext.current() == sim) {
+					action.accept(fork);
+				} else {
+					SimulationContext.runFor(sim, () -> action.accept(fork));
+				}
 			} finally {
 				fork.clear();
 			}
@@ -502,6 +503,7 @@ public abstract class GamaExecutorService {
 	 */
 	public static void execute(final IScope scope, final IExecutable executable, final List<? extends IAgent> list,
 			final IExpression parallel) throws GamaRuntimeException {
+		if (list == null || list.isEmpty()) return;
 		execute(scope, executable, list.toArray(new IAgent[0]), parallel);
 	}
 

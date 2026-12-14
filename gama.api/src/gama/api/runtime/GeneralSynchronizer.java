@@ -10,7 +10,7 @@
  ********************************************************************************************************/
 package gama.api.runtime;
 
-import java.util.concurrent.Semaphore;
+import java.util.concurrent.locks.AbstractQueuedSynchronizer;
 
 /**
  * A general-purpose synchronization utility that encapsulates a {@link Semaphore} with optional maximum permit
@@ -93,6 +93,41 @@ public class GeneralSynchronizer {
 	}
 
 	/**
+	 * Lock-free AQS-backed synchronizer whose permit count is atomically capped at {@link #max}.
+	 * Replaces the previous {@code synchronized (this) + Semaphore} double-locking on bounded synchronizers.
+	 */
+	private static final class CappedSync extends AbstractQueuedSynchronizer {
+
+		private static final long serialVersionUID = 1L;
+		private final int max;
+
+		CappedSync(final int init, final int max) {
+			this.max = max;
+			setState(init);
+		}
+
+		@Override
+		protected int tryAcquireShared(final int acquires) {
+			for (;;) {
+				final int available = getState();
+				final int remaining = available - acquires;
+				if (remaining < 0 || compareAndSetState(available, remaining)) return remaining;
+			}
+		}
+
+		@Override
+		protected boolean tryReleaseShared(final int releases) {
+			for (;;) {
+				final int current = getState();
+				if (current >= max) return false;
+				final long sum = (long) current + releases;
+				final int next = sum >= max ? max : (int) sum;
+				if (compareAndSetState(current, next)) return true;
+			}
+		}
+	}
+
+	/**
 	 * Constructs a new GeneralSynchronizer with the specified initial permits and maximum limit.
 	 * 
 	 * @param n
@@ -101,60 +136,28 @@ public class GeneralSynchronizer {
 	 *            the maximum number of permits allowed
 	 */
 	private GeneralSynchronizer(final int n, final int max) {
-		semaphore = new Semaphore(n);
-		this.max = max;
+		this.sync = new CappedSync(n, max);
 	}
 
-	/** The underlying semaphore controlling permit access. */
-	final Semaphore semaphore;
-
-	/** The maximum number of permits that can be accumulated. */
-	int max;
+	/** The lock-free AQS synchronizer controlling capped permit access. */
+	private final CappedSync sync;
 
 	/**
-	 * Releases one permit, returning it to the synchronizer.
-	 *
-	 * <p>
-	 * If the current number of available permits has already reached the maximum, this call has no effect. Otherwise,
-	 * one permit is added, potentially unblocking a thread waiting in {@link #acquire()}.
-	 * </p>
-	 *
-	 * <p>
-	 * When this synchronizer was created with the default (no maximum) via {@link #withInitialPermits(int)}, the
-	 * {@code max} value is {@link Integer#MAX_VALUE} and the cap check is skipped entirely to avoid the
-	 * {@code availablePermits()} volatile read on every release.
-	 * </p>
-	 *
-	 * <p>
-	 * When a maximum cap is in effect the check-then-act is performed inside a {@code synchronized} block so that two
-	 * concurrent callers cannot both pass the guard and together push the permit count above {@code max} (TOCTOU fix).
-	 * </p>
+	 * Releases one permit, returning it to the synchronizer up to the configured maximum cap.
 	 */
 	public void release() {
-		if (max == Integer.MAX_VALUE) {
-			semaphore.release();
-			return;
-		}
-		synchronized (this) {
-			if (semaphore.availablePermits() < max) { semaphore.release(); }
-		}
+		sync.releaseShared(1);
 	}
 
 	/**
 	 * Acquires one permit from the synchronizer, blocking if necessary until one is available.
-	 *
-	 * <p>
-	 * This method blocks the calling thread until a permit becomes available. If the thread is interrupted while
-	 * waiting, the interruption is logged, the thread's interrupt flag is restored, and {@code false} is returned so
-	 * the caller can react (e.g. abort the current step) rather than silently proceeding as if a permit was acquired.
-	 * </p>
 	 *
 	 * @return {@code true} if a permit was successfully acquired; {@code false} if the calling thread was interrupted
 	 *         before a permit became available
 	 */
 	public boolean acquire() {
 		try {
-			semaphore.acquire();
+			sync.acquireSharedInterruptibly(1);
 			return true;
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
@@ -165,36 +168,12 @@ public class GeneralSynchronizer {
 	/**
 	 * Releases the specified number of permits, up to the maximum allowed.
 	 *
-	 * <p>
-	 * This method adds up to {@code nb} permits to the synchronizer. If adding all permits would exceed the maximum,
-	 * only enough permits are added to reach the maximum. If the maximum is already reached, no permits are added.
-	 * </p>
-	 *
-	 * <p>
-	 * When this synchronizer was created with the default (no maximum) via {@link #withInitialPermits(int)}, the
-	 * {@code max} value is {@link Integer#MAX_VALUE}. In that case the cap check is skipped and {@code nb} permits
-	 * are released directly, avoiding the {@code availablePermits()} volatile read on the hot simulation-step path.
-	 * </p>
-	 *
-	 * <p>
-	 * When a maximum cap is in effect the check-then-act is performed inside a {@code synchronized} block so that two
-	 * concurrent callers cannot both pass the guard and together push the permit count above {@code max} (TOCTOU fix).
-	 * </p>
-	 *
 	 * @param nb
-	 *            the number of permits to release
+	 *            the number of permits to release (non-positive values are ignored)
 	 */
 	public void release(final int nb) {
-		if (max == Integer.MAX_VALUE) {
-			// Fast path: no cap — release all permits immediately without reading availablePermits().
-			semaphore.release(nb);
-			return;
-		}
-		synchronized (this) {
-			int already = semaphore.availablePermits();
-			if (already >= max) return;
-			semaphore.release(Math.min(max - already, nb));
-		}
+		if (nb <= 0) return;
+		sync.releaseShared(nb);
 	}
 
 	/**
@@ -213,8 +192,9 @@ public class GeneralSynchronizer {
 	 *         interrupted before all permits became available
 	 */
 	public boolean acquire(final int n) {
+		if (n <= 0) return true;
 		try {
-			semaphore.acquire(n);
+			sync.acquireSharedInterruptibly(n);
 			return true;
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();

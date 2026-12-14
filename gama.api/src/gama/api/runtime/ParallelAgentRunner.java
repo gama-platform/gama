@@ -76,7 +76,7 @@ public abstract class ParallelAgentRunner<T> extends RecursiveTask<T> implements
 	/** The spliterator managing this runner's partition of agents. */
 	final Spliterator<IAgent> agents;
 	
-	/** The original scope, copied to ensure thread safety. */
+	/** The shared root scope; leaf tasks fork directly from this scope to keep fork depth at 1. */
 	final IScope originalScope;
 
 	/**
@@ -122,12 +122,15 @@ public abstract class ParallelAgentRunner<T> extends RecursiveTask<T> implements
 	 */
 	public static <A extends IShape> Boolean step(final IScope scope, final A[] array, final int threshold)
 			throws GamaRuntimeException {
-		final ParallelAgentStepper runner = from(scope, array, threshold);
+		if (array == null || array.length == 0) return Boolean.TRUE;
+		if (array.length <= threshold) return ParallelAgentStepper.stepSequential(scope, array, 0, array.length);
+		// Retain the caller's execution context chain once before fanning out across workers,
+		// so every leaf fork attaches at depth 1 instead of chaining log2(N/threshold) shared frames.
+		final IScope rootRetention = scope.fork(" - parallel - ");
 		try {
-			if (array.length <= threshold) { return runner.executeOn(scope); }
-			return execute(runner);
+			return execute(from(scope, array, threshold));
 		} finally {
-			runner.originalScope.clear();
+			rootRetention.clear();
 		}
 	}
 
@@ -154,15 +157,16 @@ public abstract class ParallelAgentRunner<T> extends RecursiveTask<T> implements
 	 */
 	public static <A extends IShape> void execute(final IScope scope, final IExecutable executable, final A[] array,
 			final int threshold) throws GamaRuntimeException {
-		final ParallelAgentRunner<?> runner = from(scope, executable, array, threshold);
+		if (array == null || array.length == 0) return;
+		if (array.length <= threshold) {
+			ParallelAgentExecuter.executeSequential(scope, executable, array, 0, array.length);
+			return;
+		}
+		final IScope rootRetention = scope.fork(" - parallel - ");
 		try {
-			if (array.length <= threshold) {
-				runner.executeOn(scope);
-			} else {
-				execute(runner);
-			}
+			execute(from(scope, executable, array, threshold));
 		} finally {
-			runner.originalScope.clear();
+			rootRetention.clear();
 		}
 	}
 
@@ -221,7 +225,7 @@ public abstract class ParallelAgentRunner<T> extends RecursiveTask<T> implements
 	 */
 	protected <A extends IShape> ParallelAgentRunner(final IScope scope, final Spliterator<IAgent> agents) {
 		this.agents = agents;
-		this.originalScope = scope.fork(" - forked - ");
+		this.originalScope = scope;
 	}
 
 	/**
@@ -241,45 +245,30 @@ public abstract class ParallelAgentRunner<T> extends RecursiveTask<T> implements
 	/**
 	 * Computes the result by recursively dividing the agent collection.
 	 * 
-	 * <p>
-	 * This method implements the Fork/Join divide-and-conquer strategy:
-	 * </p>
-	 * <ol>
-	 * <li>Attempts to split the agent spliterator</li>
-	 * <li>If split successful, creates a sub-task for the first half and forks it</li>
-	 * <li>Recursively computes the result for the second half in the current thread</li>
-	 * <li>Waits for the forked sub-task to complete and merges both results via {@link #mergeResults}</li>
-	 * <li>If no split possible (below threshold), executes sequentially via {@link #executeOn(IScope)}</li>
-	 * </ol>
-	 * 
 	 * @return the computation result (type depends on the concrete implementation)
 	 * @throws GamaRuntimeException
 	 *             if an error occurs during computation
 	 */
 	@Override
 	protected T compute() throws GamaRuntimeException {
-		try {
-			return computePartition();
-		} finally {
-			originalScope.clear();
-		}
+		// Bind SimulationContext once per stolen/entered ForkJoin task rather than per leaf
+		final ISimulationAgent sim = originalScope.getSimulation();
+		if (sim == null || SimulationContext.current() == sim) return computePartition();
+		return SimulationContext.callFor(sim, this::computePartition);
 	}
 
 	private T computePartition() {
 		final Spliterator<IAgent> sub = agents.trySplit();
 		if (sub == null) {
-			// Worker threads (possibly shared between simulations) run the leaf on behalf of its simulation
-			final ISimulationAgent sim = originalScope.getSimulation();
-			if (sim == null || SimulationContext.current() == sim) return executeOn(originalScope);
-			return SimulationContext.callFor(sim, () -> executeOn(originalScope));
+			final IScope leafScope = originalScope.fork(" - forked - ");
+			try {
+				return executeOn(leafScope);
+			} finally {
+				leafScope.clear();
+			}
 		}
 		final ParallelAgentRunner<T> left = subTask(sub);
-		try {
-			left.fork();
-		} catch (final RuntimeException | Error failure) {
-			left.originalScope.clear();
-			throw failure;
-		}
+		left.fork();
 		final T rightResult;
 		try {
 			rightResult = computePartition();

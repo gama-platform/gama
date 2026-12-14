@@ -15,6 +15,7 @@ import java.util.Spliterator;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
+import gama.api.types.geometry.IShape;
 
 /**
  * Parallel executor for stepping a collection of agents through one simulation cycle.
@@ -85,15 +86,33 @@ public class ParallelAgentStepper extends ParallelAgentRunner<Boolean> {
 	 * @throws GamaRuntimeException
 	 *             if an error occurs during agent stepping
 	 */
+	/**
+	 * Steps a contiguous slice of agents sequentially without spliterator or lambda overhead.
+	 * Skips null and already-dead agents (matching sequential {@link GamaExecutorService} semantics).
+	 */
+	static boolean stepSequential(final IScope scope, final IShape[] array, final int begin, final int end)
+			throws GamaRuntimeException {
+		for (int i = begin; i < end; i++) {
+			final IAgent agent = (IAgent) array[i];
+			if (agent == null || agent.dead()) { continue; }
+			if (!scope.step(agent).passed()) return false;
+		}
+		return true;
+	}
+
 	@Override
 	public Boolean executeOn(final IScope scope) throws GamaRuntimeException {
-		boolean result = true;
-		// Plain boolean is sufficient: forEachRemaining runs sequentially on this single thread
-		for (final IAgent[] box = { null }; agents.tryAdvance(a -> box[0] = a);) {
-			if (!result) break;
-			result = scope.step(box[0]).passed();
+		if (agents instanceof AgentSpliterator as) {
+			final int start = as.begin;
+			as.begin = as.end;
+			return stepSequential(scope, as.agents, start, as.end);
 		}
-		return result;
+		final boolean[] ok = { true };
+		agents.forEachRemaining(agent -> {
+			if (!ok[0] || agent == null || agent.dead()) return;
+			ok[0] = scope.step(agent).passed();
+		});
+		return ok[0];
 	}
 
 	/**

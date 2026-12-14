@@ -15,6 +15,7 @@ import java.util.Spliterator;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
+import gama.api.types.geometry.IShape;
 
 /**
  * Parallel executor for running a specific {@link IExecutable} on a collection of agents.
@@ -85,15 +86,33 @@ public class ParallelAgentExecuter extends ParallelAgentRunner<Object> {
 	 * @throws GamaRuntimeException
 	 *             if an error occurs during execution
 	 */
+	/**
+	 * Executes an {@link IExecutable} on a contiguous slice of agents sequentially without spliterator or lambda
+	 * overhead. Skips null and already-dead agents so one dead agent does not abort the rest of the partition.
+	 */
+	static boolean executeSequential(final IScope scope, final IExecutable executable, final IShape[] array,
+			final int begin, final int end) throws GamaRuntimeException {
+		for (int i = begin; i < end; i++) {
+			final IAgent agent = (IAgent) array[i];
+			if (agent == null || agent.dead()) { continue; }
+			if (!scope.execute(executable, agent, null).passed()) return false;
+		}
+		return true;
+	}
+
 	@Override
 	public Object executeOn(final IScope scope) throws GamaRuntimeException {
-		boolean result = true;
-		// Plain boolean is sufficient: forEachRemaining runs sequentially on this single thread
-		for (final IAgent[] box = { null }; agents.tryAdvance(a -> box[0] = a);) {
-			if (!result) break;
-			result = scope.execute(executable, box[0], null).passed();
+		if (agents instanceof AgentSpliterator as) {
+			final int start = as.begin;
+			as.begin = as.end;
+			return executeSequential(scope, executable, as.agents, start, as.end);
 		}
-		return result;
+		final boolean[] ok = { true };
+		agents.forEachRemaining(agent -> {
+			if (!ok[0] || agent == null || agent.dead()) return;
+			ok[0] = scope.execute(executable, agent, null).passed();
+		});
+		return ok[0];
 	}
 
 	/**
