@@ -407,14 +407,32 @@ public class ExecutionContext implements IExecutionContext {
 	 * Resets this unshared frame for a new loop iteration, reusing any existing backing storage with zero allocations.
 	 */
 	void resetForLoop(final String varName, final Object value) {
-		hasMyself = false;
-		myself = null;
 		final ConcurrentHashMap<String, Object> cm = concurrentLocal;
 		if (cm != null) {
+			hasMyself = false;
+			myself = null;
 			cm.clear();
 			if (varName != null) { cm.put(varName, encode(value)); }
 			return;
 		}
+		// Route IKeyword.MYSELF into its dedicated slot so tryGetLocal/hasLocal find it (used by RemoteSequence.executeBatch).
+		if (varName != null && isMyselfKey(varName)) {
+			hasMyself = true;
+			myself = value;
+			if (local != null) { local.clear(); }
+			if (smallKeys != null) {
+				for (int i = 0; i < smallSize; i++) {
+					smallKeys[i] = null;
+					smallVals[i] = null;
+				}
+				smallSize = 0;
+			}
+			singleKey = null;
+			singleVal = null;
+			return;
+		}
+		hasMyself = false;
+		myself = null;
 		if (local != null) {
 			local.clear();
 			if (varName != null) { local.put(varName, encode(value)); }
