@@ -114,7 +114,7 @@ public class GamaServerExperimentController extends AbstractExperimentController
 	}
 
 	static {
-		DEBUG.ON();
+		DEBUG.OFF();
 	}
 
 	/**
@@ -135,39 +135,45 @@ public class GamaServerExperimentController extends AbstractExperimentController
 			mexp = s;
 		}
 
+		private void notifySimulationEnded() {
+			final IExperimentAgent exp = mexp.simulator.getExperimentPlan().getAgent();
+			if (experiment.isBatch() || !"".equals(stopCondition)) {
+				mexp.socket.send(GAMA.getJsonEncoder()
+						.valueOf(new CommandResponse(MessageType.SimulationEnded, "",
+								exp.getAttribute("%%playCommand%%") instanceof ReceivedMessage command
+										? command : Map.of("exp_id", mexp.getExperimentID()),
+								false))
+						.toString());
+			}
+		}
+
 		/**
 		 * Run.
 		 */
 		@Override
 		public void run() {
 			try {
-
-				while (experimentAlive) {
-					synchronized (executionLock) {
-						if (!experimentAlive) { break; }
-						if (!experiment.isBatch() && mexp.simulator.isInterrupted()) { break; }
-						if (hasReachedStopCondition()) {
-							final IExperimentAgent exp = mexp.simulator.getExperimentPlan().getAgent();
-							if (experiment.isBatch() || !"".equals(stopCondition)) {
-								mexp.socket.send(GAMA.getJsonEncoder()
-										.valueOf(new CommandResponse(MessageType.SimulationEnded, "",
-												exp.getAttribute("%%playCommand%%") instanceof ReceivedMessage command
-														? command : Map.of("exp_id", mexp.getExperimentID()),
-												false))
-										.toString());
-
-							}
-							break;
-						}
+				// Evaluate the stop condition once before stepping (cycle 0 check); subsequent checks happen once
+				// per step inside step() under the same executionLock acquisition.
+				synchronized (executionLock) {
+					if (!experimentAlive || (!experiment.isBatch() && mexp.simulator.isInterrupted())) return;
+					if (hasReachedStopCondition()) {
+						notifySimulationEnded();
+						return;
 					}
-					step();
+				}
+				while (experimentAlive) {
+					if (!stepAndCheckContinue()) {
+						if (experimentAlive && hasReachedStopCondition()) { notifySimulationEnded(); }
+						break;
+					}
 				}
 			} catch (Exception e) {
 				DEBUG.OUT(e);
 			} finally {
-				// Releasing previouslock unblocks any step waiting on the iteration that was not run.
+				// Unblock any step waiting on the iteration that was not run.
 				executionFinished = true;
-				previouslock.release();
+				releaseStepWaiter();
 			}
 		}
 	}
@@ -190,7 +196,6 @@ public class GamaServerExperimentController extends AbstractExperimentController
 
 		commandThread.setUncaughtExceptionHandler(GamaExecutorService.EXCEPTION_HANDLER);
 		lock.acquire();
-		previouslock.acquire();
 		commandThread.start();
 	}
 
@@ -229,15 +234,22 @@ public class GamaServerExperimentController extends AbstractExperimentController
 				if (!disposing) { GAMA.updateExperimentState(experiment, IExperimentStateListener.State.PAUSED); }
 				return true;
 			case _STEP:
-				// Refused rather than blocking forever on previouslock, which nobody will release any more.
+				// Refused rather than blocking forever on stepLatch, which nobody will release any more.
 				if (executionFinished) return false;
 				lastRuntimeError = null;
-				for(int i = 0; i < command.quantity(); i++) {
+				for (int i = 0; i < command.quantity(); i++) {
 					if (executionFinished || hasReachedStopCondition()) return i > 0;
+					final java.util.concurrent.CountDownLatch stepDone = new java.util.concurrent.CountDownLatch(1);
+					stepLatch = stepDone;
 					// A batch step runs its entire exploration, whose simulation runners must not remain paused.
 					paused = !experiment.isBatch();
 					lock.release();
-					previouslock.acquire();
+					try {
+						stepDone.await();
+					} catch (final InterruptedException e) {
+						Thread.currentThread().interrupt();
+						return false;
+					}
 					paused = true;
 					if (executionFinished) return experiment.isBatch() && hasReachedStopCondition();
 					// A series stops on its first error, which the caller is then told about.
@@ -355,22 +367,38 @@ public class GamaServerExperimentController extends AbstractExperimentController
 	}
 
 	/**
+	 * Executes one step under a single {@link #executionLock} acquisition and evaluates the stop condition once after
+	 * the step, avoiding the double lock and double stop-condition evaluation per cycle.
+	 *
+	 * @return {@code true} if the execution loop should continue, {@code false} if stopped/ended
+	 */
+	private boolean stepAndCheckContinue() {
+		if (paused && !lock.acquire()) {
+			releaseStepWaiter();
+			return false;
+		}
+		try {
+			synchronized (executionLock) {
+				if (!experimentAlive || executionFinished) return false;
+				if (!experiment.isBatch() && _job.simulator.isInterrupted()) return false;
+				_job.doStep();
+				if (!experimentAlive || (!experiment.isBatch() && _job.simulator.isInterrupted())) return false;
+				return !hasReachedStopCondition();
+			}
+		} catch (Throwable e) {
+			serverConfiguration.socket()
+					.send(GAMA.getJsonEncoder().valueOf(new GamaServerMessage(MessageType.RuntimeError, e)).toString());
+			return experimentAlive;
+		} finally {
+			releaseStepWaiter();
+		}
+	}
+
+	/**
 	 * Step.
 	 */
 	public void step() {
-		if (paused && !lock.acquire()) return;
-		try {
-			synchronized (executionLock) {
-				if (!experimentAlive || executionFinished || hasReachedStopCondition()) return;
-				_job.doStep();
-			}
-		} catch (Throwable e) {
-			// e.printStackTrace();
-			serverConfiguration.socket()
-					.send(GAMA.getJsonEncoder().valueOf(new GamaServerMessage(MessageType.RuntimeError, e)).toString());
-		} finally {
-			previouslock.release();
-		}
+		stepAndCheckContinue();
 	}
 
 	/**
@@ -385,10 +413,12 @@ public class GamaServerExperimentController extends AbstractExperimentController
 		if (exp == null) return false;
 		// In a batch, 'until' stops each simulation; the exploration ends when the experiment scope is disposed.
 		if (experiment.isBatch()) return exp.getScope().interrupted();
-		if (exp.getStopCondition() == null) return false;
+		final var condition = exp.getStopCondition();
+		if (condition == null) return false;
+		if (condition.isConst() && Boolean.FALSE.equals(condition.getConstValue())) return false;
 		final ISimulationAgent sim = _job.simulator.getSimulation();
 		final IScope scope = sim == null ? exp.getScope() : sim.getScope();
-		return Cast.asBool(scope, exp.getStopCondition().value(scope));
+		return Cast.asBool(scope, condition.value(scope));
 	}
 
 	@Override

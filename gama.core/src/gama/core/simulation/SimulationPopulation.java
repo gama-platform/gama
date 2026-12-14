@@ -163,7 +163,8 @@ public class SimulationPopulation extends GamaPopulation<ISimulationAgent> imple
 
 		final IList<ISimulationAgent> result = GamaListFactory.create(ISimulationAgent.class);
 		final IAgentConstructor constr = species.getDescription().getConstructor();
-		scope.getGui().getStatus().waitStatus("Initializing simulations", IStatusMessage.SIMULATION_ICON, () -> {
+		final boolean isBatch = getHost().getSpecies().isBatch();
+		final Runnable createLoop = () -> {
 			for (int i = 0; i < number; i++) {
 
 				// Model do not only rely on SimulationAgent
@@ -172,7 +173,6 @@ public class SimulationPopulation extends GamaPopulation<ISimulationAgent> imple
 				sim.setScheduled(toBeScheduled);
 				sim.setName("Simulation " + sim.getIndex());
 				add(sim);
-				boolean isBatch = getHost().getSpecies().isBatch();
 				// Batch experiments now dont allow their simulations to have outputs
 
 				if (!isBatch) {
@@ -185,12 +185,19 @@ public class SimulationPopulation extends GamaPopulation<ISimulationAgent> imple
 					runner.add(sim, false);
 					final int index = i;
 					runner.executeInThreadOf(sim,
-							() -> initSimulation(scope, sim, initialValues, index, isRestored, toBeScheduled, sequence));
+							() -> initSimulation(scope, sim, initialValues, index, isRestored, toBeScheduled, sequence,
+									isBatch));
 					if (toBeScheduled) { runner.add(sim, true); }
 					result.add(sim);
 				}
 			}
-		});
+		};
+		if (isBatch || GAMA.isInHeadLessMode()) {
+			createLoop.run();
+		} else {
+			scope.getGui().getStatus().waitStatus("Initializing simulations", IStatusMessage.SIMULATION_ICON,
+					createLoop);
+		}
 
 		// Linked to Issue #2430. Should not return this, but the newly created simulations
 		// return this;
@@ -217,8 +224,8 @@ public class SimulationPopulation extends GamaPopulation<ISimulationAgent> imple
 	 */
 	private void initSimulation(final IScope scope, final ISimulationAgent sim,
 			final List<? extends Map<String, Object>> initialValues, final int index, final boolean isRestored,
-			final boolean toBeScheduled, final IStatement sequence) {
-		scope.getGui().getStatus().waitStatus("Instantiating agents", IStatusMessage.SIMULATION_ICON, () -> {
+			final boolean toBeScheduled, final IStatement sequence, final boolean isBatch) {
+		final Runnable initBody = () -> {
 			final Map<String, Object> firstInitValues =
 					initialValues.isEmpty() ? ParametersSet.EMPTY : initialValues.get(index);
 			final Object firstValue = !firstInitValues.isEmpty() ? firstInitValues.values().iterator().next() : null;
@@ -226,7 +233,7 @@ public class SimulationPopulation extends GamaPopulation<ISimulationAgent> imple
 				sim.updateWith(scope, sa);
 			} else {
 				// See issue #130 -- we add the parameters values to make sure they are passed (but not for batch).
-				if (!getHost().getSpecies().isBatch()) { sim.setExternalInits(getHost().getParameterValues()); }
+				if (!isBatch) { sim.setExternalInits(getHost().getParameterValues()); }
 				sim.setExternalInits(firstInitValues);
 				createVariablesFor(sim.getScope(), Collections.singletonList(sim),
 						Collections.singletonList(sim.getExternalInits()));
@@ -240,8 +247,12 @@ public class SimulationPopulation extends GamaPopulation<ISimulationAgent> imple
 					if (sequence != null && !sequence.isEmpty()) { scope.execute(sequence, sim, null); }
 				}
 			}
-		});
-
+		};
+		if (isBatch || GAMA.isInHeadLessMode()) {
+			initBody.run();
+		} else {
+			scope.getGui().getStatus().waitStatus("Instantiating agents", IStatusMessage.SIMULATION_ICON, initBody);
+		}
 	}
 
 	@Override

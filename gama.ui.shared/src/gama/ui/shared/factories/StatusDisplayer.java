@@ -69,8 +69,17 @@ public class StatusDisplayer implements IStatusDisplayer, IExperimentStateListen
 			setSystem(true);
 		}
 
+		/** Coalesces rapid per-cycle status refresh requests so Eclipse's JobManager lock is not hammered. */
+		private final java.util.concurrent.atomic.AtomicBoolean refreshPending =
+				new java.util.concurrent.atomic.AtomicBoolean(false);
+
+		void scheduleCoalesced() {
+			if (refreshPending.compareAndSet(false, true)) { schedule(); }
+		}
+
 		@Override
 		public IStatus runInUIThread(final IProgressMonitor monitor) {
+			refreshPending.set(false);
 			if (experimentControl.isDisposed()) return Status.CANCEL_STATUS;
 			experimentControl.updateWith(StatusMessageFactory.EXPERIMENT());
 			return Status.OK_STATUS;
@@ -245,7 +254,7 @@ public class StatusDisplayer implements IStatusDisplayer, IExperimentStateListen
 	 */
 	@Override
 	public void updateExperimentStatus() {
-		experimentRefresher.schedule();
+		experimentRefresher.scheduleCoalesced();
 	}
 
 	/**

@@ -312,10 +312,17 @@ public class DefaultExperimentController extends AbstractExperimentController {
 				lastRuntimeError = null;
 				// As we are in GUI, we assume there's only one step
 				GAMA.updateExperimentState(experiment, IExperimentStateListener.State.PAUSED);
+				final java.util.concurrent.CountDownLatch stepDone = new java.util.concurrent.CountDownLatch(1);
+				stepLatch = stepDone;
 				paused = true;
 				lock.release(); // let the execution thread run one step
 				// Wait for that step to complete; abort command if interrupted.
-				if (!previouslock.acquire()) return false;
+				try {
+					stepDone.await();
+				} catch (final InterruptedException e) {
+					Thread.currentThread().interrupt();
+					return false;
+				}
 				return true;
 
 			case _BACK:
@@ -618,9 +625,12 @@ public class DefaultExperimentController extends AbstractExperimentController {
 				|| serverConfiguration.expId().isBlank()) return false;
 		if (serverExperimentEnded) return true;
 		final var condition = agent.getStopCondition();
+		if (condition == null) return false;
+		// Fast path for the default constant 'false' stop condition.
+		if (condition.isConst() && Boolean.FALSE.equals(condition.getConstValue())) return false;
 		final var simulation = experiment.getCurrentSimulation();
 		final IScope evaluationScope = simulation == null ? currentScope : simulation.getScope();
-		if (condition == null || !Cast.asBool(evaluationScope, condition.value(evaluationScope))) return false;
+		if (!Cast.asBool(evaluationScope, condition.value(evaluationScope))) return false;
 		serverExperimentEnded = true;
 		paused = true;
 		GAMA.updateExperimentState(experiment, IExperimentStateListener.State.PAUSED);
@@ -649,16 +659,17 @@ public class DefaultExperimentController extends AbstractExperimentController {
 		// so it can exit the while(experimentAlive) loop cleanly.
 		// dispose() sets experimentAlive = false BEFORE releasing the lock so that
 		// the execution thread can exit cleanly without executing one extra step.
-		if (paused && (!lock.acquire() || !experimentAlive)) return;
+		if (paused && (!lock.acquire() || !experimentAlive)) {
+			releaseStepWaiter();
+			return;
+		}
 
 		// Cache scope reference to avoid repeated volatile reads
 		final IScope currentScope = scope;
 
 		// Early exit if scope is not initialized yet
 		if (currentScope == null) {
-			// Scope not yet initialized - this can happen during startup
-			// Release previouslock to prevent deadlock in STEP command
-			previouslock.release();
+			releaseStepWaiter();
 			return;
 		}
 
@@ -697,9 +708,8 @@ public class DefaultExperimentController extends AbstractExperimentController {
 			// Pause execution on error to prevent error spam
 			paused = true;
 		} finally {
-			// Always release previouslock to unblock STEP command
-			// This ensures step-by-step execution can continue even if step fails
-			previouslock.release();
+			// Unblock any pending STEP command (single volatile read when playing continuously)
+			releaseStepWaiter();
 		}
 	}
 

@@ -472,8 +472,11 @@ public class SimulationAgent extends GamlAgent implements ISimulationAgent {
 
 	@Override
 	public void dispose() {
-		GAMA.getGui().getStatus().beginTask("Disposing " + this, IStatusMessage.SIMULATION_ICON);
 		if (dead) return;
+		final IExperimentAgent exp = getExperiment();
+		if (!GAMA.isInHeadLessMode() && (exp == null || !exp.getSpecies().isBatch())) {
+			getScope().getGui().getStatus().beginTask("Disposing " + this, IStatusMessage.SIMULATION_ICON);
+		}
 		// The dispose actions belong to the lifecycle of the simulation: they are run by its thread (after its current
 		// step if it is stepping)
 		runInOwnThread(() -> {

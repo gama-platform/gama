@@ -12,6 +12,7 @@ package gama.api.kernel.simulation;
 
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.function.IntSupplier;
 
 import gama.api.GAMA;
@@ -217,8 +218,17 @@ public abstract class AbstractExperimentController implements IExperimentControl
 	/** The lock. Used to pause the experiment */
 	protected final GeneralSynchronizer lock = GeneralSynchronizer.withInitialAndMaxPermits(1, 1);
 
-	/** The previouslock. */
-	protected final GeneralSynchronizer previouslock = GeneralSynchronizer.withInitialAndMaxPermits(1, 1);
+	/** Latch set by a {@code _STEP} command and counted down when the step completes; {@code null} during continuous play. */
+	protected volatile CountDownLatch stepLatch;
+
+	/** Signals any thread waiting for a single {@code _STEP} to finish; cheap volatile read during continuous play. */
+	protected final void releaseStepWaiter() {
+		final CountDownLatch l = stepLatch;
+		if (l != null) {
+			stepLatch = null;
+			l.countDown();
+		}
+	}
 
 	/** The experiment. */
 	protected IExperimentSpecies experiment;

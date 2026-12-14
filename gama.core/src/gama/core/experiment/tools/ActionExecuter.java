@@ -105,7 +105,7 @@ public class ActionExecuter {
 	 * Executes the end actions.
 	 */
 	public void executeEndActions() {
-		if (scope.interrupted()) return;
+		if (endActions.isEmpty() || scope.interrupted()) return;
 		executeActions(endActions);
 	}
 
@@ -113,6 +113,7 @@ public class ActionExecuter {
 	 * Executes the dispose actions.
 	 */
 	public void executeDisposeActions() {
+		if (disposeActions.isEmpty()) return;
 		executeActions(disposeActions);
 	}
 
@@ -121,6 +122,8 @@ public class ActionExecuter {
 	 * themselves) are kept for the next time.
 	 */
 	public void executeOneShotActions() {
+		// Fast path: ConcurrentLinkedQueue.isEmpty() is O(1) whereas size() traverses the queue.
+		if (oneShotActions.isEmpty()) return;
 		for (int n = oneShotActions.size(); n > 0 && !scope.interrupted(); n--) {
 			final IExecutable action = oneShotActions.poll();
 			if (action == null) { break; }
@@ -135,6 +138,7 @@ public class ActionExecuter {
 	 *            the actions
 	 */
 	private void executeActions(final Collection<IExecutable> actions) {
+		if (actions.isEmpty()) return;
 		for (final IExecutable action : actions) { if (!scope.interrupted()) { action.executeOn(scope); } }
 	}
 

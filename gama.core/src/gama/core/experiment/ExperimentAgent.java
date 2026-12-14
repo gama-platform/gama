@@ -148,8 +148,10 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	 */
 	private final Map<String, String> resolvedFilePathCache = new ConcurrentHashMap<>();
 
+	/** Cached reference to the simulation population to avoid repeated attribute-map lookups. */
+	protected SimulationPopulation populationOfSimulations;
+
 	/** The scheduled. */
-	// protected SimulationPopulation populationOfSimulations;
 	protected Boolean scheduled = false;
 
 	/** The is on user hold. */
@@ -337,6 +339,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 		try {
 			getSpecies().getArchitecture().abort(ownScope);
 			closeSimulations(!getSpecies().isReloading());
+			populationOfSimulations = null;
 			GAMA.releaseScope(ownScope);
 			super.dispose();
 		} finally {
@@ -399,7 +402,9 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 		if (outputs != null) { outputs.step(scope); }
 		ownClock.step();
 		informStatus();
-		GAMA.updateExperimentState(getSpecies());
+		// Only broadcast an experiment state update when record: experiments first enable step-back (cycle 0 -> 1);
+		// continuous RUNNING steps otherwise spam all display/UI/WebSocket listeners on every cycle.
+		if (isRecord() && ownClock.getCycle() == 1) { GAMA.updateExperimentState(getSpecies()); }
 	}
 
 	/**
@@ -549,6 +554,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 			setAttribute(model.getName(), pop);
 			pop.initializeFor(ownScope);
 		}
+		populationOfSimulations = pop;
 		microPopulations.set(new IPopulation[] { pop });
 	}
 
@@ -1090,9 +1096,10 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 
 	@Override
 	public SimulationPopulation getSimulationPopulation() {
-		// Lazy initialization of the population, in case
-		// createSimulationPopulation();
-		return (SimulationPopulation) getMicroPopulation(getModel());
+		if (populationOfSimulations != null) return populationOfSimulations;
+		final SimulationPopulation pop = (SimulationPopulation) getMicroPopulation(getModel());
+		populationOfSimulations = pop;
+		return pop;
 	}
 
 	/**
