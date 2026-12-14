@@ -10,8 +10,9 @@
  ********************************************************************************************************/
 package gama.core.population;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
-import java.util.LinkedList;
 
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IPopulation;
@@ -25,51 +26,50 @@ import gama.api.runtime.scope.IScope;
  */
 public class PopulationNotifier implements IPopulation.Listener {
 
-	/**
-	 * Listeners, created in a lazy way
-	 */
-	private LinkedList<IPopulation.Listener> listeners;
+	private static final IPopulation.Listener[] EMPTY = new IPopulation.Listener[0];
 
-	/**
-	 * Checks for listeners.
-	 *
-	 * @return true, if successful
-	 */
-	private boolean hasListeners() {
-		return listeners != null && !listeners.isEmpty();
-	}
+	/** Copy-on-write listener array: zero iterator allocation on hot notifications and CME-safe. */
+	private volatile IPopulation.Listener[] listeners = EMPTY;
 
 	/**
 	 * Adds the listener.
-	 *
-	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
-	 * @param listener
-	 *            the listener
-	 * @date 24 sept. 2023
 	 */
-	public void addListener(final IPopulation.Listener listener) {
-		if (listeners == null) { listeners = new LinkedList<>(); }
-		if (!listeners.contains(listener)) { listeners.add(listener); }
+	public synchronized void addListener(final IPopulation.Listener listener) {
+		if (listener == null) return;
+		final IPopulation.Listener[] current = listeners;
+		for (final IPopulation.Listener l : current) { if (l.equals(listener)) return; }
+		final IPopulation.Listener[] next = Arrays.copyOf(current, current.length + 1);
+		next[current.length] = listener;
+		listeners = next;
 	}
 
 	/**
 	 * Removes the listener.
-	 *
-	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
-	 * @param listener
-	 *            the listener
-	 * @date 24 sept. 2023
 	 */
-	public void removeListener(final IPopulation.Listener listener) {
-		if (listeners == null) return;
-		listeners.remove(listener);
+	public synchronized void removeListener(final IPopulation.Listener listener) {
+		final IPopulation.Listener[] current = listeners;
+		final int n = current.length;
+		for (int i = 0; i < n; i++) {
+			if (current[i].equals(listener)) {
+				if (n == 1) {
+					listeners = EMPTY;
+				} else {
+					final IPopulation.Listener[] next = new IPopulation.Listener[n - 1];
+					System.arraycopy(current, 0, next, 0, i);
+					System.arraycopy(current, i + 1, next, i, n - i - 1);
+					listeners = next;
+				}
+				return;
+			}
+		}
 	}
 
 	@Override
 	public void notifyAgentRemoved(final IScope scope, final IPopulation<? extends IAgent> pop, final IAgent agent) {
-		if (!hasListeners()) return;
+		final IPopulation.Listener[] current = listeners;
+		if (current.length == 0) return;
 		try {
-			for (final IPopulation.Listener l : listeners) { l.notifyAgentRemoved(scope, pop, agent); }
+			for (final IPopulation.Listener l : current) { l.notifyAgentRemoved(scope, pop, agent); }
 		} catch (final RuntimeException e) {
 			e.printStackTrace();
 		}
@@ -77,9 +77,10 @@ public class PopulationNotifier implements IPopulation.Listener {
 
 	@Override
 	public void notifyAgentAdded(final IScope scope, final IPopulation<? extends IAgent> pop, final IAgent agent) {
-		if (!hasListeners()) return;
+		final IPopulation.Listener[] current = listeners;
+		if (current.length == 0) return;
 		try {
-			for (final IPopulation.Listener l : listeners) { l.notifyAgentAdded(scope, pop, agent); }
+			for (final IPopulation.Listener l : current) { l.notifyAgentAdded(scope, pop, agent); }
 		} catch (final RuntimeException e) {
 			e.printStackTrace();
 		}
@@ -88,11 +89,12 @@ public class PopulationNotifier implements IPopulation.Listener {
 	@Override
 	public void notifyAgentsAdded(final IScope scope, final IPopulation<? extends IAgent> pop,
 			final Collection<? extends IAgent> container) {
-		if (!hasListeners()) return;
+		final IPopulation.Listener[] current = listeners;
+		if (current.length == 0) return;
 		// create intermediary list so as to avoid side effects
-		final Collection<? extends IAgent> agents = new LinkedList<>(container);
+		final Collection<? extends IAgent> agents = new ArrayList<>(container);
 		try {
-			for (final IPopulation.Listener l : listeners) { l.notifyAgentsAdded(scope, pop, agents); }
+			for (final IPopulation.Listener l : current) { l.notifyAgentsAdded(scope, pop, agents); }
 		} catch (final RuntimeException e) {
 			e.printStackTrace();
 		}
@@ -101,9 +103,10 @@ public class PopulationNotifier implements IPopulation.Listener {
 	@Override
 	public void notifyAgentsRemoved(final IScope scope, final IPopulation<? extends IAgent> pop,
 			final Collection<? extends IAgent> agents) {
-		if (!hasListeners()) return;
+		final IPopulation.Listener[] current = listeners;
+		if (current.length == 0) return;
 		try {
-			for (final IPopulation.Listener l : listeners) { l.notifyAgentsRemoved(scope, pop, agents); }
+			for (final IPopulation.Listener l : current) { l.notifyAgentsRemoved(scope, pop, agents); }
 		} catch (final RuntimeException e) {
 			e.printStackTrace();
 		}
@@ -111,9 +114,10 @@ public class PopulationNotifier implements IPopulation.Listener {
 
 	@Override
 	public void notifyPopulationCleared(final IScope scope, final IPopulation<? extends IAgent> pop) {
-		if (!hasListeners()) return;
+		final IPopulation.Listener[] current = listeners;
+		if (current.length == 0) return;
 		try {
-			for (final IPopulation.Listener l : listeners) { l.notifyPopulationCleared(scope, pop); }
+			for (final IPopulation.Listener l : current) { l.notifyPopulationCleared(scope, pop); }
 		} catch (final RuntimeException e) {
 			e.printStackTrace();
 		}

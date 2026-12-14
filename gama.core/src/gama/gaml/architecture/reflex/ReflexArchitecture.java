@@ -49,14 +49,22 @@ public class ReflexArchitecture extends AbstractArchitecture {
 	/** The aborts. */
 	protected List<IStatement> _aborts;
 
+	/** Array caches built once from the behavior lists to avoid Iterator allocation on every agent step. */
+	private IStatement[] initsArray;
+	private IStatement[] reflexesArray;
+	private IStatement[] abortsArray;
+
 	/**
 	 * Instantiates a new reflex architecture.
 	 */
 	public ReflexArchitecture() {}
 
+	/** Returns true if this architecture declares any {@code init} block. */
+	public boolean hasInits() { return initsArray != null && initsArray.length > 0; }
+
 	@Override
 	public boolean hasAutomaticBehaviors() {
-		return getClass() != ReflexArchitecture.class || _reflexes != null && !_reflexes.isEmpty();
+		return getClass() != ReflexArchitecture.class || reflexesArray != null && reflexesArray.length > 0;
 	}
 
 	@Override
@@ -71,10 +79,13 @@ public class ReflexArchitecture extends AbstractArchitecture {
 	protected void clearBehaviors() {
 		if (_inits != null) { _inits.clear(); }
 		_inits = null;
+		initsArray = null;
 		if (_aborts != null) { _aborts.clear(); }
 		_aborts = null;
+		abortsArray = null;
 		if (_reflexes != null) { _reflexes.clear(); }
 		_reflexes = null;
+		reflexesArray = null;
 	}
 
 	/**
@@ -88,16 +99,19 @@ public class ReflexArchitecture extends AbstractArchitecture {
 			case IKeyword.INIT:
 				if (_inits == null) { _inits = new ArrayList<>(); }
 				_inits.add(0, c);
+				initsArray = _inits.toArray(new IStatement[0]);
 				return;
 
 			case IKeyword.ABORT:
 				if (_aborts == null) { _aborts = new ArrayList<>(); }
 				_aborts.add(0, c);
+				abortsArray = _aborts.toArray(new IStatement[0]);
 				return;
 			case IKeyword.REFLEX:
 			case IKeyword.TEST:
 				if (_reflexes == null) { _reflexes = new ArrayList<>(); }
 				_reflexes.add(c);
+				reflexesArray = _reflexes.toArray(new IStatement[0]);
 				break;
 			default:
 				;
@@ -120,27 +134,34 @@ public class ReflexArchitecture extends AbstractArchitecture {
 	 *             the gama runtime exception
 	 */
 	protected final Object executeReflexes(final IScope scope) throws GamaRuntimeException {
-		if (_reflexes == null) return null;
+		final IStatement[] reflexes = reflexesArray;
+		if (reflexes == null) return null;
 		Object result = null;
-		for (final IStatement r : _reflexes) {
-			final IExecutionResult er = scope.execute(r);
-			if (!er.passed()) return result;
-			result = er.getValue();
+		for (int i = 0, n = reflexes.length; i < n; i++) {
+			final Object r = scope.executeInCurrentContext(reflexes[i]);
+			if (r == IScope.EXECUTION_FAILED) return result;
+			result = r;
 		}
 		return result;
 	}
 
 	@Override
 	public boolean init(final IScope scope) throws GamaRuntimeException {
-		if (_inits == null) return true;
-		for (final IStatement init : _inits) { if (!scope.execute(init).passed()) return false; }
+		final IStatement[] inits = initsArray;
+		if (inits == null) return true;
+		for (int i = 0, n = inits.length; i < n; i++) {
+			if (scope.executeInCurrentContext(inits[i]) == IScope.EXECUTION_FAILED) return false;
+		}
 		return true;
 	}
 
 	@Override
 	public boolean abort(final IScope scope) throws GamaRuntimeException {
-		if (_aborts == null) return true;
-		for (final IStatement init : _aborts) { if (!scope.execute(init).passed()) return false; }
+		final IStatement[] aborts = abortsArray;
+		if (aborts == null) return true;
+		for (int i = 0, n = aborts.length; i < n; i++) {
+			if (scope.executeInCurrentContext(aborts[i]) == IScope.EXECUTION_FAILED) return false;
+		}
 		return true;
 	}
 

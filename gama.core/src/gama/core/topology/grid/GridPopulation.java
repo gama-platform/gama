@@ -166,10 +166,12 @@ public class GridPopulation extends AbstractPopulation<IAgent> implements IPopul
 					if (a != null) { var.initializeWith(scope, a, null); }
 				}
 			}
-			for (int i = 0; i < n; i++, done++) {
-				if (i % step == 0) { progress.report(done, total); }
-				final IAgent a = (IAgent) getGrid().matrix[i];
-				if (a != null) { a.schedule(scope); }
+			if (!canSkipDefaultInit) {
+				for (int i = 0; i < n; i++, done++) {
+					if (i % step == 0) { progress.report(done, total); }
+					final IAgent a = (IAgent) getGrid().matrix[i];
+					if (a != null) { a.schedule(scope); }
+				}
 			}
 		}
 		fireAgentsAdded(scope, (IList) getAgents(scope));

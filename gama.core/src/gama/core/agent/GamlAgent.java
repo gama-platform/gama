@@ -78,7 +78,7 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 	 *            the population name
 	 * @return the boolean
 	 */
-	private Boolean isPopulation(final String populationName) {
+	private boolean isPopulation(final String populationName) {
 		final IVariable v = getSpecies().getVar(populationName);
 		if (v == null) return false;
 		return v.isMicroPopulation();
@@ -86,6 +86,8 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 
 	@Override
 	public IPopulation<? extends IAgent>[] getMicroPopulations() {
+		// Fast path: skip attribute scan and list allocation for species with no micro-species.
+		if (!getSpecies().hasMicroSpecies()) return NO_POP;
 		IPopulation<? extends IAgent>[] current = microPopulations.get();
 		if (current == null) {
 			final List<IPopulation<?>> pops = new ArrayList<>();
@@ -108,6 +110,7 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 
 	@Override
 	protected boolean initSubPopulations(final IScope scope) {
+		if (!getSpecies().hasMicroSpecies()) return true;
 		for (final IPopulation<? extends IAgent> pop : getMicroPopulations()) {
 			if (!scope.init(pop).passed()) return false;
 		}
@@ -116,6 +119,7 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 
 	@Override
 	protected boolean stepSubPopulations(final IScope scope) {
+		if (!getSpecies().hasMicroSpecies()) return true;
 		for (final IPopulation<? extends IAgent> pop : getMicroPopulations()) {
 			if (!pop.needsAutomaticStep()) continue;
 			if (!scope.step(pop).passed()) return false;

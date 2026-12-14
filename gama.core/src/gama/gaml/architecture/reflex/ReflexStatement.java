@@ -95,8 +95,28 @@ public class ReflexStatement extends AbstractStatementSequence {
 	}
 
 	@Override
+	public Object executeOn(final IScope scope) throws GamaRuntimeException {
+		// Evaluate 'when:' before pushing an ExecutionContext frame so non-firing reflexes incur zero frame allocation.
+		if (when != null) {
+			try {
+				scope.setCurrentSymbol(this);
+				final Object cond = when.value(scope);
+				final boolean active = cond instanceof Boolean b ? b : Cast.asBool(scope, cond);
+				if (!active) return null;
+			} catch (final GamaRuntimeException e) {
+				e.addContext(this);
+				gama.api.GAMA.reportAndThrowIfNeeded(scope, e, true);
+				return null;
+			} finally {
+				scope.setCurrentSymbol(null);
+			}
+		}
+		return super.executeOn(scope);
+	}
+
+	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
-		return when == null || Cast.asBool(scope, when.value(scope)) ? super.privateExecuteIn(scope) : null;
+		return super.privateExecuteIn(scope);
 	}
 
 }

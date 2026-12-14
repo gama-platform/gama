@@ -123,6 +123,12 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 	/** Cached listener flags for built-in variables notified during movement/geometry changes. */
 	protected final boolean hasLocationListener;
 
+	/** Cached automatic-step check (-1 = uninitialized, 0 = false, 1 = true). */
+	private byte needsAutoStepCache = -1;
+
+	/** Whether standard agent default init (schedule/init reflex) can be skipped when creating agents. */
+	protected final boolean canSkipDefaultInit;
+
 	/** The is disposing. */
 	protected boolean isDisposing = false;
 	/** The notifier. */
@@ -170,6 +176,9 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 		final var stepAction = species.getAction(ISpecies.stepActionName);
 		passiveCandidate = (getClass() == GamaPopulation.class || getClass() == GridPopulation.class) && standardAgent
 				&& !isStepOverriden && stepAction != null && stepAction.getDescription().isBuiltIn();
+		canSkipDefaultInit = standardAgent && !isInitOverriden && !species.hasMicroSpecies()
+				&& species.getArchitecture() instanceof gama.gaml.architecture.reflex.ReflexArchitecture ra
+				&& !ra.hasInits();
 	}
 
 	// ----------------------------------------------------------------------------------
@@ -221,9 +230,14 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 
 	@Override
 	public boolean needsAutomaticStep() {
-		return !passiveCandidate || hasUpdatableVariables() || species.hasMicroSpecies() || species.isMirror()
-				|| species.getSchedule() != null || species.getFrequency() != null || species.getConcurrency() != null
+		byte cached = needsAutoStepCache;
+		if (cached >= 0) return cached == 1;
+		// Frequency and parallelism alone do not make an otherwise passive population active.
+		final boolean needs = !passiveCandidate || hasUpdatableVariables() || species.hasMicroSpecies()
+				|| species.isMirror() || species.getSchedule() != null
 				|| species.getArchitecture().hasAutomaticBehaviors();
+		needsAutoStepCache = needs ? (byte) 1 : (byte) 0;
+		return needs;
 	}
 
 	@Override
@@ -245,16 +259,25 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 
 	@Override
 	public void updateVariables(final IScope scope, final IAgent a) {
+		final boolean fastDirect = (a.getClass() == MinimalAgent.class || a.getClass() == GamlAgent.class)
+				&& a == scope.getCurrentObjectOrAgent();
+		final boolean benchmarking = GAMA.isBenchmarking();
 		for (final IVariable v : updatableVars) {
-			try (StopWatch w = GAMA.benchmark(scope, v)) {
+			final StopWatch w = benchmarking ? GAMA.benchmark(scope, v) : null;
+			try {
 				scope.setCurrentSymbol(v);
 				final Object value = v.getUpdatedValue(scope);
-				if (a.getClass() == MinimalAgent.class || a.getClass() == GamlAgent.class) {
+				if (fastDirect) {
+					v.setVal(scope, a, value);
+				} else if (a.getClass() == MinimalAgent.class || a.getClass() == GamlAgent.class) {
 					scope.setAgentVariableValue(a, v, value);
 				} else {
 					scope.setAgentVarValue(a, v.getName(), value);
 				}
+			} finally {
+				if (w != null) { w.close(); }
 			}
+			if (a.dead() || scope.interrupted()) { break; }
 		}
 		scope.setCurrentSymbol(null);
 	}
@@ -404,15 +427,17 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 	@Override
 	public void filter(final IScope scope, final IShape source, final Collection<? extends IShape> results) {
 		final IAgent sourceAgent = source == null ? null : source.getAgent();
-		results.remove(sourceAgent);
-		final com.google.common.base.Predicate<IShape> toRemove = each -> {
-			final IAgent a = each.getAgent();
-			return a == null || a.dead()
-					|| a.getPopulation() != this
-							&& (a.getPopulation().getGamlType().getContentType() != this.getGamlType().getContentType()
-									|| !this.contains(a));
-		};
-		results.removeIf(toRemove);
+		final boolean directOwnership = getClass() == GamaPopulation.class || getClass() == GridPopulation.class;
+		final var myContentType = this.getGamlType().getContentType();
+		results.removeIf(each -> {
+			final IAgent a = each == null ? null : each.getAgent();
+			if (a == null || a == sourceAgent || a.dead()) return true;
+			if (a.getPopulation() == this) return false;
+			// Standard GamaPopulation/GridPopulation agents belong to exactly one population, so a.getPopulation() != this
+			// already implies !this.contains(a) without acquiring a population lock per element.
+			if (directOwnership) return true;
+			return a.getPopulation().getGamlType().getContentType() != myContentType || !this.contains(a);
+		});
 	}
 
 	@Override

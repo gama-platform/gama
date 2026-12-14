@@ -597,7 +597,12 @@ public class Random {
 	public static IList opShuffle(final IScope scope, final IContainer target) {
 		if (target == null || target.isEmpty(scope))
 			return GamaListFactory.create(target == null ? Types.NO_TYPE : target.getGamlType().getContentType());
-		final IList list = target.listValue(scope, target.getGamlType().getContentType(), false).copy(scope);
+		// Species and populations always materialize a fresh independent IList from listValue(..., false);
+		// skip the redundant .copy(scope) that otherwise doubles full-population allocations on every step.
+		final IList list = target instanceof gama.api.kernel.species.ISpecies
+				|| target instanceof gama.api.kernel.agent.IPopulation
+						? target.listValue(scope, target.getGamlType().getContentType(), false)
+						: target.listValue(scope, target.getGamlType().getContentType(), false).copy(scope);
 		RANDOM(scope).shuffleInPlace(list);
 		return list;
 	}

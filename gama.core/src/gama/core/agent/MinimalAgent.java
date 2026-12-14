@@ -81,6 +81,11 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 
 	/** Flag avoiding an {@code "attached_graph"} attribute-map lookup on every agent move when unset. */
 	private boolean hasAttachedGraph;
+
+	/** Direct O(1) slot index inside {@link gama.core.population.GamaPopulation} (avoids IdentityHashMap + Integer boxing). */
+	private int populationSlot = -1;
+
+	/** The dead. */
 	protected volatile boolean dead = false;
 
 	/** The dying. */
@@ -317,12 +322,18 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 * @warning This method should NOT be overridden (except for some rare occasions like in SimulationAgent). Always
 	 *          override _step_(IScope) instead.
 	 */
+	/** Returns this agent's current slot inside its owning {@code GamaPopulation}, or {@code -1} if unindexed. */
+	public int getPopulationSlot() { return populationSlot; }
+
+	/** Updates this agent's slot inside its owning {@code GamaPopulation} (caller holds population monitor). */
+	public void setPopulationSlot(final int slot) { this.populationSlot = slot; }
+
 	public boolean doStep(final IScope scope) {
 		if (!getPopulation().isStepOverriden()) {
 			_step_(scope);
 			return !scope.interrupted();
 		}
-		return scope.execute(getSpecies().getAction(ISpecies.stepActionName), this, null).passed();
+		return scope.executePassed(getSpecies().getAction(ISpecies.stepActionName), this, null);
 	}
 
 	/**
@@ -350,7 +361,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	@action (
 			name = ISpecies.stepActionName)
 	public Object _step_(final IScope scope) {
-		return scope.execute(getSpecies().getArchitecture(), this, null).passed() ? stepSubPopulations(scope) : false;
+		return scope.executePassed(getSpecies().getArchitecture(), this, null) && stepSubPopulations(scope);
 	}
 
 	@Override
@@ -709,6 +720,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 * @return r
 	 */
 	protected boolean preStep(final IScope scope) {
+		if (!getPopulation().hasUpdatableVariables()) return true;
 		return scope.update(this).passed();
 	}
 
