@@ -555,7 +555,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 			pop.initializeFor(ownScope);
 		}
 		populationOfSimulations = pop;
-		microPopulations.set(new IPopulation[] { pop });
+		microPopulations = new IPopulation[] { pop };
 	}
 
 	/**

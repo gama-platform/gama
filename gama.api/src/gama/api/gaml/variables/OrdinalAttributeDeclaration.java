@@ -321,6 +321,8 @@ public class OrdinalAttributeDeclaration<T extends Comparable, Step extends Comp
 	@Override
 	protected Object coerce(final IObject agent, final IScope scope, final Object v) throws GamaRuntimeException {
 		final Object val = super.coerce(agent, scope, v);
+		// Fast path: skip type switch and min/max clamping when no bounds are declared.
+		if (min == null && max == null) return val;
 		return switch (val) {
 			case null -> val;
 			case Integer i -> checkMinMax(agent, scope, i);

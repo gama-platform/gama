@@ -584,6 +584,10 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	 *
 	 * @see IVariableDescription
 	 */
+	/** Cached type id and lazy-init check to avoid description lookups and unnecessary casts on every read/write. */
+	private final int typeId;
+	private final boolean checkLazyInit;
+
 	public AttributeDeclaration(final IDescription sd) {
 		super(sd);
 		final IVariableDescription desc = (IVariableDescription) sd;
@@ -597,6 +601,8 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		onChangeExpression = getFacet(IKeyword.ON_CHANGE);
 		isNotModifiable = desc.isUnmodifiable();
 		type = desc.getGamlType();
+		typeId = type == null ? IType.NONE : type.id();
+		checkLazyInit = (isNotModifiable || initExpression != null) && !sd.isBuiltIn();
 	}
 
 	/**
@@ -674,6 +680,16 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	 * @see IType#cast(IScope, Object, Object, boolean)
 	 */
 	protected Object coerce(final IObject agent, final IScope scope, final Object v) throws GamaRuntimeException {
+		// Fast path when runtime value already matches the declared primitive/string type.
+		if (v != null) {
+			switch (typeId) {
+				case IType.FLOAT -> { if (v instanceof Double) return v; }
+				case IType.INT -> { if (v instanceof Integer) return v; }
+				case IType.BOOL -> { if (v instanceof Boolean) return v; }
+				case IType.STRING -> { if (v instanceof String) return v; }
+				default -> {}
+			}
+		}
 		return type.cast(scope, v, null, false);
 	}
 
@@ -1001,10 +1017,10 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		if (getter != null)
 			return getter.run(scope, object instanceof IAgent agent ? agent : scope.getAgent(),
 					gSkill == null ? object : gSkill);
-		if (functionExpression != null) return scope.evaluate(functionExpression, object).getValue();
+		if (functionExpression != null) return scope.evaluateValue(functionExpression, object);
 		// Var not yet initialized. May happen when asking for its value while initializing an editor
 		// See Issue #2781 + Issue #3920
-		if ((isNotModifiable || initExpression != null) && !description.isBuiltIn()) {
+		if (checkLazyInit) {
 			final Object stored = object.getAttribute(name, ABSENT_ATTRIBUTE);
 			return stored == ABSENT_ATTRIBUTE ? getInitialValue(scope) : stored;
 		}

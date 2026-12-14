@@ -89,14 +89,66 @@ public class GlobalVariableExpression extends VariableExpression implements IVar
 		return this.getDefinitionDescription().getModelDescription().getVarExpr(IKeyword.WORLD_AGENT_NAME, false);
 	}
 
+	/**
+	 * Thread-safe 1-entry inline cache resolving a global variable directly from either the top-level agent or a
+	 * micro-agent whose direct host is the top-level agent (eliminating the guaranteed miss on the micro-species map).
+	 */
+	private record GlobalCache(gama.api.kernel.object.IClass callerCls, gama.api.kernel.object.IClass ownerCls,
+			gama.api.gaml.symbols.IVariable var) {}
+
+	private GlobalCache globalCache;
+
 	@Override
 	public Object _value(final IScope scope) throws GamaRuntimeException {
-		return scope.getGlobalVarValue(getName());
+		final gama.api.kernel.object.IObject current = scope.getCurrentObjectOrAgent();
+		if (current != null) {
+			final gama.api.kernel.object.IClass currentCls = current.getSpecies();
+			final GlobalCache cache = globalCache;
+			if (cache != null && cache.callerCls == currentCls) {
+				if (cache.ownerCls == currentCls) return cache.var.value(scope, current);
+				if (current instanceof gama.api.kernel.agent.IAgent agent
+						&& agent.getHost() instanceof gama.api.kernel.simulation.ITopLevelAgent top
+						&& top.getSpecies() == cache.ownerCls)
+					return cache.var.value(scope, top);
+			}
+			final gama.api.gaml.symbols.IVariable direct = currentCls.getVar(name);
+			if (direct != null) {
+				globalCache = new GlobalCache(currentCls, currentCls, direct);
+				return direct.value(scope, current);
+			}
+			if (current instanceof gama.api.kernel.agent.IAgent agent
+					&& agent.getHost() instanceof gama.api.kernel.simulation.ITopLevelAgent top) {
+				final gama.api.kernel.object.IClass ownerCls = top.getSpecies();
+				final gama.api.gaml.symbols.IVariable ownerVar = ownerCls.getVar(name);
+				if (ownerVar != null) {
+					globalCache = new GlobalCache(currentCls, ownerCls, ownerVar);
+					return ownerVar.value(scope, top);
+				}
+			}
+		}
+		return scope.getGlobalVarValue(name);
 	}
 
 	@Override
 	public void setVal(final IScope scope, final Object v, final boolean create) throws GamaRuntimeException {
 		if (isNotModifiable) return;
+		final gama.api.kernel.object.IObject current = scope.getCurrentObjectOrAgent();
+		if (current != null) {
+			final gama.api.kernel.object.IClass currentCls = current.getSpecies();
+			final GlobalCache cache = globalCache;
+			if (cache != null && cache.callerCls == currentCls) {
+				if (cache.ownerCls == currentCls) {
+					cache.var.setVal(scope, current, v);
+					return;
+				}
+				if (current instanceof gama.api.kernel.agent.IAgent agent
+						&& agent.getHost() instanceof gama.api.kernel.simulation.ITopLevelAgent top
+						&& top.getSpecies() == cache.ownerCls) {
+					cache.var.setVal(scope, top, v);
+					return;
+				}
+			}
+		}
 		scope.setGlobalVarValue(name, v);
 	}
 

@@ -91,8 +91,19 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	/** The dying. */
 	protected volatile boolean dying = false;
 
-	/** The attributes. */
-	protected final AtomicReference<IMap<String, Object>> attributes = new AtomicReference<>();
+	/** The attributes (volatile + VarHandle eliminates 16B AtomicReference wrapper and pointer chase per agent). */
+	protected volatile IMap<String, Object> attributes;
+
+	private static final java.lang.invoke.VarHandle ATTRIBUTES_HANDLE;
+
+	static {
+		try {
+			ATTRIBUTES_HANDLE = java.lang.invoke.MethodHandles.lookup().findVarHandle(MinimalAgent.class, "attributes",
+					IMap.class);
+		} catch (final ReflectiveOperationException e) {
+			throw new ExceptionInInitializerError(e);
+		}
+	}
 
 	/** The population that this agent belongs to. */
 	protected final IPopulation<? extends IAgent> population;
@@ -749,10 +760,10 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 */
 	@Override
 	public IMap<String, Object> getAttributes(final boolean createIfNeeded) {
-		IMap<String, Object> att = attributes.get();
+		IMap<String, Object> att = attributes;
 		if (createIfNeeded && att == null) {
 			att = GamaMapFactory.create(Types.STRING, Types.NO_TYPE);
-			if (!attributes.compareAndSet(null, att)) { att = attributes.get(); }
+			if (!ATTRIBUTES_HANDLE.compareAndSet(this, null, att)) { att = attributes; }
 		}
 		return att;
 	}
@@ -873,7 +884,8 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		if (p != null && !p.isDisposing()) { p.removeValue(null, this); }
 		final IShape s = getGeometry();
 		if (s != null) { s.dispose(); }
-		final IMap<String, Object> attrs = attributes.getAndSet(null);
+		@SuppressWarnings ("unchecked")
+		final IMap<String, Object> attrs = (IMap<String, Object>) ATTRIBUTES_HANDLE.getAndSet(this, null);
 		if (attrs != null) { attrs.clear(); }
 		BufferingUtils.getInstance().flushSaveFilesOfAgent(this);
 		BufferingUtils.getInstance().flushWriteOfAgent(this);

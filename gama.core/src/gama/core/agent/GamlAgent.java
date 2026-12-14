@@ -46,9 +46,19 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 	// initialization (saves some bytes in each agent)
 	protected IMap<String, IPopulation<? extends IAgent>> externMicroPopulations;
 	// Added to optimize the traversal of "non-minimal" agents that contain
-	/** The micro populations. */
-	// micropopulations
-	protected final AtomicReference<IPopulation<? extends IAgent>[]> microPopulations = new AtomicReference<>();
+	/** The micro populations (volatile + VarHandle eliminates 16B AtomicReference wrapper per GamlAgent). */
+	protected volatile IPopulation<? extends IAgent>[] microPopulations;
+
+	private static final java.lang.invoke.VarHandle MICRO_POPULATIONS_HANDLE;
+
+	static {
+		try {
+			MICRO_POPULATIONS_HANDLE = java.lang.invoke.MethodHandles.lookup().findVarHandle(GamlAgent.class,
+					"microPopulations", IPopulation[].class);
+		} catch (final ReflectiveOperationException e) {
+			throw new ExceptionInInitializerError(e);
+		}
+	}
 
 	/** The Constant NO_POP. */
 	static final IPopulation<? extends IAgent>[] NO_POP = new IPopulation[0];
@@ -88,7 +98,7 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 	public IPopulation<? extends IAgent>[] getMicroPopulations() {
 		// Fast path: skip attribute scan and list allocation for species with no micro-species.
 		if (!getSpecies().hasMicroSpecies()) return NO_POP;
-		IPopulation<? extends IAgent>[] current = microPopulations.get();
+		IPopulation<? extends IAgent>[] current = microPopulations;
 		if (current == null) {
 			final List<IPopulation<?>> pops = new ArrayList<>();
 			forEachAttribute((s, o) -> {
@@ -102,8 +112,8 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 				Arrays.sort(computed, (p1, p2) -> p1.isGrid() ? p2.isGrid() ? 0 : 1 : p2.isGrid() ? -1 : 0);
 			}
 			// If another thread already set it, use that result; otherwise ours wins.
-			microPopulations.compareAndSet(null, computed);
-			current = microPopulations.get();
+			MICRO_POPULATIONS_HANDLE.compareAndSet(this, null, computed);
+			current = microPopulations;
 		}
 		return current;
 	}
@@ -253,7 +263,7 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 			final IPopulation<? extends IAgent> microPop) {
 		setAttribute(microSpec.getName(), microPop);
 		// Invalidate the cached micro-populations array so it will be recomputed on next access
-		microPopulations.set(null);
+		microPopulations = null;
 		microPop.initializeFor(scope);
 	}
 

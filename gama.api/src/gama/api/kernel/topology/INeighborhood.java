@@ -12,8 +12,11 @@ package gama.api.kernel.topology;
 
 import java.util.Set;
 
+import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
+import gama.api.types.list.GamaListFactory;
+import gama.api.types.list.IList;
 
 /**
  * The Interface INeighborhood.
@@ -78,6 +81,14 @@ public interface INeighborhood {
 	 * @return set of neighboring agents within the radius
 	 */
 	public abstract Set<IAgent> getNeighborsIn(IScope scope, final int placeIndex, final int radius);
+
+	/**
+	 * Returns the neighboring agents directly as a shuffled {@link IList}, avoiding intermediate
+	 * {@link java.util.LinkedHashSet} double-hashing when callers need a list (e.g. {@code cell.neighbors}).
+	 */
+	default IList<IAgent> getNeighborsListIn(final IScope scope, final int placeIndex, final int radius) {
+		return GamaListFactory.create(scope, Types.AGENT, getNeighborsIn(scope, placeIndex, radius));
+	}
 
 	/**
 	 * Checks if this is a Von Neumann neighborhood.

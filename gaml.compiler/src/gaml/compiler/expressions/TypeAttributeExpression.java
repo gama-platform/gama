@@ -54,14 +54,45 @@ public class TypeAttributeExpression extends VariableExpression implements IVarE
 		return new SelfExpression(this.getDefinitionDescription().getTypeContext().getGamlType());
 	}
 
+	/** Thread-safe 1-entry monomorphic inline cache mapping species/class to resolved {@link IVariable}. */
+	private record VarCache(gama.api.kernel.object.IClass cls, gama.api.gaml.symbols.IVariable var) {}
+
+	private VarCache varCache;
+
 	@Override
 	public Object _value(final IScope scope) throws GamaRuntimeException {
-		return scope.getGlobalVarValue(getName());
+		final gama.api.kernel.object.IObject current = scope.getCurrentObjectOrAgent();
+		if (current != null) {
+			final gama.api.kernel.object.IClass cls = current.getSpecies();
+			final VarCache cache = varCache;
+			if (cache != null && cache.cls == cls) return cache.var.value(scope, current);
+			final gama.api.gaml.symbols.IVariable v = cls.getVar(name);
+			if (v != null) {
+				varCache = new VarCache(cls, v);
+				return v.value(scope, current);
+			}
+		}
+		return scope.getGlobalVarValue(name);
 	}
 
 	@Override
 	public void setVal(final IScope scope, final Object v, final boolean create) throws GamaRuntimeException {
-		scope.setGlobalVarValue(getName(), v);
+		final gama.api.kernel.object.IObject current = scope.getCurrentObjectOrAgent();
+		if (current != null) {
+			final gama.api.kernel.object.IClass cls = current.getSpecies();
+			final VarCache cache = varCache;
+			if (cache != null && cache.cls == cls) {
+				cache.var.setVal(scope, current, v);
+				return;
+			}
+			final gama.api.gaml.symbols.IVariable var = cls.getVar(name);
+			if (var != null) {
+				varCache = new VarCache(cls, var);
+				var.setVal(scope, current, v);
+				return;
+			}
+		}
+		scope.setGlobalVarValue(name, v);
 	}
 
 	@Override

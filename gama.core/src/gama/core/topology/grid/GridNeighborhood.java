@@ -117,6 +117,29 @@ public abstract class GridNeighborhood implements INeighborhood {
 	}
 
 	@Override
+	public gama.api.types.list.IList<IAgent> getNeighborsListIn(final IScope scope, final int placeIndex,
+			final int radius) {
+		int[] n = neighborsIndexes[placeIndex];
+		if (n == null) {
+			n = new int[0];
+			neighborsIndexes[placeIndex] = n;
+		}
+		final int size = n.length;
+		if (radius > size) {
+			computeNeighborsFrom(placeIndex, size + 1, radius);
+		}
+		final int[] nn = neighbors[placeIndex];
+		final int nnSize = neighborsIndexes[placeIndex][radius - 1];
+		final gama.api.types.list.IList<IAgent> result =
+				gama.api.types.list.GamaListFactory.create(gama.api.gaml.types.Types.AGENT, nnSize);
+		for (int i = 0; i < nnSize; i++) {
+			result.add(matrix.matrix[nn[i]].getAgent());
+		}
+		scope.getRandom().shuffleInPlace(result);
+		return result;
+	}
+
+	@Override
 	public Set<IAgent> getNeighborsIn(final IScope scope, final int placeIndex, final int radius) {
 		int[] n = neighborsIndexes[placeIndex];
 		if (n == null) {

@@ -841,6 +841,8 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			final IPoint pt = hexAgentToLoc.get(shape.getLocation());
 			return (int) pt.getX();
 		}
+		// O(1) integer math for rectangular grid cells instead of location lookup + floating-point division.
+		if (shape instanceof IAgent a && a.getSpecies() == cellSpecies) return a.getIndex() % numCols;
 		return (int) (shape.getLocation().getX() / cellWidth);
 	}
 
@@ -850,6 +852,7 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			final IPoint pt = hexAgentToLoc.get(shape.getLocation());
 			return (int) pt.getY();
 		}
+		if (shape instanceof IAgent a && a.getSpecies() == cellSpecies) return a.getIndex() / numCols;
 		return (int) (shape.getLocation().getY() / cellHeight);
 	}
 
@@ -1229,44 +1232,28 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 		initOpen(open, on);
 
 		final Queue<IAgent> frontier = new ArrayDeque<>();
-		final Map<IAgent, IAgent> cameFrom = new Hashtable<>();
+		final int[] cameFrom = new int[matrix.length];
+		Arrays.fill(cameFrom, -1);
 
 		frontier.add(startAg);
 		while (!frontier.isEmpty()) {
 			final IAgent current = frontier.remove();
+			final int curIdx = current.getIndex();
 			if (current == endAg) return finalPath(scope, source, target, topo, startAg, current, cameFrom);
-			final Collection<IAgent> neigh = getNeighborhood().getNeighborsIn(scope, current.getIndex(), 1);
+			final Collection<IAgent> neigh = getNeighborhood().getNeighborsListIn(scope, curIdx, 1);
 
 			for (final IAgent next : neigh) {
-				if (!open[next.getIndex()]) { continue; }
+				final int nextIdx = next.getIndex();
+				if (!open[nextIdx]) { continue; }
 				frontier.add(next);
-				cameFrom.put(next, current);
-				open[next.getIndex()] = false;
+				cameFrom[nextIdx] = curIdx;
+				open[nextIdx] = false;
 			}
 		}
 		return null;
 
 	}
 
-	/**
-	 * Compute shortest path between dijkstra.
-	 *
-	 * @param scope
-	 *            the scope
-	 * @param source
-	 *            the source
-	 * @param target
-	 *            the target
-	 * @param topo
-	 *            the topo
-	 * @param on
-	 *            the on
-	 * @param onWithWeight
-	 *            the on with weight
-	 * @return the gama spatial path
-	 * @throws GamaRuntimeException
-	 *             the gama runtime exception
-	 */
 	public IPath computeShortestPathBetweenDijkstra(final IScope scope, final IShape source, final IShape target,
 			final ITopology topo, final IList<IAgent> on, final Map<IAgent, Object> onWithWeight)
 			throws GamaRuntimeException {
@@ -1275,41 +1262,44 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 		final IAgent startAg = matrix[currentplace].getAgent();
 		final IAgent endAg = matrix[targetplace].getAgent();
 		if (startAg == endAg) return simplePath(scope, source, target, topo, startAg, endAg);
-		final Double maxDim = onWithWeight != null ? Math.max(this.cellHeight, this.cellWidth) : 0.0;
+		final double maxDim = onWithWeight != null ? Math.max(this.cellHeight, this.cellWidth) : 0.0;
 
 		final boolean[] open = new boolean[matrix.length];
 		initOpen(open, onWithWeight != null ? onWithWeight.keySet() : on);
 
-		final Map<IAgent, IAgent> cameFrom = new HashMap<>();
+		final int[] cameFrom = new int[matrix.length];
+		Arrays.fill(cameFrom, -1);
 
 		final PriorityQueue<PathQueueEntry> frontier = newPriorityQueue();
 
-		final Map<IAgent, Double> costSoFar = new HashMap<>();
-		costSoFar.put(startAg, 0.0);
+		final double[] costSoFar = new double[matrix.length];
+		Arrays.fill(costSoFar, Double.POSITIVE_INFINITY);
+		costSoFar[startAg.getIndex()] = 0.0;
 
 		frontier.add(new PathQueueEntry(startAg, 0.0));
 		while (!frontier.isEmpty()) {
 			final IAgent current = frontier.remove().agent;
+			final int curIdx = current.getIndex();
 			if (current == endAg) {
 				if (onWithWeight != null)
 					return finalPath(scope, source, target, topo, startAg, current, cameFrom, onWithWeight);
 				return finalPath(scope, source, target, topo, startAg, current, cameFrom);
 			}
-			Collection<IAgent> neigh = getNeighborhood().getNeighborsIn(scope, current.getIndex(), 1);
-			final Double cost = costSoFar.get(current);
+			final Collection<IAgent> neigh = getNeighborhood().getNeighborsListIn(scope, curIdx, 1);
+			final double cost = costSoFar[curIdx];
 
 			for (final IAgent next : neigh) {
-				if (!open[next.getIndex()]) { continue; }
+				final int nextIdx = next.getIndex();
+				if (!open[nextIdx]) { continue; }
 				final double dist = current.getLocation().euclidianDistanceTo(next.getLocation());
 				final double nextCost = cost + (onWithWeight == null ? dist
 						: Cast.asFloat(scope, onWithWeight.get(next)) + (dist > maxDim ? Double.MIN_VALUE : 0.0));
 
 				frontier.add(new PathQueueEntry(next, nextCost));
-				open[next.getIndex()] = false;
-				Double nextCostSoFar = costSoFar.get(next);
-				if (nextCostSoFar == null || nextCost < nextCostSoFar) {
-					costSoFar.put(next, nextCost);
-					cameFrom.put(next, current);
+				open[nextIdx] = false;
+				if (nextCost < costSoFar[nextIdx]) {
+					costSoFar[nextIdx] = nextCost;
+					cameFrom[nextIdx] = curIdx;
 				}
 			}
 		}
@@ -1317,25 +1307,6 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 
 	}
 
-	/**
-	 * Compute shortest path between A star.
-	 *
-	 * @param scope
-	 *            the scope
-	 * @param source
-	 *            the source
-	 * @param target
-	 *            the target
-	 * @param topo
-	 *            the topo
-	 * @param on
-	 *            the on
-	 * @param onWithWeight
-	 *            the on with weight
-	 * @return the gama spatial path
-	 * @throws GamaRuntimeException
-	 *             the gama runtime exception
-	 */
 	@SuppressWarnings ("null")
 	public IPath computeShortestPathBetweenAStar(final IScope scope, final IShape source, final IShape target,
 			final ITopology topo, final IList<IAgent> on, final Map<IAgent, Object> onWithWeight)
@@ -1346,35 +1317,38 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 		final IAgent endAg = matrix[targetplace].getAgent();
 		final boolean weighted = onWithWeight != null;
 		if (startAg == endAg) return simplePath(scope, source, target, topo, startAg, endAg);
-		final Double maxDim = weighted ? Math.max(this.cellHeight, this.cellWidth) : 0.0;
+		final double maxDim = weighted ? Math.max(this.cellHeight, this.cellWidth) : 0.0;
 
 		final boolean[] open = new boolean[matrix.length];
 		initOpen(open, weighted ? onWithWeight.keySet() : on);
 		final PriorityQueue<PathQueueEntry> frontier = newPriorityQueue();
-		final Map<IAgent, IAgent> cameFrom = new HashMap<>();
-		final Map<IAgent, Double> costSoFar = new HashMap<>();
+		final int[] cameFrom = new int[matrix.length];
+		Arrays.fill(cameFrom, -1);
+		final double[] costSoFar = new double[matrix.length];
+		Arrays.fill(costSoFar, Double.POSITIVE_INFINITY);
 
 		frontier.add(new PathQueueEntry(startAg,
 				weighted ? Cast.asFloat(scope, onWithWeight.get(startAg)) : 0.0));
-		costSoFar.put(startAg, 0.0);
+		costSoFar[startAg.getIndex()] = 0.0;
 		while (!frontier.isEmpty()) {
 			final IAgent current = frontier.remove().agent;
+			final int curIdx = current.getIndex();
 			if (current == endAg) {
 				if (weighted) return finalPath(scope, source, target, topo, startAg, current, cameFrom, onWithWeight);
 				return finalPath(scope, source, target, topo, startAg, current, cameFrom);
 			}
-			final Double cost = costSoFar.get(current);
-			final Set<IAgent> neigh = getNeighborhood().getNeighborsIn(scope, current.getIndex(), 1);
+			final double cost = costSoFar[curIdx];
+			final Collection<IAgent> neigh = getNeighborhood().getNeighborsListIn(scope, curIdx, 1);
 			for (final IAgent next : neigh) {
-				if (!open[next.getIndex()]) { continue; }
+				final int nextIdx = next.getIndex();
+				if (!open[nextIdx]) { continue; }
 				final double dist = current.getLocation().euclidianDistanceTo(next.getLocation());
 				final double nextCost = cost + (!weighted ? dist
 						: Cast.asFloat(scope, onWithWeight.get(next)) + (dist > maxDim ? Double.MIN_VALUE : 0.0));
-				Double nextCostSoFar = costSoFar.get(next);
-				if (nextCostSoFar == null || nextCost < nextCostSoFar) {
-					costSoFar.put(next, nextCost);
+				if (nextCost < costSoFar[nextIdx]) {
+					costSoFar[nextIdx] = nextCost;
 					frontier.add(new PathQueueEntry(next, nextCost + heuristic(next, endAg)));
-					cameFrom.put(next, current);
+					cameFrom[nextIdx] = curIdx;
 
 				}
 			}
@@ -1383,23 +1357,6 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 
 	}
 
-	/**
-	 * Compute shortest path between JPS.
-	 *
-	 * @param scope
-	 *            the scope
-	 * @param source
-	 *            the source
-	 * @param target
-	 *            the target
-	 * @param topo
-	 *            the topo
-	 * @param on
-	 *            the on
-	 * @return the gama spatial path
-	 * @throws GamaRuntimeException
-	 *             the gama runtime exception
-	 */
 	public IPath computeShortestPathBetweenJPS(final IScope scope, final IShape source, final IShape target,
 			final ITopology topo, final IList<IAgent> on) throws GamaRuntimeException {
 
@@ -1412,27 +1369,32 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 		final boolean[] open = new boolean[matrix.length];
 		initOpen(open, on);
 		final PriorityQueue<PathQueueEntry> frontier = newPriorityQueue();
-		final Map<IAgent, IAgent> cameFrom = new HashMap<>();
-		final Map<IAgent, Double> costSoFar = new HashMap<>();
+		final int[] cameFrom = new int[matrix.length];
+		Arrays.fill(cameFrom, -1);
+		final double[] costSoFar = new double[matrix.length];
+		Arrays.fill(costSoFar, Double.POSITIVE_INFINITY);
 
 		frontier.add(new PathQueueEntry(startAg, 0.0));
-		costSoFar.put(startAg, 0.0);
+		costSoFar[startAg.getIndex()] = 0.0;
 		while (!frontier.isEmpty()) {
 			final IAgent current = frontier.remove().agent;
+			final int curIdx = current.getIndex();
 			if (current == endAg) return finalPath(scope, source, target, topo, startAg, current, cameFrom);
-			final Double cost = costSoFar.get(current);
-			final Set<IAgent> neigh = getNeighborsPrune(scope, current, cameFrom.get(current), open);
+			final double cost = costSoFar[curIdx];
+			final int parentIdx = cameFrom[curIdx];
+			final IAgent parent = parentIdx < 0 ? null : matrix[parentIdx].getAgent();
+			final Set<IAgent> neigh = getNeighborsPrune(scope, current, parent, open);
 
 			for (final IAgent next : neigh) {
 				if (!open[next.getIndex()]) { continue; }
 				final IAgent jumpt = jump(scope, next, current, open, endAg);
 				final IAgent ne = jumpt == null ? next : jumpt;
+				final int neIdx = ne.getIndex();
 				final double nextCost = cost + current.getLocation().euclidianDistanceTo(ne.getLocation());
-				Double neCostSoFar = costSoFar.get(ne);
-				if (neCostSoFar == null || nextCost < neCostSoFar) {
-					costSoFar.put(ne, nextCost);
+				if (nextCost < costSoFar[neIdx]) {
+					costSoFar[neIdx] = nextCost;
 					frontier.add(new PathQueueEntry(ne, nextCost + heuristic(ne, endAg)));
-					cameFrom.put(ne, current);
+					cameFrom[neIdx] = curIdx;
 				}
 			}
 		}
@@ -1666,14 +1628,14 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	 * @return the gama spatial path
 	 */
 	private IPath finalPath(final IScope scope, final IShape source, final IShape target, final ITopology topo,
-			final IAgent startAg, final IAgent agent, final Map<IAgent, IAgent> cameFrom,
-			final Map<IAgent, Object> on) {
+			final IAgent startAg, final IAgent agent, final int[] cameFrom, final Map<IAgent, Object> on) {
 		IAgent current = agent;
 		final IList<IShape> nodesPt = GamaListFactory.create(Types.GEOMETRY);
 		double weight = Cast.asFloat(scope, on.get(current));
 		nodesPt.add(target.getLocation());
 		while (current != startAg) {
-			current = cameFrom.get(current);
+			final int prevIdx = cameFrom[current.getIndex()];
+			current = matrix[prevIdx].getAgent();
 			weight += Cast.asFloat(scope, on.get(current));
 			if (current != startAg) { nodesPt.add(current.getLocation()); }
 		}
@@ -1682,33 +1644,15 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 		return GamaPathFactory.createFrom(scope, topo, nodesPt, weight);
 	}
 
-	/**
-	 * Final path.
-	 *
-	 * @param scope
-	 *            the scope
-	 * @param source
-	 *            the source
-	 * @param target
-	 *            the target
-	 * @param topo
-	 *            the topo
-	 * @param startAg
-	 *            the start ag
-	 * @param agent
-	 *            the agent
-	 * @param cameFrom
-	 *            the came from
-	 * @return the gama spatial path
-	 */
 	private IPath finalPath(final IScope scope, final IShape source, final IShape target, final ITopology topo,
-			final IAgent startAg, final IAgent agent, final Map<IAgent, IAgent> cameFrom) {
+			final IAgent startAg, final IAgent agent, final int[] cameFrom) {
 		IAgent current = agent;
 		final IList<IShape> nodesPt = GamaListFactory.create(Types.GEOMETRY);
 		double weight = 1;
 		nodesPt.add(target.getLocation());
 		while (current != startAg) {
-			current = cameFrom.get(current);
+			final int prevIdx = cameFrom[current.getIndex()];
+			current = matrix[prevIdx].getAgent();
 			weight += 1;
 			if (current != startAg) { nodesPt.add(current.getLocation()); }
 		}
@@ -2139,8 +2083,17 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			}
 			return;
 		}
+		final gama.api.gaml.symbols.IVariable var = cellSpecies == null ? null : cellSpecies.getVar(varName);
+		if (var != null) {
+			for (int i = 0; i < length; i++) {
+				final Object raw = var.value(scope, matrix[i].getAgent());
+				final double val = raw instanceof Double d ? d : Cast.asFloat(scope, raw);
+				input[i] = val < minValue ? 0 : val;
+			}
+			return;
+		}
 		for (int i = 0; i < length; i++) {
-			double val = Cast.asFloat(scope, matrix[i].getAgent().getDirectVarValue(scope, varName));
+			final double val = Cast.asFloat(scope, matrix[i].getAgent().getDirectVarValue(scope, varName));
 			input[i] = val < minValue ? 0 : val;
 		}
 	}
@@ -2170,6 +2123,14 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			}
 		}
 		final int length = Math.min(matrix.length, input.length);
+		final gama.api.gaml.symbols.IVariable var = cellSpecies == null ? null : cellSpecies.getVar(varName);
+		if (var != null) {
+			for (int i = 0; i < length; i++) {
+				final Object raw = var.value(scope, matrix[i].getAgent());
+				input[i] = raw instanceof Double d ? d : Cast.asFloat(scope, raw);
+			}
+			return;
+		}
 		for (int i = 0; i < length; i++) {
 			input[i] = Cast.asFloat(scope, matrix[i].getAgent().getDirectVarValue(scope, varName));
 		}

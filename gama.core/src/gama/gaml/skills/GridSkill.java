@@ -237,8 +237,7 @@ public class GridSkill extends Skill {
 	 */
 	@getter (IKeyword.NEIGHBORS)
 	public IList<IAgent> getNeighbors(final IScope scope, final IAgent agent) {
-		return GamaListFactory.create(scope, Types.AGENT,
-				getGrid(agent).getNeighborhood().getNeighborsIn(scope, agent.getIndex(), 1));
+		return getGrid(agent).getNeighborhood().getNeighborsListIn(scope, agent.getIndex(), 1);
 	}
 
 }
