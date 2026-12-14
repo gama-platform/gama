@@ -843,6 +843,18 @@
                 standalone="false"
                 visible="true">
           </view>
+          <!-- Keep this after its stack target in the same extension: cross-plugin ordering is not guaranteed. -->
+          <view
+                closeable="true"
+                id="gama.ui.application.view.ServerConsoleView"
+                minimized="false"
+                moveable="true"
+                relationship="stack"
+                relative="gama.ui.application.view.problems"
+                showTitle="true"
+                standalone="false"
+                visible="true">
+          </view>
           <viewShortcut
                 id="gama.ui.application.view.problems">
           </viewShortcut>
