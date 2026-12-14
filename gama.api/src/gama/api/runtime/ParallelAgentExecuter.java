@@ -95,7 +95,7 @@ public class ParallelAgentExecuter extends ParallelAgentRunner<Object> {
 		for (int i = begin; i < end; i++) {
 			final IAgent agent = (IAgent) array[i];
 			if (agent == null || agent.dead()) { continue; }
-			if (!scope.execute(executable, agent, null).passed()) return false;
+			if (!scope.executePassed(executable, agent, null)) return false;
 		}
 		return true;
 	}
@@ -110,7 +110,7 @@ public class ParallelAgentExecuter extends ParallelAgentRunner<Object> {
 		final boolean[] ok = { true };
 		agents.forEachRemaining(agent -> {
 			if (!ok[0] || agent == null || agent.dead()) return;
-			ok[0] = scope.execute(executable, agent, null).passed();
+			ok[0] = scope.executePassed(executable, agent, null);
 		});
 		return ok[0];
 	}

@@ -13,7 +13,9 @@ package gama.api.runtime.scope;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
+import gama.annotations.constants.IKeyword;
 import gama.api.gaml.symbols.ISymbol;
 
 /**
@@ -243,33 +245,60 @@ public class ExecutionContext implements IExecutionContext {
 	/** Sentinel distinguishing an absent map entry from a stored {@code null} value. */
 	private static final Object ABSENT = new Object();
 
+	/** Sentinel encoding a stored {@code null} value in {@link #local} and {@link #concurrentLocal}. */
+	private static final Object NULL_VALUE = new Object();
+
+	/** Maximum number of local variables stored in flat parallel arrays before spilling to a {@link HashMap}. */
+	private static final int SMALL_CAPACITY = 8;
+
+	private static Object encode(final Object v) {
+		return v == null ? NULL_VALUE : v;
+	}
+
+	private static Object decode(final Object v) {
+		return v == NULL_VALUE ? null : v;
+	}
+
+	private static boolean isMyselfKey(final String name) {
+		return name == IKeyword.MYSELF || IKeyword.MYSELF.equals(name);
+	}
+
 	/**
-	 * Creates the.
-	 *
-	 * @param scope
-	 *            the scope
-	 * @param outer
-	 *            the outer
-	 * @return the execution context
+	 * Creates a new execution context frame without volatile thread-ownership writes (thread ownership is tracked on
+	 * {@link ExecutionScope}).
 	 */
 	public static ExecutionContext create(final IScope scope, final IExecutionContext outer, final ISymbol command) {
-		// Only inherit the outer frame's thread when it is unshared; a shared frame may belong to another thread.
-		final Thread ownerThread =
-				outer instanceof ExecutionContext ec && !ec.shared ? ec.thread : Thread.currentThread();
-		final ExecutionContext result = new ExecutionContext(command, ownerThread);
+		final ExecutionContext result = new ExecutionContext(command);
 		result.scope = scope;
 		result.outer = outer;
 		return result;
 	}
 
-	/** Single-entry inline local variable slot to avoid allocating a HashMap for 1-local frames. */
+	/** Dedicated slot for {@code myself} so remote blocks with local variables do not spill out of inline storage. */
+	Object myself;
+
+	/** Whether {@link #myself} is bound in this frame. */
+	boolean hasMyself;
+
+	/** Single-entry inline local variable slot to avoid allocating arrays or maps for 1-local frames. */
 	String singleKey;
 
 	/** Value paired with {@link #singleKey}. */
 	Object singleVal;
 
-	/** The local map (lazily allocated only when a frame holds 2 or more local variables). */
+	/** Flat parallel arrays for frames with 2..{@value #SMALL_CAPACITY} locals (zero HashMap.Node churn in loops). */
+	String[] smallKeys;
+	Object[] smallVals;
+	int smallSize;
+
+	/** Overflow map when a frame holds more than {@value #SMALL_CAPACITY} locals. Values are encoded via {@link #NULL_VALUE}. */
 	Map<String, Object> local;
+
+	/**
+	 * Lock-free concurrent storage populated on {@link #retain()} when this frame is shared across worker threads.
+	 * Empty retained frames keep this {@code null} so parallel workers skip them with zero locking.
+	 */
+	private volatile ConcurrentHashMap<String, Object> concurrentLocal;
 
 	/** The outer. */
 	IExecutionContext outer;
@@ -281,15 +310,8 @@ public class ExecutionContext implements IExecutionContext {
 	ISymbol command;
 
 	/**
-	 * The thread executing the statement this context represents: the thread that created it, unless it is the root
-	 * context of a scope that has been bound to another thread (see {@link IScope#bindToCurrentThread()}).
-	 */
-	private volatile Thread thread;
-
-	/**
-	 * Whether this context is visible from copies or forks of its scope, in which case its local variables can be
-	 * read and written by several threads and their accesses are synchronized. Set by {@link #retain()} before the
-	 * scopes are handed to other threads.
+	 * Whether this context is visible from copies or forks of its scope. Set by {@link #retain()} before the scopes
+	 * are handed to other threads.
 	 */
 	private volatile boolean shared;
 
@@ -298,16 +320,69 @@ public class ExecutionContext implements IExecutionContext {
 
 	/**
 	 * Retains this context and its enclosing frames until {@link #release()} is called by the copy or fork that
-	 * shares them. While retained, frames remain readable even after their statement has popped them.
+	 * shares them. Promotes non-empty frames to {@link ConcurrentHashMap} once so parallel reads/writes are lock-free.
 	 */
 	void retain() {
 		IExecutionContext c = this;
 		while (c instanceof ExecutionContext ec) {
 			synchronized (ec) {
-				ec.retainers++;
-				ec.shared = true;
+				if (ec.retainers++ == 0) {
+					ec.promoteToConcurrentIfNonEmpty();
+					ec.shared = true;
+				}
 			}
 			c = ec.outer;
+		}
+	}
+
+	/** Must be called while synchronized on {@code this}. */
+	private void promoteToConcurrentIfNonEmpty() {
+		if (concurrentLocal != null) return;
+		final int count = (hasMyself ? 1 : 0) + (singleKey != null ? 1 : 0) + smallSize
+				+ (local != null ? local.size() : 0);
+		if (count == 0) return;
+		final ConcurrentHashMap<String, Object> cm = new ConcurrentHashMap<>(Math.max(4, count * 2));
+		if (hasMyself) {
+			cm.put(IKeyword.MYSELF, encode(myself));
+			hasMyself = false;
+			myself = null;
+		}
+		if (singleKey != null) {
+			cm.put(singleKey, encode(singleVal));
+			singleKey = null;
+			singleVal = null;
+		}
+		if (smallKeys != null) {
+			for (int i = 0; i < smallSize; i++) {
+				cm.put(smallKeys[i], encode(smallVals[i]));
+				smallKeys[i] = null;
+				smallVals[i] = null;
+			}
+			smallKeys = null;
+			smallVals = null;
+			smallSize = 0;
+		}
+		if (local != null) {
+			cm.putAll(local);
+			local = null;
+		}
+		concurrentLocal = cm;
+	}
+
+	private ConcurrentHashMap<String, Object> ensureConcurrentLocal() {
+		ConcurrentHashMap<String, Object> cm = concurrentLocal;
+		if (cm != null) return cm;
+		synchronized (this) {
+			cm = concurrentLocal;
+			if (cm == null) {
+				promoteToConcurrentIfNonEmpty();
+				cm = concurrentLocal;
+				if (cm == null) {
+					cm = new ConcurrentHashMap<>(4);
+					concurrentLocal = cm;
+				}
+			}
+			return cm;
 		}
 	}
 
@@ -329,57 +404,66 @@ public class ExecutionContext implements IExecutionContext {
 	boolean isShared() { return shared; }
 
 	/**
-	 * Resets this unshared frame for a new loop iteration, reusing any existing backing storage.
-	 *
-	 * @param varName
-	 *            optional loop variable name
-	 * @param value
-	 *            optional loop variable value
+	 * Resets this unshared frame for a new loop iteration, reusing any existing backing storage with zero allocations.
 	 */
 	void resetForLoop(final String varName, final Object value) {
-		if (local != null) { local.clear(); }
-		if (varName != null) {
-			if (local != null) {
-				local.put(varName, value);
-				singleKey = null;
-				singleVal = null;
-			} else {
-				singleKey = varName;
-				singleVal = value;
-			}
-		} else {
-			singleKey = null;
-			singleVal = null;
+		hasMyself = false;
+		myself = null;
+		final ConcurrentHashMap<String, Object> cm = concurrentLocal;
+		if (cm != null) {
+			cm.clear();
+			if (varName != null) { cm.put(varName, encode(value)); }
+			return;
 		}
+		if (local != null) {
+			local.clear();
+			if (varName != null) { local.put(varName, encode(value)); }
+			return;
+		}
+		if (smallKeys != null) {
+			if (varName != null) {
+				smallKeys[0] = varName;
+				smallVals[0] = value;
+				for (int i = 1; i < smallSize; i++) {
+					smallKeys[i] = null;
+					smallVals[i] = null;
+				}
+				smallSize = 1;
+			} else {
+				for (int i = 0; i < smallSize; i++) {
+					smallKeys[i] = null;
+					smallVals[i] = null;
+				}
+				smallSize = 0;
+			}
+			return;
+		}
+		singleKey = varName;
+		singleVal = value;
 	}
 
-	/**
-	 * Whether this context has been created by the current thread.
-	 *
-	 * @return true if the current thread is the one that created this context
-	 */
-	boolean isOwnedByCurrentThread() { return thread == Thread.currentThread(); }
-
-	/** Makes the current thread the owner of this context. */
-	void bindToCurrentThread() { thread = Thread.currentThread(); }
+	private void clearAllFields() {
+		hasMyself = false;
+		myself = null;
+		singleKey = null;
+		singleVal = null;
+		smallKeys = null;
+		smallVals = null;
+		smallSize = 0;
+		local = null;
+		concurrentLocal = null;
+		outer = null;
+	}
 
 	@Override
 	public void dispose() {
 		if (shared) {
 			synchronized (this) {
 				// Still visible from copies or forks: they keep reading its variables and its enclosing frames
-				if (retainers == 0) {
-					singleKey = null;
-					singleVal = null;
-					local = null;
-					outer = null;
-				}
+				if (retainers == 0) { clearAllFields(); }
 			}
 		} else {
-			singleKey = null;
-			singleVal = null;
-			local = null;
-			outer = null;
+			clearAllFields();
 		}
 		scope = null;
 	}
@@ -391,26 +475,32 @@ public class ExecutionContext implements IExecutionContext {
 	 * Instantiates a new execution context.
 	 */
 	ExecutionContext(final ISymbol command) {
-		this(command, Thread.currentThread());
-	}
-
-	ExecutionContext(final ISymbol command, final Thread ownerThread) {
 		this.command = command;
-		this.thread = ownerThread;
 	}
 
 	@Override
 	public final IExecutionContext getOuterContext() { return outer; }
 
 	private boolean trySetLocal(final String name, final Object value) {
-		if (local != null) {
-			if (local.containsKey(name)) {
-				local.put(name, value);
-				return true;
+		final ConcurrentHashMap<String, Object> cm = concurrentLocal;
+		if (cm != null) return cm.replace(name, encode(value)) != null;
+		if (isMyselfKey(name)) {
+			if (!hasMyself) return false;
+			myself = value;
+			return true;
+		}
+		if (local != null) return local.replace(name, encode(value)) != null;
+		if (smallKeys != null) {
+			for (int i = 0; i < smallSize; i++) {
+				final String k = smallKeys[i];
+				if (k == name || k.equals(name)) {
+					smallVals[i] = value;
+					return true;
+				}
 			}
 			return false;
 		}
-		if (singleKey != null && singleKey.equals(name)) {
+		if (singleKey != null && (singleKey == name || singleKey.equals(name))) {
 			singleVal = value;
 			return true;
 		}
@@ -418,26 +508,50 @@ public class ExecutionContext implements IExecutionContext {
 	}
 
 	private Object tryGetLocal(final String name) {
-		if (local != null) return local.getOrDefault(name, ABSENT);
-		if (singleKey != null && singleKey.equals(name)) return singleVal;
+		final ConcurrentHashMap<String, Object> cm = concurrentLocal;
+		if (cm != null) {
+			final Object raw = cm.get(name);
+			return raw == null ? ABSENT : decode(raw);
+		}
+		if (isMyselfKey(name)) return hasMyself ? myself : ABSENT;
+		if (local != null) {
+			final Object raw = local.get(name);
+			return raw == null ? ABSENT : decode(raw);
+		}
+		if (smallKeys != null) {
+			for (int i = 0; i < smallSize; i++) {
+				final String k = smallKeys[i];
+				if (k == name || k.equals(name)) return smallVals[i];
+			}
+			return ABSENT;
+		}
+		if (singleKey != null && (singleKey == name || singleKey.equals(name))) return singleVal;
 		return ABSENT;
 	}
 
 	private boolean hasLocal(final String name) {
+		final ConcurrentHashMap<String, Object> cm = concurrentLocal;
+		if (cm != null) return cm.containsKey(name);
+		if (isMyselfKey(name)) return hasMyself;
 		if (local != null) return local.containsKey(name);
-		return singleKey != null && singleKey.equals(name);
+		if (smallKeys != null) {
+			for (int i = 0; i < smallSize; i++) {
+				final String k = smallKeys[i];
+				if (k == name || k.equals(name)) return true;
+			}
+			return false;
+		}
+		return singleKey != null && (singleKey == name || singleKey.equals(name));
 	}
 
 	@Override
 	public void setTempVar(final String name, final Object value) {
-		// Walk outer frames iteratively to avoid recursive call overhead on deep execution stacks.
 		IExecutionContext cur = this;
 		while (cur instanceof ExecutionContext ec) {
 			final IExecutionContext next = ec.outer;
 			if (ec.shared) {
-				synchronized (ec) {
-					if (ec.trySetLocal(name, value)) return;
-				}
+				final ConcurrentHashMap<String, Object> cm = ec.concurrentLocal;
+				if (cm != null && cm.replace(name, encode(value)) != null) return;
 			} else if (ec.trySetLocal(name, value)) return;
 			cur = next;
 		}
@@ -451,12 +565,17 @@ public class ExecutionContext implements IExecutionContext {
 			final IExecutionContext next = ec.outer;
 			final Object v;
 			if (ec.shared) {
-				synchronized (ec) {
-					v = ec.tryGetLocal(name);
+				final ConcurrentHashMap<String, Object> cm = ec.concurrentLocal;
+				if (cm == null) {
+					cur = next;
+					continue;
 				}
-			} else {
-				v = ec.tryGetLocal(name);
+				final Object raw = cm.get(name);
+				if (raw != null) return decode(raw);
+				cur = next;
+				continue;
 			}
+			v = ec.tryGetLocal(name);
 			if (v != ABSENT) return v;
 			cur = next;
 		}
@@ -469,9 +588,8 @@ public class ExecutionContext implements IExecutionContext {
 		while (cur instanceof ExecutionContext ec) {
 			final IExecutionContext next = ec.outer;
 			if (ec.shared) {
-				synchronized (ec) {
-					if (ec.hasLocal(name)) return true;
-				}
+				final ConcurrentHashMap<String, Object> cm = ec.concurrentLocal;
+				if (cm != null && cm.containsKey(name)) return true;
 			} else if (ec.hasLocal(name)) return true;
 			cur = next;
 		}
@@ -480,12 +598,6 @@ public class ExecutionContext implements IExecutionContext {
 
 	/**
 	 * Creates the copy.
-	 *
-	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
-	 * @param command
-	 *            the command
-	 * @return the execution context
-	 * @date 3 août 2023
 	 */
 	@Override
 	public ExecutionContext createCopy(final ISymbol command) {
@@ -495,17 +607,21 @@ public class ExecutionContext implements IExecutionContext {
 	@Override
 	public ExecutionContext createCopy(final IScope newScope, final ISymbol command) {
 		final ExecutionContext r = create(newScope, outer, command);
-		if (shared) {
-			synchronized (this) {
-				if (local != null) {
-					r.local = new HashMap<>(local);
-				} else if (singleKey != null) {
-					r.singleKey = singleKey;
-					r.singleVal = singleVal;
-				}
-			}
-		} else if (local != null) {
+		final ConcurrentHashMap<String, Object> cm = concurrentLocal;
+		if (cm != null) {
+			if (!cm.isEmpty()) { r.local = new HashMap<>(cm); }
+			return r;
+		}
+		if (hasMyself) {
+			r.hasMyself = true;
+			r.myself = myself;
+		}
+		if (local != null) {
 			r.local = new HashMap<>(local);
+		} else if (smallKeys != null && smallSize > 0) {
+			r.smallKeys = smallKeys.clone();
+			r.smallVals = smallVals.clone();
+			r.smallSize = smallSize;
 		} else if (singleKey != null) {
 			r.singleKey = singleKey;
 			r.singleVal = singleVal;
@@ -513,15 +629,6 @@ public class ExecutionContext implements IExecutionContext {
 		return r;
 	}
 
-	/**
-	 * Creates the child context.
-	 *
-	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
-	 * @param command
-	 *            the command
-	 * @return the execution context
-	 * @date 3 août 2023
-	 */
 	@Override
 	public ExecutionContext createChildContext(final ISymbol command) {
 		return create(this, command);
@@ -530,53 +637,119 @@ public class ExecutionContext implements IExecutionContext {
 	@SuppressWarnings ("unchecked")
 	@Override
 	public Map<? extends String, ? extends Object> getLocalVars() {
-		if (shared) {
-			synchronized (this) {
-				if (local != null) return new HashMap<>(local);
-				return singleKey == null ? Collections.EMPTY_MAP : Collections.singletonMap(singleKey, singleVal);
-			}
+		final ConcurrentHashMap<String, Object> cm = concurrentLocal;
+		if (cm != null) {
+			if (cm.isEmpty()) return Collections.EMPTY_MAP;
+			final Map<String, Object> copy = new HashMap<>(cm.size() * 2);
+			cm.forEach((k, v) -> copy.put(k, decode(v)));
+			return copy;
 		}
-		if (local != null) return local;
+		if (local != null) {
+			final Map<String, Object> copy = new HashMap<>(local.size() * 2 + (hasMyself ? 2 : 0));
+			if (hasMyself) { copy.put(IKeyword.MYSELF, myself); }
+			local.forEach((k, v) -> copy.put(k, decode(v)));
+			return copy;
+		}
+		if (smallKeys != null && smallSize > 0) {
+			final Map<String, Object> copy = new HashMap<>((smallSize + (hasMyself ? 1 : 0)) * 2);
+			if (hasMyself) { copy.put(IKeyword.MYSELF, myself); }
+			for (int i = 0; i < smallSize; i++) { copy.put(smallKeys[i], smallVals[i]); }
+			return copy;
+		}
+		if (hasMyself && singleKey != null) {
+			final Map<String, Object> copy = new HashMap<>(4);
+			copy.put(IKeyword.MYSELF, myself);
+			copy.put(singleKey, singleVal);
+			return copy;
+		}
+		if (hasMyself) return Collections.singletonMap(IKeyword.MYSELF, myself);
 		return singleKey == null ? Collections.EMPTY_MAP : Collections.singletonMap(singleKey, singleVal);
 	}
 
 	@Override
 	public void clearLocalVars() {
-		if (shared) {
-			synchronized (this) {
-				singleKey = null;
-				singleVal = null;
-				local = null;
-			}
-		} else {
-			singleKey = null;
-			singleVal = null;
-			local = null;
+		final ConcurrentHashMap<String, Object> cm = concurrentLocal;
+		if (cm != null) {
+			cm.clear();
+			return;
 		}
+		hasMyself = false;
+		myself = null;
+		singleKey = null;
+		singleVal = null;
+		if (smallKeys != null) {
+			for (int i = 0; i < smallSize; i++) {
+				smallKeys[i] = null;
+				smallVals[i] = null;
+			}
+			smallSize = 0;
+		}
+		local = null;
 	}
 
 	private void putLocalUnlocked(final String varName, final Object val) {
+		final ConcurrentHashMap<String, Object> cm = concurrentLocal;
+		if (cm != null) {
+			cm.put(varName, encode(val));
+			return;
+		}
+		if (isMyselfKey(varName)) {
+			hasMyself = true;
+			myself = val;
+			return;
+		}
 		if (local != null) {
-			local.put(varName, val);
-		} else if (singleKey == null || singleKey.equals(varName)) {
+			local.put(varName, encode(val));
+			return;
+		}
+		if (smallKeys != null) {
+			for (int i = 0; i < smallSize; i++) {
+				final String k = smallKeys[i];
+				if (k == varName || k.equals(varName)) {
+					smallVals[i] = val;
+					return;
+				}
+			}
+			if (smallSize < SMALL_CAPACITY) {
+				smallKeys[smallSize] = varName;
+				smallVals[smallSize] = val;
+				smallSize++;
+				return;
+			}
+			// Spill to HashMap when exceeding SMALL_CAPACITY
+			final Map<String, Object> m = new HashMap<>(SMALL_CAPACITY * 2);
+			for (int i = 0; i < smallSize; i++) {
+				m.put(smallKeys[i], encode(smallVals[i]));
+				smallKeys[i] = null;
+				smallVals[i] = null;
+			}
+			smallKeys = null;
+			smallVals = null;
+			smallSize = 0;
+			m.put(varName, encode(val));
+			local = m;
+			return;
+		}
+		if (singleKey == null || singleKey == varName || singleKey.equals(varName)) {
 			singleKey = varName;
 			singleVal = val;
-		} else {
-			local = new HashMap<>(4);
-			local.put(singleKey, singleVal);
-			singleKey = null;
-			singleVal = null;
-			local.put(varName, val);
+			return;
 		}
+		smallKeys = new String[SMALL_CAPACITY];
+		smallVals = new Object[SMALL_CAPACITY];
+		smallKeys[0] = singleKey;
+		smallVals[0] = singleVal;
+		smallKeys[1] = varName;
+		smallVals[1] = val;
+		smallSize = 2;
+		singleKey = null;
+		singleVal = null;
 	}
 
 	@Override
 	public void putLocalVar(final String varName, final Object val) {
-		// Unless the context is shared with forked scopes, it is used by a single thread: a plain HashMap is enough
 		if (shared) {
-			synchronized (this) {
-				putLocalUnlocked(varName, val);
-			}
+			ensureConcurrentLocal().put(varName, encode(val));
 		} else {
 			putLocalUnlocked(varName, val);
 		}
@@ -585,41 +758,56 @@ public class ExecutionContext implements IExecutionContext {
 	@Override
 	public Object getLocalVar(final String string) {
 		if (shared) {
-			synchronized (this) {
-				if (local != null) return local.get(string);
-				return singleKey != null && singleKey.equals(string) ? singleVal : null;
-			}
+			final ConcurrentHashMap<String, Object> cm = concurrentLocal;
+			if (cm == null) return null;
+			final Object raw = cm.get(string);
+			return raw == null ? null : decode(raw);
 		}
-		if (local != null) return local.get(string);
-		return singleKey != null && singleKey.equals(string) ? singleVal : null;
+		final Object v = tryGetLocal(string);
+		return v == ABSENT ? null : v;
 	}
 
 	@Override
 	public boolean hasLocalVar(final String name) {
-		// Must check the single-entry fast slot as well as local (used by IScope.hasArg for 1-argument primitives).
 		if (shared) {
-			synchronized (this) {
-				return hasLocal(name);
-			}
+			final ConcurrentHashMap<String, Object> cm = concurrentLocal;
+			return cm != null && cm.containsKey(name);
 		}
 		return hasLocal(name);
 	}
 
 	@Override
 	public void removeLocalVar(final String name) {
-		// Clear the single-entry fast slot when local has not yet been promoted to a HashMap.
 		if (shared) {
-			synchronized (this) {
-				if (local != null) {
-					local.remove(name);
-				} else if (singleKey != null && singleKey.equals(name)) {
-					singleKey = null;
-					singleVal = null;
+			final ConcurrentHashMap<String, Object> cm = concurrentLocal;
+			if (cm != null) { cm.remove(name); }
+			return;
+		}
+		final ConcurrentHashMap<String, Object> cm = concurrentLocal;
+		if (cm != null) {
+			cm.remove(name);
+			return;
+		}
+		if (isMyselfKey(name)) {
+			hasMyself = false;
+			myself = null;
+			return;
+		}
+		if (local != null) {
+			local.remove(name);
+		} else if (smallKeys != null) {
+			for (int i = 0; i < smallSize; i++) {
+				final String k = smallKeys[i];
+				if (k == name || k.equals(name)) {
+					final int last = --smallSize;
+					smallKeys[i] = smallKeys[last];
+					smallVals[i] = smallVals[last];
+					smallKeys[last] = null;
+					smallVals[last] = null;
+					return;
 				}
 			}
-		} else if (local != null) {
-			local.remove(name);
-		} else if (singleKey != null && singleKey.equals(name)) {
+		} else if (singleKey != null && (singleKey == name || singleKey.equals(name))) {
 			singleKey = null;
 			singleVal = null;
 		}
@@ -627,8 +815,7 @@ public class ExecutionContext implements IExecutionContext {
 
 	@Override
 	public String toString() {
-		if (local != null) return "execution context " + local;
-		return singleKey == null ? "execution context null" : "execution context {" + singleKey + "=" + singleVal + "}";
+		return "execution context " + getLocalVars();
 	}
 
 	@Override

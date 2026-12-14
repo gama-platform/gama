@@ -365,8 +365,24 @@ public class GAMA {
 	// Variables and methods for performance monitoring
 	// ==================================================================================
 
-	/** The benchmark agent for performance monitoring */
-	private static IBenchmark benchmarkAgent;
+	/** The benchmark agent for performance monitoring (volatile for cross-thread visibility). */
+	private static volatile IBenchmark benchmarkAgent;
+
+	/** Count of experiments with an active cancellation request; fast-path guard for {@link IScope#interrupted()}. */
+	private static final java.util.concurrent.atomic.AtomicInteger PENDING_CANCELLATIONS =
+			new java.util.concurrent.atomic.AtomicInteger(0);
+
+	/** Returns true if benchmarking is currently active. */
+	public static boolean isBenchmarking() { return benchmarkAgent != null; }
+
+	/** Returns true if any experiment has requested cancellation. */
+	public static boolean hasPendingCancellation() { return PENDING_CANCELLATIONS.get() > 0; }
+
+	/** Marks an experiment as having a pending cancellation request. */
+	public static void registerPendingCancellation() { PENDING_CANCELLATIONS.incrementAndGet(); }
+
+	/** Clears an experiment's pending cancellation registration upon disposal. */
+	public static void unregisterPendingCancellation() { PENDING_CANCELLATIONS.updateAndGet(v -> v > 0 ? v - 1 : 0); }
 
 	/** The factory creating benchmark agents (contributed by the platform core) */
 	private static Function<IExperimentSpecies, IBenchmark> benchmarkFactory;
@@ -1127,10 +1143,11 @@ public class GAMA {
 	 * @return a stopwatch for timing the operation
 	 */
 	public static StopWatch benchmark(final IScope scope, final Object symbol) {
-		if (benchmarkAgent == null || scope == null) return StopWatch.NULL;
+		final IBenchmark ba = benchmarkAgent;
+		if (ba == null || scope == null) return StopWatch.NULL;
 		return switch (symbol) {
-			case IBenchmarkable ib -> benchmarkAgent.record(scope, ib);
-			case ISymbol is -> benchmarkAgent.record(scope, is.getDescription());
+			case IBenchmarkable ib -> ba.record(scope, ib);
+			case ISymbol is -> ba.record(scope, is.getDescription());
 			default -> StopWatch.NULL;
 		};
 	}

@@ -106,6 +106,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	protected final IExpression stopCondition;
 
 	private final AtomicBoolean cancellationRequested = new AtomicBoolean();
+	private final AtomicBoolean cancellationRegistered = new AtomicBoolean();
 
 	/** The own scope. */
 	private final IScope ownScope;
@@ -299,7 +300,9 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 
 	@Override
 	public void requestCancellation() {
-		cancellationRequested.set(true);
+		if (cancellationRequested.compareAndSet(false, true) && cancellationRegistered.compareAndSet(false, true)) {
+			GAMA.registerPendingCancellation();
+		}
 	}
 
 	/**
@@ -331,10 +334,14 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 		if (dying || dead) return;
 		requestCancellation();
 		dying = true;
-		getSpecies().getArchitecture().abort(ownScope);
-		closeSimulations(!getSpecies().isReloading());
-		GAMA.releaseScope(ownScope);
-		super.dispose();
+		try {
+			getSpecies().getArchitecture().abort(ownScope);
+			closeSimulations(!getSpecies().isReloading());
+			GAMA.releaseScope(ownScope);
+			super.dispose();
+		} finally {
+			if (cancellationRegistered.compareAndSet(true, false)) { GAMA.unregisterPendingCancellation(); }
+		}
 	}
 
 	/**

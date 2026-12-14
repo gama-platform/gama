@@ -89,6 +89,11 @@ public interface IStatement extends ISymbol, IExecutable {
 	 */
 	public interface Remote extends IStatement {
 
+		/** Returns true if this remote sequence belongs to a {@code create} statement (cached by implementations). */
+		default boolean isCreate() {
+			return getDescription() != null && "create".equals(getDescription().getKeyword());
+		}
+
 	}
 
 	/**

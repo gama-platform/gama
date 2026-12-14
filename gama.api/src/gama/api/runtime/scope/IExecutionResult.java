@@ -235,12 +235,35 @@ public interface IExecutionResult {
 	 *            the value to wrap in the result
 	 * @return a WithValue result containing the value, or PASSED_WITH_NULL if value is null
 	 */
+	/** Concrete class backing all successful results so call sites stay bimorphic (PassedResult vs FailedResult). */
+	final class PassedResult implements WithValue {
+
+		private final Object value;
+
+		PassedResult(final Object value) {
+			this.value = value;
+		}
+
+		@Override
+		public Object getValue() { return value; }
+	}
+
+	/** Concrete class backing {@link #FAILED}. */
+	final class FailedResult implements IExecutionResult {
+
+		@Override
+		public boolean passed() { return false; }
+
+		@Override
+		public Object getValue() { return Boolean.FALSE; }
+	}
+
 	static IExecutionResult withValue(final Object value) {
 		if (value == null) return PASSED_WITH_NULL;
-		// Reuse singleton results for boxed booleans to avoid per-statement lambda allocation.
+		// Reuse singleton results for boxed booleans to avoid per-statement allocation.
 		if (value == Boolean.TRUE) return PASSED;
 		if (value == Boolean.FALSE) return PASSED_WITH_FALSE;
-		return (WithValue) () -> value;
+		return new PassedResult(value);
 	}
 
 	/**
@@ -290,7 +313,7 @@ public interface IExecutionResult {
 	 * getValue() returns true.
 	 * </p>
 	 */
-	IExecutionResult PASSED = () -> true;
+	IExecutionResult PASSED = new PassedResult(Boolean.TRUE);
 
 	/**
 	 * Successful execution result with null value.
@@ -304,7 +327,7 @@ public interface IExecutionResult {
 	 * getValue() returns null.
 	 * </p>
 	 */
-	IExecutionResult PASSED_WITH_NULL = (WithValue) () -> null;
+	IExecutionResult PASSED_WITH_NULL = new PassedResult(null);
 
 	/**
 	 * Successful execution result with boolean false value.
@@ -330,7 +353,7 @@ public interface IExecutionResult {
 	 * assert result.getValue().equals(conditionMet);
 	 * }</pre>
 	 */
-	IExecutionResult PASSED_WITH_FALSE = (WithValue) () -> false;
+	IExecutionResult PASSED_WITH_FALSE = new PassedResult(Boolean.FALSE);
 
 	/**
 	 * Failed execution result.
@@ -344,7 +367,7 @@ public interface IExecutionResult {
 	 * passed() returns false, getValue() returns false.
 	 * </p>
 	 */
-	IExecutionResult FAILED = () -> false;
+	IExecutionResult FAILED = new FailedResult();
 
 	/**
 	 * Indicates whether the execution succeeded.

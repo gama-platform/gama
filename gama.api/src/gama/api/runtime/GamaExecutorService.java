@@ -420,7 +420,7 @@ public abstract class GamaExecutorService {
 		switch (threshold) {
 			case 0:
 				for (final A agent : array) {
-					scope.execute(executable, (IAgent) agent, null);
+					scope.executePassed(executable, (IAgent) agent, null);
 					if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
 				}
 				return;
@@ -431,7 +431,7 @@ public abstract class GamaExecutorService {
 					for (final A aa : array) {
 						final IAgent agent = (IAgent) aa;
 						if (agent == null || agent.dead()) { continue; }
-						submitFork(scope, tasks, fork -> fork.execute(executable, agent, null));
+						submitFork(scope, tasks, fork -> fork.executePassed(executable, agent, null));
 					}
 				} catch (final RuntimeException | Error failure) {
 					joinTasks(tasks, failure);

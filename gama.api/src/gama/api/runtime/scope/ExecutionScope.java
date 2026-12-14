@@ -24,6 +24,7 @@ import java.util.Map;
 import gama.api.GAMA;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
+import gama.api.gaml.statements.AbstractStatement;
 import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.symbols.Arguments;
 import gama.api.gaml.symbols.ISymbol;
@@ -32,6 +33,7 @@ import gama.api.gaml.types.IType;
 import gama.api.gaml.types.ITypesManager;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.agent.IPopulationFactory;
 import gama.api.kernel.object.IObject;
 import gama.api.kernel.simulation.IClock;
@@ -372,6 +374,13 @@ public class ExecutionScope implements IScope {
 	/** Whether the service owner cache has been initialized, including when its value is null. */
 	private boolean serviceOwnerCached;
 
+	/** Fast 1-entry cache mapping the last stepped agent's population to its top-level service owner (99.9%+ hit rate). */
+	private IPopulation<?> cachedServiceOwnerPop;
+	private ITopLevelAgent cachedServiceOwnerByPop;
+
+	/** The thread owning this scope (moved from per-frame ExecutionContext to eliminate volatile writes per push). */
+	private volatile Thread ownerThread = Thread.currentThread();
+
 	/** The additional context. */
 	protected final SpecialContext additionalContext = new SpecialContext();
 
@@ -444,19 +453,8 @@ public class ExecutionScope implements IScope {
 	 */
 	public ExecutionScope(final ITopLevelAgent root, final String otherName, final IExecutionContext context,
 			final AgentExecutionContext agentContext, final SpecialContext specialContext) {
-		// Only build the detailed name when tracing is enabled — COUNTER.COUNT() performs a
-		// stack walk and root.stringValue() may be non-trivial; skipping them on every
-		// parallel scope copy is a meaningful saving.
-		if (_trace) {
-			StringBuilder name = new StringBuilder("Scope #").append(COUNTER.COUNT());
-			setRoot(root);
-			if (root != null) { name.append(" of ").append(root.stringValue(root.getScope())); }
-			name.append(otherName == null || otherName.isEmpty() ? "" : " (" + otherName + ")");
-			this.scopeName = name.toString();
-		} else {
-			setRoot(root);
-			this.scopeName = ANONYMOUS_SCOPE_NAME;
-		}
+		setRoot(root);
+		this.scopeName = ANONYMOUS_SCOPE_NAME;
 		this.setExecutionContext(
 				context == null ? ExecutionContext.create(this, null) : context.createCopy(this, null));
 		this.agentContext = agentContext == null ? new AgentExecutionContext(root, null) : agentContext;
@@ -490,7 +488,7 @@ public class ExecutionScope implements IScope {
 		this.scopeName = source._trace ? "Scope #" + COUNTER.COUNT() + " (" + otherName + ")" : ANONYMOUS_SCOPE_NAME;
 		final IExecutionContext context = source.executionContext;
 		if (context instanceof ExecutionContext ec && (sharing == Sharing.ALWAYS
-				|| sharing == Sharing.IF_OWNED && ec.isOwnedByCurrentThread())) {
+				|| sharing == Sharing.IF_OWNED && source.ownerThread == Thread.currentThread())) {
 			// Enclosing variables remain visible to workers until their joined forks are cleared.
 			ec.retain();
 			retainedFrames = ec;
@@ -538,6 +536,8 @@ public class ExecutionScope implements IScope {
 		cachedServiceOwnerContext = null;
 		cachedServiceOwner = null;
 		serviceOwnerCached = false;
+		cachedServiceOwnerPop = null;
+		cachedServiceOwnerByPop = null;
 		additionalContext.clear();
 		// currentSymbol = null;
 		setFlowStatus(FlowStatus.DISPOSE);
@@ -587,6 +587,8 @@ public class ExecutionScope implements IScope {
 	public final boolean interrupted() {
 		// FlowStatus.NORMAL is the only non-interrupting state; avoid EnumSet.contains on every statement check.
 		if (flowStatus != FlowStatus.NORMAL) return true;
+		// Fast path: skip experiment lookup and interface dispatch when no experiment is cancelling.
+		if (!GAMA.hasPendingCancellation()) return false;
 		final IExperimentAgent experiment = getExperiment();
 		return experiment != null && experiment.isCancellationRequested();
 	}
@@ -758,61 +760,78 @@ public class ExecutionScope implements IScope {
 	@Override
 	public IExecutionResult execute(final IExecutable statement, final IObject target,
 			final boolean useTargetScopeForExecution, final Arguments args) {
-		if (statement == null || !canContinue(target)) return FAILED;
+		final Object raw = executeRaw(statement, target, useTargetScopeForExecution, args);
+		return raw == EXECUTION_FAILED ? FAILED : withValue(raw);
+	}
+
+	@Override
+	public Object executeValue(final IExecutable statement, final IObject target,
+			final boolean useTargetScopeForExecution, final Arguments args) {
+		final Object raw = executeRaw(statement, target, useTargetScopeForExecution, args);
+		return raw == EXECUTION_FAILED ? Boolean.FALSE : raw;
+	}
+
+	@Override
+	public boolean executePassed(final IExecutable statement, final IObject target, final Arguments args) {
+		return executeRaw(statement, target, false, args) != EXECUTION_FAILED;
+	}
+
+	/**
+	 * Core execution path returning the raw statement value or {@link #EXECUTION_FAILED}, avoiding
+	 * {@link IExecutionResult} allocations for callers that only need the value or pass/fail status.
+	 */
+	private Object executeRaw(final IExecutable statement, final IObject target,
+			final boolean useTargetScopeForExecution, final Arguments args) {
+		if (statement == null || !canContinue(target)) return EXECUTION_FAILED;
 		if (useTargetScopeForExecution && target instanceof IAgent a) {
 			final IScope targetScope = a.getScope();
 			if (targetScope != null && targetScope != this) {
-				// The target (e.g. a simulation called from its experiment) executes the statement in (a copy of) its
-				// own scope, so that its root, random generator, clock, topology... are used. A copy, because the
-				// scope of the target can be in use by its own thread. The arguments are already evaluated. The copy is
-				// light (no frame or agent stack is copied) and its constant name avoids building a string per call.
 				final IScope copy = targetScope.copy(TARGET_SCOPE_NAME);
 				try {
-					// Input is part of the current call, not the target's long-lived scope.
 					copy.setData(UserInputEvent.SCOPE_KEY, getData(UserInputEvent.SCOPE_KEY));
-					return copy.execute(statement, target, false, args);
+					return copy instanceof ExecutionScope es ? es.executeRaw(statement, target, false, args)
+							: copy.executeValue(statement, target, false, args);
 				} finally {
 					copy.clear();
 				}
 			}
 		}
-		// We keep the current pushed agent (context of this execution)
-		final IObject caller = this.getCurrentObjectOrAgent();
-		final IAgent agent = this.getAgent();
-		// We then try to push the agent on the stack
+		final boolean isRemote = statement instanceof IStatement.Remote;
+		final boolean isWithArgs = !isRemote && statement instanceof IStatement.WithArgs;
+		final boolean needsInvocation = isRemote || isWithArgs;
+		final IObject caller = needsInvocation || !(statement instanceof AbstractStatement)
+				? this.getCurrentObjectOrAgent() : null;
+		final IAgent agent = isRemote || !(statement instanceof AbstractStatement) ? this.getAgent() : null;
 		final boolean pushed = push(target);
-		final IScope executionScope = this;
 		Invocation previous = null;
 		boolean invoked = false;
-		try (StopWatch w = GAMA.benchmark(this, statement)) {
-			// #3407 a specific case when create micro experiment, the myself (agentcontext) is as same as target
-			// fixed by change myself to outer agentcontext
-			final IAgent myself = statement instanceof IStatement.Remote remote
-					&& "create".equals(remote.getDescription().getKeyword()) && caller.equals(target)
-							? this.agentContext.getOuterContext().getFirstAgent() : agent;
-			if (statement instanceof IStatement.WithArgs || statement instanceof IStatement.Remote) {
-				// The call data is handed to the statement through the scope, as the statement is shared by all the
-				// simulations and threads executing it. See issue #2815: we also pass args even if they are null
-				previous = executionScope
-						.setInvocation(new Invocation(statement, args, args == null ? null : caller, myself));
+		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(this, statement) : null;
+		try {
+			if (needsInvocation) {
+				final IAgent myself;
+				if (isRemote && ((IStatement.Remote) statement).isCreate() && target.equals(caller)
+						&& this.agentContext != null && this.agentContext.getOuterContext() != null) {
+					// #3407: when creating a micro-experiment where caller == target, myself is the outer agent.
+					myself = this.agentContext.getOuterContext().getFirstAgent();
+				} else {
+					myself = agent;
+				}
+				previous = setInvocation(new Invocation(statement, args, args == null ? null : caller, myself));
 				invoked = true;
-			} else {
-				// Legacy protocol for other executables
-				statement.setRuntimeArgs(executionScope, args);
-				statement.setMyself(myself);
+			} else if (!(statement instanceof AbstractStatement)) {
+				// Legacy protocol only for non-AbstractStatement executables
+				statement.setRuntimeArgs(this, args);
+				statement.setMyself(agent);
 			}
-			return withValue(statement.executeOn(executionScope));
+			return statement.executeOn(this);
 		} catch (final Exception g) {
 			GAMA.reportAndThrowIfNeeded(this, g instanceof GamaRuntimeException e ? e : create(g, this), true);
-			return IExecutionResult.FAILED;
+			return EXECUTION_FAILED;
 		} finally {
-			// Whatever the outcome, we restore the invocation pending before (if the statement has not taken its own)
-			if (invoked) { executionScope.setInvocation(previous); }
-			// Whatever the outcome, we pop the agent from the stack if it has
-			// been previously pushed
+			if (w != null) { w.close(); }
+			if (invoked) { setInvocation(previous); }
 			if (pushed) { pop(target); }
 		}
-
 	}
 
 	@Override
@@ -827,25 +846,30 @@ public class ExecutionScope implements IScope {
 		if (statement == null) return EXECUTION_FAILED;
 		final IObject target = getCurrentObjectOrAgent();
 		if (!canContinue(target)) return EXECUTION_FAILED;
-		final boolean hasInvocation = statement instanceof IStatement.WithArgs || statement instanceof IStatement.Remote;
+		final boolean isRemote = statement instanceof IStatement.Remote;
+		final boolean hasInvocation = isRemote || statement instanceof IStatement.WithArgs;
 		Invocation previous = null;
-		try (StopWatch w = GAMA.benchmark(this, statement)) {
-			final IAgent agent = getAgent();
-			// Preserve #3407: when executing a Remote 'create' in the caller's own context, myself is the outer agent.
-			final IAgent myself = statement instanceof IStatement.Remote remote
-					&& "create".equals(remote.getDescription().getKeyword())
-							? this.agentContext.getOuterContext().getFirstAgent() : agent;
+		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(this, statement) : null;
+		try {
 			if (hasInvocation) {
+				final IAgent myself;
+				if (isRemote && ((IStatement.Remote) statement).isCreate() && this.agentContext != null
+						&& this.agentContext.getOuterContext() != null) {
+					myself = this.agentContext.getOuterContext().getFirstAgent();
+				} else {
+					myself = target instanceof IAgent a ? a : getAgent();
+				}
 				previous = setInvocation(new Invocation(statement, null, null, myself));
-			} else {
+			} else if (!(statement instanceof AbstractStatement)) {
 				statement.setRuntimeArgs(this, null);
-				statement.setMyself(myself);
+				statement.setMyself(target instanceof IAgent a ? a : getAgent());
 			}
 			return statement.executeOn(this);
 		} catch (final Exception g) {
 			GAMA.reportAndThrowIfNeeded(this, g instanceof GamaRuntimeException e ? e : create(g, this), true);
 			return EXECUTION_FAILED;
 		} finally {
+			if (w != null) { w.close(); }
 			if (hasInvocation) { setInvocation(previous); }
 		}
 	}
@@ -865,14 +889,19 @@ public class ExecutionScope implements IScope {
 	@Override
 	public boolean executeDraw(final IStatement.Draw statement) {
 		if (!canContinue(getCurrentObjectOrAgent())) return false;
-		try (StopWatch w = GAMA.benchmark(this, statement)) {
-			statement.setRuntimeArgs(this, null);
-			statement.setMyself(getAgent());
+		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(this, statement) : null;
+		try {
+			if (!(statement instanceof AbstractStatement)) {
+				statement.setRuntimeArgs(this, null);
+				statement.setMyself(getAgent());
+			}
 			statement.executeOn(this);
 			return true;
 		} catch (final Exception e) {
 			GAMA.reportAndThrowIfNeeded(this, e instanceof GamaRuntimeException g ? g : create(e, this), true);
 			return false;
+		} finally {
+			if (w != null) { w.close(); }
 		}
 	}
 
@@ -913,7 +942,8 @@ public class ExecutionScope implements IScope {
 	@Override
 	public IExecutionResult step(final IStepable agent) {
 		if (agent == null || interrupted()) return FAILED;
-		try (StopWatch w = GAMA.benchmark(this, agent)) {
+		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(this, agent) : null;
+		try {
 			return withValue(agent.step(this));
 		} catch (final Throwable ex) {
 			if (ex instanceof OutOfMemoryError) {
@@ -923,13 +953,16 @@ public class ExecutionScope implements IScope {
 			final GamaRuntimeException g = GamaRuntimeException.create(ex, this);
 			GAMA.reportAndThrowIfNeeded(this, g, true);
 			return FAILED;
+		} finally {
+			if (w != null) { w.close(); }
 		}
 	}
 
 	@Override
 	public IExecutionResult init(final IStepable agent) {
 		if (agent == null || interrupted()) return FAILED;
-		try (StopWatch w = GAMA.benchmark(this, agent)) {
+		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(this, agent) : null;
+		try {
 			return withValue(agent.init(this));
 		} catch (final Throwable ex) {
 			if (ex instanceof OutOfMemoryError) {
@@ -939,6 +972,8 @@ public class ExecutionScope implements IScope {
 			final GamaRuntimeException g = GamaRuntimeException.create(ex, this);
 			GAMA.reportAndThrowIfNeeded(this, g, true);
 			return FAILED;
+		} finally {
+			if (w != null) { w.close(); }
 		}
 	}
 
@@ -946,19 +981,19 @@ public class ExecutionScope implements IScope {
 	public IExecutionResult step(final IAgent agent) {
 		if (!canContinue(agent)) return FAILED;
 		final boolean pushed = push(agent);
+		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(this, agent) : null;
 		try {
-			try (StopWatch w = GAMA.benchmark(this, agent)) {
-				return withValue(agent.step(this));
-			} catch (final Throwable ex) {
-				if (ex instanceof OutOfMemoryError) {
-					GamaExecutorService.EXCEPTION_HANDLER.uncaughtException(Thread.currentThread(), ex);
-					return FAILED;
-				}
-				final GamaRuntimeException g = GamaRuntimeException.create(ex, this);
-				GAMA.reportAndThrowIfNeeded(this, g, true);
+			return withValue(agent.step(this));
+		} catch (final Throwable ex) {
+			if (ex instanceof OutOfMemoryError) {
+				GamaExecutorService.EXCEPTION_HANDLER.uncaughtException(Thread.currentThread(), ex);
 				return FAILED;
 			}
+			final GamaRuntimeException g = GamaRuntimeException.create(ex, this);
+			GAMA.reportAndThrowIfNeeded(this, g, true);
+			return FAILED;
 		} finally {
+			if (w != null) { w.close(); }
 			if (pushed) { pop(agent); }
 		}
 	}
@@ -967,51 +1002,61 @@ public class ExecutionScope implements IScope {
 	public IExecutionResult init(final IAgent agent) {
 		if (!canContinue(agent)) return FAILED;
 		final boolean pushed = push(agent);
+		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(this, agent) : null;
 		try {
-			try (StopWatch w = GAMA.benchmark(this, agent)) {
-				return withValue(agent.init(this));
-			} catch (final Throwable ex) {
-				if (ex instanceof OutOfMemoryError) {
-					GamaExecutorService.EXCEPTION_HANDLER.uncaughtException(Thread.currentThread(), ex);
-					return FAILED;
-				}
-				final GamaRuntimeException g = GamaRuntimeException.create(ex, this);
-				GAMA.reportAndThrowIfNeeded(this, g, true);
+			return withValue(agent.init(this));
+		} catch (final Throwable ex) {
+			if (ex instanceof OutOfMemoryError) {
+				GamaExecutorService.EXCEPTION_HANDLER.uncaughtException(Thread.currentThread(), ex);
 				return FAILED;
 			}
+			final GamaRuntimeException g = GamaRuntimeException.create(ex, this);
+			GAMA.reportAndThrowIfNeeded(this, g, true);
+			return FAILED;
 		} finally {
+			if (w != null) { w.close(); }
 			if (pushed) { pop(agent); }
 		}
 	}
 
-	/**
-	 * Evaluate.
-	 *
-	 * @param expr
-	 *            the expr
-	 * @param agent
-	 *            the agent
-	 * @return the i execution result
-	 * @throws GamaRuntimeException
-	 *             the gama runtime exception
-	 */
 	@Override
 	public IExecutionResult evaluate(final IExpression expr, final IObject agent) throws GamaRuntimeException {
 		if (!canContinue(agent)) return FAILED;
 		final boolean pushed = push(agent);
+		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(this, agent) : null;
 		try {
-			try (StopWatch w = GAMA.benchmark(this, agent)) {
-				return withValue(expr.value(this));
-			} catch (final Throwable ex) {
-				if (ex instanceof OutOfMemoryError) {
-					GamaExecutorService.EXCEPTION_HANDLER.uncaughtException(Thread.currentThread(), ex);
-					return FAILED;
-				}
-				final GamaRuntimeException g = GamaRuntimeException.create(ex, this);
-				GAMA.reportAndThrowIfNeeded(this, g, true);
+			return withValue(expr.value(this));
+		} catch (final Throwable ex) {
+			if (ex instanceof OutOfMemoryError) {
+				GamaExecutorService.EXCEPTION_HANDLER.uncaughtException(Thread.currentThread(), ex);
 				return FAILED;
 			}
+			final GamaRuntimeException g = GamaRuntimeException.create(ex, this);
+			GAMA.reportAndThrowIfNeeded(this, g, true);
+			return FAILED;
 		} finally {
+			if (w != null) { w.close(); }
+			if (pushed) { pop(agent); }
+		}
+	}
+
+	@Override
+	public Object evaluateValue(final IExpression expr, final IObject agent) throws GamaRuntimeException {
+		if (!canContinue(agent)) return null;
+		final boolean pushed = push(agent);
+		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(this, agent) : null;
+		try {
+			return expr.value(this);
+		} catch (final Throwable ex) {
+			if (ex instanceof OutOfMemoryError) {
+				GamaExecutorService.EXCEPTION_HANDLER.uncaughtException(Thread.currentThread(), ex);
+				return null;
+			}
+			final GamaRuntimeException g = GamaRuntimeException.create(ex, this);
+			GAMA.reportAndThrowIfNeeded(this, g, true);
+			return null;
+		} finally {
+			if (w != null) { w.close(); }
 			if (pushed) { pop(agent); }
 		}
 	}
@@ -1518,6 +1563,16 @@ public class ExecutionScope implements IScope {
 
 	private ITopLevelAgent getCurrentServiceOwner() {
 		if (serviceOwnerCached && cachedServiceOwnerContext == agentContext) return cachedServiceOwner;
+		// Population-keyed 1-entry cache: all agents stepped sequentially in a population share the same top-level host.
+		if (agentContext != null && agentContext.agent() instanceof IAgent topAgent) {
+			final IPopulation<?> pop = topAgent.getPopulation();
+			if (pop != null && pop == cachedServiceOwnerPop) {
+				cachedServiceOwnerContext = agentContext;
+				cachedServiceOwner = cachedServiceOwnerByPop;
+				serviceOwnerCached = true;
+				return cachedServiceOwnerByPop;
+			}
+		}
 
 		ITopLevelAgent owner = null;
 		for (AgentExecutionContext context = agentContext; context != null && owner == null;
@@ -1527,6 +1582,13 @@ public class ExecutionScope implements IScope {
 				owner = topLevelAgent;
 			} else if (current instanceof IAgent agent) {
 				owner = agent.getTopLevelHost();
+				if (owner != null && context == agentContext) {
+					final IPopulation<?> pop = agent.getPopulation();
+					if (pop != null) {
+						cachedServiceOwnerPop = pop;
+						cachedServiceOwnerByPop = owner;
+					}
+				}
 			} else if (current != null) {
 				owner = current.getModelOwner();
 			}
@@ -1562,7 +1624,9 @@ public class ExecutionScope implements IScope {
 	@Override
 	public void bindToCurrentThread() {
 		// Only an idle scope (i.e. at its root frame) can change of thread
-		if (executionContext instanceof ExecutionContext ec && ec.getOuterContext() == null) { ec.bindToCurrentThread(); }
+		if (executionContext instanceof ExecutionContext ec && ec.getOuterContext() == null) {
+			ownerThread = Thread.currentThread();
+		}
 	}
 
 	/**

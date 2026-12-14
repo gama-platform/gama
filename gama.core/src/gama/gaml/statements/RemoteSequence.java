@@ -25,6 +25,9 @@ import gama.api.runtime.scope.Invocation;
  */
 public class RemoteSequence extends AbstractStatementSequence implements IStatement.Remote {
 
+	/** Cached flag avoiding {@code "create".equals(getDescription().getKeyword())} on every execution. */
+	private final boolean isCreate;
+
 	/**
 	 * Instantiates a new remote sequence.
 	 *
@@ -33,7 +36,11 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 	 */
 	public RemoteSequence(final IDescription desc) {
 		super(desc);
+		this.isCreate = desc != null && IKeyword.CREATE.equals(desc.getKeyword());
 	}
+
+	@Override
+	public boolean isCreate() { return isCreate; }
 
 	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
@@ -46,8 +53,8 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 			final Object result = scope.executeInCurrentContext(command);
 			if (result == IScope.EXECUTION_FAILED) return lastResult;
 			final FlowStatus fs = scope.getAndClearContinueStatus();
-			if (scope.interrupted() || fs == FlowStatus.BREAK) return lastResult;
 			if (fs == FlowStatus.CONTINUE) { continue; }
+			if (fs != FlowStatus.NORMAL || scope.interrupted()) return lastResult;
 			lastResult = result;
 		}
 		return lastResult;

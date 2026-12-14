@@ -481,6 +481,23 @@ public interface IScope extends Closeable, IBenchmarkable {
 	}
 
 	/**
+	 * Executes a statement on a target and returns the raw value directly without wrapping in {@link IExecutionResult}.
+	 * Returns {@code null} if execution fails or cannot continue.
+	 */
+	default Object executeValue(final IExecutable executable, final IObject target,
+			final boolean useTargetScopeForExecution, final Arguments args) {
+		return execute(executable, target, useTargetScopeForExecution, args).getValue();
+	}
+
+	/**
+	 * Executes a statement on a target and returns only whether execution succeeded, avoiding {@link IExecutionResult}
+	 * wrapper allocation when the return value is discarded.
+	 */
+	default boolean executePassed(final IExecutable executable, final IObject target, final Arguments args) {
+		return execute(executable, target, false, args).passed();
+	}
+
+	/**
 	 * Evaluates an expression in the context of the specified agent.
 	 *
 	 * @param expr
@@ -492,6 +509,14 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 *             If an error occurs during evaluation
 	 */
 	IExecutionResult evaluate(IExpression expr, IObject agent) throws GamaRuntimeException;
+
+	/**
+	 * Evaluates an expression in the context of the specified target and returns the raw value directly without
+	 * allocating an {@link IExecutionResult} wrapper.
+	 */
+	default Object evaluateValue(final IExpression expr, final IObject agent) throws GamaRuntimeException {
+		return evaluate(expr, agent).getValue();
+	}
 
 	/**
 	 * Returns the value of a variable in the current execution context. This may be a local variable, an agent

@@ -186,8 +186,14 @@ class SpecialContext {
 	/** Fast slot for the canonical {@code "each"} iterator variable to avoid per-iterator HashMap churn. */
 	Object defaultEach;
 
+	/** Fast slot for the {@code "@"} accumulator variable used by {@code reduce}/{@code scan}. */
+	Object accumulatorEach;
+
 	/** The each map - storage for non-default iterator variables (e.g. named iterators). */
 	Map<String, Object> each;
+
+	/** Dedicated slot for output persistent local variables (avoids generic scope data map lookup). */
+	volatile PersistentLocalVariables persistentLocals;
 
 	/** The current topology - defines spatial relationships and agent positioning */
 	public ITopology topology;
@@ -221,8 +227,10 @@ class SpecialContext {
 	 */
 	void clear() {
 		defaultEach = null;
+		accumulatorEach = null;
 		each = null;
 		data = null;
+		persistentLocals = null;
 		topology = null;
 		rootAgent = null;
 		experiment = null;
@@ -266,10 +274,12 @@ class SpecialContext {
 		// Addresses #725 by avoiding the pollution of a scope by another
 		// each = specialContext.each;
 		defaultEach = null;
+		accumulatorEach = null;
 		each = null;
 
 		// Shared: the map is copied on write (see setData())
 		data = specialContext.data;
+		persistentLocals = specialContext.persistentLocals;
 		topology = specialContext.topology;
 		rootAgent = specialContext.rootAgent;
 		experiment = specialContext.experiment;
@@ -300,7 +310,9 @@ class SpecialContext {
 	 * @return the value associated with the key, or null if not found or if data map is null
 	 */
 	Object getData(final String key) {
-		return data == null ? null : data.get(key);
+		// Single volatile read avoids NPE race if clear() nulls data concurrently.
+		final Map<String, Object> d = data;
+		return d == null ? null : d.get(key);
 	}
 
 	/**
@@ -335,7 +347,12 @@ class SpecialContext {
 			}
 		} else if (d != null && d.get(key) == value) return;
 		// Copy-on-write, as the current map can be shared with copies of the scope
-		final Map<String, Object> result = d == null ? new HashMap<>() : new HashMap<>(d);
+		if (d == null) {
+			data = java.util.Collections.singletonMap(key, value);
+			return;
+		}
+		final Map<String, Object> result = new HashMap<>(Math.max(4, d.size() + 2));
+		result.putAll(d);
 		if (value == null) {
 			result.remove(key);
 		} else {
@@ -368,6 +385,7 @@ class SpecialContext {
 	 */
 	Object getEach(final String name) {
 		if (name == IKeyword.EACH || IKeyword.EACH.equals(name)) return defaultEach;
+		if ("@".equals(name)) return accumulatorEach;
 		return each == null ? null : each.get(name);
 	}
 
@@ -394,9 +412,13 @@ class SpecialContext {
 	 *            the value to assign to the iterator variable
 	 */
 	void setEach(final String key, final Object value) {
-		// Fast path for the canonical "each" iterator avoids HashMap lookups/allocations on every collection iteration.
+		// Fast path for the canonical "each" and "@" iterators avoids HashMap lookups/allocations.
 		if (key == IKeyword.EACH || IKeyword.EACH.equals(key)) {
 			defaultEach = value;
+			return;
+		}
+		if ("@".equals(key)) {
+			accumulatorEach = value;
 			return;
 		}
 		if (value == null) {

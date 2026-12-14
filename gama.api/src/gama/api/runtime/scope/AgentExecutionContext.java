@@ -136,8 +136,9 @@ public record AgentExecutionContext(IObject agent, AgentExecutionContext outer) 
 	 * @return the first agent
 	 */
 	public IAgent getFirstAgent() {
-		if (agent instanceof IAgent a) return a;
-		if (outer != null) return outer.getFirstAgent();
+		for (AgentExecutionContext ctx = this; ctx != null; ctx = ctx.outer) {
+			if (ctx.agent instanceof IAgent a) return a;
+		}
 		return null;
 	}
 
