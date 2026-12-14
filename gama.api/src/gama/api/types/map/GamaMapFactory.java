@@ -396,6 +396,14 @@ public class GamaMapFactory {
 	}
 
 	/**
+	 * Creates an ordered map with a pre-resolved {@link gama.api.gaml.types.IContainerType} and initial capacity,
+	 * avoiding repeated {@code Types.MAP.of(key, content)} lookups on hot paths such as literal map evaluation.
+	 */
+	public static <K, V> IMap<K, V> createWithType(final gama.api.gaml.types.IContainerType mapType, final int size) {
+		return new GamaMap<>(mapType, size);
+	}
+
+	/**
 	 * Creates a map from an existing Java map without type checking or casting. Warning: This may result in type safety
 	 * issues if the map content doesn't match the types.
 	 *

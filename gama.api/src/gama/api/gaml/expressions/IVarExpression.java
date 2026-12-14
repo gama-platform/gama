@@ -166,6 +166,14 @@ public interface IVarExpression extends IExpression {
 		 * @return the description of the variable's definition, never null
 		 */
 		IDescription getDefinitionDescription();
+
+		/**
+		 * Reads this attribute on {@code target}, bypassing scope agent push/pop when the underlying variable can be
+		 * read directly.
+		 */
+		default Object valueOn(final IScope scope, final gama.api.kernel.object.IObject target) {
+			return scope.evaluateValue(this, target);
+		}
 	}
 
 	/**

@@ -305,6 +305,15 @@ public interface IVariable extends ISymbol, IParameter {
 	 *
 	 * @return true if the variable cannot be modified, false otherwise
 	 */
+	/** Sentinel returned by {@link #readDirect(IScope, IObject)} when reading requires pushing the target onto the scope. */
+	Object REQUIRES_SCOPE_PUSH = new Object();
+
+	/**
+	 * Attempts to read this variable on {@code object} without pushing {@code object} onto the scope.
+	 * Returns {@link #REQUIRES_SCOPE_PUSH} when a custom getter, function, or uninitialized lazy value needs scope push.
+	 */
+	default Object readDirect(final IScope scope, final IObject object) { return REQUIRES_SCOPE_PUSH; }
+
 	boolean isNotModifiable();
 
 }

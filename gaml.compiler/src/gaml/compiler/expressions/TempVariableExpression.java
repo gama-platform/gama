@@ -17,12 +17,16 @@ import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.GAML;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.types.IType;
+import gama.api.gaml.types.Types;
 import gama.api.runtime.scope.IScope;
 
 /**
  * The Class TempVariableExpression.
  */
 public class TempVariableExpression extends VariableExpression {
+
+	/** Cached type id to fast-path exact runtime matches in {@link #setVal}. */
+	private final int typeId;
 
 	/**
 	 * Instantiates a new temp variable expression.
@@ -36,20 +40,29 @@ public class TempVariableExpression extends VariableExpression {
 	 */
 	public TempVariableExpression(final String n, final IType<?> type, final IDescription definitionDescription) {
 		super(n, type, false, definitionDescription);
+		this.typeId = type == null ? IType.NONE : type.id();
 	}
 
 	@Override
 	public Object _value(final IScope scope) {
-		return scope.getVarValue(getName());
+		return scope.getVarValue(name);
 	}
 
 	@Override
 	public void setVal(final IScope scope, final Object v, final boolean create) throws GamaRuntimeException {
-		final Object val = type.cast(scope, v, null, false);
-		if (create) {
-			scope.addVarWithValue(getName(), val);
+		final Object val;
+		if (v != null && (typeId == IType.INT && v instanceof Integer
+				|| typeId == IType.FLOAT && v instanceof Double
+				|| typeId == IType.STRING && v instanceof String
+				|| typeId == IType.BOOL && v instanceof Boolean)) {
+			val = v;
 		} else {
-			scope.setVarValue(getName(), val);
+			val = type == Types.NO_TYPE ? v : type.cast(scope, v, null, false);
+		}
+		if (create) {
+			scope.addVarWithValue(name, val);
+		} else {
+			scope.setVarValue(name, val);
 		}
 	}
 

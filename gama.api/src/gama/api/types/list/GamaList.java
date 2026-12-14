@@ -144,7 +144,7 @@ public class GamaList<E> extends ArrayList<E> implements IList<E> {
 	 *            the content type
 	 */
 	protected GamaList(final int capacity, final IType contentType) {
-		this(Types.LIST.of(contentType), capacity);
+		this(contentType == null ? Types.LIST : contentType.getListType(), capacity);
 	}
 
 	protected GamaList(final IContainerType<?> listType, final int capacity) {
@@ -184,7 +184,7 @@ public class GamaList<E> extends ArrayList<E> implements IList<E> {
 	 */
 	private GamaList cloneWithContentType(final IType contentType) {
 		final GamaList clone = (GamaList) super.clone();
-		clone.type = Types.LIST.of(contentType);
+		clone.type = contentType == null ? Types.LIST : contentType.getListType();
 		return clone;
 	}
 

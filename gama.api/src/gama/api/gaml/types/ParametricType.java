@@ -83,6 +83,19 @@ public class ParametricType implements IContainerType<IContainer<?, ?>> {
 	/** The cached name of this parametric type. */
 	private String name;
 
+	/** Lazily cached {@code list<this>} type for nested list creation. */
+	private volatile IContainerType<?> listType;
+
+	@Override
+	public IContainerType<?> getListType() {
+		IContainerType<?> lt = listType;
+		if (lt == null) {
+			lt = Types.LIST.of(this);
+			listType = lt;
+		}
+		return lt;
+	}
+
 	/**
 	 * Shares type descriptions within their owning manager, never by type name or numeric ID.
 	 */

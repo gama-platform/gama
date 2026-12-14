@@ -291,6 +291,12 @@ public abstract class AbstractExpression implements IExpression {
 	 */
 	@Override
 	public final Object value(final IScope scope) {
+		// Keep value() below HotSpot's inline threshold when benchmarking is inactive.
+		if (!GAMA.isBenchmarking()) return _value(scope);
+		return valueBenchmarked(scope);
+	}
+
+	private Object valueBenchmarked(final IScope scope) {
 		try (StopWatch w = GAMA.benchmark(scope, this)) {
 			return _value(scope);
 		} catch (final OutOfMemoryError e) {

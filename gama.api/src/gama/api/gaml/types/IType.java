@@ -1114,4 +1114,10 @@ public interface IType<Support> extends IGamlDescription, ITyped, IJsonable {
 	 */
 	default boolean isObjectType() { return false; }
 
+	/**
+	 * Returns the cached parametric {@code list<this>} type, avoiding repeated {@code Types.LIST.of(this)} lookups
+	 * whenever a list or list wrapper is constructed.
+	 */
+	default IContainerType<?> getListType() { return Types.LIST.of(this); }
+
 }

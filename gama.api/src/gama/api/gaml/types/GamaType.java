@@ -135,6 +135,19 @@ public abstract class GamaType<Support> implements IType<Support> {
 	/** Cached simple name of the support class to avoid repeated reflection calls. */
 	private transient String supportSimpleName;
 
+	/** Lazily cached {@code list<this>} type to avoid {@code Types.LIST.of(this)} lookups on every list creation. */
+	private volatile IContainerType<?> listType;
+
+	@Override
+	public IContainerType<?> getListType() {
+		IContainerType<?> lt = listType;
+		if (lt == null) {
+			lt = Types.LIST.of(this);
+			listType = lt;
+		}
+		return lt;
+	}
+
 	/**
 	 * Constructs a new GAMA type with the specified types manager. The type's metadata (id, name, support class, etc.)
 	 * is extracted from the {@code @type} annotation on the subclass during initialization.

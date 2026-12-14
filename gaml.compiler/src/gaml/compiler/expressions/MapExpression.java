@@ -136,14 +136,13 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 
 	@Override
 	public IMap _value(final IScope scope) throws GamaRuntimeException {
-		// if ( isConst && computed ) { return (GamaMap) values.clone(); }
-		final IMap values = GamaMapFactory.create(type.getKeyType(), type.getContentType());
+		// Pre-size map and reuse the pre-computed parametric map type without Types.MAP.of(...) lookup per evaluation.
+		final IMap values = GamaMapFactory.createWithType((gama.api.gaml.types.IContainerType) type, keys.length);
 		for (int i = 0; i < keys.length; i++) {
 			if (keys[i] == null || vals[i] == null) // computed = false;
 				return GamaMapFactory.create();
 			values.put(keys[i].value(scope), vals[i].value(scope));
 		}
-		// computed = true;
 		return values;
 	}
 

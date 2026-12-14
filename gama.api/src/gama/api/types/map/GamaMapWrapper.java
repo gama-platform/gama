@@ -256,8 +256,18 @@ public class GamaMapWrapper<K, V> extends ForwardingMap<K, V> implements IMap<K,
 		return wrapped;
 	}
 
+	/** Lazily cached parametric map type (deferred from constructor for static-init ordering on EMPTY). */
+	private IContainerType<?> gamlType;
+
 	@Override
-	public IContainerType<?> getGamlType() { return gama.api.gaml.types.Types.MAP.of(keyType, contentsType); }
+	public IContainerType<?> getGamlType() {
+		IContainerType<?> t = gamlType;
+		if (t == null) {
+			t = GamaMap.resolveMapType(keyType, contentsType);
+			gamlType = t;
+		}
+		return t;
+	}
 
 	@Override
 	public boolean isOrdered() { return ordered; }

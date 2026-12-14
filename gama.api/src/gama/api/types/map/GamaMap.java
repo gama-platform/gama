@@ -226,6 +226,23 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 	/** The type. */
 	IContainerType type;
 
+	/** Lazily cached {@code map<string, unknown>} type (used by every agent attribute map). */
+	private static volatile IContainerType stringNoTypeMapType;
+
+	/** Resolves common map parametric types without hitting {@link Types#MAP}'s lookup table. */
+	static IContainerType resolveMapType(final IType key, final IType content) {
+		if (key == Types.STRING && content == Types.NO_TYPE) {
+			IContainerType cached = stringNoTypeMapType;
+			if (cached == null) {
+				cached = Types.MAP.of(Types.STRING, Types.NO_TYPE);
+				stringNoTypeMapType = cached;
+			}
+			return cached;
+		}
+		if (key == Types.NO_TYPE && content == Types.NO_TYPE) return Types.MAP;
+		return Types.MAP.of(key, content);
+	}
+
 	/**
 	 * Instantiates a new gama map.
 	 *
@@ -238,7 +255,15 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 	 */
 	protected GamaMap(final int capacity, final IType key, final IType content) {
 		super(capacity);
-		type = Types.MAP.of(key, content);
+		type = resolveMapType(key, content);
+	}
+
+	/**
+	 * Instantiates a new gama map using a pre-resolved {@link IContainerType}.
+	 */
+	protected GamaMap(final IContainerType mapType, final int capacity) {
+		super(capacity);
+		this.type = mapType;
 	}
 
 	@Override

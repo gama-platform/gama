@@ -196,16 +196,18 @@ public class TypesManager implements ITypesManager {
 		}
 	}
 
-	private final Cache<ContainerTypeKey, ParametricType> containerTypes =
-			newBuilder().maximumSize(4096).expireAfterAccess(5, MINUTES).build();
+	/** Lock-free bounded map replacing Guava's expireAfterAccess Cache (avoids LRU bookkeeping on every lookup). */
+	private static final int MAX_CONTAINER_TYPES = 4096;
+	private final ConcurrentHashMap<ContainerTypeKey, ParametricType> containerTypes = new ConcurrentHashMap<>();
 
 	@Override
 	public ParametricType getParametricType(final IContainerType<IContainer<?, ?>> container,
 			final IType<?> keyType, final IType<?> contentType) {
 		final ContainerTypeKey key = new ContainerTypeKey(container, keyType, contentType);
-		final ParametricType cached = containerTypes.getIfPresent(key);
+		final ParametricType cached = containerTypes.get(key);
 		if (cached != null) return cached;
-		return containerTypes.asMap().computeIfAbsent(key,
+		if (containerTypes.size() >= MAX_CONTAINER_TYPES) return new ParametricType(this, container, keyType, contentType);
+		return containerTypes.computeIfAbsent(key,
 				k -> new ParametricType(this, k.container, k.key, k.content));
 	}
 
@@ -654,7 +656,7 @@ public class TypesManager implements ITypesManager {
 		commonSupertypeCache.invalidateAll();
 		distanceCache.invalidateAll();
 		translatabilityCache.invalidateAll();
-		containerTypes.invalidateAll();
+		containerTypes.clear();
 	}
 
 	/**

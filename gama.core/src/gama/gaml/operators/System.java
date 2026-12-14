@@ -559,7 +559,8 @@ public class System {
 						.warning("Cannot evaluate " + s.serializeToGaml(false) + " as the target agent is dead", scope);
 			return null;
 		}
-		return scope.evaluate(s, a).getValue();
+		if (s instanceof gama.api.gaml.expressions.IVarExpression.Agent attr) return attr.valueOn(scope, a);
+		return scope.evaluateValue(s, a);
 	}
 
 	/**
@@ -597,9 +598,13 @@ public class System {
 	@no_test
 	public static Object opGetValue(final IScope scope, final IObject a, final IExpression s)
 			throws GamaRuntimeException {
-		if (a == null && !scope.interrupted()) throw GamaRuntimeException
-				.warning("Cannot evaluate " + s.serializeToGaml(false) + " as the target object is nil", scope);
-		return scope.evaluate(s, a).getValue();
+		if (a == null) {
+			if (!scope.interrupted()) throw GamaRuntimeException
+					.warning("Cannot evaluate " + s.serializeToGaml(false) + " as the target object is nil", scope);
+			return null;
+		}
+		if (s instanceof gama.api.gaml.expressions.IVarExpression.Agent attr) return attr.valueOn(scope, a);
+		return scope.evaluateValue(s, a);
 	}
 
 	/**

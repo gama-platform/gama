@@ -60,6 +60,28 @@ public class TypeAttributeExpression extends VariableExpression implements IVarE
 	private VarCache varCache;
 
 	@Override
+	public Object valueOn(final IScope scope, final IObject target) throws GamaRuntimeException {
+		if (target != null && !gama.api.GAMA.isBenchmarking()) {
+			final gama.api.kernel.object.IClass cls = target.getSpecies();
+			if (cls != null) {
+				final VarCache cache = varCache;
+				gama.api.gaml.symbols.IVariable v;
+				if (cache != null && cache.cls == cls) {
+					v = cache.var;
+				} else {
+					v = cls.getVar(name);
+					if (v != null) { varCache = new VarCache(cls, v); }
+				}
+				if (v != null) {
+					final Object direct = v.readDirect(scope, target);
+					if (direct != gama.api.gaml.symbols.IVariable.REQUIRES_SCOPE_PUSH) return direct;
+				}
+			}
+		}
+		return scope.evaluateValue(this, target);
+	}
+
+	@Override
 	public Object _value(final IScope scope) throws GamaRuntimeException {
 		final gama.api.kernel.object.IObject current = scope.getCurrentObjectOrAgent();
 		if (current != null) {

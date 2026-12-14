@@ -588,6 +588,15 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	private final int typeId;
 	private final boolean checkLazyInit;
 
+	/** Built-in IAgent getter fast-path tag for scope-push-free dot reads (set in {@link #buildHelpers}). */
+	private static final byte DIRECT_NONE = 0;
+	private static final byte DIRECT_LOCATION = 1;
+	private static final byte DIRECT_SHAPE = 2;
+	private static final byte DIRECT_INDEX = 3;
+	private static final byte DIRECT_NAME = 4;
+	private static final byte DIRECT_HOST = 5;
+	private byte directBuiltinKind;
+
 	public AttributeDeclaration(final IDescription sd) {
 		super(sd);
 		final IVariableDescription desc = (IVariableDescription) sd;
@@ -620,6 +629,19 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		addListeners(species);
 		mustNotifyOfChanges =
 				listeners != null && listeners.size() > 0 || onChangeExpression != null || on_changer != null;
+		if (gSkill == null && getter != null && functionExpression == null && getDescription() != null
+				&& getDescription().isBuiltIn()) {
+			directBuiltinKind = switch (name) {
+				case IKeyword.LOCATION -> DIRECT_LOCATION;
+				case IKeyword.SHAPE -> DIRECT_SHAPE;
+				case IKeyword.INDEX -> DIRECT_INDEX;
+				case IKeyword.NAME -> DIRECT_NAME;
+				case IKeyword.HOST -> DIRECT_HOST;
+				default -> DIRECT_NONE;
+			};
+		} else {
+			directBuiltinKind = DIRECT_NONE;
+		}
 	}
 
 	/**
@@ -1011,6 +1033,26 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	 *
 	 * @see #getInitialValue(IScope)
 	 */
+	@Override
+	public Object readDirect(final IScope scope, final IObject object) {
+		if (directBuiltinKind != DIRECT_NONE && object instanceof IAgent a) {
+			return switch (directBuiltinKind) {
+				case DIRECT_LOCATION -> a.getLocation(scope);
+				case DIRECT_SHAPE -> a.getGeometry(scope);
+				case DIRECT_INDEX -> a.getIndex();
+				case DIRECT_NAME -> a.getName();
+				case DIRECT_HOST -> a.getHost();
+				default -> REQUIRES_SCOPE_PUSH;
+			};
+		}
+		if (getter != null || functionExpression != null) return REQUIRES_SCOPE_PUSH;
+		if (checkLazyInit) {
+			final Object stored = object.getAttribute(name, ABSENT_ATTRIBUTE);
+			return stored == ABSENT_ATTRIBUTE ? REQUIRES_SCOPE_PUSH : stored;
+		}
+		return object.getAttribute(name);
+	}
+
 	@Override
 	public Object value(final IScope scope, final IObject object) throws GamaRuntimeException {
 		// if (isSpeciesConst) { return speciesWideValue; }

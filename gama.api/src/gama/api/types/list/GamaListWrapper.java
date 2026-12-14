@@ -133,7 +133,7 @@ public class GamaListWrapper<E> extends ForwardingList<E> implements IList<E> {
 	 * @param contents the contents
 	 */
 	GamaListWrapper(final List<E> wrapped, final IType contents) {
-		this.type = Types.LIST.of(contents);
+		this.type = contents == null ? Types.LIST : contents.getListType();
 		this.wrapped = wrapped;
 	}
 
