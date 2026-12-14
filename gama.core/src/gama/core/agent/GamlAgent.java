@@ -96,10 +96,14 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 
 	@Override
 	public IPopulation<? extends IAgent>[] getMicroPopulations() {
-		// Fast path: skip attribute scan and list allocation for species with no micro-species.
-		if (!getSpecies().hasMicroSpecies()) return NO_POP;
 		IPopulation<? extends IAgent>[] current = microPopulations;
 		if (current == null) {
+			// Check microPopulations before hasMicroSpecies(): ExperimentAgent populates microPopulations
+			// directly with its SimulationPopulation even though ExperimentSpecies.hasMicroSpecies() is false.
+			if (!getSpecies().hasMicroSpecies()) {
+				MICRO_POPULATIONS_HANDLE.compareAndSet(this, null, NO_POP);
+				return microPopulations;
+			}
 			final List<IPopulation<?>> pops = new ArrayList<>();
 			forEachAttribute((s, o) -> {
 				if (isPopulation(s)) { pops.add((IPopulation<?>) o); }
@@ -120,8 +124,9 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 
 	@Override
 	protected boolean initSubPopulations(final IScope scope) {
-		if (!getSpecies().hasMicroSpecies()) return true;
-		for (final IPopulation<? extends IAgent> pop : getMicroPopulations()) {
+		final IPopulation<? extends IAgent>[] pops = getMicroPopulations();
+		if (pops.length == 0) return true;
+		for (final IPopulation<? extends IAgent> pop : pops) {
 			if (!scope.init(pop).passed()) return false;
 		}
 		return true;
@@ -129,8 +134,9 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 
 	@Override
 	protected boolean stepSubPopulations(final IScope scope) {
-		if (!getSpecies().hasMicroSpecies()) return true;
-		for (final IPopulation<? extends IAgent> pop : getMicroPopulations()) {
+		final IPopulation<? extends IAgent>[] pops = getMicroPopulations();
+		if (pops.length == 0) return true;
+		for (final IPopulation<? extends IAgent> pop : pops) {
 			if (!pop.needsAutomaticStep()) continue;
 			if (!scope.step(pop).passed()) return false;
 		}

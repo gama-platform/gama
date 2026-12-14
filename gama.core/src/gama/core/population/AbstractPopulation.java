@@ -176,9 +176,10 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 		final var stepAction = species.getAction(ISpecies.stepActionName);
 		passiveCandidate = (getClass() == GamaPopulation.class || getClass() == GridPopulation.class) && standardAgent
 				&& !isStepOverriden && stepAction != null && stepAction.getDescription().isBuiltIn();
+		final var arch = species.getArchitecture();
 		canSkipDefaultInit = standardAgent && !isInitOverriden && !species.hasMicroSpecies()
-				&& species.getArchitecture() instanceof gama.gaml.architecture.reflex.ReflexArchitecture ra
-				&& !ra.hasInits();
+				&& arch != null && arch.getClass() == gama.gaml.architecture.reflex.ReflexArchitecture.class
+				&& !((gama.gaml.architecture.reflex.ReflexArchitecture) arch).hasInits();
 	}
 
 	// ----------------------------------------------------------------------------------
