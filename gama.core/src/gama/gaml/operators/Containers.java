@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Queue;
+import java.util.RandomAccess;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -266,6 +267,25 @@ public class Containers {
 			final IExpression expression) {
 		scope.setEach(eachName, eachValue);
 		return expression.value(scope);
+	}
+
+	/** Evaluates a boolean predicate expression, fast-pathing direct {@link Boolean} results before {@link Cast#asBool}. */
+	private static boolean evalBool(final IScope scope, final IExpression expression) {
+		final Object val = expression.value(scope);
+		return val instanceof Boolean b ? b : Cast.asBool(scope, val);
+	}
+
+	/**
+	 * Returns a direct living-agents array snapshot when {@code c} is an {@link IPopulation} or {@link ISpecies},
+	 * bypassing {@code GamaListWrapper} and {@code Iterator} allocations on hot container operators.
+	 */
+	private static IShape[] livingAgentsIfPopulation(final IScope scope, final IContainer c) {
+		if (c instanceof IPopulation<?> pop) return pop.toLivingAgentsArray();
+		if (c instanceof ISpecies sp) {
+			final IPopulation<?> pop = sp.getPopulation(scope);
+			return pop == null ? new IShape[0] : pop.toLivingAgentsArray();
+		}
+		return null;
 	}
 
 	private static Function<Object, Object> buildFunctionWithinEachScope(final IScope scope, final String eachName,
@@ -531,8 +551,12 @@ public class Containers {
 		public static IList every(final IScope scope, final IList source, final Integer step) {
 			if (step <= 0)
 				throw GamaRuntimeException.error("The step value in `every` should be strictly positive", scope);
-			return IntStreamEx.range(0, notNull(scope, source).size(), step).mapToObj(source::get)
-					.toCollection(listLike(source));
+			final IList s = notNull(scope, source);
+			final int n = s.size();
+			final int outSize = n == 0 ? 0 : (n - 1) / step + 1;
+			final IList result = GamaListFactory.create(s.getGamlType().getContentType(), outSize);
+			for (int i = 0; i < n; i += step) { result.add(s.get(i)); }
+			return result;
 		}
 
 		/**
@@ -2549,10 +2573,51 @@ public class Containers {
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; map<bool, list<int>> by_parity <- numbers group_by even(each); by_parity[true] = [4, 2, 6]"),
 			@test ("list<int> numbers2 <- [3, 1, 4, 1, 5, 9, 2, 6]; map<bool, list<int>> by_parity2 <- numbers2 group_by even(each); by_parity2[false] = [3, 1, 1, 5, 9]") })
 	public static IMap group_by(final IScope scope, final String eachName, final IContainer c, final IExpression e) {
-		final IType ct = notNull(scope, c).getGamlType().getContentType();
-		return withEach(scope, eachName,
-				() -> (IMap) stream(scope, c).groupingTo(buildFunctionWithinEachScope(scope, eachName, e),
-						asMapOf(e.getGamlType(), Types.LIST.of(ct)), listOf(ct)));
+		final IContainer src = notNull(scope, c);
+		final IType ct = src.getGamlType().getContentType();
+		final IMap result = GamaMapFactory.create(e.getGamlType(), ct.getListType());
+		final Object previous = scope.getEach(eachName);
+		try {
+			final IShape[] agents = livingAgentsIfPopulation(scope, src);
+			if (agents != null) {
+				for (final IShape elem : agents) {
+					scope.setEach(eachName, elem);
+					final Object key = e.value(scope);
+					IList bucket = (IList) result.get(key);
+					if (bucket == null) {
+						bucket = GamaListFactory.create(ct);
+						result.put(key, bucket);
+					}
+					bucket.add(elem);
+				}
+			} else if (src instanceof List<?> list && list instanceof RandomAccess) {
+				for (int i = 0, n = list.size(); i < n; i++) {
+					final Object elem = list.get(i);
+					scope.setEach(eachName, elem);
+					final Object key = e.value(scope);
+					IList bucket = (IList) result.get(key);
+					if (bucket == null) {
+						bucket = GamaListFactory.create(ct);
+						result.put(key, bucket);
+					}
+					bucket.add(elem);
+				}
+			} else {
+				for (final Object elem : src.iterable(scope)) {
+					scope.setEach(eachName, elem);
+					final Object key = e.value(scope);
+					IList bucket = (IList) result.get(key);
+					if (bucket == null) {
+						bucket = GamaListFactory.create(ct);
+						result.put(key, bucket);
+					}
+					bucket.add(elem);
+				}
+			}
+		} finally {
+			scope.setEach(eachName, previous);
+		}
+		return result;
 	}
 
 	/**
@@ -2605,21 +2670,30 @@ public class Containers {
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers last_with (each > 3) = 6") })
 	public static Object last_with(final IScope scope, final String eachName, final IContainer c,
 			final IExpression filter) {
-		notNull(scope, c);
+		final IContainer src = notNull(scope, c);
 		final Object previous = scope.getEach(eachName);
 		try {
-			if (c instanceof IList<?> list) {
+			final IShape[] agents = livingAgentsIfPopulation(scope, src);
+			if (agents != null) {
+				for (int i = agents.length - 1; i >= 0; i--) {
+					final IShape elem = agents[i];
+					scope.setEach(eachName, elem);
+					if (evalBool(scope, filter)) return elem;
+				}
+				return null;
+			}
+			if (src instanceof List<?> list && list instanceof RandomAccess) {
 				for (int i = list.size() - 1; i >= 0; i--) {
 					final Object elem = list.get(i);
 					scope.setEach(eachName, elem);
-					if (Cast.asBool(scope, filter.value(scope))) return elem;
+					if (evalBool(scope, filter)) return elem;
 				}
 				return null;
 			}
 			Object lastMatch = null;
-			for (final Object elem : c.iterable(scope)) {
+			for (final Object elem : src.iterable(scope)) {
 				scope.setEach(eachName, elem);
-				if (Cast.asBool(scope, filter.value(scope))) { lastMatch = elem; }
+				if (evalBool(scope, filter)) { lastMatch = elem; }
 			}
 			return lastMatch;
 		} finally {
@@ -2680,12 +2754,33 @@ public class Containers {
 			@test ("list<int> numbers2 <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers2 first_with (each > 100) = nil") })
 	public static Object first_with(final IScope scope, final String eachName, final IContainer c,
 			final IExpression filter) {
-		return withEach(scope, eachName, () -> {
-			for (final Object value : notNull(scope, c).iterable(scope)) {
-				if (Cast.asBool(scope, evaluateEach(scope, eachName, value, filter))) return value;
+		final IContainer src = notNull(scope, c);
+		final Object previous = scope.getEach(eachName);
+		try {
+			final IShape[] agents = livingAgentsIfPopulation(scope, src);
+			if (agents != null) {
+				for (final IShape value : agents) {
+					scope.setEach(eachName, value);
+					if (evalBool(scope, filter)) return value;
+				}
+				return null;
+			}
+			if (src instanceof List<?> list && list instanceof RandomAccess) {
+				for (int i = 0, n = list.size(); i < n; i++) {
+					final Object value = list.get(i);
+					scope.setEach(eachName, value);
+					if (evalBool(scope, filter)) return value;
+				}
+				return null;
+			}
+			for (final Object value : src.iterable(scope)) {
+				scope.setEach(eachName, value);
+				if (evalBool(scope, filter)) return value;
 			}
 			return null;
-		});
+		} finally {
+			scope.setEach(eachName, previous);
+		}
 	}
 
 	/**
@@ -2836,40 +2931,91 @@ public class Containers {
 		final IContainer source = notNull(scope, container);
 		final IType type = filter == null ? source.getGamlType().getContentType() : filter.getGamlType();
 		if (filter == null) return sumOf(scope, source, type, eachName, null);
-		return withEach(scope, eachName, () -> sumOf(scope, source, type, eachName, filter));
+		final Object previous = scope.getEach(eachName);
+		try {
+			return sumOf(scope, source, type, eachName, filter);
+		} finally {
+			scope.setEach(eachName, previous);
+		}
 	}
 
 	private static Object sumOf(final IScope scope, final IContainer container, final IType type,
 			final String eachName, final IExpression filter) {
 		final int typeId = type.id();
-		if (typeId != IType.INT && typeId != IType.FLOAT && typeId != IType.POINT && typeId != IType.COLOR
-				&& typeId != IType.STRING) {
-			throw GamaRuntimeException.error("No sum can be computed for " + container.serializeToGaml(true), scope);
-		}
-		int intSum = 0;
-		double floatSum = 0d;
-		IPoint pointSum = typeId == IType.POINT ? GamaPointFactory.create() : null;
-		IColor colorSum = typeId == IType.COLOR ? GamaColorFactory.createWithRGBA(0, 0, 0, 0) : null;
-		final StringBuilder stringSum = typeId == IType.STRING ? new StringBuilder() : null;
-		for (final Object each : container.iterable(scope)) {
-			final Object value = type.cast(scope, filter == null ? each : evaluateEach(scope, eachName, each, filter),
-					null, false);
-			switch (typeId) {
-				case IType.INT -> intSum += (Integer) value;
-				case IType.FLOAT -> floatSum += (Double) value;
-				case IType.POINT -> pointSum = pointSum.plus((IPoint) value);
-				case IType.COLOR -> colorSum = GamaColorFactory.createByMerging(colorSum, (IColor) value);
-				case IType.STRING -> stringSum.append(Objects.requireNonNull((String) value));
-				default -> throw new IllegalStateException();
-			}
-		}
+		// Hoist type switch outside the loop and fast-path exact boxed numeric types before type.cast().
 		return switch (typeId) {
-			case IType.INT -> intSum;
-			case IType.FLOAT -> floatSum;
-			case IType.POINT -> pointSum;
-			case IType.COLOR -> colorSum;
-			case IType.STRING -> stringSum.toString();
-			default -> throw new IllegalStateException();
+			case IType.INT -> {
+				int intSum = 0;
+				final IShape[] agents = livingAgentsIfPopulation(scope, container);
+				if (agents != null) {
+					for (final IShape each : agents) {
+						final Object raw = filter == null ? each : evaluateEach(scope, eachName, each, filter);
+						intSum += raw instanceof Integer i ? i : (Integer) type.cast(scope, raw, null, false);
+					}
+				} else if (container instanceof List<?> list && list instanceof RandomAccess) {
+					for (int idx = 0, n = list.size(); idx < n; idx++) {
+						final Object each = list.get(idx);
+						final Object raw = filter == null ? each : evaluateEach(scope, eachName, each, filter);
+						intSum += raw instanceof Integer i ? i : (Integer) type.cast(scope, raw, null, false);
+					}
+				} else {
+					for (final Object each : container.iterable(scope)) {
+						final Object raw = filter == null ? each : evaluateEach(scope, eachName, each, filter);
+						intSum += raw instanceof Integer i ? i : (Integer) type.cast(scope, raw, null, false);
+					}
+				}
+				yield intSum;
+			}
+			case IType.FLOAT -> {
+				double floatSum = 0d;
+				final IShape[] agents = livingAgentsIfPopulation(scope, container);
+				if (agents != null) {
+					for (final IShape each : agents) {
+						final Object raw = filter == null ? each : evaluateEach(scope, eachName, each, filter);
+						floatSum += raw instanceof Double d ? d : (Double) type.cast(scope, raw, null, false);
+					}
+				} else if (container instanceof List<?> list && list instanceof RandomAccess) {
+					for (int idx = 0, n = list.size(); idx < n; idx++) {
+						final Object each = list.get(idx);
+						final Object raw = filter == null ? each : evaluateEach(scope, eachName, each, filter);
+						floatSum += raw instanceof Double d ? d : (Double) type.cast(scope, raw, null, false);
+					}
+				} else {
+					for (final Object each : container.iterable(scope)) {
+						final Object raw = filter == null ? each : evaluateEach(scope, eachName, each, filter);
+						floatSum += raw instanceof Double d ? d : (Double) type.cast(scope, raw, null, false);
+					}
+				}
+				yield floatSum;
+			}
+			case IType.POINT -> {
+				IPoint pointSum = GamaPointFactory.create();
+				for (final Object each : container.iterable(scope)) {
+					final Object raw = filter == null ? each : evaluateEach(scope, eachName, each, filter);
+					pointSum = pointSum.plus(raw instanceof IPoint p ? p : (IPoint) type.cast(scope, raw, null, false));
+				}
+				yield pointSum;
+			}
+			case IType.COLOR -> {
+				IColor colorSum = GamaColorFactory.createWithRGBA(0, 0, 0, 0);
+				for (final Object each : container.iterable(scope)) {
+					final Object raw = filter == null ? each : evaluateEach(scope, eachName, each, filter);
+					colorSum = GamaColorFactory.createByMerging(colorSum,
+							raw instanceof IColor col ? col : (IColor) type.cast(scope, raw, null, false));
+				}
+				yield colorSum;
+			}
+			case IType.STRING -> {
+				final StringBuilder stringSum = new StringBuilder();
+				for (final Object each : container.iterable(scope)) {
+					final Object raw = filter == null ? each : evaluateEach(scope, eachName, each, filter);
+					final String s = raw instanceof String str ? str : (String) type.cast(scope, raw, null, false);
+					stringSum.append(Objects.requireNonNull(s));
+				}
+				yield stringSum.toString();
+			}
+			default -> throw GamaRuntimeException.error("No sum can be computed for " + container.serializeToGaml(true),
+					scope);
 		};
 	}
 
@@ -3003,17 +3149,41 @@ public class Containers {
 	@validator (ComparableValidator.class)
 	public static IList sort(final IScope scope, final String eachName, final IContainer c, final IExpression filter) {
 		try {
-			final IList values = (IList) stream(scope, c).toCollection(listLike(c));
-			return withEach(scope, eachName, () -> {
-				final List<SortValue> keyedValues = new ArrayList<>(values.size());
-				for (final Object value : values) {
-					keyedValues.add(new SortValue(value, evaluateEach(scope, eachName, value, filter)));
+			final IContainer src = notNull(scope, c);
+			final IType ct = src.getGamlType().getContentType();
+			final ArrayList<SortValue> keyedValues;
+			final Object previous = scope.getEach(eachName);
+			try {
+				final IShape[] agents = livingAgentsIfPopulation(scope, src);
+				if (agents != null) {
+					keyedValues = new ArrayList<>(agents.length);
+					for (final IShape value : agents) {
+						scope.setEach(eachName, value);
+						keyedValues.add(new SortValue(value, filter.value(scope)));
+					}
+				} else if (src instanceof List<?> list && list instanceof RandomAccess) {
+					final int n = list.size();
+					keyedValues = new ArrayList<>(n);
+					for (int i = 0; i < n; i++) {
+						final Object value = list.get(i);
+						scope.setEach(eachName, value);
+						keyedValues.add(new SortValue(value, filter.value(scope)));
+					}
+				} else {
+					keyedValues = new ArrayList<>(Math.max(10, src.length(scope)));
+					for (final Object value : src.iterable(scope)) {
+						scope.setEach(eachName, value);
+						keyedValues.add(new SortValue(value, filter.value(scope)));
+					}
 				}
-				keyedValues.sort((left, right) -> ((Comparable) left.key()).compareTo(right.key()));
-				final IList result = listLike(c).get();
-				for (final SortValue keyedValue : keyedValues) { result.add(keyedValue.value()); }
-				return result;
-			});
+			} finally {
+				scope.setEach(eachName, previous);
+			}
+			keyedValues.sort((left, right) -> ((Comparable) left.key()).compareTo(right.key()));
+			final int n = keyedValues.size();
+			final IList result = GamaListFactory.create(ct, n);
+			for (int i = 0; i < n; i++) { result.add(keyedValues.get(i).value()); }
+			return result;
 		} catch (IllegalArgumentException e) {
 			// AD added here to avoid reporting concurrent modifications to the container while sorting it (can happen
 			// when relaunching simulations, see #693, with this exception in java.util.TimSort). Instead we return the
@@ -3075,7 +3245,13 @@ public class Containers {
 			@test ("matrix([1, 2, 3], [4, 5, 6]) where (each > 2) = [4, 5, 3, 6] "),
 			@test ("map<string, int> m1 <- [\"a\"::1, \"b\"::2, \"c\"::3, \"d\"::4]; list<int> l2 <- m1 where (each > 2); l2 = [3, 4]") })
 	public static IList where(final IScope scope, final String eachName, final IContainer c, final IExpression filter) {
-		return where(scope, notNull(scope, c).iterable(scope), c.getGamlType().getContentType(), eachName, filter);
+		final IContainer src = notNull(scope, c);
+		final IType contentType = src.getGamlType().getContentType();
+		final IShape[] agents = livingAgentsIfPopulation(scope, src);
+		if (agents != null) return whereArray(scope, agents, contentType, eachName, filter);
+		if (src instanceof List<?> list && list instanceof RandomAccess)
+			return whereRandomAccess(scope, list, contentType, eachName, filter);
+		return where(scope, src.iterable(scope), contentType, eachName, filter);
 	}
 
 	/**
@@ -3100,7 +3276,47 @@ public class Containers {
 			value = "Returns a list contaning only the elements that make the predicate return true")
 	@test ("[1,2,3,4,5,6,7,8] where (each != 2) = [1, 3, 4, 5, 6, 7, 8] ")
 	public static IList where(final IScope scope, final String eachName, final IList c, final IExpression filter) {
-		return where(scope, c.iterable(scope), c.getGamlType().getContentType(), eachName, filter);
+		final IList src = notNull(scope, c);
+		final IType contentType = src.getGamlType().getContentType();
+		if (src instanceof IPopulation<?> pop)
+			return whereArray(scope, pop.toLivingAgentsArray(), contentType, eachName, filter);
+		if (src instanceof RandomAccess) return whereRandomAccess(scope, src, contentType, eachName, filter);
+		return where(scope, src.iterable(scope), contentType, eachName, filter);
+	}
+
+	private static IList whereArray(final IScope scope, final IShape[] agents, final IType contentType,
+			final String eachName, final IExpression filter) {
+		final int n = agents.length;
+		final IList result = GamaListFactory.create(contentType, Math.min(n, 16));
+		if (n == 0) return result;
+		final Object previousEach = scope.getEach(eachName);
+		try {
+			for (final IShape o : agents) {
+				scope.setEach(eachName, o);
+				if (evalBool(scope, filter)) { result.add(o); }
+			}
+		} finally {
+			scope.setEach(eachName, previousEach);
+		}
+		return result;
+	}
+
+	private static IList whereRandomAccess(final IScope scope, final List<?> list, final IType contentType,
+			final String eachName, final IExpression filter) {
+		final int n = list.size();
+		final IList result = GamaListFactory.create(contentType, Math.min(n, 16));
+		if (n == 0) return result;
+		final Object previousEach = scope.getEach(eachName);
+		try {
+			for (int i = 0; i < n; i++) {
+				final Object o = list.get(i);
+				scope.setEach(eachName, o);
+				if (evalBool(scope, filter)) { result.add(o); }
+			}
+		} finally {
+			scope.setEach(eachName, previousEach);
+		}
+		return result;
 	}
 
 	/**
@@ -3123,7 +3339,7 @@ public class Containers {
 		try {
 			for (final Object o : c) {
 				scope.setEach(eachName, o);
-				if (Cast.asBool(scope, filter.value(scope))) { result.add(o); }
+				if (evalBool(scope, filter)) { result.add(o); }
 			}
 		} finally {
 			scope.setEach(eachName, previousEach);
@@ -3154,7 +3370,11 @@ public class Containers {
 			value = "Returns a list containing only the agents of this species that make the predicate return true")
 	@no_test
 	public static IList where(final IScope scope, final String eachName, final ISpecies c, final IExpression filter) {
-		return where(scope, c.iterable(scope), c.getGamlType().getContentType(), eachName, filter);
+		final ISpecies sp = notNull(scope, c);
+		final IPopulation<?> pop = sp.getPopulation(scope);
+		final IType contentType = sp.getGamlType().getContentType();
+		if (pop == null) return GamaListFactory.create(contentType, 0);
+		return whereArray(scope, pop.toLivingAgentsArray(), contentType, eachName, filter);
 	}
 
 	/**
@@ -3455,13 +3675,53 @@ public class Containers {
 			@test ("list<int> l1 <- [1, 2, 3]; list<int> accumulated <- l1 accumulate ([each, each * 2]); accumulated = [1, 2, 2, 4, 3, 6]") })
 	public static IList accumulate(final IScope scope, final String eachName, final IContainer c,
 			final IExpression filter) {
-		// WARNING TODO The resulting type is not computed
+		final IContainer src = notNull(scope, c);
 		final IType type = filter.getGamlType();
 		final IType resultingContentsType = type.isContainer() ? type.getContentType() : type;
-		return withEach(scope, eachName, () -> (IList) stream(scope, c)
-				.flatCollection(buildFunctionWithinEachScope(scope, eachName, filter).andThen(toLists))
-				.toCollection(listOf(resultingContentsType)));
-
+		final Object previous = scope.getEach(eachName);
+		try {
+			final IShape[] agents = livingAgentsIfPopulation(scope, src);
+			if (agents != null) {
+				final IList result = GamaListFactory.create(resultingContentsType, agents.length);
+				for (final IShape elem : agents) {
+					scope.setEach(eachName, elem);
+					final Object val = filter.value(scope);
+					if (val instanceof IList<?> sub) {
+						result.addAll(sub);
+					} else {
+						result.add(val);
+					}
+				}
+				return result;
+			}
+			if (src instanceof List<?> list && list instanceof RandomAccess) {
+				final int n = list.size();
+				final IList result = GamaListFactory.create(resultingContentsType, n);
+				for (int i = 0; i < n; i++) {
+					scope.setEach(eachName, list.get(i));
+					final Object val = filter.value(scope);
+					if (val instanceof IList<?> sub) {
+						result.addAll(sub);
+					} else {
+						result.add(val);
+					}
+				}
+				return result;
+			}
+			final IList result = GamaListFactory.create(resultingContentsType);
+			for (final Object elem : src.iterable(scope)) {
+				scope.setEach(eachName, elem);
+				final Object val = filter.value(scope);
+				if (val instanceof IList<?> sub) {
+					result.addAll(sub);
+				} else {
+					result.add(val);
+				}
+			}
+			return result;
+		} finally {
+			scope.setEach(eachName, previous);
+		}
 	}
 
 	/**
@@ -3650,20 +3910,39 @@ public class Containers {
 
 	public static IList collect(final IScope scope, final String eachName, final IContainer c,
 			final IExpression filter) {
-		notNull(scope, c);
-		final Iterable<?> it = c.iterable(scope);
-		final int size = it instanceof java.util.Collection<?> col ? col.size() : c.length(scope);
-		final IList result = GamaListFactory.create(filter.getGamlType(), size);
+		final IContainer src = notNull(scope, c);
+		final IType outType = filter.getGamlType();
 		final Object previous = scope.getEach(eachName);
 		try {
+			final IShape[] agents = livingAgentsIfPopulation(scope, src);
+			if (agents != null) {
+				final IList result = GamaListFactory.create(outType, agents.length);
+				for (final IShape value : agents) {
+					scope.setEach(eachName, value);
+					result.add(filter.value(scope));
+				}
+				return result;
+			}
+			if (src instanceof List<?> list && list instanceof RandomAccess) {
+				final int n = list.size();
+				final IList result = GamaListFactory.create(outType, n);
+				for (int i = 0; i < n; i++) {
+					scope.setEach(eachName, list.get(i));
+					result.add(filter.value(scope));
+				}
+				return result;
+			}
+			final Iterable<?> it = src.iterable(scope);
+			final int size = it instanceof java.util.Collection<?> col ? col.size() : src.length(scope);
+			final IList result = GamaListFactory.create(outType, size);
 			for (final Object value : it) {
 				scope.setEach(eachName, value);
 				result.add(filter.value(scope));
 			}
+			return result;
 		} finally {
 			scope.setEach(eachName, previous);
 		}
-		return result;
 	}
 
 	/**
@@ -3774,13 +4053,31 @@ public class Containers {
 			see = { "group_by" })
 	public static Integer count(final IScope scope, final String eachName, final IContainer original,
 			final IExpression filter) {
-		return withEach(scope, eachName, () -> {
+		final IContainer src = notNull(scope, original);
+		final Object previous = scope.getEach(eachName);
+		try {
 			int result = 0;
-			for (final Object value : notNull(scope, original).iterable(scope)) {
-				if (Cast.asBool(scope, evaluateEach(scope, eachName, value, filter))) { result++; }
+			final IShape[] agents = livingAgentsIfPopulation(scope, src);
+			if (agents != null) {
+				for (final IShape value : agents) {
+					scope.setEach(eachName, value);
+					if (evalBool(scope, filter)) { result++; }
+				}
+			} else if (src instanceof List<?> list && list instanceof RandomAccess) {
+				for (int i = 0, n = list.size(); i < n; i++) {
+					scope.setEach(eachName, list.get(i));
+					if (evalBool(scope, filter)) { result++; }
+				}
+			} else {
+				for (final Object value : src.iterable(scope)) {
+					scope.setEach(eachName, value);
+					if (evalBool(scope, filter)) { result++; }
+				}
 			}
 			return result;
-		});
+		} finally {
+			scope.setEach(eachName, previous);
+		}
 	}
 
 	/**
@@ -3817,12 +4114,32 @@ public class Containers {
 			@test ("list<int> nothing <- []; not (nothing one_matches (each > 0))") })
 	public static Boolean one_matches(final IScope scope, final String eachName, final IContainer original,
 			final IExpression filter) {
-		return withEach(scope, eachName, () -> {
-			for (final Object value : notNull(scope, original).iterable(scope)) {
-				if (Cast.asBool(scope, evaluateEach(scope, eachName, value, filter))) return true;
+		final IContainer src = notNull(scope, original);
+		final Object previous = scope.getEach(eachName);
+		try {
+			final IShape[] agents = livingAgentsIfPopulation(scope, src);
+			if (agents != null) {
+				for (final IShape value : agents) {
+					scope.setEach(eachName, value);
+					if (evalBool(scope, filter)) return Boolean.TRUE;
+				}
+				return Boolean.FALSE;
 			}
-			return false;
-		});
+			if (src instanceof List<?> list && list instanceof RandomAccess) {
+				for (int i = 0, n = list.size(); i < n; i++) {
+					scope.setEach(eachName, list.get(i));
+					if (evalBool(scope, filter)) return Boolean.TRUE;
+				}
+				return Boolean.FALSE;
+			}
+			for (final Object value : src.iterable(scope)) {
+				scope.setEach(eachName, value);
+				if (evalBool(scope, filter)) return Boolean.TRUE;
+			}
+			return Boolean.FALSE;
+		} finally {
+			scope.setEach(eachName, previous);
+		}
 	}
 
 	/**
@@ -3861,12 +4178,32 @@ public class Containers {
 			@test ("list<int> numbers4 <- [1, 2, 3, 4, 5]; bool none_neg <- numbers4 none_matches (each < 0); none_neg = true") })
 	public static Boolean none_matches(final IScope scope, final String eachName, final IContainer original,
 			final IExpression filter) {
-		return withEach(scope, eachName, () -> {
-			for (final Object value : notNull(scope, original).iterable(scope)) {
-				if (Cast.asBool(scope, evaluateEach(scope, eachName, value, filter))) return false;
+		final IContainer src = notNull(scope, original);
+		final Object previous = scope.getEach(eachName);
+		try {
+			final IShape[] agents = livingAgentsIfPopulation(scope, src);
+			if (agents != null) {
+				for (final IShape value : agents) {
+					scope.setEach(eachName, value);
+					if (evalBool(scope, filter)) return Boolean.FALSE;
+				}
+				return Boolean.TRUE;
 			}
-			return true;
-		});
+			if (src instanceof List<?> list && list instanceof RandomAccess) {
+				for (int i = 0, n = list.size(); i < n; i++) {
+					scope.setEach(eachName, list.get(i));
+					if (evalBool(scope, filter)) return Boolean.FALSE;
+				}
+				return Boolean.TRUE;
+			}
+			for (final Object value : src.iterable(scope)) {
+				scope.setEach(eachName, value);
+				if (evalBool(scope, filter)) return Boolean.FALSE;
+			}
+			return Boolean.TRUE;
+		} finally {
+			scope.setEach(eachName, previous);
+		}
 	}
 
 	/**
@@ -3907,12 +4244,32 @@ public class Containers {
 			@test ("list<int> numbers5 <- [1, 2, 3, 4, 5]; bool all_large <- numbers5 all_match (each > 3); all_large = false") })
 	public static Boolean all_match(final IScope scope, final String eachName, final IContainer original,
 			final IExpression filter) {
-		return withEach(scope, eachName, () -> {
-			for (final Object value : notNull(scope, original).iterable(scope)) {
-				if (!Cast.asBool(scope, evaluateEach(scope, eachName, value, filter))) return false;
+		final IContainer src = notNull(scope, original);
+		final Object previous = scope.getEach(eachName);
+		try {
+			final IShape[] agents = livingAgentsIfPopulation(scope, src);
+			if (agents != null) {
+				for (final IShape value : agents) {
+					scope.setEach(eachName, value);
+					if (!evalBool(scope, filter)) return Boolean.FALSE;
+				}
+				return Boolean.TRUE;
 			}
-			return true;
-		});
+			if (src instanceof List<?> list && list instanceof RandomAccess) {
+				for (int i = 0, n = list.size(); i < n; i++) {
+					scope.setEach(eachName, list.get(i));
+					if (!evalBool(scope, filter)) return Boolean.FALSE;
+				}
+				return Boolean.TRUE;
+			}
+			for (final Object value : src.iterable(scope)) {
+				scope.setEach(eachName, value);
+				if (!evalBool(scope, filter)) return Boolean.FALSE;
+			}
+			return Boolean.TRUE;
+		} finally {
+			scope.setEach(eachName, previous);
+		}
 	}
 
 	/**
@@ -3947,12 +4304,39 @@ public class Containers {
 			@test ("list<int> numbers3 <- [3, 1, 4, 1, 5, 9, 2, 6]; map<int, int> by_double3 <- numbers3 index_by (each * 2); length(by_double3) = 7") })
 	public static IMap index_by(final IScope scope, final String eachName, final IContainer original,
 			final IExpression keyProvider) {
-
-		final StreamEx s = original.stream(scope);
-		final IType contentsType = original.getGamlType().getContentType();
-		return withEach(scope, eachName, () -> (IMap) s.collect(toIMap(
-				buildFunctionWithinEachScope(scope, eachName, keyProvider), Function.identity(),
-				keyProvider.getGamlType(), contentsType)));
+		final IContainer src = notNull(scope, original);
+		final IType keyType = keyProvider.getGamlType();
+		final IType contentsType = src.getGamlType().getContentType();
+		final Object previous = scope.getEach(eachName);
+		try {
+			final IShape[] agents = livingAgentsIfPopulation(scope, src);
+			if (agents != null) {
+				final IMap result = GamaMapFactory.create(keyType, contentsType, agents.length);
+				for (final IShape each : agents) {
+					scope.setEach(eachName, each);
+					result.put(keyProvider.value(scope), each);
+				}
+				return result;
+			}
+			if (src instanceof List<?> list && list instanceof RandomAccess) {
+				final int n = list.size();
+				final IMap result = GamaMapFactory.create(keyType, contentsType, n);
+				for (int i = 0; i < n; i++) {
+					final Object each = list.get(i);
+					scope.setEach(eachName, each);
+					result.put(keyProvider.value(scope), each);
+				}
+				return result;
+			}
+			final IMap result = GamaMapFactory.create(keyType, contentsType, Math.max(10, src.length(scope)));
+			for (final Object each : src.iterable(scope)) {
+				scope.setEach(eachName, each);
+				result.put(keyProvider.value(scope), each);
+			}
+			return result;
+		} finally {
+			scope.setEach(eachName, previous);
+		}
 	}
 
 	/**
@@ -3994,18 +4378,40 @@ public class Containers {
 			final IExpression filter) {
 		if (!(filter instanceof IOperator pair) || !"::".equals(pair.getName()))
 			throw GamaRuntimeException.error("'as_map' expects a pair as second argument", scope);
+		final IContainer src = notNull(scope, original);
 		final IExpression key = pair.arg(0);
 		final IExpression value = pair.arg(1);
-
-		return withEach(scope, eachName, () -> {
-			final IMap result = GamaMapFactory.create(key.getGamlType(), value.getGamlType());
-			for (final Object each : notNull(scope, original).iterable(scope)) {
-				final Object k = evaluateEach(scope, eachName, each, key);
-				final Object v = evaluateEach(scope, eachName, each, value);
-				result.put(k, v);
+		final IType keyType = key.getGamlType();
+		final IType valType = value.getGamlType();
+		final Object previous = scope.getEach(eachName);
+		try {
+			final IShape[] agents = livingAgentsIfPopulation(scope, src);
+			if (agents != null) {
+				final IMap result = GamaMapFactory.create(keyType, valType, agents.length);
+				for (final IShape each : agents) {
+					scope.setEach(eachName, each);
+					result.put(key.value(scope), value.value(scope));
+				}
+				return result;
+			}
+			if (src instanceof List<?> list && list instanceof RandomAccess) {
+				final int n = list.size();
+				final IMap result = GamaMapFactory.create(keyType, valType, n);
+				for (int i = 0; i < n; i++) {
+					scope.setEach(eachName, list.get(i));
+					result.put(key.value(scope), value.value(scope));
+				}
+				return result;
+			}
+			final IMap result = GamaMapFactory.create(keyType, valType, Math.max(10, src.length(scope)));
+			for (final Object each : src.iterable(scope)) {
+				scope.setEach(eachName, each);
+				result.put(key.value(scope), value.value(scope));
 			}
 			return result;
-		});
+		} finally {
+			scope.setEach(eachName, previous);
+		}
 	}
 
 	/**
