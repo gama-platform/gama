@@ -23,14 +23,11 @@ import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.graphics.RGB;
-import org.eclipse.swt.graphics.Rectangle;
-import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Listener;
-import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.ToolItem;
 import org.eclipse.ui.IActionBars;
 import org.eclipse.ui.IEditorPart;
@@ -62,7 +59,8 @@ public final class TextSearchItem {
 		final Listener listener = event -> {
 			if (!(event.widget instanceof Composite container)
 					|| container.getClass().getEnclosingClass() != FindReplaceOverlay.class
-					|| container.getParent().getClass().getEnclosingClass() == FindReplaceOverlay.class) return;
+					|| container.getParent().getClass().getEnclosingClass() == FindReplaceOverlay.class)
+				return;
 			// Widget IDs are assigned after the native overlay's Show event.
 			display.asyncExec(() -> {
 				if (!container.isDisposed() && container.isVisible() && !centerFindActions(container)) {
@@ -79,8 +77,7 @@ public final class TextSearchItem {
 			if ("searchInput".equals(child.getData(FindReplaceOverlay.ID_DATA_KEY))) {
 				final Composite row = child.getParent().getParent();
 				for (final Control action : row.getChildren()) {
-					if (action.getLayoutData() instanceof GridData data
-							&& data.verticalAlignment == GridData.END) {
+					if (action.getLayoutData() instanceof GridData data && data.verticalAlignment == GridData.END) {
 						data.verticalAlignment = GridData.CENTER;
 					}
 				}
@@ -93,8 +90,8 @@ public final class TextSearchItem {
 	}
 
 	public static ToolItem install(final GamaToolbarSimple toolbar, final Runnable openFind) {
-		return toolbar.button("editor/search", null,
-				"Find (" + GamaKeyBindings.format(SWT.MOD1, 'F') + ")", e -> openFind.run());
+		return toolbar.button("editor/search", null, "Find (" + GamaKeyBindings.format(SWT.MOD1, 'F') + ")",
+				e -> openFind.run());
 	}
 
 	public static void open(final IViewPart part) {
@@ -106,9 +103,7 @@ public final class TextSearchItem {
 	private static void setFindBackground(final Control control, final Color background) {
 		GamaColors.setBackground(background, control);
 		if (control instanceof Composite composite) {
-			for (final Control child : composite.getChildren()) {
-				setFindBackground(child, background);
-			}
+			for (final Control child : composite.getChildren()) { setFindBackground(child, background); }
 		}
 	}
 
@@ -133,25 +128,14 @@ public final class TextSearchItem {
 		};
 		part.getSite().getPage().addPartListener(listener);
 		viewer.prependVerifyKeyListener(event -> {
-			if ((event.stateMask & SWT.MODIFIER_MASK) == SWT.MOD1
-					&& (event.keyCode == 'f' || event.keyCode == 'F')) {
+			if ((event.stateMask & SWT.MODIFIER_MASK) == SWT.MOD1 && (event.keyCode == 'f' || event.keyCode == 'F')) {
 				event.doit = false;
 				action.run();
 			}
 		});
-		final Shell shell = part.getSite().getShell();
-		final Listener reposition = event -> action.positionPopup();
-		viewer.getControl().addListener(SWT.Move, reposition);
-		viewer.getControl().addListener(SWT.Resize, reposition);
-		shell.addListener(SWT.Move, reposition);
-		shell.addListener(SWT.Resize, reposition);
 		// Release the search target before TextViewer's own text-widget disposal listener runs.
 		viewer.getControl().getParent().addDisposeListener(event -> {
 			action.close(null);
-			if (!shell.isDisposed()) {
-				shell.removeListener(SWT.Move, reposition);
-				shell.removeListener(SWT.Resize, reposition);
-			}
 			part.getSite().getPage().removePartListener(listener);
 			contexts.deactivateContext(context);
 			if (bars.getGlobalActionHandler(ActionFactory.FIND.getId()) == action) {
@@ -166,10 +150,8 @@ public final class TextSearchItem {
 		private final TextViewer viewer;
 		private final ReadOnlyTarget target;
 		private FindReplaceOverlay overlay;
-		private Shell popup;
 		private RGB popupBackground;
 		private boolean closing;
-		private boolean positioning;
 
 		SearchAction(final IViewPart part, final TextViewer viewer) {
 			super("Find");
@@ -190,41 +172,21 @@ public final class TextSearchItem {
 				close(null);
 			}
 			if (overlay == null || overlay.getContainerControl().isDisposed()) {
-				// A view is not an editor target: isolate the native overlay from the workbench shell's layout.
-				popup = new Shell(part.getSite().getShell(), SWT.TOOL | SWT.NO_TRIM);
-				// The native view fallback probes a temporary search field and freezes its colors.
-				GamaColors.setBackground(background, popup);
-				popup.setBackgroundMode(SWT.INHERIT_FORCE);
-				overlay = new FindReplaceOverlay(popup, null, target);
+				overlay = new FindReplaceOverlay(part, target);
 				popupBackground = background.getRGB();
 				final Composite control = overlay.getContainerControl();
+				// The native overlay positions itself over the viewer, not in the console's layout.
+				final GridData layoutData = new GridData();
+				layoutData.exclude = true;
+				control.setLayoutData(layoutData);
 				setFindBackground(control, background);
-				popup.setLayout(new FillLayout());
-				final Point preferred = control.computeSize(SWT.DEFAULT, SWT.DEFAULT);
-				final Rectangle monitor = viewer.getTextWidget().getMonitor().getClientArea();
-				popup.setSize(Math.min(monitor.width, Math.max(600, preferred.x)), preferred.y);
-				control.addListener(SWT.Move, event -> positionPopup());
-				control.addListener(SWT.Resize, event -> positionPopup());
-				control.addListener(SWT.Hide, event -> {
-					target.endSession();
-					popup.setVisible(false);
-					if (!closing && !viewer.getControl().isDisposed()
-							&& part.getSite().getPage().getActivePart() == part) {
-						part.setFocus();
-					}
-				});
-				popup.addListener(SWT.Close, event -> {
-					event.doit = false;
-					close(part);
-				});
+				control.addListener(SWT.Hide, event -> target.endSession());
 			}
 			target.beginSession();
-			popup.setVisible(true);
 			overlay.open();
 			if (!centerFindActions(overlay.getContainerControl())) {
 				DEBUG.ERR("Unable to locate the console Find action row");
 			}
-			positionPopup();
 		}
 
 		private Color editorBackground() {
@@ -240,34 +202,16 @@ public final class TextSearchItem {
 			return configured == null ? viewer.getTextWidget().getBackground() : GamaColors.get(configured).color();
 		}
 
-		private void positionPopup() {
-			if (closing || positioning || popup == null || popup.isDisposed() || viewer.getControl().isDisposed()) return;
-			positioning = true;
-			try {
-				// Fill the popup instead of masking the native overlay's editor-relative margins.
-				popup.layout(true, true);
-				final Rectangle bounds = popup.getClientArea();
-				final Rectangle monitor = viewer.getTextWidget().getMonitor().getClientArea();
-				final Point anchor = viewer.getTextWidget().toDisplay(viewer.getTextWidget().getSize().x, 0);
-				final int x = Math.max(monitor.x, Math.min(anchor.x - bounds.width,
-						monitor.x + monitor.width - bounds.width));
-				final int y = Math.max(monitor.y, Math.min(anchor.y, monitor.y + monitor.height - bounds.height));
-				popup.setLocation(x, y);
-			} finally {
-				positioning = false;
-			}
-		}
-
 		void close(final IWorkbenchPart restoreFocus) {
 			if (closing || overlay == null) return;
 			closing = true;
 			try {
 				if (!overlay.getContainerControl().isDisposed()) {
 					overlay.close();
+					// Native close only hides the controls; release their command contexts before forgetting them.
+					overlay.getContainerControl().dispose();
 				}
 				target.endSession();
-				if (popup != null && !popup.isDisposed()) { popup.dispose(); }
-				popup = null;
 				popupBackground = null;
 				overlay = null;
 				if (restoreFocus != null && restoreFocus != part) {
@@ -280,9 +224,8 @@ public final class TextSearchItem {
 		}
 	}
 
-	private static final class ReadOnlyTarget
-			implements IFindReplaceTarget, IFindReplaceTargetExtension, IFindReplaceTargetExtension3,
-			IFindReplaceTargetExtension4 {
+	private static final class ReadOnlyTarget implements IFindReplaceTarget, IFindReplaceTargetExtension,
+			IFindReplaceTargetExtension3, IFindReplaceTargetExtension4 {
 
 		private final IFindReplaceTarget target;
 		private final IFindReplaceTargetExtension session;
@@ -302,24 +245,25 @@ public final class TextSearchItem {
 			final IFindReplaceTarget target = viewer.getFindReplaceTarget();
 			if (!(target instanceof IFindReplaceTargetExtension session)
 					|| !(target instanceof IFindReplaceTargetExtension3 regex)
-					|| !(target instanceof IFindReplaceTargetExtension4 multi)) {
+					|| !(target instanceof IFindReplaceTargetExtension4 multi))
 				throw new IllegalArgumentException("The text viewer does not support the native Find overlay");
-			}
 			return new ReadOnlyTarget(target, session, regex, multi);
 		}
 
 		@Override
-		public boolean canPerformFind() { return target.canPerformFind(); }
+		public boolean canPerformFind() {
+			return target.canPerformFind();
+		}
 
 		@Override
-		public int findAndSelect(final int offset, final String text, final boolean forward, final boolean caseSensitive,
-				final boolean wholeWord) {
+		public int findAndSelect(final int offset, final String text, final boolean forward,
+				final boolean caseSensitive, final boolean wholeWord) {
 			return target.findAndSelect(offset, text, forward, caseSensitive, wholeWord);
 		}
 
 		@Override
-		public int findAndSelect(final int offset, final String text, final boolean forward, final boolean caseSensitive,
-				final boolean wholeWord, final boolean regEx) {
+		public int findAndSelect(final int offset, final String text, final boolean forward,
+				final boolean caseSensitive, final boolean wholeWord, final boolean regEx) {
 			return regex.findAndSelect(offset, text, forward, caseSensitive, wholeWord, regEx);
 		}
 
@@ -362,19 +306,27 @@ public final class TextSearchItem {
 		public IRegion getScope() { return session.getScope(); }
 
 		@Override
-		public void setScope(final IRegion scope) { session.setScope(scope); }
+		public void setScope(final IRegion scope) {
+			session.setScope(scope);
+		}
 
 		@Override
 		public Point getLineSelection() { return session.getLineSelection(); }
 
 		@Override
-		public void setSelection(final int offset, final int length) { session.setSelection(offset, length); }
+		public void setSelection(final int offset, final int length) {
+			session.setSelection(offset, length);
+		}
 
 		@Override
-		public void setSelection(final IRegion[] regions) { multi.setSelection(regions); }
+		public void setSelection(final IRegion[] regions) {
+			multi.setSelection(regions);
+		}
 
 		@Override
-		public void setScopeHighlightColor(final Color color) { session.setScopeHighlightColor(color); }
+		public void setScopeHighlightColor(final Color color) {
+			session.setScopeHighlightColor(color);
+		}
 
 		@Override
 		public void setReplaceAllMode(final boolean replacing) {

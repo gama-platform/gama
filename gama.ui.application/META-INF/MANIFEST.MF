@@ -28,8 +28,7 @@ Bundle-SymbolicName: gama.ui.application;singleton:=true
 Export-Package: gama.ui.application;uses:="org.eclipse.ui,org.eclipse.equinox.app",
  gama.ui.application.server,
  gama.ui.application.workbench
-Import-Package: jakarta.inject,
- org.w3c.css.sac
+Import-Package: jakarta.inject
 Bundle-ClassPath: .
 Bundle-RequiredExecutionEnvironment: JavaSE-25
 Automatic-Module-Name: gama.ui.application

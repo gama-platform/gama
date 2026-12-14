@@ -26,7 +26,6 @@ import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.e4.core.contexts.IEclipseContext;
 import org.eclipse.e4.core.services.events.IEventBroker;
-import org.eclipse.e4.ui.css.core.dom.ExtendedDocumentCSS;
 import org.eclipse.e4.ui.css.core.engine.CSSEngine;
 import org.eclipse.e4.ui.css.swt.internal.theme.ThemeEngine;
 import org.eclipse.e4.ui.css.swt.theme.ITheme;
@@ -44,7 +43,6 @@ import org.osgi.framework.FrameworkUtil;
 import org.osgi.framework.ServiceReference;
 import org.osgi.service.event.EventHandler;
 import org.osgi.service.prefs.BackingStoreException;
-import org.w3c.css.sac.CSSParseException;
 
 import com.google.common.collect.Iterables;
 
@@ -356,7 +354,6 @@ public class ThemeHelper {
 		getThemeEngine().resetCurrentTheme();
 		CSSEngine engine = Iterables.getFirst(getThemeEngine().getCSSEngines(), null);
 		if (engine == null) return;
-		ExtendedDocumentCSS doc = (ExtendedDocumentCSS) engine.getDocumentCSS();
 
 		try {
 			final Color background = backgroundColor(SWT.COLOR_WIDGET_BACKGROUND);
@@ -376,12 +373,10 @@ public class ThemeHelper {
 						swt-unselected-tabs-color: %s;
 					}
 					""".formatted(color, color, color, color)) + cssText);
+			// parseStyleSheet registers the stylesheet on the engine directly (ExtendedDocumentCSS/getDocumentCSS were removed in Eclipse 2026-12).
 			engine.parseStyleSheet(reader);
 			engine.reapply();
 
-		} catch (CSSParseException e) {
-			DEBUG.OUT("\nError: line " + e.getLineNumber() + " col " + e.getColumnNumber() + ": "
-					+ e.getLocalizedMessage());
 		} catch (IOException e) {
 			DEBUG.OUT("\nError: " + e.getLocalizedMessage());
 		}
@@ -394,7 +389,7 @@ public class ThemeHelper {
 	 *            the c
 	 */
 	public static void changeSashBackground(final Color c) {
-		injectCSS(".MPartSashContainer {" + getCSSProperty("background-color", c) + "; }");
+		injectCSS(".MPartSashContainer {" + getCSSProperty("background-color", c) + " }");
 	}
 
 	/**
@@ -497,12 +492,12 @@ public class ThemeHelper {
 		injectCSS("""
 				StyledText, Tree {
 					swt-scrollbar-themed: true;
-					%scrollbar_b
-					%scrollbar_f
+					%s
+					%s
 				}
 				.MPartSashContainer{
 					jsash-width: 1px;
-					%sash_b
+					%s
 				}
 				.MPartStack {
 					 swt-tab-renderer: null;

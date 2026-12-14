@@ -13,7 +13,7 @@
 -XX:+UseParallelGC
 -Dorg.eclipse.swt.graphics.Resource.reportNonDisposed=false
 -Dosgi.locking=none
--Dosgi.checkConfiguration=false -Dosgi.requiredJavaVersion=25
+-Dosgi.checkConfiguration=false -Dosgi.requiredJavaVersion=25 -Dosgi.bundlefile.limit=0 -Dosgi.support.class.certificate=false
 -Declipse.log.level=ERROR
 -Dorg.eclipse.ecf.provider.filetransfer.retrieve.retryAttempts=10
 -Dorg.eclipse.ecf.provider.filetransfer.retrieve.closeTimeout=6000

@@ -52,9 +52,6 @@ Workflow {
 				
 				baseName = "gaml.compiler.gaml"
 				rootPath = rootPath
-				web = {
-					enabled = false
-				}
 				runtime = {
 					enabled = true
 					root = "${rootPath}/${runtimeProjectName}"
