@@ -1071,6 +1071,16 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 		return canBeNull;
 	}
 
+	/**
+	 * Whether this parameter is explicitly excluded from batch exploration with explore: false.
+	 *
+	 * @return true, if explore: false is declared
+	 */
+	public boolean isExcludedFromExploration() {
+		final IExpression explore = getFacet(EXPLORE);
+		return explore != null && explore.isConst() && !Cast.asBool(null, explore.value(null));
+	}
+
 	@Override
 	public boolean canBeExplored() {
 		final IExpression explore = getFacet(EXPLORE);

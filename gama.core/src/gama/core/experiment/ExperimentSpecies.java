@@ -581,7 +581,12 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 							IExperimentDescription.parameterKey(pb.getName(), pb.isDefinedInExperiment());
 					final boolean already = parameters.containsKey(parameterName);
 					if (!already) {
-						displayables.add(pb);
+						// Batch parameters explicitly excluded with explore: false only fix values passed to the
+						// simulations (through getParameterValues()); like non-declared model parameters, they are
+						// not shown in the parameters view.
+						if (!isBatch() || !(pb instanceof ExperimentParameter ep && ep.isExcludedFromExploration())) {
+							displayables.add(pb);
+						}
 						parameters.put(parameterName, pb);
 					}
 				}
