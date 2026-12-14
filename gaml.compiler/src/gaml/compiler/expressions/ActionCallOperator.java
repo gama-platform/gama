@@ -58,8 +58,22 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	/** The compile-time description of the action being called. Never {@code null}. */
 	final IActionDescription action;
 
+	/** Cached action name avoiding repeated delegation to {@link #action}. */
+	private final String actionName;
+
 	/** The is super invocation. */
 	final boolean isSuperInvocation;
+
+	/** True when {@link #target} is {@code self} or {@code super}, avoiding full expression evaluation. */
+	private final boolean targetIsCurrent;
+
+	/** Pre-extracted parameter names and expressions for zero-map argument evaluation. */
+	private final String[] argNames;
+	private final IExpression[] argExprs;
+
+	/** Monomorphic inline cache mapping the last-seen runtime {@link IClass} to its resolved action statement. */
+	private record ActionCache(IClass cls, WithArgs executer) {}
+	private volatile ActionCache actionCache;
 
 	/**
 	 * Creates an {@link ActionCallOperator} for an action called from within a given compilation context (used for
@@ -83,27 +97,51 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 		this.target = target;
 		this.isSuperInvocation = superInvocation;
 		this.action = action;
+		this.actionName = action.getName();
+		this.targetIsCurrent = target instanceof SelfExpression || target instanceof SuperExpression;
 		parameters = args;
+		if (args != null && !args.hasEvaluatedValues() && !args.isEmpty()) {
+			final java.util.ArrayList<String> names = new java.util.ArrayList<>(args.size());
+			final java.util.ArrayList<IExpression> exprs = new java.util.ArrayList<>(args.size());
+			args.forEachFacet((name, desc) -> {
+				final IExpression exp = desc == null ? null : desc.getExpression();
+				if (exp != null) {
+					names.add(name);
+					exprs.add(exp);
+				}
+				return true;
+			});
+			if (!names.isEmpty()) {
+				this.argNames = names.toArray(new String[0]);
+				this.argExprs = exprs.toArray(new IExpression[0]);
+			} else {
+				this.argNames = null;
+				this.argExprs = null;
+			}
+		} else {
+			this.argNames = null;
+			this.argExprs = null;
+		}
 	}
 
 	@Override
-	public String getName() { return action.getName(); }
+	public String getName() { return actionName; }
 
 	@Override
 	public Object value(final IScope scope) throws GamaRuntimeException {
 		if (scope == null) return null;
 
-		IObject object = getTarget(scope);
+		final IObject object = getTarget(scope);
 
 		// When a target is present, resolve the action from the actual runtime species/class of the target
 		// object so that an overriding action defined in a child species or subclass is correctly dispatched
 		// even when the variable holding the object was declared with a parent type (polymorphism).
 
-		IClass context = getClass(scope, object);
-		IStatement.WithArgs executer = getExecuter(scope, context);
+		final IClass context = getClass(scope, object);
+		final IStatement.WithArgs executer = getExecuter(scope, context);
 
-		boolean useTargetScope = scope.getRoot() instanceof IExperimentAgent && object instanceof ISimulationAgent;
-		return scope.execute(executer, object, useTargetScope, getRuntimeArgs(scope)).getValue();
+		final boolean useTargetScope = scope.getRoot() instanceof IExperimentAgent && object instanceof ISimulationAgent;
+		return scope.executeValue(executer, object, useTargetScope, getRuntimeArgs(scope));
 
 	}
 
@@ -113,13 +151,16 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	 * @return
 	 */
 	private WithArgs getExecuter(final IScope scope, final IClass context) {
-		WithArgs executer = context.getAction(getName());
+		final ActionCache cached = actionCache;
+		if (cached != null && cached.cls == context) return cached.executer;
+		final WithArgs executer = context.getAction(actionName);
 		// the executer is not available. Can happen in rare cases (like the one in Issue #3493).
 		if (executer == null) {
-			throw error("Action '" + getName() + "' is not available in the context of " + scope.getAgent()
+			throw error("Action '" + actionName + "' is not available in the context of " + scope.getAgent()
 					+ ". Check that it is defined for this agent; actions defined in 'global' must be called "
-					+ "on the simulation (e.g. ask simulation { do " + getName() + "(); }).", scope);
+					+ "on the simulation (e.g. ask simulation { do " + actionName + "(); }).", scope);
 		}
+		actionCache = new ActionCache(context, executer);
 		return executer;
 	}
 
@@ -175,7 +216,7 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	 * @return
 	 */
 	private IObject getTarget(final IScope scope) {
-		Object val = target.value(scope);
+		final Object val = targetIsCurrent ? scope.getCurrentObjectOrAgent() : target.value(scope);
 		if (val == null) {
 			throw error("Agent or object is nil.", scope);
 		}
@@ -201,6 +242,14 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	 * @return evaluated {@link Arguments}, or {@code null} when this action accepts no arguments
 	 */
 	public Arguments getRuntimeArgs(final IScope scope) {
+		if (argNames != null) {
+			final int n = argNames.length;
+			final Object[] values = new Object[n];
+			for (int i = 0; i < n; i++) {
+				values[i] = argExprs[i].value(scope);
+			}
+			return Arguments.ofEvaluated(argNames, values, n, parameters.getCaller());
+		}
 		// Skip allocating an empty Arguments copy when the call passes no arguments.
 		if (parameters == null || parameters.isEmpty()) return null;
 		return parameters.evaluateAgainst(scope);

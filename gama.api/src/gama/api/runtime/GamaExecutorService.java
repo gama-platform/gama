@@ -419,6 +419,11 @@ public abstract class GamaExecutorService {
 		if (array.length <= threshold) { threshold = 0; }
 		switch (threshold) {
 			case 0:
+				if (executable instanceof gama.api.gaml.statements.IStatement.Remote remote
+						&& !GAMA.isBenchmarking()) {
+					remote.executeBatch(scope, array);
+					return;
+				}
 				for (final A agent : array) {
 					scope.executePassed(executable, (IAgent) agent, null);
 					if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }

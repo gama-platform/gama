@@ -10,6 +10,10 @@
  ********************************************************************************************************/
 package gama.gaml.statements;
 
+import java.util.Arrays;
+import java.util.List;
+import java.util.RandomAccess;
+
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.facet;
@@ -32,7 +36,6 @@ import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.GamaExecutorService;
-import gama.api.runtime.scope.IExecutionResult;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.misc.IContainer;
 
@@ -229,6 +232,16 @@ public class AskStatement extends AbstractStatementSequence implements Breakable
 		return sequence == null ? java.util.List.of() : sequence.getSubStatements();
 	}
 
+	@Override
+	public void enterScope(final IScope scope) {
+		// AskStatement delegates execution to its RemoteSequence, which manages its own frame.
+	}
+
+	@Override
+	public void leaveScope(final IScope scope) {
+		// Managed by RemoteSequence.
+	}
+
 	@SuppressWarnings ({ "rawtypes", "unchecked" })
 	@Override
 	public Object privateExecuteIn(final IScope scope) {
@@ -244,6 +257,28 @@ public class AskStatement extends AbstractStatementSequence implements Breakable
 				return this;
 			}
 		}
+		if (t instanceof List<?> list) {
+			final int n = list.size();
+			if (n == 0) return this;
+			final IAgent[] arr = new IAgent[n];
+			int count = 0;
+			if (list instanceof RandomAccess) {
+				for (int i = 0; i < n; i++) {
+					final Object o = list.get(i);
+					final IAgent a = o instanceof IAgent ag ? ag : Cast.asAgent(scope, o);
+					if (a != null) { arr[count++] = a; }
+				}
+			} else {
+				for (final Object o : list) {
+					final IAgent a = o instanceof IAgent ag ? ag : Cast.asAgent(scope, o);
+					if (a != null) { arr[count++] = a; }
+				}
+			}
+			if (count > 0) {
+				GamaExecutorService.execute(scope, sequence, count == n ? arr : Arrays.copyOf(arr, count), parallel);
+			}
+			return this;
+		}
 		if (t instanceof IContainer ic) {
 			GamaExecutorService.execute(scope, sequence,
 					((IContainer<?, IAgent>) ic).listValue(scope, Types.AGENT, false), parallel);
@@ -256,8 +291,7 @@ public class AskStatement extends AbstractStatementSequence implements Breakable
 			agent = Cast.asAgent(scope, t);
 			if (agent == null) throw GamaRuntimeException.error("Can not execute ask on a nil agent", scope);
 		}
-		final IExecutionResult result = scope.execute(sequence, agent, null);
-		return result.getValue();
+		return scope.executeValue(sequence, agent, false, null);
 	}
 
 	@Override

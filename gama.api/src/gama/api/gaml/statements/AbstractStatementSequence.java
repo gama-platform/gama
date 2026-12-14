@@ -18,7 +18,6 @@ import com.google.common.collect.FluentIterable;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.symbols.ISymbol;
-import gama.api.runtime.scope.IExecutionResult;
 import gama.api.runtime.scope.IScope;
 
 /**
@@ -77,6 +76,12 @@ public class AbstractStatementSequence extends AbstractStatement {
 	final boolean isTopLevel;
 
 	/**
+	 * Whether entering this sequence must push an {@link gama.api.runtime.scope.ExecutionContext} frame.
+	 * Computed once in {@link #setChildren(Iterable)}; blocks declaring no local variables skip frame allocation.
+	 */
+	protected boolean needsLocalScope = true;
+
+	/**
 	 * Constructs a new statement sequence.
 	 *
 	 * @param desc
@@ -97,9 +102,50 @@ public class AbstractStatementSequence extends AbstractStatement {
 	 * @param commands
 	 *            the symbols to filter and use as children
 	 */
+	/**
+	 * Subclasses that bind arguments, {@code myself}, or custom locals in their own frame override this to return
+	 * {@code true}. Extension and non-core statement sequences default to {@code true} so third-party statements
+	 * calling {@code scope.addVarWithValue(...)} keep their own frame.
+	 */
+	protected boolean alwaysNeedsLocalScope() {
+		final String cls = getClass().getName();
+		if (cls.equals("gama.api.gaml.statements.AbstractStatementSequence")
+				|| cls.equals("gama.gaml.architecture.reflex.ReflexStatement"))
+			return false;
+		if (cls.startsWith("gama.gaml.statements.") && cls.indexOf('.', "gama.gaml.statements.".length()) < 0)
+			return false;
+		return true;
+	}
+
+	private static boolean mayDeclareEnclosingLocal(final IStatement c) {
+		if (c == null) return false;
+		if (c.hasFacet(gama.annotations.constants.IKeyword.RETURNS)) return true;
+		final String kw = c.getKeyword();
+		if (gama.annotations.constants.IKeyword.LET.equals(kw)
+				|| gama.annotations.constants.IKeyword.USER_INPUT.equals(kw)
+				|| gama.annotations.constants.IKeyword.BENCHMARK.equals(kw)
+				|| gama.annotations.constants.IKeyword.ARG.equals(kw))
+			return true;
+		// Be conservative for third-party/extension statements outside core GAML statement packages.
+		final String cls = c.getClass().getName();
+		return !cls.startsWith("gama.gaml.") && !cls.startsWith("gama.api.gaml.");
+	}
+
 	@Override
 	public void setChildren(final Iterable<? extends ISymbol> commands) {
 		this.commands = FluentIterable.from(commands).filter(IStatement.class).toArray(IStatement.class);
+		if (alwaysNeedsLocalScope()) {
+			needsLocalScope = true;
+		} else {
+			boolean needs = false;
+			for (final IStatement c : this.commands) {
+				if (mayDeclareEnclosingLocal(c)) {
+					needs = true;
+					break;
+				}
+			}
+			needsLocalScope = needs;
+		}
 	}
 
 	/**
@@ -174,21 +220,14 @@ public class AbstractStatementSequence extends AbstractStatement {
 		// Clears any action_halted status in case we are a top-level behavior
 		// (reflex, init, state, etc.)
 		if (isTopLevel) { scope.getAndClearReturnStatus(); }
-		scope.pop(this);
+		if (needsLocalScope) { scope.pop(this); }
 	}
 
 	/**
 	 * Enters this sequence's scope before execution.
-	 * 
-	 * <p>
-	 * Pushes this statement onto the scope stack, creating a new variable scope for the sequence's execution.
-	 * </p>
-	 *
-	 * @param scope
-	 *            the execution scope
 	 */
 	public void enterScope(final IScope scope) {
-		scope.push(this);
+		if (needsLocalScope) { scope.push(this); }
 	}
 
 	/**

@@ -94,6 +94,18 @@ public interface IStatement extends ISymbol, IExecutable {
 			return getDescription() != null && "create".equals(getDescription().getKeyword());
 		}
 
+		/**
+		 * Executes this remote sequence sequentially across an array of target agents, reusing a single execution frame
+		 * instead of allocating a frame, {@code Invocation}, and {@code IExecutionResult} per target agent.
+		 */
+		default void executeBatch(final gama.api.runtime.scope.IScope scope,
+				final gama.api.types.geometry.IShape[] agents) {
+			for (final gama.api.types.geometry.IShape agent : agents) {
+				scope.executePassed(this, (gama.api.kernel.agent.IAgent) agent, null);
+				if (scope.getAndClearBreakStatus() == gama.api.runtime.scope.FlowStatus.BREAK) { break; }
+			}
+		}
+
 	}
 
 	/**

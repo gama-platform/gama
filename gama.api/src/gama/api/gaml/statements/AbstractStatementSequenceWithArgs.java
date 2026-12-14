@@ -65,6 +65,9 @@ public class AbstractStatementSequenceWithArgs extends AbstractStatementSequence
 		super(desc);
 	}
 
+	@Override
+	protected boolean alwaysNeedsLocalScope() { return true; }
+
 	/**
 	 * Sets the formal argument declarations.
 	 * 

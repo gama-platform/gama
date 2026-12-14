@@ -286,6 +286,15 @@ public class Arguments extends Facets {
 	 *            the scope in which the argument expressions should be evaluated
 	 * @return a new argument list containing the evaluated values
 	 */
+	/**
+	 * Creates an evaluated {@link Arguments} instance backed directly by pre-compiled key names and freshly evaluated
+	 * values, avoiding per-call {@code entrySet()} iteration and {@code String[]} allocation.
+	 */
+	public static Arguments ofEvaluated(final String[] keys, final Object[] values, final int count,
+			final IObject caller) {
+		return new Arguments(keys, values, count, caller);
+	}
+
 	public Arguments evaluateAgainst(final IScope scope) {
 		if (evaluatedKeys != null) return this;
 		// Store evaluated key/value pairs in flat arrays to avoid per-call HashMap and constant-wrapper allocations.

@@ -272,6 +272,10 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 	/** The formal parameter declarations for this action. */
 	Arguments formalArgs = new Arguments();
 
+	/** Pre-extracted formal parameter names and default expressions to avoid per-call Map/iterator traversal. */
+	private String[] formalNames;
+	private IExpression[] formalDefaultExprs;
+
 	/** The simulation context. */
 	private final boolean simulationContext;
 
@@ -346,11 +350,12 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 	protected void stackCallArguments(final IScope scope, final Arguments callerArgs, final IObject caller) {
 		// Push caller-supplied arguments directly to avoid allocating a merged Arguments copy on every action call.
 		if (callerArgs != null) { scope.stackArguments(callerArgs, caller); }
-		if (formalArgs.isEmpty()) return;
-		if (callerArgs != null && callerArgs.size() >= formalArgs.size()) {
+		final String[] names = formalNames;
+		if (names == null || names.length == 0) return;
+		if (callerArgs != null && callerArgs.size() >= names.length) {
 			boolean allProvided = true;
-			for (final String formalName : formalArgs.keySet()) {
-				if (!callerArgs.hasArg(formalName)) {
+			for (int i = 0; i < names.length; i++) {
+				if (!callerArgs.hasArg(names[i])) {
 					allProvided = false;
 					break;
 				}
@@ -361,11 +366,11 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 		boolean callerPushed = false;
 		if (caller != null) { callerPushed = scope.push(caller); }
 		try {
-			for (final Map.Entry<String, IExpressionDescription> entry : formalArgs.entrySet()) {
-				final String formalName = entry.getKey();
+			final IExpression[] defaults = formalDefaultExprs;
+			for (int i = 0; i < names.length; i++) {
+				final String formalName = names[i];
 				if (callerArgs == null || !callerArgs.hasArg(formalName)) {
-					final IExpressionDescription desc = entry.getValue();
-					final IExpression expr = desc == null ? null : desc.getExpression();
+					final IExpression expr = defaults[i];
 					if (expr != null) { scope.addVarWithValue(formalName, expr.value(scope)); }
 				}
 			}
@@ -395,6 +400,23 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 	@Override
 	public void setFormalArgs(final Arguments args) {
 		formalArgs.putAll(args);
+		if (formalArgs.isEmpty()) {
+			formalNames = null;
+			formalDefaultExprs = null;
+		} else {
+			final int n = formalArgs.size();
+			final String[] names = new String[n];
+			final IExpression[] exprs = new IExpression[n];
+			int i = 0;
+			for (final Map.Entry<String, IExpressionDescription> entry : formalArgs.entrySet()) {
+				names[i] = entry.getKey();
+				final IExpressionDescription desc = entry.getValue();
+				exprs[i] = desc == null ? null : desc.getExpression();
+				i++;
+			}
+			formalNames = names;
+			formalDefaultExprs = exprs;
+		}
 	}
 
 	@Override

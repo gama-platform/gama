@@ -220,11 +220,32 @@ public class IfStatement extends AbstractStatementSequence {
 	}
 
 	@Override
+	public void enterScope(final IScope scope) {
+		// Scope push is deferred to privateExecuteIn so false branches skip frame allocation entirely.
+	}
+
+	@Override
+	public void leaveScope(final IScope scope) {
+		// Scope pop is handled in privateExecuteIn when the true branch runs and needsLocalScope is true.
+	}
+
+	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
 		final Object condition = cond.value(scope);
-		if (!(condition instanceof Boolean))
+		if (!(condition instanceof Boolean b))
 			throw GamaRuntimeException.error("Impossible to evaluate condition " + cond.serializeToGaml(true), scope);
-		return (Boolean) condition ? super.privateExecuteIn(scope) : alt != null ? scope.execute(alt).getValue() : null;
+		if (b) {
+			if (!needsLocalScope) return super.privateExecuteIn(scope);
+			scope.push(this);
+			try {
+				return super.privateExecuteIn(scope);
+			} finally {
+				scope.pop(this);
+			}
+		}
+		if (alt == null) return null;
+		final Object res = scope.executeInCurrentContext(alt);
+		return res == IScope.EXECUTION_FAILED ? Boolean.FALSE : res;
 	}
 
 	@Override

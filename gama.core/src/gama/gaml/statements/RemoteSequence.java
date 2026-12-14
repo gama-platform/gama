@@ -15,10 +15,12 @@ import gama.api.compilation.descriptions.IDescription;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.statements.AbstractStatementSequence;
 import gama.api.gaml.statements.IStatement;
+import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.IObject;
 import gama.api.runtime.scope.FlowStatus;
-import gama.api.runtime.scope.IExecutionResult;
 import gama.api.runtime.scope.IScope;
 import gama.api.runtime.scope.Invocation;
+import gama.api.types.geometry.IShape;
 
 /**
  * The Class RemoteSequence.
@@ -40,7 +42,48 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 	}
 
 	@Override
+	protected boolean alwaysNeedsLocalScope() { return true; }
+
+	@Override
 	public boolean isCreate() { return isCreate; }
+
+	@Override
+	public void executeBatch(final IScope scope, final IShape[] agents) throws GamaRuntimeException {
+		if (agents == null || agents.length == 0 || commands == null || commands.length == 0 || scope.interrupted())
+			return;
+		final IObject caller = scope.getCurrentObjectOrAgent();
+		final IAgent callerAgent = scope.getAgent();
+		// Push a single ExecutionContext frame for the whole batch and reset it in place per agent,
+		// eliminating per-agent Invocation + ExecutionContext allocations and scope.push/pop(this) overhead.
+		scope.push(this);
+		try {
+			for (final IShape shape : agents) {
+				if (scope.interrupted()) { break; }
+				if (!(shape instanceof IAgent target) || target.dead()) { continue; }
+				if (isCreate && target.equals(caller)) {
+					// #3407 edge case: delegate to standard executePassed so outer-agent myself resolution runs.
+					scope.executePassed(this, target, null);
+				} else {
+					scope.resetLoopContext(this, IKeyword.MYSELF, callerAgent);
+					final boolean pushed = scope.push(target);
+					try {
+						for (final IStatement command : commands) {
+							final Object result = scope.executeInCurrentContext(command);
+							if (result == IScope.EXECUTION_FAILED) { break; }
+							final FlowStatus fs = scope.getAndClearContinueStatus();
+							if (fs == FlowStatus.CONTINUE) { continue; }
+							if (fs != FlowStatus.NORMAL || scope.interrupted()) { break; }
+						}
+					} finally {
+						if (pushed) { scope.pop(target); }
+					}
+				}
+				if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
+			}
+		} finally {
+			scope.pop(this);
+		}
+	}
 
 	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {

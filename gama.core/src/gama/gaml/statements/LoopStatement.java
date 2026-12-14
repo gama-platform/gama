@@ -791,20 +791,64 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 		@Override
 		public Object runIn(final IScope scope) throws GamaRuntimeException {
 			final Object obj = overExpression.value(scope);
+			if (obj instanceof gama.api.kernel.agent.IPopulation<?> pop)
+				return runOverArray(scope, pop.toLivingAgentsArray());
+			if (obj instanceof gama.api.kernel.species.ISpecies sp) {
+				final gama.api.kernel.agent.IPopulation<?> pop = sp.getPopulation(scope);
+				if (pop != null) return runOverArray(scope, pop.toLivingAgentsArray());
+			}
+			final boolean needFrame = needsLocalScope || varName != null;
+			if (obj instanceof java.util.List<?> list && list instanceof java.util.RandomAccess) {
+				if (list.isEmpty()) return null;
+				Object result = null;
+				if (needFrame) { scope.push(LoopStatement.this); }
+				try {
+					for (int i = 0; i < list.size(); i++) {
+						if (scope.interrupted()) { break; }
+						if (needFrame) { scope.resetLoopContext(LoopStatement.this, varName, list.get(i)); }
+						result = LoopStatement.super.privateExecuteIn(scope);
+						final FlowStatus status = scope.getAndClearContinueStatus();
+						if (status != FlowStatus.NORMAL && status != FlowStatus.CONTINUE) { break; }
+					}
+				} finally {
+					if (needFrame) { scope.pop(LoopStatement.this); }
+				}
+				return result;
+			}
 			final Iterable list =
 					!(obj instanceof IContainer c) ? GamaListFactory.castToList(scope, obj) : c.iterable(scope);
 			Object result = null;
-			scope.push(LoopStatement.this);
+			if (needFrame) { scope.push(LoopStatement.this); }
 			try {
 				for (final Object each : list) {
 					if (scope.interrupted()) { break; }
-					scope.resetLoopContext(LoopStatement.this, varName, each);
+					if (needFrame) { scope.resetLoopContext(LoopStatement.this, varName, each); }
 					result = LoopStatement.super.privateExecuteIn(scope);
 					final FlowStatus status = scope.getAndClearContinueStatus();
 					if (status != FlowStatus.NORMAL && status != FlowStatus.CONTINUE) { break; }
 				}
 			} finally {
-				scope.pop(LoopStatement.this);
+				if (needFrame) { scope.pop(LoopStatement.this); }
+			}
+			return result;
+		}
+
+		private Object runOverArray(final IScope scope, final gama.api.types.geometry.IShape[] agents)
+				throws GamaRuntimeException {
+			if (agents == null || agents.length == 0) return null;
+			Object result = null;
+			final boolean needFrame = needsLocalScope || varName != null;
+			if (needFrame) { scope.push(LoopStatement.this); }
+			try {
+				for (final gama.api.types.geometry.IShape each : agents) {
+					if (scope.interrupted()) { break; }
+					if (needFrame) { scope.resetLoopContext(LoopStatement.this, varName, each); }
+					result = LoopStatement.super.privateExecuteIn(scope);
+					final FlowStatus status = scope.getAndClearContinueStatus();
+					if (status != FlowStatus.NORMAL && status != FlowStatus.CONTINUE) { break; }
+				}
+			} finally {
+				if (needFrame) { scope.pop(LoopStatement.this); }
 			}
 			return result;
 		}
@@ -838,17 +882,18 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 			final int max = constantTimes == null ? Cast.asInt(scope, timesExpression.value(scope)) : constantTimes;
 			if (max <= 0) return null;
 			Object result = null;
-			scope.push(LoopStatement.this);
+			final boolean needFrame = needsLocalScope || varName != null;
+			if (needFrame) { scope.push(LoopStatement.this); }
 			try {
 				for (int i = 0; i < max; i++) {
 					if (scope.interrupted()) { break; }
-					scope.resetLoopContext(LoopStatement.this, varName, null);
+					if (needFrame) { scope.resetLoopContext(LoopStatement.this, varName, null); }
 					result = LoopStatement.super.privateExecuteIn(scope);
 					final FlowStatus status = scope.getAndClearContinueStatus();
 					if (status != FlowStatus.NORMAL && status != FlowStatus.CONTINUE) { break; }
 				}
 			} finally {
-				scope.pop(LoopStatement.this);
+				if (needFrame) { scope.pop(LoopStatement.this); }
 			}
 			return result;
 		}
@@ -876,18 +921,21 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 		@Override
 		public Object runIn(final IScope scope) throws GamaRuntimeException {
 			Object result = null;
-			scope.push(LoopStatement.this);
+			final boolean needFrame = needsLocalScope || varName != null;
+			if (needFrame) { scope.push(LoopStatement.this); }
 			try {
-				while (!scope.interrupted() && Cast.asBool(scope, cond.value(scope))) {
-					// Bind varName for the body, then clear body locals before the next condition evaluation.
-					scope.resetLoopContext(LoopStatement.this, varName, null);
+				while (!scope.interrupted()) {
+					final Object condVal = cond.value(scope);
+					if (condVal instanceof Boolean b ? !b : !Cast.asBool(scope, condVal)) { break; }
+					if (varName != null) { scope.resetLoopContext(LoopStatement.this, varName, null); }
 					result = LoopStatement.super.privateExecuteIn(scope);
 					final FlowStatus status = scope.getAndClearContinueStatus();
 					if (status != FlowStatus.NORMAL && status != FlowStatus.CONTINUE) { break; }
-					scope.resetLoopContext(LoopStatement.this, null, null);
+					// Clear body locals before the next condition evaluation so they cannot shadow outer variables.
+					if (needFrame) { scope.resetLoopContext(LoopStatement.this, null, null); }
 				}
 			} finally {
-				scope.pop(LoopStatement.this);
+				if (needFrame) { scope.pop(LoopStatement.this); }
 			}
 			return result;
 		}
