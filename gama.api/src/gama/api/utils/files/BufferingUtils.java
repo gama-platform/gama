@@ -443,6 +443,8 @@ public class BufferingUtils {
 	 */
 	private static boolean flushAllFilesOfAgent(final IAgent owner,
 			final Map<String, Map<String, TextBuffer>> map) {
+		// Fast path: avoid constructing AgentReference (walks host chain + allocates lists/arrays) when nothing is buffered.
+		if (map.isEmpty()) return true;
 		boolean[] success = { true };
 		final String ownerReference = AgentReference.of(owner).toString();
 		for (String fileId : map.keySet()) {
@@ -468,6 +470,7 @@ public class BufferingUtils {
 	 *            the map to flush from
 	 */
 	private static void flushAllWriteOfAgent(final IAgent owner, final Map<String, List<TextBuffer>> map) {
+		if (map.isEmpty()) return;
 		flushConsoleBuffers(AgentReference.of(owner).toString(), owner, map);
 	}
 

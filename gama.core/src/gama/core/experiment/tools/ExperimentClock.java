@@ -35,7 +35,10 @@ public class ExperimentClock extends SimulationClock {
 	/**
 	 * @param totalDuration
 	 */
-	public void setTotalDuration(final long totalDuration) { this.totalDuration = totalDuration; }
+	public void setTotalDuration(final long totalDuration) {
+		this.totalDuration = totalDuration;
+		this.totalDurationNanos = totalDuration * 1_000_000L;
+	}
 
 	/**
 	 * Sets the last duration.
@@ -43,7 +46,10 @@ public class ExperimentClock extends SimulationClock {
 	 * @param duration
 	 *            the new last duration
 	 */
-	public void setLastDuration(final long duration) { this.duration = duration; }
+	public void setLastDuration(final long duration) {
+		this.duration = duration;
+		this.durationNanos = duration * 1_000_000L;
+	}
 
 	@Override
 	public StringBuilder getInfo(final StringBuilder sb) {
@@ -56,5 +62,7 @@ public class ExperimentClock extends SimulationClock {
 	public void setStartingDate(final IDate starting_date) {
 		this.startingDate = starting_date;
 		this.currentDate = starting_date;
+		this.elapsedMillis = 0L;
+		this.cachedDateMillis = 0L;
 	}
 }

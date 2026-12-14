@@ -12,7 +12,6 @@ package gama.core.simulation;
 
 import java.time.DateTimeException;
 import java.time.temporal.ChronoUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.GamaDateType;
@@ -38,51 +37,48 @@ import gama.gaml.operators.Dates;
  */
 public class SimulationClock implements IClock {
 
-	/** The number of simulation cycles elapsed so far. */
-	private final AtomicInteger cycle = new AtomicInteger(0);
+	/** The number of simulation cycles elapsed so far (single-writer volatile avoids LOCK XADD). */
+	private volatile int cycle = 0;
 
-	/**
-	 * The current value of time in the model timescale. The base unit is the second (see <link>IUnits</link>). This
-	 * value is normally always equal to step * cycle. Note that time can take values smaller than 1 (in case of a step
-	 * in milliseconds, for instance), but not smaller than 0.
-	 */
-	// AD: not kept anymore as the whole computation is based on dates
-	// private double time = 0d;
+	/** Model time elapsed since {@link #startingDate}, in milliseconds; used to compute {@link #currentDate} lazily. */
+	protected volatile long elapsedMillis = 0L;
 
 	/**
 	 * The length (in model time) of the interval between two cycles. Default is 1 (or 1 second if time matters). Step
 	 * can be smaller than 1 (to express an interval smaller than one second).
 	 */
-	// AD: kept as an expression to allow temporal expressions to be evaluated
-	// in the context of the starting_date
-	// private IExpression step = new ConstantExpression(1);
 	private double step = GamaDateType.DATES_TIME_STEP.getValue();
+
+	/** Cached {@code (long) (step * 1000)} to avoid recomputing on every cycle. */
+	private long stepInMillis = (long) (step * 1000);
 
 	/** The duration (in milliseconds) of the last cycle elapsed. */
 	protected long duration = 0;
 
+	/** High-resolution monotonic duration of the last cycle, in nanoseconds. */
+	protected long durationNanos = 0;
+
 	/**
-	 * The total duration in milliseconds since the beginning of the simulation. Since it is the addition of the
-	 * consecutive durations of cycles, note that it may be different from the actual duration of the simulation if the
-	 * user chooses to pause it, for instance.
+	 * The total duration in milliseconds since the beginning of the simulation.
 	 */
 	protected long totalDuration = 0;
 
+	/** Cumulative monotonic duration across all cycles, in nanoseconds (preserves sub-ms accuracy). */
+	protected long totalDurationNanos = 0;
+
 	/**
-	 * A variable used to compute duration (holds the time, in milliseconds, of the beginning of a cycle).
+	 * Monotonic start timestamp (via {@link System#nanoTime()}) of the current cycle.
 	 */
 	private long start = 0;
-
-	// /**
-	// * Whether to display the number of cycles or a more readable information (in model time)
-	// */
-	// private volatile boolean displayCycles = true;
 
 	/** The starting date. */
 	protected volatile IDate startingDate = null;
 
-	/** The current date. */
+	/** Lazily materialized current date corresponding to {@link #cachedDateMillis}. */
 	protected volatile IDate currentDate = null;
+
+	/** Elapsed milliseconds corresponding to {@link #currentDate}. */
+	protected volatile long cachedDateMillis = 0L;
 
 	/** The output current date as duration. */
 	private final boolean outputAsDuration;
@@ -115,29 +111,19 @@ public class SimulationClock implements IClock {
 	@Override
 	public void setCycle(final int i) throws GamaRuntimeException {
 		if (i < 0) throw GamaRuntimeException.error("The current cycle of a simulation cannot be negative", clockScope);
-		final int previous = cycle.get();
+		final int previous = cycle;
 		if (i < previous)
 			throw GamaRuntimeException.error("The current cycle of a simulation cannot be set backwards", clockScope);
-		cycle.set(i);
-		setCurrentDate(getCurrentDate().plus(getStepInMillis(), i - previous, ChronoUnit.MILLIS));
+		cycle = i;
+		elapsedMillis += stepInMillis * (long) (i - previous);
 	}
 
-	/**
-	 * Sets the cycle without doing no check (except on negative cycles). Used by restoration of simulations
-	 *
-	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
-	 * @param i
-	 *            the new cycle no check
-	 * @throws GamaRuntimeException
-	 *             the gama runtime exception
-	 * @date 9 août 2023
-	 */
 	@Override
 	public void setCycleNoCheck(final int i) throws GamaRuntimeException {
 		if (i < 0) throw GamaRuntimeException.error("The current cycle of a simulation cannot be negative", clockScope);
-		final int previous = cycle.get();
-		cycle.set(i);
-		setCurrentDate(getCurrentDate().plus(getStepInMillis(), i - previous, ChronoUnit.MILLIS));
+		final int previous = cycle;
+		cycle = i;
+		elapsedMillis += stepInMillis * (long) (i - previous);
 	}
 
 	/**
@@ -145,8 +131,8 @@ public class SimulationClock implements IClock {
 	 */
 	@Override
 	public void incrementCycle() {
-		cycle.incrementAndGet();
-		setCurrentDate(getCurrentDate().plusMillis(getStepInMillis()));
+		cycle = cycle + 1;
+		elapsedMillis += stepInMillis;
 	}
 
 	/**
@@ -154,33 +140,18 @@ public class SimulationClock implements IClock {
 	 */
 	@Override
 	public void resetCycles() {
-		cycle.set(0);
+		cycle = 0;
+		elapsedMillis = 0L;
 		startingDate = null;
 		currentDate = null;
+		cachedDateMillis = 0L;
 	}
 
 	/**
 	 * Returns the current value of cycle
 	 */
 	@Override
-	public int getCycle() { return cycle.get(); }
-
-	/**
-	 * Sets the value of the current time of the simulation. Cannot be negative.
-	 *
-	 * @throws GamaRuntimeException
-	 * @param i
-	 *            a positive double
-	 */
-	// AD cannot be set anymore
-	// public void setTime(final double i) throws GamaRuntimeException {
-	// if (i < 0) {
-	// throw GamaRuntimeException
-	// .error("The current time of a simulation cannot be set. Please set
-	// starting_date instead", scope);
-	// }
-	// // time = i;
-	// }
+	public int getCycle() { return cycle; }
 
 	/**
 	 * Gets the current value of time in the simulation
@@ -189,27 +160,15 @@ public class SimulationClock implements IClock {
 	 */
 	@Override
 	public double getTimeElapsedInSeconds() {
-		// BG 16/03/2018 : to fix the issue that time != cycle * step, when step is not an integer number.
-		// return getStartingDate().until(getCurrentDate(), ChronoUnit.SECONDS);
-		return getStartingDate().until(getCurrentDate(), ChronoUnit.MILLIS) / 1000.0;
+		return elapsedMillis / 1000.0;
 	}
-
-	/**
-	 * @throws GamaRuntimeException
-	 *             Sets the value of the current step duration (in model time) of the simulation. Cannot be negative.
-	 *
-	 * @throws GamaRuntimeException
-	 * @param i
-	 *            a positive double
-	 */
 
 	@Override
 	public void setStep(final double exp) throws GamaRuntimeException {
 		if (exp <= 0) throw GamaRuntimeException
 				.error("The interval between two cycles of a simulation cannot be negative or null", clockScope);
 		step = exp;
-
-		// step = i <= 0 ? 1 : i;
+		stepInMillis = (long) (exp * 1000);
 	}
 
 	/**
@@ -226,15 +185,14 @@ public class SimulationClock implements IClock {
 	 * @return the step in millis
 	 */
 	@Override
-	public long getStepInMillis() { return (long) (step * 1000); }
+	public long getStepInMillis() { return stepInMillis; }
 
 	/**
 	 * Initializes start at the beginning of a step
 	 */
 	@Override
 	public void resetDuration() {
-		start = System.currentTimeMillis();
-		// duration = 0;
+		start = System.nanoTime();
 	}
 
 	/**
@@ -244,15 +202,20 @@ public class SimulationClock implements IClock {
 	public void resetTotalDuration() {
 		resetDuration();
 		duration = 0;
+		durationNanos = 0;
 		totalDuration = 0;
+		totalDurationNanos = 0;
 	}
 
 	/**
-	 * Computes the duration by subtracting start to the current time in milliseconds
+	 * Computes the duration using monotonic {@link System#nanoTime()} to avoid NTP jumps and sub-ms truncation.
 	 */
 	private void computeDuration() {
-		duration = System.currentTimeMillis() - start;
-		totalDuration += duration;
+		final long elapsedNanos = start == 0L ? 0L : Math.max(0L, System.nanoTime() - start);
+		durationNanos = elapsedNanos;
+		totalDurationNanos += elapsedNanos;
+		duration = elapsedNanos / 1_000_000L;
+		totalDuration = totalDurationNanos / 1_000_000L;
 	}
 
 	/**
@@ -270,8 +233,9 @@ public class SimulationClock implements IClock {
 	 */
 	@Override
 	public double getAverageDuration() {
-		if (cycle.get() == 0) return 0;
-		return totalDuration / (double) cycle.get();
+		final int c = cycle;
+		if (c == 0) return 0;
+		return (totalDurationNanos / 1_000_000.0) / c;
 	}
 
 	/**
@@ -357,19 +321,25 @@ public class SimulationClock implements IClock {
 	 */
 	@Override
 	public double getDelayInMilliseconds() {
-		IExperimentAgent agent = clockScope.getExperiment();
-		return agent == null ? 0 : agent.getMinimumDuration() * 1000;
+		final IExperimentAgent agent = clockScope.getExperiment();
+		return agent == null ? 0 : agent.getMinimumDurationInMillis();
 	}
 
 	/**
-	 * Gets the current date.
+	 * Gets the current date, materialized lazily from {@link #startingDate} and {@link #elapsedMillis}.
 	 *
 	 * @return the current date
 	 */
 	@Override
 	public IDate getCurrentDate() {
-		if (currentDate == null) { currentDate = getStartingDate(); }
-		return currentDate;
+		final long elapsed = elapsedMillis;
+		final IDate cached = currentDate;
+		if (cached != null && cachedDateMillis == elapsed) return cached;
+		final IDate startDate = getStartingDate();
+		final IDate computed = elapsed == 0L ? startDate : startDate.plus(elapsed, 1, ChronoUnit.MILLIS);
+		cachedDateMillis = elapsed;
+		currentDate = computed;
+		return computed;
 	}
 
 	/**
@@ -393,7 +363,9 @@ public class SimulationClock implements IClock {
 	public void setStartingDate(final IDate starting_date) {
 		this.startingDate = starting_date;
 		this.currentDate = starting_date;
-		cycle.set(0);
+		this.elapsedMillis = 0L;
+		this.cachedDateMillis = 0L;
+		this.cycle = 0;
 	}
 
 	/**
@@ -403,6 +375,15 @@ public class SimulationClock implements IClock {
 	 *            the new current date
 	 */
 	@Override
-	public void setCurrentDate(final IDate date) { currentDate = date; }
+	public void setCurrentDate(final IDate date) {
+		if (date == null) {
+			currentDate = null;
+			return;
+		}
+		final long ms = getStartingDate().until(date, ChronoUnit.MILLIS);
+		elapsedMillis = ms;
+		cachedDateMillis = ms;
+		currentDate = date;
+	}
 
 }

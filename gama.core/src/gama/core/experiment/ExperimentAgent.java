@@ -126,11 +126,11 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	/** The random. */
 	protected IRandom random;
 
-	/** The current minimum duration. */
-	protected Double currentMinimumDuration = 0d;
+	/** The current minimum duration (volatile primitive to avoid cross-thread races and per-step boxing). */
+	protected volatile double currentMinimumDuration = 0d;
 
 	/** The current maximum duration. */
-	protected Double currentMaximumDuration = 1d;
+	protected volatile double currentMaximumDuration = 1d;
 
 	/** The own clock. */
 	final protected ExperimentClock ownClock;
@@ -633,8 +633,10 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	protected String getExperimentParametersCategory() { return IExperimentSpecies.SYSTEM_CATEGORY_PREFIX; }
 
 	@Override
-
 	public Double getMinimumDuration() { return currentMinimumDuration; }
+
+	@Override
+	public double getMinimumDurationInMillis() { return currentMinimumDuration * 1000d; }
 
 	/**
 	 * Gets the maximum duration.
@@ -646,10 +648,9 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 
 	@Override
 	public void setMinimumDuration(final Double d) {
-		// d is in seconds, but the slider expects milliseconds
-		// DEBUG.LOG("Minimum duration set to " + d);
-		if (d > currentMaximumDuration) { currentMaximumDuration = d; }
-		setMinimumDurationExternal(d);
+		final double val = d == null ? 0d : d;
+		if (val > currentMaximumDuration) { currentMaximumDuration = val; }
+		setMinimumDurationExternal(val);
 		ownScope.getGui().updateSpeedDisplay(ownScope, currentMinimumDuration * 1000, currentMaximumDuration * 1000,
 				false);
 	}
@@ -662,11 +663,9 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	 */
 	@Override
 	public void setMaximumDuration(Double d) {
-		// d is in seconds, but the slider expects milleseconds
-		// DEBUG.LOG("Maximum duration set to " + d);
-		if (d <= 0) { d = 1d; }
-		if (d < currentMinimumDuration) { d = currentMinimumDuration; }
-		currentMaximumDuration = d;
+		double val = d == null || d <= 0 ? 1d : d;
+		if (val < currentMinimumDuration) { val = currentMinimumDuration; }
+		currentMaximumDuration = val;
 		ownScope.getGui().updateSpeedDisplay(ownScope, currentMinimumDuration * 1000, currentMaximumDuration * 1000,
 				false);
 	}
@@ -677,7 +676,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	 * @param d
 	 */
 	@Override
-	public void setMinimumDurationExternal(final Double d) { currentMinimumDuration = d; }
+	public void setMinimumDurationExternal(final Double d) { currentMinimumDuration = d == null ? 0d : d; }
 
 	@Override
 	public String getWorkingPath() {

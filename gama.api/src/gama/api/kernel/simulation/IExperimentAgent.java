@@ -267,6 +267,12 @@ public interface IExperimentAgent extends ITopLevelAgent {
 			initializer = true)
 	Double getMinimumDuration();
 
+	/** Returns the minimum cycle duration in milliseconds as an unboxed primitive double. */
+	default double getMinimumDurationInMillis() {
+		final Double d = getMinimumDuration();
+		return d == null ? 0d : d * 1000d;
+	}
+
 	/**
 	 * Sets the minimum duration.
 	 *

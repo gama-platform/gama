@@ -4,12 +4,16 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import gama.api.kernel.agent.IAgent;
 
 public final class CommandProcessManager {
 
 	private static final Map<IAgent, Set<Process>> PROCESSES = new IdentityHashMap<>();
+
+	/** Fast-path counter so {@link #dispose(IAgent)} skips global synchronization when no subprocesses exist. */
+	private static final AtomicInteger ACTIVE_COUNT = new AtomicInteger(0);
 
 	private CommandProcessManager() {}
 
@@ -18,7 +22,11 @@ public final class CommandProcessManager {
 		final boolean disposed;
 		synchronized (PROCESSES) {
 			disposed = agent.dead();
-			if (!disposed) { PROCESSES.computeIfAbsent(agent, ignored -> new HashSet<>()).add(process); }
+			if (!disposed) {
+				if (PROCESSES.computeIfAbsent(agent, ignored -> new HashSet<>()).add(process)) {
+					ACTIVE_COUNT.incrementAndGet();
+				}
+			}
 		}
 		if (disposed) {
 			terminate(process);
@@ -28,9 +36,11 @@ public final class CommandProcessManager {
 	}
 
 	public static void dispose(final IAgent agent) {
+		if (ACTIVE_COUNT.get() == 0) return;
 		final Set<Process> processes;
 		synchronized (PROCESSES) {
 			processes = PROCESSES.remove(agent);
+			if (processes != null) { ACTIVE_COUNT.addAndGet(-processes.size()); }
 		}
 		if (processes != null) { processes.forEach(CommandProcessManager::terminate); }
 	}
@@ -38,7 +48,10 @@ public final class CommandProcessManager {
 	private static void unregister(final IAgent agent, final Process process) {
 		synchronized (PROCESSES) {
 			final Set<Process> processes = PROCESSES.get(agent);
-			if (processes != null && processes.remove(process) && processes.isEmpty()) { PROCESSES.remove(agent); }
+			if (processes != null && processes.remove(process)) {
+				ACTIVE_COUNT.decrementAndGet();
+				if (processes.isEmpty()) { PROCESSES.remove(agent); }
+			}
 		}
 	}
 
