@@ -269,6 +269,25 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	}
 
 	/**
+	 * Specialized expression interface for compiled action calls (e.g. {@code do my_action(a: 1)} or
+	 * {@code target.my_action(1)}).
+	 */
+	interface ActionCall extends IExpression {
+
+		/**
+		 * Serialises the arguments as a comma-separated list of {@code name:value} pairs (or bare values for positional
+		 * arguments), without the enclosing parentheses, and appends it to {@code sb}.
+		 *
+		 * @param sb
+		 *            the buffer to append to
+		 * @param includingBuiltIn
+		 *            whether to include built-in symbol names in the serialised output
+		 * @return the content of {@code sb} (empty string when there are no arguments)
+		 */
+		String argsToGaml(StringBuilder sb, boolean includingBuiltIn);
+	}
+
+	/**
 	 * Convenience method for obtaining the constant value without passing a scope. Should be invoked after testing the
 	 * expression with {@link IExpression#isConst()}. All runtime exceptions are caught and the method returns null in
 	 * case of exceptions. Typically useful in validation contexts

@@ -22,6 +22,7 @@ import static gama.annotations.support.ITypeProvider.WRAPPED;
 
 import java.util.function.Predicate;
 
+import gama.api.additions.IGamaGetter;
 import gama.api.additions.registries.ArtefactRegistry;
 import gama.api.compilation.artefacts.IArtefact;
 import gama.api.compilation.descriptions.IDescription;
@@ -51,6 +52,10 @@ public class UnaryOperator extends AbstractExpression implements IOperator {
 
 	/** The prototype. */
 	protected final IArtefact.Operator prototype;
+
+	/** Cached operator helper and laziness flag to avoid per-evaluation prototype indirection. */
+	private final IGamaGetter helper;
+	private final boolean lazy;
 
 	/**
 	 * Creates the.
@@ -88,17 +93,23 @@ public class UnaryOperator extends AbstractExpression implements IOperator {
 		this.child = child[0];
 		this.prototype = proto;
 		if (proto != null) {
+			this.helper = proto.getHelper();
+			final boolean[] l = proto.getLazyness();
+			this.lazy = l != null && l.length > 0 && l[0];
 			type = proto.getReturnType();
 			computeType();
 			proto.verifyExpectedTypes(context, child[0].getGamlType().getContentType());
+		} else {
+			this.helper = null;
+			this.lazy = false;
 		}
 	}
 
 	@Override
 	public Object _value(final IScope scope) throws GamaRuntimeException {
-		final Object childValue = prototype.getLazyness()[0] ? child : child.value(scope);
+		final Object childValue = lazy ? child : child.value(scope);
 		try {
-			return prototype.getHelper().getUnary(scope, childValue);
+			return helper.getUnary(scope, childValue);
 		} catch (final GamaRuntimeException e1) {
 			e1.addContext("when applying the " + literalValue() + " operator on " + childValue);
 			throw e1;

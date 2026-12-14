@@ -65,7 +65,8 @@ public class SpeciesLayer extends AgentLayer {
 
 	@Override
 	public void privateDraw(final IGraphicsScope scope, final IGraphics g) throws GamaRuntimeException {
-		shapes.clear();
+		final boolean trackShapes = g.is2D();
+		if (trackShapes) { shapes.clear(); }
 		final ISpecies species = getDefinition().getSpecies();
 		final IMacroAgent world = scope.getRoot();
 		if (world != null && !world.dead()) {
@@ -73,67 +74,39 @@ public class SpeciesLayer extends AgentLayer {
 			if (microPop != null) {
 				IExecutable aspect = getDefinition().getAspect();
 				if (aspect == null) { aspect = DEFAULT_ASPECT; }
-				drawPopulation(scope, g, aspect, microPop);
+				drawPopulation(scope, g, aspect, microPop, trackShapes);
 			}
 		}
 	}
 
-	/**
-	 * Draw population.
-	 *
-	 * @param scope
-	 *            the scope
-	 * @param g
-	 *            the g
-	 * @param aspect
-	 *            the aspect
-	 * @param population
-	 *            the population
-	 * @throws GamaRuntimeException
-	 *             the gama runtime exception
-	 */
 	private void drawPopulation(final IScope scope, final IGraphics g, final IExecutable aspect,
-			final IPopulation<? extends IAgent> population) throws GamaRuntimeException {
-
-		// draw the population. A copy of the population is made to avoid
-		// concurrent modification exceptions
-		StreamEx<? extends IAgent> stream = population.stream(scope);
+			final IPopulation<? extends IAgent> population, final boolean trackShapes) throws GamaRuntimeException {
 		final PreparationDiagnostics diagnostics = g.getPreparationDiagnostics();
-		// if (this.getData().getRefresh()) { stream = stream.parallel(); }
-		stream.nonNull().filter(a -> !a.dead()).forEach(a -> {
-			IExecutionResult result = null;
+		final IAgent highlighted = scope.getGui().getHighlightedAgent();
+		final IExecutable highlightedAspect =
+				highlighted != null ? population.getSpecies().getAspect("highlighted") : null;
+		final IAgent[] agents = population.toArray();
+		for (final IAgent a : agents) {
+			if (a == null || a.dead()) { continue; }
 			final long start = diagnostics == null ? 0 : diagnostics.startTimer();
-			if (a == scope.getGui().getHighlightedAgent()) {
-				IExecutable hAspect = population.getSpecies().getAspect("highlighted");
-				if (hAspect == null) { hAspect = aspect; }
-				result = scope.execute(hAspect, a, null);
-			} else {
-				result = scope.execute(aspect, a, null);
-			}
+			final IExecutable toRun = a == highlighted && highlightedAspect != null ? highlightedAspect : aspect;
+			final IExecutionResult result = scope.execute(toRun, a, null);
 			if (diagnostics != null) { diagnostics.aspectFinished(start); }
 			if (result != IExecutionResult.FAILED) {
-				if (result != null && result.getValue() instanceof Rectangle2D) {
-					final Rectangle2D r = (Rectangle2D) result.getValue();
-					shapes.put(a, r);
-				}
-				if (a instanceof IMacroAgent) {
-					IPopulation<? extends IAgent> microPop;
-					// then recursively draw the micro-populations
-					if (hasMicroSpeciesLayers) {
-						for (final SpeciesLayerStatement ml : getDefinition().getMicroSpeciesLayers()) {
-							if (a.dead()) { continue; }
-							microPop = ((IMacroAgent) a).getMicroPopulation(ml.getSpecies());
-							if (microPop != null && microPop.size() > 0) {
-								IExecutable microAspect = ml.getAspect();
-								if (microAspect == null) { microAspect = DEFAULT_ASPECT; }
-								drawPopulation(scope, g, microAspect, microPop);
-							}
+				if (trackShapes && result != null && result.getValue() instanceof Rectangle2D r) { shapes.put(a, r); }
+				if (hasMicroSpeciesLayers && a instanceof IMacroAgent macro) {
+					for (final SpeciesLayerStatement ml : getDefinition().getMicroSpeciesLayers()) {
+						if (a.dead()) { continue; }
+						final IPopulation<? extends IAgent> microPop = macro.getMicroPopulation(ml.getSpecies());
+						if (microPop != null && !microPop.isEmpty()) {
+							IExecutable microAspect = ml.getAspect();
+							if (microAspect == null) { microAspect = DEFAULT_ASPECT; }
+							drawPopulation(scope, g, microAspect, microPop, trackShapes);
 						}
 					}
 				}
 			}
-		});
-
+		}
 	}
 
 }

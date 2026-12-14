@@ -9,9 +9,10 @@
  ********************************************************************************************************/
 package gama.core.topology.graph;
 
-import java.util.LinkedHashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Set;
 
 import gama.api.GAMA;
@@ -46,10 +47,13 @@ public class AStar<V, E> {
 	protected V target;
 
 	/** The open map. */
-	protected Map<V, ASNode> openMap = GamaMapFactory.create();
+	protected Map<V, ASNode> openMap = new HashMap<>();
+
+	/** The open priority queue ordered by rank (f = g + h). */
+	protected PriorityQueue<ASNode> openQueue = new PriorityQueue<>();
 
 	/** The closed map. */
-	protected Map<V, ASNode> closedMap = GamaMapFactory.create();
+	protected Map<V, ASNode> closedMap = new HashMap<>();
 
 	/** The result. */
 	protected List<E> result;
@@ -143,29 +147,27 @@ public class AStar<V, E> {
 	 * @return the i list
 	 */
 	public IList<E> buildPath(final ASNode target) {
-		try (final Collector.AsList<E> path = Collector.getList();
+		final Collector.AsList<E> path = Collector.getList();
+		final Collector.AsList<ASNode> thePath = Collector.getList();
+		ASNode node = target;
 
-				final Collector.AsList<ASNode> thePath = Collector.getList();) {
-			ASNode node = target;
-
-			while (node != null) {
-				thePath.add(node);
-				node = node.parent;
-			}
-
-			final int n = thePath.size();
-
-			if (n > 1) {
-				ASNode follow = thePath.items().get(n - 2);
-				path.add(follow.edge);
-				for (int i = n - 3; i >= 0; i--) {
-					follow = thePath.items().get(i);
-					path.add(follow.edge);
-				}
-			}
-
-			return path.items();
+		while (node != null) {
+			thePath.add(node);
+			node = node.parent;
 		}
+
+		final int n = thePath.size();
+
+		if (n > 1) {
+			ASNode follow = thePath.items().get(n - 2);
+			path.add(follow.edge);
+			for (int i = n - 3; i >= 0; i--) {
+				follow = thePath.items().get(i);
+				path.add(follow.edge);
+			}
+		}
+
+		return path.items();
 	}
 
 	/**
@@ -173,27 +175,23 @@ public class AStar<V, E> {
 	 */
 	protected void cleanAll() {
 		openMap.clear();
+		openQueue.clear();
 		closedMap.clear();
 
 		result = null;
 	}
 
-	/**
-	 * A star.
-	 *
-	 * @param sourceNode
-	 *            the source node
-	 * @param targetNode
-	 *            the target node
-	 */
 	@SuppressWarnings ("unchecked")
 	protected void aStar(final V sourceNode, final V targetNode) {
 		cleanAll();
-		openMap.put(sourceNode, new ASNode(sourceNode, null, null, 0, heuristic(sourceNode, targetNode)));
+		final ASNode start = new ASNode(sourceNode, null, null, 0, heuristic(sourceNode, targetNode));
+		openMap.put(sourceNode, start);
+		openQueue.add(start);
+		final boolean directed = graph.isDirected();
 
-		while (!openMap.isEmpty()) {
+		while (!openQueue.isEmpty()) {
 			final ASNode current = getNextBetterNode();
-			assert current != null;
+			if (current == null) { break; }
 			if (current.node.equals(targetNode)) {
 				assert current.edge != null;
 				result = buildPath(current);
@@ -202,22 +200,27 @@ public class AStar<V, E> {
 			openMap.remove(current.node);
 			closedMap.put(current.node, current);
 			final _Vertex<V, E> node = graph.getVertex(current.node);
-			final Set<E> edges = new LinkedHashSet<E>(node.getOutEdges());
-			if (!graph.isDirected()) {
-				edges.addAll(node.getInEdges());
+			if (node == null) { continue; }
+			relaxEdges(current, targetNode, node.getOutEdges());
+			if (!directed) { relaxEdges(current, targetNode, node.getInEdges()); }
+		}
+	}
 
-			}
-			for (final E edge : edges) {
-				final _Edge<V, E> eg = graph.getEdge(edge);
-				final V next = (V) (eg.getTarget().equals(current.node) ? eg.getSource() : eg.getTarget());
-				if (closedMap.containsKey(next)) { continue; }
+	@SuppressWarnings ("unchecked")
+	private void relaxEdges(final ASNode current, final V targetNode, final Set<E> edges) {
+		for (final E edge : edges) {
+			final _Edge<V, E> eg = graph.getEdge(edge);
+			if (eg == null) { continue; }
+			final V next = (V) (eg.getTarget().equals(current.node) ? eg.getSource() : eg.getTarget());
+			if (closedMap.containsKey(next)) { continue; }
 
-				final double h = heuristic(next, targetNode);
-				final double g = current.g + eg.getWeight();
-				final ASNode openNode = openMap.get(next);
-				if (openNode == null || g < openNode.g) {
-					openMap.put(next, new ASNode(next, edge, current, g, h));
-				} else if (g >= openNode.rank) {}
+			final double g = current.g + eg.getWeight();
+			final ASNode openNode = openMap.get(next);
+			if (openNode == null || g < openNode.g) {
+				final double h = openNode != null ? openNode.rank - openNode.g : heuristic(next, targetNode);
+				final ASNode updated = new ASNode(next, edge, current, g, h);
+				openMap.put(next, updated);
+				openQueue.add(updated);
 			}
 		}
 	}
@@ -242,28 +245,22 @@ public class AStar<V, E> {
 	}
 
 	/**
-	 * Gets the next better node.
+	 * Gets the next better node from the priority queue, discarding stale entries whose rank was improved.
 	 *
-	 * @return the next better node
+	 * @return the next better node, or {@code null} if open set is exhausted
 	 */
 	protected ASNode getNextBetterNode() {
-		double min = Float.MAX_VALUE;
-		ASNode theChosenOne = null;
-
-		for (final ASNode node : openMap.values()) {
-			if (node.rank < min) {
-				theChosenOne = node;
-				min = node.rank;
-			}
+		while (!openQueue.isEmpty()) {
+			final ASNode candidate = openQueue.poll();
+			if (!closedMap.containsKey(candidate.node) && openMap.get(candidate.node) == candidate) return candidate;
 		}
-
-		return theChosenOne;
+		return null;
 	}
 
 	/**
 	 * The Class ASNode.
 	 */
-	protected class ASNode {
+	protected class ASNode implements Comparable<ASNode> {
 
 		/** The node. */
 		public V node;
@@ -276,32 +273,21 @@ public class AStar<V, E> {
 
 		/** The g. */
 		public double g;
-		// public double h;
 
 		/** The rank. */
 		public double rank;
 
-		/**
-		 * Instantiates a new AS node.
-		 *
-		 * @param node
-		 *            the node
-		 * @param edge
-		 *            the edge
-		 * @param parent
-		 *            the parent
-		 * @param g
-		 *            the g
-		 * @param h
-		 *            the h
-		 */
 		public ASNode(final V node, final E edge, final ASNode parent, final double g, final double h) {
 			this.node = node;
 			this.edge = edge;
 			this.parent = parent;
 			this.g = g;
-			// this.h = h;
 			this.rank = g + h;
+		}
+
+		@Override
+		public int compareTo(final ASNode other) {
+			return Double.compare(this.rank, other.rank);
 		}
 	}
 }

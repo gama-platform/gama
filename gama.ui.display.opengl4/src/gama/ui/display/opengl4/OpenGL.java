@@ -106,15 +106,19 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	 * @param object
 	 *            the object
 	 */
-	private record MeshKey(MeshObject object) {
+	private record MeshKey(Object layerKey, int cols, int rows, boolean triangulated) {
 		@Override
 		public int hashCode() {
-			return System.identityHashCode(object.getObject());
+			int h = System.identityHashCode(layerKey);
+			h = 31 * h + cols;
+			h = 31 * h + rows;
+			return 31 * h + (triangulated ? 1231 : 1237);
 		}
 
 		@Override
 		public boolean equals(final Object other) {
-			return other instanceof MeshKey key && object.getObject() == key.object.getObject();
+			return other instanceof MeshKey key && layerKey == key.layerKey && cols == key.cols && rows == key.rows
+					&& triangulated == key.triangulated;
 		}
 	}
 
@@ -378,7 +382,11 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	public ObjectDrawer<? extends AbstractObject<?, ?>, ?> getDrawerFor(final AbstractObject<?, ?> object) {
 		// Only create signature and checking mesh drawers if the object is indeed a mesh.
 		if (object instanceof MeshObject mo) {
-			final MeshKey key = new MeshKey(mo);
+			final var attributes = mo.getAttributes();
+			final IPoint dim = attributes.getXYDimension();
+			final int cols = dim != null ? (int) dim.getX() : mo.getObject().getCols(null);
+			final int rows = dim != null ? (int) dim.getY() : mo.getObject().getRows(null);
+			final MeshKey key = new MeshKey(mo.getLayerKey(), cols, rows, attributes.isTriangulated());
 			MeshDrawer drawer = meshDrawers.getIfPresent(key);
 			if (drawer == null) {
 				drawer = new MeshDrawer(this);
@@ -1304,7 +1312,7 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 			final boolean pickingPass = renderer.getPickingHelper().isBeginningPicking();
 			if (!pickingPass) { gl.glEnable(GL.GL_BLEND); }
 			gl.glBlendFunc(hasTextureCoordinates ? GL.GL_ONE : GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA);
-			final byte[] previousDepthMask = new byte[1];
+			final byte[] previousDepthMask = depthMaskBuffer;
 			if (alpha < 1f && !pickingPass) {
 				gl.glGetBooleanv(GL.GL_DEPTH_WRITEMASK, previousDepthMask, 0);
 				gl.glDepthMask(false);
@@ -1543,7 +1551,7 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 		// --- vertices (location 0) ---
 		gl.glBindBuffer(GL.GL_ARRAY_BUFFER, vboIds[0]);
 		currentVertices.flip();
-		gl.glBufferData(GL.GL_ARRAY_BUFFER, (long) currentVertices.limit() * 4, currentVertices, GL.GL_DYNAMIC_DRAW);
+		gl.glBufferData(GL.GL_ARRAY_BUFFER, (long) currentVertices.limit() * 4, currentVertices, GL2ES2.GL_STREAM_DRAW);
 		gl.glVertexAttribPointer(0, 3, GL.GL_FLOAT, false, 0, 0);
 		gl.glEnableVertexAttribArray(0);
 
@@ -1557,7 +1565,7 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 			gl.glBindBuffer(GL.GL_ARRAY_BUFFER, vboIds[1]);
 			currentColors.flip();
 			gl.glBufferData(GL.GL_ARRAY_BUFFER, (long) currentColors.limit() * Float.BYTES, currentColors,
-					GL.GL_DYNAMIC_DRAW);
+					GL2ES2.GL_STREAM_DRAW);
 			gl.glVertexAttribPointer(1, 4, GL.GL_FLOAT, false, 0, 0);
 			gl.glEnableVertexAttribArray(1);
 		}
@@ -1568,7 +1576,7 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 			gl.glBindBuffer(GL.GL_ARRAY_BUFFER, vboIds[2]);
 			currentTexCoords.flip();
 			gl.glBufferData(GL.GL_ARRAY_BUFFER, (long) currentTexCoords.limit() * 4, currentTexCoords,
-					GL.GL_DYNAMIC_DRAW);
+					GL2ES2.GL_STREAM_DRAW);
 			gl.glVertexAttribPointer(2, 2, GL.GL_FLOAT, false, 0, 0);
 			gl.glEnableVertexAttribArray(2);
 		} else {
@@ -1580,7 +1588,8 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 		if (hasNormals) {
 			gl.glBindBuffer(GL.GL_ARRAY_BUFFER, vboIds[3]);
 			currentNormals.flip();
-			gl.glBufferData(GL.GL_ARRAY_BUFFER, (long) currentNormals.limit() * 4, currentNormals, GL.GL_DYNAMIC_DRAW);
+			gl.glBufferData(GL.GL_ARRAY_BUFFER, (long) currentNormals.limit() * 4, currentNormals,
+					GL2ES2.GL_STREAM_DRAW);
 			gl.glVertexAttribPointer(3, 3, GL.GL_FLOAT, false, 0, 0);
 			gl.glEnableVertexAttribArray(3);
 		} else {
@@ -1608,7 +1617,7 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 		gl.glBlendFunc(hasTex ? GL.GL_ONE : GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA);
 		// For transparent draws, disable depth-buffer writes so that objects behind a
 		// semi-transparent surface remain visible (depth *testing* is kept on).
-		final byte[] previousDepthMask = new byte[1];
+		final byte[] previousDepthMask = depthMaskBuffer;
 		if (currentDrawHasTransparency && !pickingPass) {
 			gl.glGetBooleanv(GL.GL_DEPTH_WRITEMASK, previousDepthMask, 0);
 			gl.glDepthMask(false);
@@ -2602,6 +2611,11 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	private RoadCapture roadCapture;
 
 	/** The instance batch. */
+	/** Scratch buffers to avoid per-draw GL state query allocations. */
+	private final byte[] depthMaskBuffer = new byte[1];
+	private final int[] frontFaceBuffer = new int[1];
+
+	/** The instance batch. */
 	private InstanceBatch instanceBatch;
 
 	/** The instance buffer. */
@@ -2691,7 +2705,7 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 		void flush() {
 			if (count == 0) return;
 			final StoredDrawing pending = mesh;
-			final int[] frontFace = new int[1];
+			final int[] frontFace = frontFaceBuffer;
 			boolean shaderStarted = false, frontChanged = false, vaoBound = false;
 			try {
 				if (instanceBuffer == 0) {
@@ -3097,8 +3111,8 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	 * @param lighting
 	 *            the lighting
 	 */
-	private record RoadAppearance(AbstractObject<?, ?> object, IColor color, float lineWidth, boolean empty,
-			boolean lighting) {
+	private record RoadAppearance(AbstractObject<?, ?> object, IColor color, IColor border, float lineWidth,
+			boolean empty, boolean lighting) {
 
 		/**
 		 * Instantiates a new road appearance.
@@ -3107,8 +3121,9 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 		 *            the object
 		 */
 		RoadAppearance(final AbstractObject<?, ?> object) {
-			this(object, object.getAttributes().getColor(), object.getAttributes().getLineWidth().floatValue(),
-					object.getAttributes().isEmpty(), object.getAttributes().isLighting());
+			this(object, object.getAttributes().getColor(), object.getAttributes().getBorder(),
+					object.getAttributes().getLineWidth().floatValue(), object.getAttributes().isEmpty(),
+					object.getAttributes().isLighting());
 		}
 
 		/**
@@ -3121,6 +3136,7 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 		boolean matches(final AbstractObject<?, ?> other) {
 			final var attributes = other.getAttributes();
 			return object == other && color.equals(attributes.getColor())
+					&& java.util.Objects.equals(border, attributes.getBorder())
 					&& lineWidth == attributes.getLineWidth().floatValue() && empty == attributes.isEmpty()
 					&& lighting == attributes.isLighting();
 		}
@@ -3568,16 +3584,17 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 		for (final var object : objects) {
 			final var attributes = object.getAttributes();
 			if (object.type != DrawerType.GEOMETRY || object.isTextured() || attributes.getColor() == null
-					|| attributes.getColor().alpha() != 255 || attributes.getType() == null
-					|| attributes.getBorder() != null)
+					|| attributes.getColor().alpha() != 255 || attributes.getType() == null)
 				return false;
+			final IColor border = attributes.getBorder();
 			final boolean line = switch (attributes.getType()) {
-				case LINESTRING, LINEARRING, PLAN, POLYPLAN -> true;
+				case LINESTRING, LINEARRING, PLAN, POLYPLAN -> border == null;
 				default -> false;
 			};
 			final boolean polygon = switch (attributes.getType()) {
-				case POLYGON, SQUARE, CIRCLE -> !attributes.isEmpty() && attributes.getBorder() == null
-						&& !isWireframe();
+				case POLYGON, SQUARE, CIRCLE -> !isWireframe()
+						&& (!attributes.isEmpty() && border == null
+								|| attributes.isEmpty() && (border == null || border.alpha() == 255));
 				default -> false;
 			};
 			if (!line && !polygon || attributes.getDepth() != null && attributes.getDepth() != 0d) return false;

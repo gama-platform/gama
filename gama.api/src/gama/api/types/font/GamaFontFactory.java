@@ -235,8 +235,8 @@ public class GamaFontFactory {
 	 * Creates a new {@link IFont} derived from an existing font, replacing only the point size.
 	 *
 	 * <p>
-	 * All other properties of the original font (family name and style) are preserved. The original font is
-	 * not modified; a new instance is always returned.
+	 * All other properties of the original font (family name and style) are preserved. The original font is not
+	 * modified; a new instance is always returned.
 	 * </p>
 	 *
 	 * <p>
@@ -277,13 +277,12 @@ public class GamaFontFactory {
 	 * Creates a new {@link IFont} derived from an existing font, replacing only the style.
 	 *
 	 * <p>
-	 * All other properties of the original font (family name and point size) are preserved. The original font
-	 * is not modified; a new instance is always returned.
+	 * All other properties of the original font (family name and point size) are preserved. The original font is not
+	 * modified; a new instance is always returned.
 	 * </p>
 	 *
 	 * <p>
-	 * The {@code style} parameter is a bitwise combination of the following AWT constants (or their GAML
-	 * equivalents):
+	 * The {@code style} parameter is a bitwise combination of the following AWT constants (or their GAML equivalents):
 	 * </p>
 	 * <ul>
 	 * <li>{@link java.awt.Font#PLAIN} / {@code #plain} ({@code 0}) - Normal weight and upright</li>
@@ -306,8 +305,8 @@ public class GamaFontFactory {
 	 * @param font
 	 *            the source font whose name and size are preserved; must not be {@code null}
 	 * @param style
-	 *            the desired style bitfield for the new font; one of {@code 0} (plain), {@code 1} (bold),
-	 *            {@code 2} (italic), or {@code 3} (bold+italic)
+	 *            the desired style bitfield for the new font; one of {@code 0} (plain), {@code 1} (bold), {@code 2}
+	 *            (italic), or {@code 3} (bold+italic)
 	 * @return a new {@link IFont} with the same name and size as {@code font} but with the given {@code style}
 	 * @see #cloneWithSize(IFont, Integer)
 	 * @see #createFont(String, Integer, Integer)
@@ -336,14 +335,12 @@ public class GamaFontFactory {
 	 * Creates a new plain (unstyled) {@link IFont} with the specified name and point size.
 	 *
 	 * <p>
-	 * This is a convenience overload equivalent to calling
-	 * {@link #createFont(String, Integer, Integer) createFont(name, Font.PLAIN, size)}. The resulting font
-	 * has no bold or italic decoration.
+	 * This is a convenience overload equivalent to calling {@link #createFont(String, Integer, Integer)
+	 * createFont(name, Font.PLAIN, size)}. The resulting font has no bold or italic decoration.
 	 * </p>
 	 *
 	 * <p>
-	 * The {@code name} parameter accepts both physical font family names and platform-independent logical
-	 * names:
+	 * The {@code name} parameter accepts both physical font family names and platform-independent logical names:
 	 * </p>
 	 * <ul>
 	 * <li><b>Physical:</b> {@code "Helvetica"}, {@code "Arial"}, {@code "Times New Roman"}, {@code "Courier New"}</li>
@@ -376,9 +373,7 @@ public class GamaFontFactory {
 	@doc (
 			value = "Creates a new font, by specifying its name (either a font face name like 'Lucida Grande Bold' or 'Helvetica', or a logical name like 'Dialog', 'SansSerif', 'Serif', etc.) and a size in points. No style is attached to this font")
 	@no_test
-	@tests ({
-			@test ("float size <- font(\"Arial\", 12.7).size; size >= 12 and size <= 13")
-	})
+	@tests ({ @test ("int size <- font(\"Arial\", 12.7).size; size >= 12 and size <= 13") })
 	public static IFont createFont(final String name, final Integer size) {
 		return createFont(name, Font.PLAIN, size);
 	}
@@ -386,8 +381,7 @@ public class GamaFontFactory {
 	private static int checkedSize(final IScope scope, final Number size) {
 		if (size == null) throw GamaRuntimeException.error("A font size must be a finite number", scope);
 		final double value = size.doubleValue();
-		if (!Double.isFinite(value))
-			throw GamaRuntimeException.error("A font size must be a finite number", scope);
+		if (!Double.isFinite(value)) throw GamaRuntimeException.error("A font size must be a finite number", scope);
 		// Sizes computed from the zoom level can legitimately become tiny: clamp them instead of failing
 		if (value < 1) return 1;
 		if (value >= Integer.MAX_VALUE) return Integer.MAX_VALUE;
@@ -398,13 +392,12 @@ public class GamaFontFactory {
 	 * Creates a new {@link IFont} with the specified name, style, and point size.
 	 *
 	 * <p>
-	 * This is the most complete font creation method. It constructs an AWT {@link Font} from the three
-	 * parameters and wraps it in a {@link GamaFont} instance.
+	 * This is the most complete font creation method. It constructs an AWT {@link Font} from the three parameters and
+	 * wraps it in a {@link GamaFont} instance.
 	 * </p>
 	 *
 	 * <p>
-	 * The {@code name} parameter accepts both physical font family names and platform-independent logical
-	 * names:
+	 * The {@code name} parameter accepts both physical font family names and platform-independent logical names:
 	 * </p>
 	 * <ul>
 	 * <li><b>Physical:</b> {@code "Helvetica"}, {@code "Arial"}, {@code "Times New Roman"}, {@code "Courier New"}</li>
@@ -412,8 +405,7 @@ public class GamaFontFactory {
 	 * </ul>
 	 *
 	 * <p>
-	 * The {@code style} parameter is a bitwise combination of the following AWT constants (or their GAML
-	 * equivalents):
+	 * The {@code style} parameter is a bitwise combination of the following AWT constants (or their GAML equivalents):
 	 * </p>
 	 * <ul>
 	 * <li>{@link java.awt.Font#PLAIN} / {@code #plain} ({@code 0}) - Normal weight and upright</li>
@@ -431,8 +423,8 @@ public class GamaFontFactory {
 	 * @param name
 	 *            the font family or logical name; must not be {@code null}
 	 * @param style
-	 *            the style bitfield; one of {@code 0} (plain), {@code 1} (bold), {@code 2} (italic),
-	 *            or {@code 3} (bold+italic)
+	 *            the style bitfield; one of {@code 0} (plain), {@code 1} (bold), {@code 2} (italic), or {@code 3}
+	 *            (bold+italic)
 	 * @param size
 	 *            the desired point size; sizes smaller than 1 are clamped to 1
 	 * @return a new {@link IFont} with the given name, style, and size
@@ -442,8 +434,8 @@ public class GamaFontFactory {
 	 * @see java.awt.Font#Font(String, int, int)
 	 */
 	public static IFont createFont(final String name, final Integer style, final Integer size) {
-		final int validStyle = style == null || style < Font.PLAIN || style > (Font.BOLD | Font.ITALIC)
-				? Font.PLAIN : style;
+		final int validStyle =
+				style == null || style < Font.PLAIN || style > (Font.BOLD | Font.ITALIC) ? Font.PLAIN : style;
 		return createFontFrom(new Font(name, validStyle, checkedSize(GAMA.getRuntimeScope(), size)));
 	}
 
@@ -451,9 +443,9 @@ public class GamaFontFactory {
 	 * GAML {@code font} operator with three arguments: {@code font(name, size, style)}.
 	 *
 	 * <p>
-	 * The GAML calling convention for the three-argument {@code font} operator is
-	 * {@code font(name, size, style)} — size is the second argument and style is the third. This method
-	 * wraps {@link #createFont(String, Integer, Integer)} with the arguments in the correct AWT order.
+	 * The GAML calling convention for the three-argument {@code font} operator is {@code font(name, size, style)} —
+	 * size is the second argument and style is the third. This method wraps
+	 * {@link #createFont(String, Integer, Integer)} with the arguments in the correct AWT order.
 	 * </p>
 	 *
 	 * @param name
@@ -461,8 +453,8 @@ public class GamaFontFactory {
 	 * @param size
 	 *            the desired point size; sizes smaller than 1 are clamped to 1
 	 * @param style
-	 *            the style bitfield; one of {@code 0} (plain), {@code 1} (bold), {@code 2} (italic),
-	 *            or {@code 3} (bold+italic)
+	 *            the style bitfield; one of {@code 0} (plain), {@code 1} (bold), {@code 2} (italic), or {@code 3}
+	 *            (bold+italic)
 	 * @return a new {@link IFont} with the given name, size, and style
 	 * @see #createFont(String, Integer, Integer)
 	 */

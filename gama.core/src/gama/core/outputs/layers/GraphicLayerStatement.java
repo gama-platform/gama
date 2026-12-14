@@ -27,6 +27,7 @@ import gama.api.gaml.symbols.ISymbol;
 import gama.api.gaml.types.IType;
 import gama.api.runtime.scope.IScope;
 import gama.api.ui.IOutput;
+import gama.api.ui.layers.ILayer;
 import gama.api.annotations.validator;
 import gama.dev.COUNTER;
 import gama.gaml.statements.AspectStatement;
@@ -165,6 +166,11 @@ public class GraphicLayerStatement extends AbstractLayerStatement {
 	@Override
 	public LayerType getType(final IOutput output) {
 		return LayerType.GRAPHICS;
+	}
+
+	@Override
+	public ILayer createLayer(final IOutput.Display output) {
+		return new GraphicLayer(this);
 	}
 
 	@Override

@@ -31,6 +31,7 @@ import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
 import gama.api.runtime.scope.IScope;
 import gama.api.ui.IOutput;
+import gama.api.ui.layers.ILayer;
 import gama.core.outputs.layers.ImageLayerStatement.ImageLayerValidator;
 
 /**
@@ -210,6 +211,11 @@ public class ImageLayerStatement extends AbstractLayerStatement {
 	public LayerType getType(final IOutput output) {
 		if (hasFacet(IKeyword.GIS)) return LayerType.GIS;
 		return LayerType.IMAGE;
+	}
+
+	@Override
+	public ILayer createLayer(final IOutput.Display output) {
+		return hasFacet(IKeyword.GIS) ? new GisLayer(this) : new ImageLayer(output.getScope(), this);
 	}
 
 	// FIXME Use GamaImageFile

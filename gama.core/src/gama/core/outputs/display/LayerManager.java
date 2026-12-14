@@ -28,17 +28,8 @@ import gama.api.ui.displays.PreparationDiagnostics;
 import gama.api.ui.layers.ILayer;
 import gama.api.ui.layers.ILayerManager;
 import gama.api.ui.layers.ILayerStatement;
-import gama.core.outputs.layers.AgentLayer;
 import gama.core.outputs.layers.EventLayer;
-import gama.core.outputs.layers.GisLayer;
-import gama.core.outputs.layers.GraphicLayer;
-import gama.core.outputs.layers.GridLayer;
-import gama.core.outputs.layers.HexagonalGridLayer;
-import gama.core.outputs.layers.ImageLayer;
-import gama.core.outputs.layers.MeshLayer;
 import gama.core.outputs.layers.OverlayLayer;
-import gama.core.outputs.layers.SpeciesLayer;
-import gama.core.outputs.layers.charts.ChartLayer;
 
 /**
  * Written by drogoul Modified on 23 janv. 2011
@@ -58,20 +49,7 @@ public class LayerManager implements ILayerManager {
 	 * @return the i layer
 	 */
 	public static ILayer createLayer(final IOutput.Display output, final ILayerStatement layer) {
-		return switch (layer.getType(output)) {
-			case GRID -> new GridLayer(layer);
-			case AGENTS -> new AgentLayer(layer);
-			case GRID_AGENTS -> new HexagonalGridLayer(layer);
-			case SPECIES -> new SpeciesLayer(layer);
-			case IMAGE -> new ImageLayer(output.getScope(), layer);
-			case GIS -> new GisLayer(layer);
-			case CHART -> new ChartLayer(layer);
-			case EVENT -> new EventLayer(layer);
-			case GRAPHICS -> new GraphicLayer(layer);
-			case OVERLAY -> new OverlayLayer(layer);
-			case MESH -> new MeshLayer(layer);
-			default -> null;
-		};
+		return layer.createLayer(output);
 	}
 
 	/** The enabled layers. */
@@ -287,11 +265,11 @@ public class LayerManager implements ILayerManager {
 
 	@Override
 	public ILayer.Chart getOnlyChart() {
-		ChartLayer result = null;
+		ILayer.Chart result = null;
 		for (final ILayer i : layers) {
-			if (i instanceof ChartLayer cl) {
+			if (i instanceof ILayer.Chart chart) {
 				if (result != null) return null; // two chart layers
-				result = cl;
+				result = chart;
 			} else if (!(i instanceof EventLayer)) return null;
 		}
 		return result;

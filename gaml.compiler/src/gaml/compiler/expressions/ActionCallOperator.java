@@ -44,7 +44,7 @@ import gama.api.utils.collections.ICollector;
  *
  * @author drogoul 4 sept. 07
  */
-public class ActionCallOperator implements IOperator {
+public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 
 	/** The arguments passed to the action call. May be {@code null} when the action takes no arguments. */
 	final Arguments parameters;
@@ -201,7 +201,8 @@ public class ActionCallOperator implements IOperator {
 	 * @return evaluated {@link Arguments}, or {@code null} when this action accepts no arguments
 	 */
 	public Arguments getRuntimeArgs(final IScope scope) {
-		if (parameters == null) return null;
+		// Skip allocating an empty Arguments copy when the call passes no arguments.
+		if (parameters == null || parameters.isEmpty()) return null;
 		return parameters.evaluateAgainst(scope);
 	}
 
@@ -255,6 +256,7 @@ public class ActionCallOperator implements IOperator {
 	 *            whether to include built-in symbol names in the serialised output
 	 * @return the same {@code sb} for chaining (empty string when there are no parameters)
 	 */
+	@Override
 	public String argsToGaml(final StringBuilder sb, final boolean includingBuiltIn) {
 		if (parameters == null || parameters.isEmpty()) return "";
 		parameters.forEachFacet((name, expr) -> {

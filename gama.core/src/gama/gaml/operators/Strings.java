@@ -93,6 +93,9 @@ public class Strings {
 		return value;
 	}
 
+	/** Precompiled line-start pattern for {@link #indent(String, int)}. */
+	private static final Pattern LINE_START_PATTERN = Pattern.compile("(?m)^");
+
 	/** Upper bound for cached compiled regex patterns used by string operators. */
 	private static final int REGEX_CACHE_SIZE = 256;
 
@@ -779,7 +782,7 @@ public class Strings {
 			final Boolean completeSep) {
 		if (target == null || pattern == null)
 			throw GamaRuntimeException.error("split_with: the string and separator must not be nil", scope);
-		if (completeSep) return GamaListFactory.create(scope, Types.STRING, target.split(pattern));
+		if (completeSep) return GamaListFactory.create(scope, Types.STRING, getCachedPattern(pattern).split(target));
 		final StringTokenizer st = new StringTokenizer(target, pattern);
 		return GamaListFactory.create(scope, Types.STRING, st);
 	}
@@ -1290,7 +1293,7 @@ public class Strings {
 		final StringBuilder sb = new StringBuilder(nb);
 		for (int i = 0; i < nb; i++) { sb.append(StringUtils.TAB); }
 		final String t = sb.toString();
-		return s.replaceAll("(?m)^", t);
+		return LINE_START_PATTERN.matcher(s).replaceAll(t);
 	}
 
 	/**
@@ -1487,8 +1490,11 @@ public class Strings {
 		if (target == null) return null;
 		if (pattern == null || pattern.isEmpty()) return target;
 		requireString(replacement, "replace_first");
-		return target.replaceFirst(java.util.regex.Pattern.quote(pattern),
-				java.util.regex.Matcher.quoteReplacement(replacement));
+		final int idx = target.indexOf(pattern);
+		if (idx < 0) return target;
+		return new StringBuilder(target.length() - pattern.length() + replacement.length())
+				.append(target, 0, idx).append(replacement).append(target, idx + pattern.length(), target.length())
+				.toString();
 	}
 
 	/**
@@ -1536,7 +1542,11 @@ public class Strings {
 			@test ("not is_alphanum(\"abc-1\")") })
 	public static Boolean isAlphanum(final String target) {
 		if (target == null || target.isEmpty()) return false;
-		return target.matches("^[a-zA-Z0-9]+$");
+		for (int i = 0, len = target.length(); i < len; i++) {
+			final char c = target.charAt(i);
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) return false;
+		}
+		return true;
 	}
 
 	/**
@@ -1556,7 +1566,11 @@ public class Strings {
 			@test ("not is_alpha(\"abc1\")"), @test ("not is_alpha(\"a b\")"), @test ("not is_alpha(\"\")") })
 	public static Boolean isAlpha(final String target) {
 		if (target == null || target.isEmpty()) return false;
-		return target.matches("^[a-zA-Z]+$");
+		for (int i = 0, len = target.length(); i < len; i++) {
+			final char c = target.charAt(i);
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) return false;
+		}
+		return true;
 	}
 
 	/**
@@ -1575,7 +1589,10 @@ public class Strings {
 	@tests ({ @test ("is_ascii('ab') = true"), @test ("is_ascii(\"abc\")"), @test ("not is_ascii(\"\u00E9\")") })
 	public static Boolean isAscii(final String target) {
 		if (target == null) return false;
-		return target.matches("^\\p{ASCII}*$");
+		for (int i = 0, len = target.length(); i < len; i++) {
+			if (target.charAt(i) > 0x7F) return false;
+		}
+		return true;
 	}
 
 	/**
@@ -1595,7 +1612,11 @@ public class Strings {
 	@test ("is_decimal('1.2') = false")
 	public static Boolean isDecimal(final String target) {
 		if (target == null || target.isEmpty()) return false;
-		return target.matches("^[0-9]+$");
+		for (int i = 0, len = target.length(); i < len; i++) {
+			final char c = target.charAt(i);
+			if (c < '0' || c > '9') return false;
+		}
+		return true;
 	}
 
 	/**

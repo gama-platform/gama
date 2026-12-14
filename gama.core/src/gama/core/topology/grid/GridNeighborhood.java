@@ -129,13 +129,12 @@ public abstract class GridNeighborhood implements INeighborhood {
 		}
 		final int[] nn = neighbors[placeIndex];
 		final int nnSize = neighborsIndexes[placeIndex][radius - 1];
-		try (final Collector.AsOrderedSet<IAgent> result = Collector.getOrderedSet()) {
-			for (int i = 0; i < nnSize; i++) {
-				result.add(matrix.matrix[nn[i]].getAgent());
-			}
-			result.shuffleInPlaceWith(scope.getRandom());
-			return result.items();
+		final Collector.AsOrderedSet<IAgent> result = Collector.getOrderedSet();
+		for (int i = 0; i < nnSize; i++) {
+			result.add(matrix.matrix[nn[i]].getAgent());
 		}
+		result.shuffleInPlaceWith(scope.getRandom());
+		return result.items();
 	}
 
 	@Override

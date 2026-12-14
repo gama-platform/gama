@@ -191,29 +191,28 @@ public class CompoundSpatialIndex implements ISpatialIndex.Compound {
 	public IAgent firstAtDistance(final IScope scope, final IShape source, final double dist, final IAgentFilter f) {
 		if (disposed) return null;
 		Iterable<ISpatialIndex> indices = add(scope, f);
-		try (final Collector.AsList<IAgent> shapes = Collector.getList()) {
-			for (final ISpatialIndex si : indices) {
-				if (si == null) { continue; }
-				final IAgent first = si.firstAtDistance(scope, source, steps, f);
-				if (first != null) { shapes.add(first); }
-			}
-			int size = shapes.items().size();
-			if (size == 0) return null;
-			if (size == 1) return shapes.items().get(0);
-			// Adresses Issue 722 by shuffling the returned list using GAMA random
-			// procedure
-			shapes.shuffleInPlaceWith(scope.getRandom());
-			double min_dist = Double.MAX_VALUE;
-			IAgent min_agent = null;
-			for (final IAgent s : shapes) {
-				final double dd = source.euclidianDistanceTo(s);
-				if (dd < min_dist) {
-					min_dist = dd;
-					min_agent = s;
-				}
-			}
-			return min_agent;
+		final Collector.AsList<IAgent> shapes = Collector.getList();
+		for (final ISpatialIndex si : indices) {
+			if (si == null) { continue; }
+			final IAgent first = si.firstAtDistance(scope, source, steps, f);
+			if (first != null) { shapes.add(first); }
 		}
+		int size = shapes.items().size();
+		if (size == 0) return null;
+		if (size == 1) return shapes.items().get(0);
+		// Adresses Issue 722 by shuffling the returned list using GAMA random
+		// procedure
+		shapes.shuffleInPlaceWith(scope.getRandom());
+		double min_dist = Double.MAX_VALUE;
+		IAgent min_agent = null;
+		for (final IAgent s : shapes) {
+			final double dd = source.euclidianDistanceTo(s);
+			if (dd < min_dist) {
+				min_dist = dd;
+				min_agent = s;
+			}
+		}
+		return min_agent;
 	}
 
 	/**
@@ -285,13 +284,12 @@ public class CompoundSpatialIndex implements ISpatialIndex.Compound {
 			final IAgentFilter f, final boolean contained, final boolean shuffle) {
 		if (disposed) return Collections.EMPTY_LIST;
 		Iterable<ISpatialIndex> indices = add(scope, f);
-		try (final ICollector<IAgent> agents = Collector.getOrderedSet()) {
-			for (final ISpatialIndex si : indices) {
-				agents.addAll(si.allInEnvelope(scope, source, envelope, f, contained, shuffle));
-			}
-			if (shuffle) { agents.shuffleInPlaceWith(scope.getRandom()); }
-			return agents.items();
+		final ICollector<IAgent> agents = Collector.getOrderedSet();
+		for (final ISpatialIndex si : indices) {
+			agents.addAll(si.allInEnvelope(scope, source, envelope, f, contained, shuffle));
 		}
+		if (shuffle) { agents.shuffleInPlaceWith(scope.getRandom()); }
+		return agents.items();
 	}
 
 	@Override
@@ -299,13 +297,12 @@ public class CompoundSpatialIndex implements ISpatialIndex.Compound {
 			final IAgentFilter f) {
 		if (disposed) return Collections.EMPTY_LIST;
 		Iterable<ISpatialIndex> indices = add(scope, f);
-		try (final ICollector<IAgent> agents = Collector.getOrderedSet()) {
-			for (final ISpatialIndex si : indices) {
-				if (si != null) { agents.addAll(si.allAtDistance(scope, source, dist, f)); }
-			}
-			agents.shuffleInPlaceWith(scope.getRandom());
-			return agents.items();
+		final ICollector<IAgent> agents = Collector.getOrderedSet();
+		for (final ISpatialIndex si : indices) {
+			if (si != null) { agents.addAll(si.allAtDistance(scope, source, dist, f)); }
 		}
+		agents.shuffleInPlaceWith(scope.getRandom());
+		return agents.items();
 	}
 
 	@Override

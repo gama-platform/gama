@@ -14,8 +14,6 @@ import java.awt.Point;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 
-import org.jfree.chart.JFreeChart;
-
 import gama.api.runtime.scope.IScope;
 
 /**
@@ -71,12 +69,14 @@ public interface IChart {
 	default Object getNativeChart() { return null; }
 
 	/**
-	 * Returns the JFreeChart instance if the chart engine is JFreeChart.
+	 * Whether {@link #draw(Graphics2D, Rectangle2D, boolean)} renders the chart directly at the target resolution.
+	 * Renderers drawing into a {@link Graphics2D} (e.g. Java2D) can then call it instead of rasterising the chart with
+	 * {@link #getImage(int, int, int, int, boolean)}.
 	 *
-	 * @return JFreeChart instance or null
+	 * @return true if direct drawing is supported, false by default
 	 */
-	default JFreeChart getJFChart() {
-		return getNativeChart() instanceof JFreeChart jfc ? jfc : null;
+	default boolean drawsDirectly() {
+		return false;
 	}
 
 	/**

@@ -14,6 +14,9 @@ guidance on runtime errors and warnings.
   existing non-UI checks where appropriate; leave UI testing to the user.
 - Write code, identifiers, comments and documentation in English. Reply in the
   user's language.
+- When changing behavior, add or update a short comment near the change if the
+  reason is not evident from the code. Explain the constraint, edge case, or
+  compatibility rule the change addresses, not what the code already says.
 
 ## Repository map
 
@@ -43,7 +46,10 @@ Use current package and bundle names; do not use legacy `msi.gama.*` or
   installing, build them separately in that order, as in `travis/build.sh`.
   Eclipse's factory paths for `gama.api` and `gama.core` use
   `gama.processor/gama.processor.jar`; rebuild that jar when the processor
-  changes.
+  changes. This Eclipse jar must include both processor and annotation classes,
+  as specified in `gama.processor/Generate Processor.jardesc`: the factory path
+  does not load `gama.annotations` separately. Do not replace it with Maven's
+  processor-only jar from `gama.processor/target`.
 - For a focused compile, select affected bundles and any modified upstream
   bundles explicitly: Tycho can otherwise resolve installed bundles instead of
   changed sources. Disable the Maven build cache to ensure a fresh compile. For
@@ -102,14 +108,11 @@ Use current package and bundle names; do not use legacy `msi.gama.*` or
   patterns. For backgrounds that must survive Eclipse CSS theming, use
   `GamaColors.setBackground(...)`.
 - For display-coordinate changes, document defaults, units, reference frames
-  and compatibility. Check the relevant renderers and keep
-  `gama.documentation/files/input/markdown/DisplayCoordinates.md` and the
-  display-construction wiki aligned where applicable.
+  and compatibility. Check the relevant renderers and keep the wiki's
+  `DisplayCoordinates` and display-construction pages aligned where applicable.
 - For user-visible language or behavior changes, update the relevant
-  documentation and, where appropriate, `CHANGELOG_2026.md` and
-  `MIGRATION_GUIDE_2026.md`. These repository files are development drafts;
-  the edited references are the wiki pages `Changelog`,
+  wiki documentation and, where appropriate, the wiki pages `Changelog`,
   `Migrating-from-2025-06` (models) and `Migrating-plugins-from-2025-06`
-  (Java plugins), to which draft entries are carried over. Keep migration
+  (Java plugins). The wiki is the documentation reference. Keep migration
   converters consistent with the guide; flag intent-dependent migrations for
   modeler review rather than guessing.

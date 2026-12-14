@@ -9,7 +9,6 @@
  ********************************************************************************************************/
 package gama.api.utils.collections;
 
-import java.io.Closeable;
 import java.util.Collection;
 
 import gama.api.utils.random.IRandom;
@@ -20,7 +19,7 @@ import gama.api.utils.random.IRandom;
  * @param <E>
  *            the element type
  */
-public interface ICollector<E> extends Collection<E>, Closeable {
+public interface ICollector<E> extends Collection<E> {
 
 	/**
 	 * Items.
@@ -46,11 +45,5 @@ public interface ICollector<E> extends Collection<E>, Closeable {
 	 *            the c
 	 */
 	void set(final ICollector<?> c);
-
-	/**
-	 * To avoid the IOException
-	 */
-	@Override
-	void close();
 
 }

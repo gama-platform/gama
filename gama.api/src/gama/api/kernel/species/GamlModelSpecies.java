@@ -267,12 +267,16 @@ public class GamlModelSpecies extends GamlSpecies implements IModelSpecies {
 		if (e == null) {
 			// Otherwise with its title
 			e = titledExperiments.get(s);
-			// Finally, if the string is an int, we try to get the n-th
-			// experiment
+			// Numeric names can refer to an experiment by index. Oversized or out-of-range indices
+			// are lookup misses, just like unknown names.
 			if (e == null && StringUtils.isNumeric(s)) {
-				final int i = Integer.parseInt(s);
 				final List<String> names = new ArrayList(experiments.keySet());
-				if (names.size() > 0) { e = getExperiment(names.get(i)); }
+				try {
+					final int i = Integer.parseInt(s);
+					if (i >= 0 && i < names.size()) { e = getExperiment(names.get(i)); }
+				} catch (final NumberFormatException ignored) {
+					return null;
+				}
 			}
 		}
 		return e;

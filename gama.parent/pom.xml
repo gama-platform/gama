@@ -134,12 +134,14 @@
 		<module>../gama.dependencies</module>
 		<module>../gama.api</module>
 		<module>../gama.core</module>
+		<module>../gama.server</module>
 		<module>../gama.workspace</module>
 		<module>../gaml.compiler</module>
 
 		<!--
 			GAML language extensions modules
 		-->
+		<module>../gama.extension.architectures</module>
 		<module>../gama.extension.bdi</module>
 		<module>../gama.extension.batch</module>
 		<module>../gama.extension.fipa</module>
@@ -152,6 +154,7 @@
 		<module>../gama.extension.sound</module>
 		<module>../gama.extension.stats</module>
 		<module>../gama.extension.maths</module>
+		<module>../gama.extension.charts</module>
 		<module>../gama.extension.image</module>
 		<module>../gama.extension.traffic</module>
 		<module>../gama.extension.network</module>

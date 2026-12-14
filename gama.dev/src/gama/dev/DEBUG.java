@@ -21,6 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import gama.dev.logging.GamaLogFile;
+
 /**
  * A comprehensive debugging and logging utility class that provides flexible debugging capabilities that can be
  * enabled/disabled on a per-class basis. This class offers various debugging methods including simple output, timing
@@ -133,8 +135,16 @@ public class DEBUG {
 	/** The Constant COUNTERS. */
 	private static final ConcurrentHashMap<String, Integer> COUNTERS = new ConcurrentHashMap<>();
 
-	/** The Constant LOG_WRITERS. */
-	private static final ThreadLocal<PrintStream> LOG_WRITERS = ThreadLocal.withInitial(() -> System.out);
+	/** The custom log writers registered per thread. The default output is resolved at each call. */
+	private static final ThreadLocal<PrintStream> LOG_WRITERS = new ThreadLocal<>();
+
+	/** Forwards the errors reported with a throwable to the platform log. Set by the Activator when available. */
+	interface PlatformErrorLog {
+		void error(Class<?> caller, String message, Throwable t);
+	}
+
+	/** The platform error log. */
+	static volatile PlatformErrorLog PLATFORM_ERROR_LOG;
 
 	/** The Constant stackWalker. */
 	static final StackWalker STACK_WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
@@ -363,12 +373,13 @@ public class DEBUG {
 	 */
 	public static final void ERR(final Object s) {
 		if (!ENABLE_DEBUG || !ENABLE_LOGGING) return;
-		System.err.println(STRINGS.TO_STRING(s));
+		GamaLogFile.err().println(STRINGS.TO_STRING(s));
 	}
 
 	/**
-	 * Outputs an error message unconditionally to System.err along with a stack trace. This method will always produce
-	 * output unless global logging is disabled.
+	 * Outputs an error message unconditionally to System.err (or to the log file, see {@link GamaLogFile}) along with a
+	 * stack trace, and reports it to the platform log (.metadata/.log) unless -consoleLog is used. This method will
+	 * always produce output unless global logging is disabled.
 	 *
 	 * @param s
 	 *            the error message object to output
@@ -377,8 +388,12 @@ public class DEBUG {
 	 */
 	public static final void ERR(final Object s, final Throwable t) {
 		if (!ENABLE_DEBUG || !ENABLE_LOGGING) return;
-		System.err.println(STRINGS.TO_STRING(s));
-		t.printStackTrace();
+		final String message = STRINGS.TO_STRING(s);
+		final PrintStream err = GamaLogFile.err();
+		err.println(message);
+		t.printStackTrace(err);
+		final PlatformErrorLog log = PLATFORM_ERROR_LOG;
+		if (log != null) { log.error(STACK_WALKER.getCallerClass(), message, t); }
 	}
 
 	/**
@@ -468,10 +483,12 @@ public class DEBUG {
 	 */
 	public static void LOG(final Object object, final boolean newLine) {
 		if (ENABLE_LOGGING) {
+			PrintStream writer = LOG_WRITERS.get();
+			if (writer == null) { writer = GamaLogFile.out(); }
 			if (newLine) {
-				LOG_WRITERS.get().println(STRINGS.TO_STRING(object));
+				writer.println(STRINGS.TO_STRING(object));
 			} else {
-				LOG_WRITERS.get().print(STRINGS.TO_STRING(object));
+				writer.print(STRINGS.TO_STRING(object));
 			}
 		}
 	}

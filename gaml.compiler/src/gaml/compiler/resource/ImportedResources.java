@@ -103,6 +103,8 @@ public class ImportedResources {
 			final IModelDescription mic = ModelFactory.getInstance().createModelDescription(project, model,
 					transform(micromodels.get(aliasName), GamlResource.TO_SYNTACTIC_CONTENTS), context, doc, null);
 			mic.setMicroAlias(aliasName);
+			// The first resource is the aliased file itself, followed by its own imports
+			mic.setMicroModelFilePath(GamlResourceServices.getModelPathOf(micromodels.get(aliasName).get(0)));
 			result.put(aliasName, mic);
 		}
 		return result;

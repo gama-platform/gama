@@ -231,8 +231,9 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 		if (toCast == null) return null;
 		if (type.isContainer() && type.id() != IType.SPECIES && type.id() != IType.CONTAINER) {
 			Assert.populationIsAccessible(context.getContext(), toCast, typeObject);
-		} else if (type.isAgentType() && (toCast.getGamlType().id() == IType.INT
+		} else if (type.isAgentType() && type.id() != IType.AGENT && (toCast.getGamlType().id() == IType.INT
 				|| toCast.getGamlType().id() == IType.POINT)) {
+			// Unlike the generic agent cast, a species cast from an index or point looks up a population.
 			Assert.populationIsAccessible(context.getContext(), type.getSpecies(), typeObject);
 		}
 
@@ -1087,54 +1088,57 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 		if (contType.id() == IType.SPECIES) {
 			Assert.populationIsAccessible(context.getContext(), container, object);
 		}
-		try (final Collector.AsList<IExpression> result = Collector.getList()) {
-			final int size = list.size();
+		final Collector.AsList<IExpression> result = Collector.getList();
+		final int size = list.size();
 
-			for (int i = 0; i < size; i++) {
-				final Expression eExpr = list.get(i);
-				final IExpression e = compile(eExpr);
-				if (e != null) {
-					final IType elementType = e.getGamlType();
-					if (size == 1 && Types.PAIR.isAssignableFrom(elementType)
-							&& Types.LIST.isAssignableFrom(contType)) {
-						if (Types.INT == elementType.getKeyType() && Types.INT == elementType.getContentType())
-							return FACTORY.createOperator("internal_between", context.getContext(), object, container,
-									e);
-					}
-					if (keyType != Types.NO_TYPE && !keyType.isAssignableFrom(elementType)
-							&& (!isMatrix || elementType.id() != IType.INT)) {
-						context.getContext().warning("a " + contType.toString() + " should not be accessed using a "
-								+ elementType.toString() + " index", IGamlIssue.WRONG_TYPE, eExpr);
-					}
-					result.add(e);
+		for (int i = 0; i < size; i++) {
+			final Expression eExpr = list.get(i);
+			final IExpression e = compile(eExpr);
+			if (e != null) {
+				final IType elementType = e.getGamlType();
+				if (size == 1 && Types.PAIR.isAssignableFrom(elementType)
+						&& Types.LIST.isAssignableFrom(contType)) {
+					if (Types.INT == elementType.getKeyType() && Types.INT == elementType.getContentType())
+						return FACTORY.createOperator("internal_between", context.getContext(), object, container,
+								e);
 				}
-			}
-			if (size > 2) {
-				final String end = !isMatrix ? " only 1 index" : " 1 or 2 indices";
-				context.getContext().warning("a " + contType.toString() + " should be accessed using" + end,
-						IGamlIssue.DIFFERENT_ARGUMENTS, object);
-			}
-
-			final IExpression indices = FACTORY.createList(result.items());
-
-			IExpression varDiff = null;
-			if (container instanceof IVarExpression.Agent && ((IVarExpression.Agent) container).getOwner() != null) {
-				varDiff = ((IVarExpression.Agent) container).getVar();
-
-				final ITypeDescription species =
-						((IVarExpression.Agent) varDiff).getDefinitionDescription().getTypeContext();
-				if (species != null) {
-					final Iterable<IDescription> equations = species.getChildrenWithKeyword(IKeyword.EQUATION);
-					for (final IDescription equation : equations) {
-						if (equation.manipulatesVar(varDiff.getName()))
-							return FACTORY.createOperator("internal_integrated_value", context.getContext(), object,
-									((IVarExpression.Agent) container).getOwner(), varDiff);
-					}
+				// 'nil' has type unknown (NO_TYPE), which is not assignable to keyType, but is a valid key
+				// whenever keyType accepts null instances (e.g. string, agent, geometry).
+				final boolean isValidNil =
+						e.equals(GAML.getExpressionFactory().getNil()) && keyType.acceptNullInstances();
+				if (keyType != Types.NO_TYPE && !isValidNil && !keyType.isAssignableFrom(elementType)
+						&& (!isMatrix || elementType.id() != IType.INT)) {
+					context.getContext().warning("a " + contType.toString() + " should not be accessed using a "
+							+ elementType.toString() + " index", IGamlIssue.WRONG_TYPE, eExpr);
 				}
+				result.add(e);
 			}
-
-			return FACTORY.createOperator("internal_at", context.getContext(), object, container, indices);
 		}
+		if (size > 2) {
+			final String end = !isMatrix ? " only 1 index" : " 1 or 2 indices";
+			context.getContext().warning("a " + contType.toString() + " should be accessed using" + end,
+					IGamlIssue.DIFFERENT_ARGUMENTS, object);
+		}
+
+		final IExpression indices = FACTORY.createList(result.items());
+
+		IExpression varDiff = null;
+		if (container instanceof IVarExpression.Agent && ((IVarExpression.Agent) container).getOwner() != null) {
+			varDiff = ((IVarExpression.Agent) container).getVar();
+
+			final ITypeDescription species =
+					((IVarExpression.Agent) varDiff).getDefinitionDescription().getTypeContext();
+			if (species != null) {
+				final Iterable<IDescription> equations = species.getChildrenWithKeyword(IKeyword.EQUATION);
+				for (final IDescription equation : equations) {
+					if (equation.manipulatesVar(varDiff.getName()))
+						return FACTORY.createOperator("internal_integrated_value", context.getContext(), object,
+								((IVarExpression.Agent) container).getOwner(), varDiff);
+				}
+			}
+		}
+
+		return FACTORY.createOperator("internal_at", context.getContext(), object, container, indices);
 	}
 
 	public IExpression speciesAttribute(final IExpression container, final VariableRef reference,

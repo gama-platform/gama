@@ -10,23 +10,33 @@
  ********************************************************************************************************/
 package gama.ui.application.workbench;
 
+import java.util.List;
+
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 import org.eclipse.core.runtime.preferences.InstanceScope;
+import org.eclipse.e4.ui.model.application.ui.MUIElement;
+import org.eclipse.e4.ui.model.application.ui.advanced.MPerspective;
+import org.eclipse.e4.ui.model.application.ui.advanced.MPlaceholder;
+import org.eclipse.e4.ui.model.application.ui.basic.MPartStack;
+import org.eclipse.e4.ui.workbench.modeling.EModelService;
+import org.eclipse.e4.ui.workbench.modeling.EPartService;
 import org.eclipse.jface.dialogs.MessageDialogWithToggle;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.IDecoratorManager;
 import org.eclipse.ui.IWorkbenchPage;
+import org.eclipse.ui.IWorkbenchWindow;
 import org.eclipse.ui.PartInitException;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.application.IWorkbenchConfigurer;
 import org.eclipse.ui.application.IWorkbenchWindowConfigurer;
 import org.eclipse.ui.ide.IDE;
 import org.eclipse.ui.internal.PluginActionBuilder;
+import org.eclipse.ui.internal.WorkbenchWindow;
 import org.eclipse.ui.internal.ide.application.IDEWorkbenchAdvisor;
 import org.osgi.service.prefs.BackingStoreException;
 
@@ -150,10 +160,42 @@ public class ApplicationWorkbenchAdvisor extends IDEWorkbenchAdvisor {
 	protected void showInteractiveConsoleAtStartup() {
 		final var window = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
 		if (window == null || window.getActivePage() == null) return;
+		final IWorkbenchPage page = window.getActivePage();
 		try {
-			window.getActivePage().showView(IGui.INTERACTIVE_CONSOLE_VIEW_ID, null, IWorkbenchPage.VIEW_ACTIVATE);
+			page.showView(IGui.INTERACTIVE_CONSOLE_VIEW_ID, null, IWorkbenchPage.VIEW_ACTIVATE);
 		} catch (final PartInitException e) {
 			DEBUG.ERR("Unable to show the interactive console at startup", e);
+		}
+		showServerConsoleAtStartup(window);
+	}
+
+	/**
+	 * Opens the server console, without bringing it to the front, alongside the other consoles. Workspaces whose
+	 * layout was saved before the server console became a default view have no placeholder for it, in which case
+	 * Eclipse would place it in an arbitrary stack: a placeholder is then added to the stack of the interactive
+	 * console. When a placeholder already exists, the saved layout is respected, so that a server console closed by
+	 * the user stays closed.
+	 */
+	private void showServerConsoleAtStartup(final IWorkbenchWindow window) {
+		try {
+			final EModelService ms = window.getService(EModelService.class);
+			final EPartService ps = window.getService(EPartService.class);
+			final MPerspective perspective =
+					ms == null ? null : ms.getActivePerspective(((WorkbenchWindow) window).getModel());
+			if (perspective == null || ps == null
+					|| !ms.findElements(perspective, IGui.SERVER_CONSOLE_VIEW_ID, MPlaceholder.class).isEmpty())
+				return;
+			final List<MPlaceholder> consoles =
+					ms.findElements(perspective, IGui.INTERACTIVE_CONSOLE_VIEW_ID, MPlaceholder.class);
+			final MUIElement parent = consoles.isEmpty() ? null : consoles.get(0).getParent();
+			if (parent instanceof MPartStack stack) {
+				final MPlaceholder placeholder = ps.createSharedPart(IGui.SERVER_CONSOLE_VIEW_ID);
+				placeholder.setToBeRendered(false);
+				stack.getChildren().add(placeholder);
+			}
+			window.getActivePage().showView(IGui.SERVER_CONSOLE_VIEW_ID, null, IWorkbenchPage.VIEW_CREATE);
+		} catch (final Exception e) {
+			DEBUG.ERR("Unable to show the server console at startup", e);
 		}
 	}
 

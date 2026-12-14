@@ -155,17 +155,17 @@ global {
 		write "Loop over the list: " + list_of_string;
 		write "----------------------------------";			
 		// The loop over a list using an index will be written as follows (it is equivalent to the loop elt_of_list over: list_of_string).
-		// The local variable i is an integer.
-		loop i from: 0 to: length(list_of_string) - 1 {
+		// The local variable i is an integer. step: 1 skips empty lists; without it, 0 to -1 descends.
+		loop i from: 0 to: length(list_of_string) - 1 step: 1 {
 			write "The "+i+"th element of the list is: " + list_of_string[i];
 		}
 		
 		write "----------------------------------";
 		write "Loop over the matrix: " + matrix_of_string;
 		write "----------------------------------";
-		// As a matrix is a 2-dimension set, we need a double loop to loop over all the elements
-		loop index_row from: 0 to: matrix_of_string.rows - 1 {
-			loop index_column from: 0 to: matrix_of_string.columns - 1 {
+		// Explicit positive steps also skip empty matrix dimensions.
+		loop index_row from: 0 to: matrix_of_string.rows - 1 step: 1 {
+			loop index_column from: 0 to: matrix_of_string.columns - 1 step: 1 {
 				write "The element at row: " + (index_row+1) + " and column: " + (index_column+1) + " of the matrix is: " + matrix_of_string[index_column,index_row];				
 			}
 		}	

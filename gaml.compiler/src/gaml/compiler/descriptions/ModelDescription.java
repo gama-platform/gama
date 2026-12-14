@@ -270,6 +270,9 @@ public class ModelDescription extends SpeciesDescription implements IModelDescri
 	/** The microAlias. */
 	private String microAlias = "";
 
+	/** The path of the file imported under the microAlias, if any. */
+	private String microModelFilePath;
+
 	/** The main model file path. */
 	private String mainModelFilePath;
 
@@ -318,6 +321,12 @@ public class ModelDescription extends SpeciesDescription implements IModelDescri
 	 */
 	@Override
 	public String getMicroAlias() { return microAlias; }
+
+	@Override
+	public String getMicroModelFilePath() { return microModelFilePath; }
+
+	@Override
+	public void setMicroModelFilePath(final String path) { microModelFilePath = path; }
 
 	/**
 	 * Gets the main model file path.

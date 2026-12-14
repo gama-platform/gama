@@ -10,6 +10,7 @@
  ********************************************************************************************************/
 package gama.ui.display.opengl4.renderer.helpers;
 
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 
@@ -36,6 +37,9 @@ public class PickingHelper extends AbstractRendererHelper
 
 	/** The select buffer. */
 	protected final IntBuffer selectBuffer = Buffers.newDirectIntBuffer(1024);
+
+	/** Reusable 4-byte direct buffer for single-pixel picking readback on the GL thread. */
+	private final ByteBuffer pickPixelBuffer = Buffers.newDirectByteBuffer(4);
 
 	/**
 	 * Instantiates a new picking helper.
@@ -318,11 +322,11 @@ public class PickingHelper extends AbstractRendererHelper
 			if (!pickInViewport) return;
 			// Ensure the picking pass is fully rendered before reading back
 			gl.glFinish();
-			final java.nio.ByteBuffer pixel = com.jogamp.common.nio.Buffers.newDirectByteBuffer(4);
-			gl.glReadPixels(pickX, pickY, 1, 1, GL4.GL_RGBA, com.jogamp.opengl.GL.GL_UNSIGNED_BYTE, pixel);
-			final int r = pixel.get(0) & 0xFF;
-			final int g = pixel.get(1) & 0xFF;
-			final int b = pixel.get(2) & 0xFF;
+			pickPixelBuffer.clear();
+			gl.glReadPixels(pickX, pickY, 1, 1, GL4.GL_RGBA, GL.GL_UNSIGNED_BYTE, pickPixelBuffer);
+			final int r = pickPixelBuffer.get(0) & 0xFF;
+			final int g = pickPixelBuffer.get(1) & 0xFF;
+			final int b = pickPixelBuffer.get(2) & 0xFF;
 			final int id = r | g << 8 | b << 16;
 			if (id == 0xFFFFFF) {
 				selectedIndex = PickingHelper.WORLD;

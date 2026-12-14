@@ -173,4 +173,10 @@ public class GamlTextValidator implements IGamlTextValidator {
 		final var position = NodeModelUtils.getLineAndColumn(node.getRootNode(), node.getOffset());
 		return new GamlCompilationError.Location(position.getLine(), position.getColumn(), node.getOffset());
 	}
+
+	@Override
+	public String getSourceText(final EObject source) {
+		final ICompositeNode node = source == null ? null : NodeModelUtils.getNode(source);
+		return node == null ? null : NodeModelUtils.getTokenText(node);
+	}
 }

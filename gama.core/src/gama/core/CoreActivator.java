@@ -26,6 +26,7 @@ import gama.core.agent.MinimalAgent;
 import gama.core.geometry.InternalGamaShapeFactory;
 import gama.core.topology.InternalTopologyFactory;
 import gama.core.topology.gis.ProjectionFactory;
+import gama.core.util.benchmark.Benchmark;
 import gama.core.util.graph.InternalGamaGraphFactory;
 import gama.core.util.json.Json;
 import gama.core.util.matrix.InternalGamaMatrixFactory;
@@ -115,6 +116,7 @@ public class CoreActivator extends GamaBundleActivator {
 		initializeFactories();
 		initializeAgentClasses();
 		GAMA.setJsonEncoder(Json.getNew());
+		GAMA.setBenchmarkFactory(Benchmark::new);
 		GamaBundleLoader.buildContributions();
 	}
 

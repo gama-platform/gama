@@ -100,7 +100,7 @@ public class GamaIntMatrix extends GamaMatrix<Integer> implements IImageProvider
 			if (numCols != gfm.numCols)
 				throw GamaRuntimeException.error(" The dimensions of the matrices do not correspond", scope);
 			final int[] mab = ArrayUtils.addAll(getMatrix(), gfm.getMatrix());
-			return new GamaIntMatrix(numCols, numRows + gfm.getRows(scope), mab);
+			return new GamaIntMatrix(numCols, numRows + gfm.numRows, mab, true);
 		}
 		// A matrix of another kind: the result is of the most general of the two (objects, otherwise floats)
 		if (b instanceof GamaObjectMatrix)
@@ -183,6 +183,12 @@ public class GamaIntMatrix extends GamaMatrix<Integer> implements IImageProvider
 	GamaIntMatrix(final int cols, final int rows, final int[] objects) {
 		this(cols, rows);
 		java.lang.System.arraycopy(objects, 0, matrix, 0, Math.min(objects.length, rows * cols));
+	}
+
+	/** Internal constructor taking direct ownership of an already-allocated backing array (no copy). */
+	private GamaIntMatrix(final int cols, final int rows, final int[] ownedMatrix, final boolean adopt) {
+		super(cols, rows, Types.INT);
+		this.matrix = ownedMatrix;
 	}
 
 	/**
@@ -303,24 +309,29 @@ public class GamaIntMatrix extends GamaMatrix<Integer> implements IImageProvider
 	 */
 	public IMatrix _opAppendVertically(final IScope scope, final GamaIntMatrix b) {
 		final int[] mab = ArrayUtils.addAll(getMatrix(), b.getMatrix());
-		return new GamaIntMatrix(numCols, numRows + b.getRows(scope), mab);
+		return new GamaIntMatrix(numCols, numRows + b.numRows, mab, true);
 	}
-
-	/**
-	 * Take two matrices (with the same number of rows) and create a big matrix putting the second matrix on the right
-	 * side of the first matrix
-	 *
-	 * @param two
-	 *            matrix to concatenate
-	 * @return the matrix concatenated
-	 */
 
 	@Override
 	public IMatrix _opAppendHorizontally(final IScope scope, final IMatrix b) {
-		final IMatrix aprime = _reverse(scope);
-		final IMatrix bprime = b._reverse(scope);
-		final IMatrix c = aprime._opAppendVertically(scope, bprime);
-		return c._reverse(scope);
+		if (b instanceof GamaIntMatrix other) {
+			if (numRows != other.numRows)
+				throw GamaRuntimeException.error(" The dimensions of the matrices do not correspond", scope);
+			final int bCols = other.numCols;
+			final int newCols = numCols + bCols;
+			final int[] srcA = getMatrix();
+			final int[] srcB = other.getMatrix();
+			final int[] dst = new int[newCols * numRows];
+			for (int r = 0; r < numRows; r++) {
+				final int dstOff = r * newCols;
+				System.arraycopy(srcA, r * numCols, dst, dstOff, numCols);
+				System.arraycopy(srcB, r * bCols, dst, dstOff + numCols, bCols);
+			}
+			return new GamaIntMatrix(newCols, numRows, dst, true);
+		}
+		if (b instanceof GamaObjectMatrix)
+			return GamaObjectMatrix.from(numCols, numRows, this)._opAppendHorizontally(scope, b);
+		return GamaFloatMatrix.from(scope, this)._opAppendHorizontally(scope, b);
 	}
 
 	@Override
@@ -343,18 +354,20 @@ public class GamaIntMatrix extends GamaMatrix<Integer> implements IImageProvider
 
 	@Override
 	public IMatrix _reverse(final IScope scope) throws GamaRuntimeException {
-		final GamaIntMatrix result = new GamaIntMatrix(numRows, numCols);
-		for (int i = 0; i < numCols; i++) {
-			for (int j = 0; j < numRows; j++) { result.set(scope, j, i, get(scope, i, j)); }
+		final int[] src = matrix;
+		final int[] dst = new int[src.length];
+		for (int r = 0; r < numRows; r++) {
+			final int srcRow = r * numCols;
+			for (int c = 0; c < numCols; c++) { dst[c * numRows + r] = src[srcRow + c]; }
 		}
-		return result;
+		return new GamaIntMatrix(numRows, numCols, dst, true);
 	}
 
 	@Override
 	public IMatrix copy(final IScope scope, final IPoint preferredSize, final boolean copy) {
-		if (preferredSize != null) return new GamaIntMatrix((int) preferredSize.getX(), (int) preferredSize.getX(),
-				Arrays.copyOf(matrix, matrix.length));
-		if (copy) return new GamaIntMatrix(numCols, numRows, Arrays.copyOf(matrix, matrix.length));
+		if (preferredSize != null) return new GamaIntMatrix((int) preferredSize.getX(), (int) preferredSize.getY(),
+				matrix);
+		if (copy) return new GamaIntMatrix(numCols, numRows, Arrays.copyOf(matrix, matrix.length), true);
 		return this;
 	}
 

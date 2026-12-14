@@ -28,7 +28,7 @@ import gama.api.ui.IStatusControl;
 import gama.api.ui.IStatusDisplayer;
 import gama.api.ui.IStatusMessage;
 import gama.api.ui.IStatusMessage.StatusType;
-import gama.api.utils.server.GamaServerStatusDisplayer;
+import gama.server.GamaServerStatusDisplayer;
 import gama.ui.shared.utils.WorkbenchHelper;
 import gama.workspace.status.StatusMessageFactory;
 

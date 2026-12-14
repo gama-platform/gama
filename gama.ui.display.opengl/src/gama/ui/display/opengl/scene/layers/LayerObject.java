@@ -700,7 +700,7 @@ public class LayerObject {
 	 */
 	public void addField(final IField fieldValues, final IDrawingAttributes attributes) {
 		isAnimated = isAnimated || attributes.isAnimated();
-		currentList.add(new MeshObject(fieldValues, attributes.snapshot()));
+		currentList.add(new MeshObject(fieldValues, attributes.snapshot(), layer));
 	}
 
 	/**

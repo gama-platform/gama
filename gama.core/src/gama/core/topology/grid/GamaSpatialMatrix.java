@@ -1148,17 +1148,16 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 		while (cpt < this.numCols * this.numRows) {
 			cpt++;
 			for (final IAgent ag : neighb) { currentCells.add(ag.getIndex()); }
-			try (ICollector<IAgent> neighb2 = Collector.getOrderedSet()) {
-				for (final IAgent ag : neighb) {
-					agT = testPlace(scope, source, filter, ag);
-					if (agT != null) return agT;
-					cells.add(ag.getIndex());
-					neighb2.addAll(getNeighborhoods(scope, ag, cells, currentCells));
-				}
-				neighb2.shuffleInPlaceWith(scope.getRandom());
-				for (final IAgent ag : neighb) { currentCells.remove(ag.getIndex()); }
-				neighb = new ArrayList<>(neighb2.items());
+			ICollector<IAgent> neighb2 = Collector.getOrderedSet();
+			for (final IAgent ag : neighb) {
+				agT = testPlace(scope, source, filter, ag);
+				if (agT != null) return agT;
+				cells.add(ag.getIndex());
+				neighb2.addAll(getNeighborhoods(scope, ag, cells, currentCells));
 			}
+			neighb2.shuffleInPlaceWith(scope.getRandom());
+			for (final IAgent ag : neighb) { currentCells.remove(ag.getIndex()); }
+			neighb = new ArrayList<>(neighb2.items());
 		}
 		return null;
 	}
@@ -1542,65 +1541,64 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	public Set<IAgent> getNeighborsPrune(final IScope scope, final IAgent node, final IAgent parent,
 			final boolean[] open) {
 		if (parent == null) return getNeighborhood().getNeighborsIn(scope, node.getIndex(), 1);
-		try (Collector.AsOrderedSet<IAgent> neighbors = Collector.getOrderedSet()) {
-			final int x = getX(node);
-			final int y = getY(node);
+		Collector.AsOrderedSet<IAgent> neighbors = Collector.getOrderedSet();
+		final int x = getX(node);
+		final int y = getY(node);
 
-			int px, py, dx, dy;
+		int px, py, dx, dy;
 
-			px = getX(parent);
-			py = getY(parent);
+		px = getX(parent);
+		py = getY(parent);
 
-			dx = (x - px) / Math.max(Math.abs(x - px), 1);
-			dy = (y - py) / Math.max(Math.abs(y - py), 1);
+		dx = (x - px) / Math.max(Math.abs(x - px), 1);
+		dy = (y - py) / Math.max(Math.abs(y - py), 1);
 
-			if (dx != 0 && dy != 0) {
-				final IAgent nei1 = (IAgent) this.get(scope, x, y + dy);
-				if (nei1 != null && open[nei1.getIndex()]) { neighbors.add(nei1); }
-				final IAgent nei2 = (IAgent) this.get(scope, x + dx, y);
-				if (nei2 != null && open[nei2.getIndex()]) { neighbors.add(nei2); }
-				final IAgent nei3 = (IAgent) this.get(scope, x + dx, y + dy);
-				if (nei3 != null && open[nei3.getIndex()]) { neighbors.add(nei3); }
-				final IAgent neidx = (IAgent) this.get(scope, x - dx, y);
-				if (neidx != null && !open[neidx.getIndex()]) {
-					final IAgent neidiag = (IAgent) this.get(scope, x - dx, y + dy);
-					if (neidiag != null && open[neidiag.getIndex()]) { neighbors.add(neidiag); }
-				}
-				final IAgent neidy = (IAgent) this.get(scope, x, y - dy);
-				if (neidy != null && !open[neidy.getIndex()]) {
-					final IAgent neidiag = (IAgent) this.get(scope, x + dx, y - dy);
-					if (neidiag != null && open[neidiag.getIndex()]) { neighbors.add(neidiag); }
-				}
-
-			} else if (dy == 0) {
-				final IAgent nei = (IAgent) this.get(scope, x + dx, y);
-				if (nei != null && open[nei.getIndex()]) { neighbors.add(nei); }
-				final IAgent neiup = (IAgent) this.get(scope, x, y + 1);
-				if (neiup != null && !open[neiup.getIndex()]) {
-					final IAgent neidiag = (IAgent) this.get(scope, x + dx, y + 1);
-					if (neidiag != null && open[neidiag.getIndex()]) { neighbors.add(neidiag); }
-				}
-				final IAgent neidown = (IAgent) this.get(scope, x, y - 1);
-				if (neidown != null && !open[neidown.getIndex()]) {
-					final IAgent neidiag = (IAgent) this.get(scope, x + dx, y - 1);
-					if (neidiag != null && open[neidiag.getIndex()]) { neighbors.add(neidiag); }
-				}
-			} else {
-				final IAgent nei = (IAgent) this.get(scope, x, y + dy);
-				if (nei != null && open[nei.getIndex()]) { neighbors.add(nei); }
-				final IAgent neiright = (IAgent) this.get(scope, x + 1, y);
-				if (neiright != null && !open[neiright.getIndex()]) {
-					final IAgent neidiag = (IAgent) this.get(scope, x + 1, y + dy);
-					if (neidiag != null && open[neidiag.getIndex()]) { neighbors.add(neidiag); }
-				}
-				final IAgent neileft = (IAgent) this.get(scope, x - 1, y);
-				if (neileft != null && !open[neileft.getIndex()]) {
-					final IAgent neidiag = (IAgent) this.get(scope, x - 1, y + dy);
-					if (neidiag != null && open[neidiag.getIndex()]) { neighbors.add(neidiag); }
-				}
+		if (dx != 0 && dy != 0) {
+			final IAgent nei1 = (IAgent) this.get(scope, x, y + dy);
+			if (nei1 != null && open[nei1.getIndex()]) { neighbors.add(nei1); }
+			final IAgent nei2 = (IAgent) this.get(scope, x + dx, y);
+			if (nei2 != null && open[nei2.getIndex()]) { neighbors.add(nei2); }
+			final IAgent nei3 = (IAgent) this.get(scope, x + dx, y + dy);
+			if (nei3 != null && open[nei3.getIndex()]) { neighbors.add(nei3); }
+			final IAgent neidx = (IAgent) this.get(scope, x - dx, y);
+			if (neidx != null && !open[neidx.getIndex()]) {
+				final IAgent neidiag = (IAgent) this.get(scope, x - dx, y + dy);
+				if (neidiag != null && open[neidiag.getIndex()]) { neighbors.add(neidiag); }
 			}
-			return neighbors.items();
+			final IAgent neidy = (IAgent) this.get(scope, x, y - dy);
+			if (neidy != null && !open[neidy.getIndex()]) {
+				final IAgent neidiag = (IAgent) this.get(scope, x + dx, y - dy);
+				if (neidiag != null && open[neidiag.getIndex()]) { neighbors.add(neidiag); }
+			}
+
+		} else if (dy == 0) {
+			final IAgent nei = (IAgent) this.get(scope, x + dx, y);
+			if (nei != null && open[nei.getIndex()]) { neighbors.add(nei); }
+			final IAgent neiup = (IAgent) this.get(scope, x, y + 1);
+			if (neiup != null && !open[neiup.getIndex()]) {
+				final IAgent neidiag = (IAgent) this.get(scope, x + dx, y + 1);
+				if (neidiag != null && open[neidiag.getIndex()]) { neighbors.add(neidiag); }
+			}
+			final IAgent neidown = (IAgent) this.get(scope, x, y - 1);
+			if (neidown != null && !open[neidown.getIndex()]) {
+				final IAgent neidiag = (IAgent) this.get(scope, x + dx, y - 1);
+				if (neidiag != null && open[neidiag.getIndex()]) { neighbors.add(neidiag); }
+			}
+		} else {
+			final IAgent nei = (IAgent) this.get(scope, x, y + dy);
+			if (nei != null && open[nei.getIndex()]) { neighbors.add(nei); }
+			final IAgent neiright = (IAgent) this.get(scope, x + 1, y);
+			if (neiright != null && !open[neiright.getIndex()]) {
+				final IAgent neidiag = (IAgent) this.get(scope, x + 1, y + dy);
+				if (neidiag != null && open[neidiag.getIndex()]) { neighbors.add(neidiag); }
+			}
+			final IAgent neileft = (IAgent) this.get(scope, x - 1, y);
+			if (neileft != null && !open[neileft.getIndex()]) {
+				final IAgent neidiag = (IAgent) this.get(scope, x - 1, y + dy);
+				if (neidiag != null && open[neidiag.getIndex()]) { neighbors.add(neidiag); }
+			}
 		}
+		return neighbors.items();
 	}
 
 	@Override
@@ -1815,29 +1813,21 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	public Set<IAgent> allAtDistance(final IScope scope, final IShape source, final double dist, final IAgentFilter f) {
 		final double exp = dist * Maths.SQRT2;
 		final IEnvelope env = GamaEnvelopeFactory.of(source.getEnvelope());
-		try {
-			env.expandBy(exp);
-			final Set<IAgent> result = allInEnvelope(scope, source, env, f, false);
-			result.removeIf(each -> source.euclidianDistanceTo(each) >= dist);
-			return result;
-		} finally {
-			env.dispose();
-		}
+		env.expandBy(exp);
+		final Set<IAgent> result = allInEnvelope(scope, source, env, f, false);
+		result.removeIf(each -> source.euclidianDistanceTo(each) >= dist);
+		return result;
 	}
 
 	@Override
 	public IAgent firstAtDistance(final IScope scope, final IShape source, final double dist, final IAgentFilter f) {
 		final double exp = dist * Maths.SQRT2;
 		final IEnvelope env = GamaEnvelopeFactory.of(source.getEnvelope());
-		try {
-			env.expandBy(exp);
-			final Ordering<IShape> ordering = Ordering.natural().onResultOf(input -> source.euclidianDistanceTo(input));
-			final Set<IAgent> shapes = allInEnvelope(scope, source, env, f, false);
-			if (shapes.isEmpty()) return null;
-			return ordering.min(shapes);
-		} finally {
-			env.dispose();
-		}
+		env.expandBy(exp);
+		final Ordering<IShape> ordering = Ordering.natural().onResultOf(input -> source.euclidianDistanceTo(input));
+		final Set<IAgent> shapes = allInEnvelope(scope, source, env, f, false);
+		if (shapes.isEmpty()) return null;
+		return ordering.min(shapes);
 	}
 
 	@Override
@@ -1845,19 +1835,15 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			final IAgentFilter f, final int number, final Collection<IAgent> alreadyChosen) {
 		final double exp = dist * Maths.SQRT2;
 		final IEnvelope env = GamaEnvelopeFactory.of(source.getEnvelope());
-		try {
-			env.expandBy(exp);
-			final Set<IAgent> shapes = allInEnvelope(scope, source, env, f, false);
-			shapes.removeAll(alreadyChosen);
-			if (shapes.size() <= number) return shapes;
-			final boolean gridSpe = f.getSpecies() != null && f.getSpecies().isGrid();
-			final Ordering<IShape> ordering =
-					gridSpe ? Ordering.natural().onResultOf(input -> source.euclidianDistanceTo(input.getLocation()))
-							: Ordering.natural().onResultOf(input -> source.euclidianDistanceTo(input));
-			return ordering.leastOf(shapes, number);
-		} finally {
-			env.dispose();
-		}
+		env.expandBy(exp);
+		final Set<IAgent> shapes = allInEnvelope(scope, source, env, f, false);
+		shapes.removeAll(alreadyChosen);
+		if (shapes.size() <= number) return shapes;
+		final boolean gridSpe = f.getSpecies() != null && f.getSpecies().isGrid();
+		final Ordering<IShape> ordering =
+				gridSpe ? Ordering.natural().onResultOf(input -> source.euclidianDistanceTo(input.getLocation()))
+						: Ordering.natural().onResultOf(input -> source.euclidianDistanceTo(input));
+		return ordering.leastOf(shapes, number);
 	}
 
 	/**
@@ -2121,35 +2107,39 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 
 	@Override
 	public void getValuesInto(final IScope scope, final String varName, final double minValue, final double[] input) {
+		// Bound loops to the grid size so callers may pass a larger reusable scratch buffer.
 		if (IKeyword.GRID_VALUE.equals(varName)) {
-			for (int i = 0; i < input.length; i++) {
+			final int length = Math.min(gridValue.length, input.length);
+			for (int i = 0; i < length; i++) {
 				final double val = gridValue[i];
 				input[i] = val < minValue ? 0 : val;
 			}
 			return;
 		}
 		if (!isHexagon && IKeyword.COLOR.equals(varName)) {
-			for (int i = 0; i < input.length; i++) {
+			final int length = Math.min(supportImagePixels.length, input.length);
+			for (int i = 0; i < length; i++) {
 				final double val = supportImagePixels[i];
 				input[i] = val < minValue ? 0 : val;
 			}
 			return;
 		}
+		final int length = Math.min(matrix.length, input.length);
 		if (IKeyword.GRID_X.equals(varName)) {
-			for (int i = 0; i < input.length; i++) {
+			for (int i = 0; i < length; i++) {
 				final double val = i % numCols;
 				input[i] = val < minValue ? 0 : val;
 			}
 			return;
 		}
 		if (IKeyword.GRID_Y.equals(varName)) {
-			for (int i = 0; i < input.length; i++) {
+			for (int i = 0; i < length; i++) {
 				final double val = i / numCols;
 				input[i] = val < minValue ? 0 : val;
 			}
 			return;
 		}
-		for (int i = 0; i < input.length; i++) {
+		for (int i = 0; i < length; i++) {
 			double val = Cast.asFloat(scope, matrix[i].getAgent().getDirectVarValue(scope, varName));
 			input[i] = val < minValue ? 0 : val;
 		}
@@ -2159,22 +2149,28 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	public void getValuesInto(final IScope scope, final String varName, final double[] input) {
 		switch (varName) {
 			case IKeyword.GRID_VALUE:
-				System.arraycopy(gridValue, 0, input, 0, gridValue.length);
+				System.arraycopy(gridValue, 0, input, 0, Math.min(gridValue.length, input.length));
 				return;
 			case IKeyword.COLOR:
 				if (!isHexagon) {
-					for (int i = 0; i < input.length; i++) { input[i] = supportImagePixels[i]; }
+					final int length = Math.min(supportImagePixels.length, input.length);
+					for (int i = 0; i < length; i++) { input[i] = supportImagePixels[i]; }
 					return;
 				}
 				break;
-			case IKeyword.GRID_X:
-				for (int i = 0; i < input.length; i++) { input[i] = i % numCols; }
+			case IKeyword.GRID_X: {
+				final int length = Math.min(matrix.length, input.length);
+				for (int i = 0; i < length; i++) { input[i] = i % numCols; }
 				return;
-			case IKeyword.GRID_Y:
-				for (int i = 0; i < input.length; i++) { input[i] = i / numCols; }
+			}
+			case IKeyword.GRID_Y: {
+				final int length = Math.min(matrix.length, input.length);
+				for (int i = 0; i < length; i++) { input[i] = i / numCols; }
 				return;
+			}
 		}
-		for (int i = 0; i < input.length; i++) {
+		final int length = Math.min(matrix.length, input.length);
+		for (int i = 0; i < length; i++) {
 			input[i] = Cast.asFloat(scope, matrix[i].getAgent().getDirectVarValue(scope, varName));
 		}
 

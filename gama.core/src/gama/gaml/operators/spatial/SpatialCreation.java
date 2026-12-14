@@ -2609,15 +2609,11 @@ public class SpatialCreation {
 		final IEnvelope bounds = GamaEnvelopeFactory.castToEnvelope(scope, obj);
 		if (bounds == null) throw GamaRuntimeException.error("Cannot determine an envelope from the argument", scope);
 		IEnvelope env = GamaEnvelopeFactory.of(bounds);
-		try {
-			if (env.isNull()) { env = GamaEnvelopeFactory.of(0, 100, 0, 100, 0, 100); }
-			final IShape result = env.toShape();
-			result.setDepth(env.getDepth());
-			result.setGeometricalType(IShape.Type.BOX);
-			return result;
-		} finally {
-			env.dispose();
-		}
+		if (env.isNull()) { env = GamaEnvelopeFactory.of(0, 100, 0, 100, 0, 100); }
+		final IShape result = env.toShape();
+		result.setDepth(env.getDepth());
+		result.setGeometricalType(IShape.Type.BOX);
+		return result;
 	}
 
 	/**
@@ -2653,14 +2649,10 @@ public class SpatialCreation {
 		final IEnvelope bounds = GamaEnvelopeFactory.castToEnvelope(scope, obj);
 		if (bounds == null) throw GamaRuntimeException.error("Cannot determine an envelope from the argument", scope);
 		IEnvelope env = GamaEnvelopeFactory.of(bounds);
-		try {
-			if (env.isNull()) { env = GamaEnvelopeFactory.of(0, 100, 0, 100, 0, 100); }
-			final IShape result = env.toShape();
-			result.setDepth(depth);
-			result.setGeometricalType(IShape.Type.BOX);
-			return result;
-		} finally {
-			env.dispose();
-		}
+		if (env.isNull()) { env = GamaEnvelopeFactory.of(0, 100, 0, 100, 0, 100); }
+		final IShape result = env.toShape();
+		result.setDepth(depth);
+		result.setGeometricalType(IShape.Type.BOX);
+		return result;
 	}
 }

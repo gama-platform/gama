@@ -21,6 +21,7 @@ import gama.annotations.constants.IKeyword;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.types.Cast;
+import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.species.ISpecies;
@@ -103,8 +104,21 @@ public class InternalTopologyFactory implements ITopologyFactory {
 			case IPopulation ip -> ip.getTopology();
 			case ISpecies is -> createFrom(scope, scope.getAgent().getPopulationFor(is), copy);
 			case IShape is -> createFrom(scope, is);
-			case IContainer ic -> createFrom(scope, ic);
-			default -> createFrom(scope, GamaShapeFactory.castToShape(scope, obj, copy), copy);
+			case IContainer ic -> {
+				// Grids have their own topology; a multiple topology needs shapes to derive its environment.
+				if (ic instanceof IGrid) yield createFrom(scope, ic);
+				if (ic.isEmpty(scope)) yield null;
+				final IList<IShape> shapes = GamaListFactory.create(Types.GEOMETRY);
+				for (final Object value : ic.iterable(scope)) {
+					final IShape shape = GamaShapeFactory.castToShape(scope, value, false);
+					if (shape != null) { shapes.add(shape); }
+				}
+				yield shapes.isEmpty() ? null : createFrom(scope, shapes);
+			}
+			default -> {
+				final IShape shape = GamaShapeFactory.castToShape(scope, obj, copy);
+				yield shape == null ? null : createFrom(scope, shape, copy);
+			}
 		};
 	}
 

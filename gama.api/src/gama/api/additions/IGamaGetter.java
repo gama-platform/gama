@@ -87,6 +87,20 @@ public interface IGamaGetter<T> {
 	}
 
 	/**
+	 * Invokes a ternary getter, using the array-based entry point for legacy implementations.
+	 */
+	default T getTernary(final IScope scope, final Object o0, final Object o1, final Object o2) {
+		return get(scope, o0, o1, o2);
+	}
+
+	/**
+	 * Invokes a quaternary getter, using the array-based entry point for legacy implementations.
+	 */
+	default T getQuaternary(final IScope scope, final Object o0, final Object o1, final Object o2, final Object o3) {
+		return get(scope, o0, o1, o2, o3);
+	}
+
+	/**
 	 * A unary operator helper that does not allocate an operand array on direct invocation.
 	 *
 	 * @param <T> the result type
@@ -117,6 +131,40 @@ public interface IGamaGetter<T> {
 		@Override
 		default T get(final IScope scope, final Object... arguments) {
 			return getBinary(scope, arguments[0], arguments[1]);
+		}
+	}
+
+	/**
+	 * A ternary operator helper that does not allocate an operand array on direct invocation.
+	 *
+	 * @param <T> the result type
+	 */
+	@FunctionalInterface
+	interface Ternary<T> extends IGamaGetter<T> {
+
+		@Override
+		T getTernary(IScope scope, Object o0, Object o1, Object o2);
+
+		@Override
+		default T get(final IScope scope, final Object... arguments) {
+			return getTernary(scope, arguments[0], arguments[1], arguments[2]);
+		}
+	}
+
+	/**
+	 * A quaternary operator helper that does not allocate an operand array on direct invocation.
+	 *
+	 * @param <T> the result type
+	 */
+	@FunctionalInterface
+	interface Quaternary<T> extends IGamaGetter<T> {
+
+		@Override
+		T getQuaternary(IScope scope, Object o0, Object o1, Object o2, Object o3);
+
+		@Override
+		default T get(final IScope scope, final Object... arguments) {
+			return getQuaternary(scope, arguments[0], arguments[1], arguments[2], arguments[3]);
 		}
 	}
 

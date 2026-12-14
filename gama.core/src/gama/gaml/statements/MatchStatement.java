@@ -293,15 +293,20 @@ public class MatchStatement extends AbstractStatementSequence {
 	 */
 	class MatchBetween extends MatchExecuter {
 
+		private boolean hasConstantRange;
+		private double constantMin;
+		private double constantMax;
+
 		@Override
 		public boolean matches(final IScope scope, final Object switchValue) throws GamaRuntimeException {
 			if (!(switchValue instanceof Number)) throw GamaRuntimeException
 					.error("Can only match if a number is in an interval. " + switchValue + " is not a number", scope);
+			final double in = ((Number) switchValue).doubleValue();
+			if (hasConstantRange) return in >= constantMin && in <= constantMax;
 			Object val = value.value(scope);
 			if (!(val instanceof IPoint)) { val = GamaPointFactory.castToPoint(scope, val); }
 			final double min = ((IPoint) val).getX();
 			final double max = ((IPoint) val).getY();
-			final double in = ((Number) switchValue).doubleValue();
 			return in >= min && in <= max;
 		}
 
@@ -314,7 +319,11 @@ public class MatchStatement extends AbstractStatementSequence {
 			if (constantValue != null && !(constantValue instanceof IPoint)) {
 				constantValue = Types.POINT.cast(null, constantValue, null, false);
 			}
-
+			if (constantValue instanceof IPoint pt) {
+				constantMin = pt.getX();
+				constantMax = pt.getY();
+				hasConstantRange = true;
+			}
 		}
 	}
 

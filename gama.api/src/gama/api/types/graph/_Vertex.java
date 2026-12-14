@@ -9,6 +9,7 @@
  ********************************************************************************************************/
 package gama.api.types.graph;
 
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -54,11 +55,32 @@ public class _Vertex<E, V> extends GraphObject<IGraph<E, V>, E, V> {
 	/** The set of outgoing edges from this vertex. */
 	Set<E> outEdges = new ArrayUnenforcedSet(1);
 
+	/** Cached union of {@link #inEdges} and {@link #outEdges}, invalidated on edge mutation. */
+	private transient Set<E> cachedAllEdges;
+
 	/** The total count of edges (both incoming and outgoing) connected to this vertex. */
 	int edgesCount = 0;
 
 	/** The index of this vertex (used by some algorithms, -1 if not set). */
 	int index = -1;
+
+	/** The canonical vertex key stored in the owning graph's vertex map. */
+	Object key;
+
+	/**
+	 * Returns the canonical vertex key associated with this internal vertex.
+	 *
+	 * @return the canonical vertex key, or {@code null} if not set
+	 */
+	public Object getKey() { return key; }
+
+	/**
+	 * Sets the canonical vertex key associated with this internal vertex.
+	 *
+	 * @param key
+	 *            the canonical vertex key
+	 */
+	public void setKey(final Object key) { this.key = key; }
 
 	/**
 	 * Creates a new vertex belonging to the specified graph.
@@ -89,6 +111,7 @@ public class _Vertex<E, V> extends GraphObject<IGraph<E, V>, E, V> {
 	public void addOutEdge(final Object e) {
 		outEdges.add((E) e);
 		edgesCount++;
+		cachedAllEdges = null;
 	}
 
 	/**
@@ -104,6 +127,7 @@ public class _Vertex<E, V> extends GraphObject<IGraph<E, V>, E, V> {
 	public void removeInEdge(final Object e) {
 		inEdges.remove(e);
 		edgesCount--;
+		cachedAllEdges = null;
 	}
 
 	/**
@@ -119,6 +143,7 @@ public class _Vertex<E, V> extends GraphObject<IGraph<E, V>, E, V> {
 	public void removeOutEdge(final Object e) {
 		outEdges.remove(e);
 		edgesCount--;
+		cachedAllEdges = null;
 	}
 
 	/**
@@ -134,6 +159,7 @@ public class _Vertex<E, V> extends GraphObject<IGraph<E, V>, E, V> {
 	public void addInEdge(final Object e) {
 		inEdges.add((E) e);
 		edgesCount++;
+		cachedAllEdges = null;
 	}
 
 	/**
@@ -187,9 +213,27 @@ public class _Vertex<E, V> extends GraphObject<IGraph<E, V>, E, V> {
 	 * @return a set containing all edges connected to this vertex
 	 */
 	public Set getEdges() {
-		final Set result = new LinkedHashSet<>(inEdges);
-		result.addAll(outEdges);
-		return result;
+		Set<E> cached = cachedAllEdges;
+		if (cached != null) return cached;
+		// Always return an immutable snapshot rather than a live view of inEdges/outEdges:
+		// callers such as GamaGraph.removeVertex and disposeVertex iterate over edgesOf(v)
+		// while removing edges from the same vertex.
+		if (inEdges.isEmpty() && outEdges.isEmpty()) {
+			cached = Collections.emptySet();
+		} else if (inEdges.isEmpty()) {
+			cached = outEdges.size() == 1 ? Collections.singleton(outEdges.iterator().next())
+					: Collections.unmodifiableSet(new LinkedHashSet<>(outEdges));
+		} else if (outEdges.isEmpty()) {
+			cached = inEdges.size() == 1 ? Collections.singleton(inEdges.iterator().next())
+					: Collections.unmodifiableSet(new LinkedHashSet<>(inEdges));
+		} else {
+			final Set<E> result = new LinkedHashSet<>(inEdges.size() + outEdges.size());
+			result.addAll(inEdges);
+			result.addAll(outEdges);
+			cached = Collections.unmodifiableSet(result);
+		}
+		cachedAllEdges = cached;
+		return cached;
 	}
 
 	/**

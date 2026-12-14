@@ -88,7 +88,7 @@ species people skills: [moving] {
 		} }
 
 	aspect default {
-		// TODO GAMA 2026-06 Correction to the headings -- needs to be verified
+		// TODO GAMA 2026-12 Correction to the headings -- needs to be verified
 		draw rectangle(4,10) rotate: (heading+90) color:( #dodgerblue) depth: 3;
 		draw rectangle(4, 6) rotate: (heading+90) color:( #dodgerblue) depth: 4;
 	} }
@@ -124,7 +124,7 @@ experiment traffic mode: gui autorun: true{
 	font text <- font("Arial", 14, #bold);
 	font title <- font("Arial", 18, #bold);
 	
-	output synchronized: true{
+	output synchronized: false {
 		display carte renderer: opengl axes: false background: rgb(50,50,50) fullscreen: true toolbar: false{
 			
 			 // The one-pixel frame deliberately allows the legend to overflow.

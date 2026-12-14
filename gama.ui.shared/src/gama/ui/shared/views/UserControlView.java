@@ -30,7 +30,6 @@ import gama.api.gaml.statements.IStatement;
 import gama.api.runtime.scope.IScope;
 import gama.api.ui.IGamaView;
 import gama.api.ui.IGui;
-import gama.gaml.architecture.user.UserPanelStatement;
 import gama.gaml.statements.UserCommandStatement;
 import gama.gaml.statements.UserInputStatement;
 import gama.ui.shared.controls.FlatButton;
@@ -56,7 +55,7 @@ public class UserControlView extends GamaViewPart implements IGamaView.User {
 	IScope scope;
 
 	/** The panel. */
-	UserPanelStatement panel;
+	IStatement.UserPanel panel;
 
 	/** The body. */
 	private Composite body;
@@ -66,7 +65,7 @@ public class UserControlView extends GamaViewPart implements IGamaView.User {
 
 	@Override
 	public void initFor(final IScope scope, final IStatement panel) {
-		this.panel = (UserPanelStatement) panel;
+		this.panel = (IStatement.UserPanel) panel;
 		this.scope = scope;
 
 		if (body != null && !body.isDisposed()) {

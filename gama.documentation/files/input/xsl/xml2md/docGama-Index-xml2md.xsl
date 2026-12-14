@@ -12,7 +12,7 @@ xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:wiki="www.google.fr">
 <xsl:variable name="fileOperatorsSZ" select="'OperatorsSZ'" />
 <xsl:variable name="fileStatements" select="'Statements'" />
 <xsl:variable name="fileUnitsConstants" select="'UnitsAndConstants'" />
-<xsl:variable name="fileControl" select="'BuiltInControlArchitectures'" />
+<xsl:variable name="fileControl" select="'BuiltInArchitectures'" />
 <xsl:variable name="fileSpecies" select="'BuiltInSpecies'" />
 <xsl:variable name="fileSkills" select="'BuiltInSkills'" />
 

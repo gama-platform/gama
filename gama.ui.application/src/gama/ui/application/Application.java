@@ -17,10 +17,12 @@ import static org.eclipse.ui.PlatformUI.RETURN_RESTART;
 import static org.eclipse.ui.PlatformUI.getWorkbench;
 import static org.eclipse.ui.internal.util.PrefUtil.getInternalPreferenceStore;
 
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.Platform;
+import org.eclipse.core.runtime.URIUtil;
 import org.eclipse.equinox.app.IApplication;
 import org.eclipse.equinox.app.IApplicationContext;
 import org.eclipse.osgi.service.datalocation.Location;
@@ -39,6 +41,7 @@ import gama.api.runtime.SystemInfo;
 import gama.api.utils.files.BufferingUtils;
 import gama.dev.BANNER_CATEGORY;
 import gama.dev.DEBUG;
+import gama.dev.logging.GamaLogFile;
 import gama.ui.application.workbench.ApplicationWorkbenchAdvisor;
 import gama.workspace.manager.WorkspaceModelsManager;
 
@@ -159,6 +162,7 @@ public class Application implements IApplication {
 
 
 			if (!EXIT_OK.equals(check)) {
+				openLogFile();
 				if (getInternalPreferenceStore().getBoolean(IWorkspaceManager.CLEAR_WORKSPACE)) {
 					setProperty(CLEAR_PERSISTED_STATE, "true");
 					GAMA.getWorkspaceManager().clearWorkspace(false);
@@ -180,6 +184,18 @@ public class Application implements IApplication {
 		}
 		return EXIT_OK;
 
+	}
+
+	/** Opens the GAMA log file (if requested by gama.log.destination) once the workspace is known. */
+	private static void openLogFile() {
+		final Location location = Platform.getInstanceLocation();
+		if (location == null || !location.isSet()) return;
+		try {
+			final var file = URIUtil.toFile(URIUtil.toURI(location.getURL()));
+			if (file != null) { GamaLogFile.open(file.toPath()); }
+		} catch (final URISyntaxException | RuntimeException e) {
+			DEBUG.ERR("Unable to locate the workspace for the GAMA log file", e);
+		}
 	}
 
 	/** Called after workspace selection and before the workbench is created; EXIT_OK cancels startup. */

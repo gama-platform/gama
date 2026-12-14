@@ -10,26 +10,43 @@
  ********************************************************************************************************/
 package gama.ui.experiment.views.inspectors;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
+import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IResource;
+import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.Path;
 import org.eclipse.core.runtime.Status;
+import org.eclipse.jface.dialogs.InputDialog;
+import org.eclipse.jface.dialogs.MessageDialog;
+import org.eclipse.jface.window.Window;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
 
 import gama.api.GAMA;
+import gama.api.gaml.symbols.IParameter;
 import gama.api.kernel.simulation.IExperimentAgent;
 import gama.api.kernel.simulation.ISimulationAgent;
 import gama.api.kernel.simulation.ITopLevelAgent;
 import gama.api.runtime.scope.IScope;
 import gama.api.ui.IGamaView;
 import gama.api.ui.IGui;
+import gama.api.utils.files.FileUtils;
+import gama.api.utils.interfaces.IGamlable;
 import gama.api.utils.prefs.GamaPreferences;
 import gama.core.outputs.MonitorOutput;
 import gama.dev.COUNTER;
@@ -348,11 +365,136 @@ public class ExperimentParametersView extends AttributesEditorsView<String> impl
 		// DEBUG.OUT("Saving " + sim.getName() + " " + sim.getExternalInits());
 	}
 
+	private record PresetParameter(String name, boolean experimentOwned, String value) {}
+
+	private void saveAsExperimentPreset() {
+		if (agent == null || agent.isPlatform() || agent.getExperiment() == null || getEditorsList() == null) return;
+		final IExperimentAgent experiment = agent.getExperiment();
+		final IFile sourceFile = getModelFile(experiment);
+		if (sourceFile == null) {
+			MessageDialog.openError(getParentComposite().getShell(), "Save Parameter Preset",
+					"The model file is not available in the workspace. Open a writable workspace copy before saving a preset.");
+			return;
+		}
+
+		final List<PresetParameter> parameters;
+		try {
+			parameters = collectPresetParameters();
+		} catch (final IllegalArgumentException error) {
+			MessageDialog.openError(getParentComposite().getShell(), "Save Parameter Preset", error.getMessage());
+			return;
+		}
+		if (parameters.isEmpty()) {
+			MessageDialog.openInformation(getParentComposite().getShell(), "Save Parameter Preset",
+					"There are no editable parameters to save.");
+			return;
+		}
+
+		final String parentName = experiment.getSpecies().getName();
+		final Set<String> existingExperiments =
+				new HashSet<>(experiment.getModel().getDescription().getExperimentNames());
+		final String defaultName = defaultPresetName(parentName, existingExperiments);
+		final InputDialog dialog = new InputDialog(getParentComposite().getShell(), "Save Parameter Preset",
+				"Name the new standalone experiment:", defaultName, name -> {
+					final String candidate = name == null ? "" : name.trim();
+					if (candidate.isEmpty()) return "Enter an experiment name.";
+					if (existingExperiments.contains(candidate)) return "An experiment with this name already exists.";
+					final IFile presetFile = sourceFile.getParent().getFile(new Path(presetFileName(candidate)));
+					if (presetFile.exists()) return "A file with this preset name already exists.";
+					return null;
+				});
+		if (dialog.open() != Window.OK) return;
+
+		final String presetName = dialog.getValue().trim();
+		final IFile presetFile = sourceFile.getParent().getFile(new Path(presetFileName(presetName)));
+		final String contents = presetSource(sourceFile, parentName, presetName, parameters);
+		try {
+			presetFile.create(new ByteArrayInputStream(contents.getBytes(StandardCharsets.UTF_8)), IResource.NONE, null);
+			GAMA.getGui().getModelsManager().editModel(presetFile);
+			MessageDialog.openInformation(getParentComposite().getShell(), "Parameter Preset Created",
+					"Created " + presetFile.getName() + " beside the source model. The new experiment inherits "
+							+ parentName + " and is ready to review in the editor.");
+		} catch (final CoreException error) {
+			MessageDialog.openError(getParentComposite().getShell(), "Save Parameter Preset",
+					"Could not create " + presetFile.getFullPath() + ":\n" + error.getMessage());
+		}
+	}
+
+	private static IFile getModelFile(final IExperimentAgent experiment) {
+		final var model = experiment.getModel();
+		if (model == null || model.getURI() == null) return null;
+		IFile file = FileUtils.getWorkspaceFile(model.getURI());
+		if (file == null && model.getURI().isFile()) {
+			file = GAMA.getWorkspaceManager().getRoot().getFileForLocation(new Path(model.getURI().toFileString()));
+		}
+		return file != null && file.exists() ? file : null;
+	}
+
+	private List<PresetParameter> collectPresetParameters() {
+		final Map<String, PresetParameter> result = new HashMap<>();
+		for (final Map<String, IParameterEditor<?>> section : getEditorsList().getSections().values()) {
+			for (final IParameterEditor<?> editor : section.values()) {
+				final IParameter parameter = editor.getParam();
+				if (parameter == null || editor.isDisposed() || !parameter.isEditable(agent.getScope())) continue;
+				final Object value = editor.getCurrentValue();
+				if (!isGamlValue(value)) {
+					throw new IllegalArgumentException("The value of parameter '" + parameter.getName()
+							+ "' cannot be saved as a GAML literal.");
+				}
+				final String key = (parameter.isDefinedInExperiment() ? "experiment:" : "simulation:")
+						+ parameter.getName();
+				result.put(key, new PresetParameter(parameter.getName(), parameter.isDefinedInExperiment(),
+						gama.api.utils.StringUtils.toGaml(value, false)));
+			}
+		}
+		final List<PresetParameter> parameters = new ArrayList<>(result.values());
+		parameters.sort(Comparator.comparing(PresetParameter::experimentOwned).thenComparing(PresetParameter::name));
+		return parameters;
+	}
+
+	private static boolean isGamlValue(final Object value) {
+		return value == null || value instanceof IGamlable || value instanceof String || value instanceof Number
+				|| value instanceof Boolean || value instanceof Collection<?> || value instanceof Map<?, ?>;
+	}
+
+	private static String defaultPresetName(final String parentName, final Set<String> existingExperiments) {
+		final String base = parentName + " parameters";
+		if (!existingExperiments.contains(base)) return base;
+		for (int index = 2;; index++) {
+			final String candidate = base + " " + index;
+			if (!existingExperiments.contains(candidate)) return candidate;
+		}
+	}
+
+	private static String presetFileName(final String name) {
+		final String fileName = name.trim().replaceAll("[^A-Za-z0-9_-]+", "_").replaceAll("_+", "_");
+		return "Parameter preset - " + (fileName.isEmpty() ? "default" : fileName) + ".gaml";
+	}
+
+	private static String presetSource(final IFile sourceFile, final String parentName, final String presetName,
+			final List<PresetParameter> parameters) {
+		final String modelName = "parameter_preset_"
+				+ presetName.trim().replaceAll("[^A-Za-z0-9_]+", "_").replaceAll("_+", "_");
+		final StringBuilder source = new StringBuilder("model ").append(modelName).append("\n\nimport ")
+				.append(gama.api.utils.StringUtils.toGaml(sourceFile.getName(), false)).append("\n\nexperiment ")
+				.append(gama.api.utils.StringUtils.toGaml(presetName, false)).append(" mode: gui parent: ")
+				.append(gama.api.utils.StringUtils.toGaml(parentName, false)).append(" {\n");
+		for (final PresetParameter parameter : parameters) {
+			source.append("\tparameter var: ").append(parameter.name());
+			if (parameter.experimentOwned()) { source.append(" of: experiment"); }
+			source.append(" init: ").append(parameter.value()).append(";\n");
+		}
+		return source.append("}\n").toString();
+	}
+
 	@Override
 	public void createToolItems(final GamaToolbar2 tb) {
 		super.createToolItems(tb);
 		if (GAMA.getExperiment() == null || GAMA.getExperiment().isBatch()) return;
 		GamaToolbarSimple tbs = toolbar.getToolbar(SWT.RIGHT);
+		tbs.button(IGamaIcons.PARAMETER_PRESET, "Save parameter preset",
+				"Create a standalone experiment inheriting the current one with these parameter values",
+				e -> saveAsExperimentPreset());
 		tbs.button("editor/local.menu", "More...", "More options", e -> {
 
 			final GamaMenu menu = new GamaMenu() {

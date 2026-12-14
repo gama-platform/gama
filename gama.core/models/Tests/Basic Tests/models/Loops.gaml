@@ -235,56 +235,136 @@ experiment loop_from_to mode:test{
 		assert sum = (1 + 3 + 5);
 	}
 	
-	// In that case it should loop forever
-	test loop_infinite_loop_negative_step_ints {
-		bool success <- false;
+	test loop_wrong_direction_negative_step_ints {
+		int iterations <- 0;
 		loop i from:1 to: 5 step:-1 {
-			if i < -10 {// arbitrary number just to make sure we have made a few iterations already
-				success <- true;
-				break;
-			}
+			iterations <- iterations + 1;
+			break;
 		}
-		assert success; // as it's infinite loop we should never reach this
+		assert iterations = 0;
 	}
 	
-	// same as the previous one but looping in the other direction
-	test loop_infinite_loop_positive_step_ints {
-		bool success <- false;
-		loop i from:5 to: 1 step:1 {
-			if i > 10 {// arbitrary number just to make sure we have made a few iterations already
-				success <- true;
-				break;
-			}
+	test loop_wrong_direction_positive_step_ints {
+		int iterations <- 0;
+		loop i from:0 to: -1 step:1 {
+			iterations <- iterations + 1;
+			break;
 		}
-		assert success; // as it's infinite loop we should never reach this
+		assert iterations = 0;
 	}
 	
-	// same as the previous one but with floats
-	test loop_infinite_loop_positive_step_floats {
-		bool success <- false;
+	test loop_wrong_direction_positive_step_floats {
+		int iterations <- 0;
 		loop i from:5.0 to: 1.0 step:1.0 {
-			if i > 10 {// arbitrary number just to make sure we have made a few iterations already
-				success <- true;
-				break;
-			}
+			iterations <- iterations + 1;
+			break;
 		}
-
-		assert success; // as it's infinite loop we should never reach this	
+		assert iterations = 0;
 	}
 	
-	
-	// same as the previous one but looping in the other direction
-	test loop_infinite_loop_negative_step_floats {
-		bool success <- false;
+	test loop_wrong_direction_negative_step_floats {
+		int iterations <- 0;
 		loop i from:1.0 to: 5.0 step:-1.0 {
-			if i < -10 {// arbitrary number just to make sure we have made a few iterations already
-				success <- true;
-				break;
-			}
+			iterations <- iterations + 1;
+			break;
 		}
-		assert success; // as it's infinite loop we should never reach this	
+		assert iterations = 0;
 	}
-	
+
+	test loop_wrong_direction_variable_step {
+		int first <- 0;
+		int last <- -1;
+		int increment <- 1;
+		int iterations <- 0;
+		loop i from: first to: last step: increment {
+			iterations <- iterations + 1;
+			break;
+		}
+		assert iterations = 0;
+	}
+
+	test loop_wrong_direction_variable_float_step {
+		float first <- 0.0;
+		float last <- 1.0;
+		float increment <- -0.5;
+		int iterations <- 0;
+		loop i from: first to: last step: increment {
+			iterations <- iterations + 1;
+			break;
+		}
+		assert iterations = 0;
+	}
+
+	test loop_integer_boundary_does_not_wrap {
+		list<int> values <- [];
+		loop i from: 2147483646 to: 2147483647 step: 2 {
+			values << i;
+			if length(values) > 2 { break; }
+		}
+		assert values = [2147483646];
+	}
+
+	test loop_integer_boundary_does_not_wrap_descending {
+		list<int> values <- [];
+		loop i from: -2147483647 to: (-2147483647 - 1) step: -2 {
+			values << i;
+			if length(values) > 2 { break; }
+		}
+		assert values = [-2147483647];
+	}
+
+	test loop_zero_step_repeats_initial_value {
+		int increment <- 0;
+		list<int> values <- [];
+		loop i from: 0 to: -1 step: increment {
+			values << i;
+			increment <- 1;
+			if length(values) = 3 { break; }
+		}
+		assert values = [0, 0, 0];
+	}
+
+	test loop_zero_float_step_repeats_initial_value {
+		list<float> values <- [];
+		loop i from: 0.0 to: 1.0 step: 0.0 {
+			values << i;
+			if length(values) = 3 { break; }
+		}
+		assert values = [0.0, 0.0, 0.0];
+	}
+
+	test loop_equal_bounds_zero_step {
+		int iterations <- 0;
+		loop i from: 1 to: 1 step: 0 {
+			iterations <- iterations + 1;
+			if iterations > 1 { break; }
+		}
+		assert iterations = 1;
+	}
+
+	test loop_equal_float_bounds_zero_step {
+		int iterations <- 0;
+		loop i from: 1.0 to: 1.0 step: 0.0 {
+			iterations <- iterations + 1;
+			if iterations > 1 { break; }
+		}
+		assert iterations = 1;
+	}
+
+	test loop_facets_evaluated_once {
+		int first <- 1;
+		int last <- 3;
+		int increment <- 1;
+		list<int> values <- [];
+		loop i from: first to: last step: increment {
+			values << i;
+			first <- 10;
+			last <- 0;
+			increment <- -1;
+			if length(values) > 3 { break; }
+		}
+		assert values = [1, 2, 3];
+	}
 	
 	// In the case of a floating step, the value of the loop will automatically 
 	// become a float, even if from and to are integers

@@ -68,6 +68,42 @@ public class GamaSpatialGraph extends GamaGraph<IShape, IShape> implements ISpat
 	/** The vertices built. */
 	private final Map<Integer, IShape> verticesBuilt;
 
+	/** Lazy location-to-vertex lookup index invalidated when {@link #vertexVersion} changes. */
+	private Map<IPoint, IShape> vertexLocationIndex;
+
+	/** The {@link #vertexVersion} at which {@link #vertexLocationIndex} was built. */
+	private int vertexLocationIndexVersion = -1;
+
+	/**
+	 * Finds a vertex whose location equals {@code loc} in O(1) amortized time via a lazily built index.
+	 *
+	 * @param loc
+	 *            the query location
+	 * @return the matching vertex, or {@code null} if none matches
+	 */
+	public IShape findVertexAtLocation(final IPoint loc) {
+		if (loc == null || vertexMap.isEmpty()) return null;
+		Map<IPoint, IShape> index = vertexLocationIndex;
+		if (index == null || vertexLocationIndexVersion != vertexVersion) {
+			index = new HashMap<>(vertexMap.size());
+			for (final IShape v : vertexMap.keySet()) {
+				final IPoint vLoc = v.getLocation();
+				if (vLoc != null) { index.putIfAbsent(vLoc, v); }
+			}
+			vertexLocationIndex = index;
+			vertexLocationIndexVersion = vertexVersion;
+		}
+		final IShape candidate = index.get(loc);
+		if (candidate != null) {
+			if (!(candidate instanceof IAgent) || loc.equals(candidate.getLocation())) return candidate;
+			// Agent vertex moved since indexing; fall back to linear scan
+			for (final IShape v : vertexMap.keySet()) {
+				if (loc.equals(v.getLocation())) return v;
+			}
+		}
+		return null;
+	}
+
 	/**
 	 * Instantiates a new gama spatial graph.
 	 *

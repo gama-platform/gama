@@ -6,7 +6,7 @@
 *   pseudo-agent. These preferences control aspects such as console output limits, chart quality, error handling,
 *   display rendering, experiment behavior, and many more. This model prints the current value of every available
 *   preference to the console, serving as a live documentation of the platform configuration. The super-advanced
-*   container-casting, point-tolerance, and object-pooling preferences are hidden from the Preferences dialog and
+*   container-casting and point-tolerance preferences are hidden from the Preferences dialog and
 *   should only be changed directly from GAML by users who understand their global side effects. Assigning them from
 *   GAML updates and persists application-wide GAMA preferences; these are not model-local settings.
 * Tags: system, preferences, configuration, gama, platform, settings

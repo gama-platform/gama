@@ -16,9 +16,8 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.function.Supplier;
 
-import org.eclipse.xtext.nodemodel.util.NodeModelUtils;
-
 import gama.api.exceptions.GamaRuntimeException;
+import gama.api.gaml.GAML;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.serialization.ISerialisedAgent;
@@ -104,10 +103,10 @@ public final class Json implements IJsonConstants, IJson {
 		if (exception instanceof GamaRuntimeException runtime && runtime.getEditorContext() != null) {
 			final var source = runtime.getEditorContext();
 			final var resource = source.eResource();
-			final var node = NodeModelUtils.getNode(source);
-			if (resource != null && resource.getURI() != null && node != null) {
+			final var location = GAML.getSourceLocation(source);
+			if (resource != null && resource.getURI() != null && location.line() > 0) {
 				result.add("source", resource.getURI().toString());
-				result.add("line", node.getStartLine());
+				result.add("line", location.line());
 			}
 		}
 		return result;

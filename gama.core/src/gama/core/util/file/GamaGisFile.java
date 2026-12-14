@@ -223,15 +223,14 @@ public abstract class GamaGisFile extends GamaGeometryFile {
 			final Polygon p = (Polygon) geom.getGeometryN(i);
 			final ICoordinates coords = GamaCoordinateSequenceFactory.pointsOf(p);
 			final LinearRing lr = getGeometryFactory().createLinearRing(coords.toCoordinateArray());
-			try (final Collector.AsList<LinearRing> holes = Collector.getList()) {
-				for (int j = 0; j < p.getNumInteriorRing(); j++) {
-					final LinearRing h = p.getInteriorRingN(j);
-					if (!hasNullElements(h.getCoordinates())) { holes.add(h); }
-				}
-				LinearRing[] stockArr = new LinearRing[holes.size()];
-				stockArr = holes.items().toArray(stockArr);
-				gs[i] = getGeometryFactory().createPolygon(lr, stockArr);
+			final Collector.AsList<LinearRing> holes = Collector.getList();
+			for (int j = 0; j < p.getNumInteriorRing(); j++) {
+				final LinearRing h = p.getInteriorRingN(j);
+				if (!hasNullElements(h.getCoordinates())) { holes.add(h); }
 			}
+			LinearRing[] stockArr = new LinearRing[holes.size()];
+			stockArr = holes.items().toArray(stockArr);
+			gs[i] = getGeometryFactory().createPolygon(lr, stockArr);
 		}
 		return getGeometryFactory().createMultiPolygon(gs);
 	}

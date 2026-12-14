@@ -103,13 +103,13 @@ public class AgentLayer extends AbstractLayer {
 						return g.drawPrimitive(type, size, agent.getLocation(), attributes);
 					}
 				}
-				IShape ag;
+				final IShape ag;
 
 				if (index != null) {
-					final Double defaultSize = GamaPreferences.Displays.CORE_SIZE.getValue();
+					final double defaultSize = GamaPreferences.Displays.CORE_SIZE.getValue();
 					final IPoint point = agent.getLocation();
 
-					ag = switch (SHAPES.get(defaultShape)) {
+					ag = switch (index) {
 						case 1 -> GamaShapeFactory.buildCircle(defaultSize, point);
 						case 2 -> GamaShapeFactory.buildSquare(defaultSize, point);
 						case 3 -> GamaShapeFactory.buildTriangle(defaultSize, point);
@@ -122,7 +122,7 @@ public class AgentLayer extends AbstractLayer {
 					ag = agent.getGeometry();
 				}
 
-				final IShape ag2 = ag.copy(scope);
+				final IShape ag2 = index != null || g.is2D() ? ag : ag.copy(scope);
 				final IDrawingAttributes attributes = new ShapeDrawingAttributes(ag2, agent, color, borderColor);
 				return g.drawShape(ag2.getInnerGeometry(), attributes);
 			} catch (final GamaRuntimeException e) {
@@ -154,37 +154,41 @@ public class AgentLayer extends AbstractLayer {
 	@Override
 	public void privateDraw(final IGraphicsScope scope, final IGraphics g) throws GamaRuntimeException {
 		if (scope == null || scope.interrupted()) return;
-		shapes.clear();
-		AgentLayerStatement def = (AgentLayerStatement) definition;
+		final boolean trackShapes = g.is2D();
+		if (trackShapes) { shapes.clear(); }
+		final AgentLayerStatement def = (AgentLayerStatement) definition;
 		final Object o = def.getAgentsExpr().value(scope);
-		IContainer<?, ? extends IAgent> agents = o instanceof ISpecies is ? is : o instanceof IList il ? il : null;
+		final IContainer<?, ? extends IAgent> agents =
+				o instanceof ISpecies is ? is : o instanceof IList il ? il : null;
 		if (agents == null) return;
 		final String aspectName = def.getAspectName();
+		final IExecutable defAspect = def.getAspect();
+		final IAgent highlighted = scope.getGui().getHighlightedAgent();
 		final PreparationDiagnostics diagnostics = g.getPreparationDiagnostics();
-		StreamEx<? extends IAgent> stream = agents.stream(scope);
-		// if (this.getData().getRefresh()) { stream = stream.parallel(); }
-		stream.nonNull().forEach(a -> {
-			IExecutable aspect = null;
-			if (a == scope.getGui().getHighlightedAgent()) {
+		for (final IAgent a : agents.iterable(scope)) {
+			if (a == null) { continue; }
+			IExecutable aspect;
+			if (a == highlighted) {
 				aspect = a.getSpecies().getAspect("highlighted");
 			} else {
-				aspect = def.getAspect();
+				aspect = defAspect;
 				if (aspect == null) { aspect = a.getSpecies().getAspect(aspectName); }
 			}
 			if (aspect == null) { aspect = DEFAULT_ASPECT; }
 			final long start = diagnostics == null ? 0 : diagnostics.startTimer();
 			final IExecutionResult result = scope.execute(aspect, a, null);
 			if (diagnostics != null) { diagnostics.aspectFinished(start); }
-			final Object r = result.getValue();
-			if (r instanceof Rectangle2D r2d) { shapes.put(a, r2d); }
-		});
+			if (trackShapes && result.getValue() instanceof Rectangle2D r2d) { shapes.put(a, r2d); }
+		}
 	}
 
 	@Override
 	public IList<? extends IAgent> getAgentsForMenu(final IScope scope) {
-		// if (shapes.isEmpty()) { return getAgentsToDisplay(); }
-		// Avoid recalculating the agents
-		return GamaListFactory.wrap(Types.AGENT, shapes.keySet());
+		if (!shapes.isEmpty()) return GamaListFactory.wrap(Types.AGENT, shapes.keySet());
+		final AgentLayerStatement def = (AgentLayerStatement) definition;
+		final Object o = def.getAgentsExpr().value(scope);
+		if (o instanceof IContainer<?, ?> c) return (IList<? extends IAgent>) c.listValue(scope, Types.AGENT, false);
+		return GamaListFactory.create(Types.AGENT);
 	}
 
 	// public Collection<IAgent> getAgentsToDisplay() {
@@ -193,17 +197,16 @@ public class AgentLayer extends AbstractLayer {
 
 	@Override
 	public Set<IAgent> collectAgentsAt(final int x, final int y, final IDisplaySurface g) {
-		try (final Collector.AsOrderedSet<IAgent> selectedAgents = Collector.getOrderedSet()) {
-			final Rectangle2D selection = new Rectangle2D.Double();
-			selection.setFrameFromCenter(x, y, x + IDisplaySurface.SELECTION_SIZE / 2,
-					y + IDisplaySurface.SELECTION_SIZE / 2);
-			shapes.forEachPair((a, b) -> {
-				if (b.intersects(selection)) { selectedAgents.add(a); }
-				return true;
-			});
+		final Collector.AsOrderedSet<IAgent> selectedAgents = Collector.getOrderedSet();
+		final Rectangle2D selection = new Rectangle2D.Double();
+		selection.setFrameFromCenter(x, y, x + IDisplaySurface.SELECTION_SIZE / 2,
+				y + IDisplaySurface.SELECTION_SIZE / 2);
+		shapes.forEachPair((a, b) -> {
+			if (b.intersects(selection)) { selectedAgents.add(a); }
+			return true;
+		});
 
-			return selectedAgents.items();
-		}
+		return selectedAgents.items();
 	}
 
 	@Override

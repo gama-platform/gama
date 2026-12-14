@@ -124,10 +124,9 @@ public class MetaPopulation implements IContainer.ToGet<Integer, IAgent>, IPopul
 	 */
 	@Override
 	public IContainer<?, ? extends IAgent> getAgents(final IScope scope) {
-		try (final Collector.AsList<java.lang.Iterable<? extends IAgent>> result = Collector.getList()) {
-			for (final IPopulationSet p : populationSets) { result.add(p.iterable(scope)); }
-			return GamaListFactory.create(scope, Types.AGENT, Iterables.concat(result.items()));
-		}
+		final Collector.AsList<java.lang.Iterable<? extends IAgent>> result = Collector.getList();
+		for (final IPopulationSet p : populationSets) { result.add(p.iterable(scope)); }
+		return GamaListFactory.create(scope, Types.AGENT, Iterables.concat(result.items()));
 	}
 
 	/**
@@ -354,10 +353,9 @@ public class MetaPopulation implements IContainer.ToGet<Integer, IAgent>, IPopul
 	 */
 	@Override
 	public java.lang.Iterable<? extends IAgent> iterable(final IScope scope) {
-		try (final Collector.AsList<java.lang.Iterable<? extends IAgent>> result = Collector.getList()) {
-			for (final IPopulationSet p : populationSets) { result.add(p.iterable(scope)); }
-			return Iterables.concat(result.items());
-		}
+		final Collector.AsList<java.lang.Iterable<? extends IAgent>> result = Collector.getList();
+		for (final IPopulationSet p : populationSets) { result.add(p.iterable(scope)); }
+		return Iterables.concat(result.items());
 	}
 
 	/**

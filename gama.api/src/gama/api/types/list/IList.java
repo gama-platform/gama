@@ -11,8 +11,10 @@ package gama.api.types.list;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.Cast;
@@ -427,10 +429,13 @@ public interface IList<E>
 	 */
 	@Override
 	default void removeValues(final IScope scope, final IContainer<?, ?> values) {
-		if (values instanceof Collection) {
-			removeAll((Collection) values);
+		final Collection<?> col =
+				values instanceof Collection ? (Collection<?>) values : values.listValue(scope, Types.NO_TYPE, false);
+		if (col.isEmpty() || isEmpty()) return;
+		if (!(col instanceof Set) && size() > 8 && col.size() > 8) {
+			removeAll(new HashSet<>(col));
 		} else {
-			removeAll(values.listValue(scope, Types.NO_TYPE, false));
+			removeAll(col);
 		}
 	}
 

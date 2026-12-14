@@ -122,6 +122,22 @@ public interface IModelDescription extends ISpeciesDescription {
 	void setMicroAlias(String aliasName);
 
 	/**
+	 * Returns the path of the file imported under the alias of this micro-model. Note that {@link #getModelFilePath()}
+	 * returns the path of the importing model.
+	 *
+	 * @return the path of the imported file, or null if this description is not a micro-model
+	 */
+	String getMicroModelFilePath();
+
+	/**
+	 * Sets the path of the file imported under the alias of this micro-model.
+	 *
+	 * @param path
+	 *            the path of the imported file
+	 */
+	void setMicroModelFilePath(String path);
+
+	/**
 	 * Validate.
 	 *
 	 * @return the i model description

@@ -27,6 +27,7 @@ import gama.api.annotations.validator;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.compilation.descriptions.IDescriptionValidator;
 import gama.api.compilation.descriptions.IStatementDescription;
+import gama.api.compilation.descriptions.ISpeciesDescription;
 import gama.api.compilation.descriptions.ITypeDescription;
 import gama.api.constants.IGamlIssue;
 import gama.api.exceptions.GamaRuntimeException;
@@ -40,9 +41,9 @@ import gama.api.gaml.types.IType;
 import gama.api.runtime.IExecutable;
 import gama.api.runtime.scope.IScope;
 import gama.api.ui.IOutput;
+import gama.api.ui.layers.ILayer;
 import gama.core.outputs.layers.AgentLayerStatement.AgentLayerValidator;
 import gama.gaml.statements.AspectStatement;
-import gaml.compiler.descriptions.SpeciesDescription;
 
 /**
  * Written by drogoul Modified on 9 nov. 2009
@@ -176,7 +177,7 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 			IExpressionDescription ed = description.getFacet(VALUE);
 			if (ed == null || ed.getExpression() == null) return;
 			ITypeDescription target = ed.getExpression().getGamlType().getContentType().getSpecies();
-			if (!(target instanceof SpeciesDescription sd)) // Already caught by the type checking
+			if (!(target instanceof ISpeciesDescription sd)) // Already caught by the type checking
 				return;
 			ed = description.getFacet(ASPECT);
 			if (ed != null) {
@@ -235,6 +236,11 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 	@Override
 	public LayerType getType(final IOutput o) {
 		return LayerType.AGENTS;
+	}
+
+	@Override
+	public ILayer createLayer(final IOutput.Display output) {
+		return new AgentLayer(this);
 	}
 
 	/**

@@ -25,6 +25,7 @@ import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.IType;
 import gama.api.runtime.scope.IScope;
 import gama.api.ui.IOutput;
+import gama.api.ui.layers.ILayer;
 import gama.api.annotations.validator;
 
 /**
@@ -197,6 +198,11 @@ public class MeshLayerStatement extends AbstractLayerStatement {
 	@Override
 	public LayerType getType(final IOutput out) {
 		return LayerType.MESH;
+	}
+
+	@Override
+	public ILayer createLayer(final IOutput.Display output) {
+		return new MeshLayer(this);
 	}
 
 	@Override

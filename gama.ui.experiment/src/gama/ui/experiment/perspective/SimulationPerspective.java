@@ -17,6 +17,7 @@ import org.eclipse.ui.IPlaceholderFolderLayout;
 
 import gama.api.ui.IGui;
 import gama.dev.FLAGS;
+import gama.ui.application.workbench.PerspectiveHelper;
 
 /**
  * The Class SimulationPerspective.
@@ -46,7 +47,11 @@ public class SimulationPerspective implements IPerspectiveFactory {
 
 		consoleFolder.addView(IGui.CONSOLE_VIEW_ID);
 		consoleFolder.addView(IGui.INTERACTIVE_CONSOLE_VIEW_ID);
-		consoleFolder.addPlaceholder(IGui.SERVER_CONSOLE_VIEW_ID);
+		if (FLAGS.EXPORTED_RUNNER || !PerspectiveHelper.showServerConsoleInSimulation()) {
+			consoleFolder.addPlaceholder(IGui.SERVER_CONSOLE_VIEW_ID);
+		} else {
+			consoleFolder.addView(IGui.SERVER_CONSOLE_VIEW_ID);
+		}
 
 		final IPlaceholderFolderLayout displays =
 				layout.createPlaceholderFolder("displays", IPageLayout.TOP, 0.7f, editor);

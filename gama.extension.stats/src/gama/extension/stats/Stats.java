@@ -894,23 +894,22 @@ public class Stats {
 		}
 		final List<Cluster<DoublePoint>> clusters = dbscan.cluster(instances);
 
-		try (final Collector.AsList results = Collector.getList()) {
-			for (final Cluster<DoublePoint> cl : clusters) {
-				final IList clG = GamaListFactory.create();
-				for (final DoublePoint pt : cl.getPoints()) {
-					final Integer id = ((Instance) pt).getId();
-					clG.addValue(scope, id);
-					remainingData.remove(id);
-				}
-				results.add(clG);
+		final Collector.AsList results = Collector.getList();
+		for (final Cluster<DoublePoint> cl : clusters) {
+			final IList clG = GamaListFactory.create();
+			for (final DoublePoint pt : cl.getPoints()) {
+				final Integer id = ((Instance) pt).getId();
+				clG.addValue(scope, id);
+				remainingData.remove(id);
 			}
-			for (final Integer id : remainingData) {
-				final IList clG = GamaListFactory.create();
-				clG.add(id);
-				results.add(clG);
-			}
-			return results.items();
+			results.add(clG);
 		}
+		for (final Integer id : remainingData) {
+			final IList clG = GamaListFactory.create();
+			clG.add(id);
+			results.add(clG);
+		}
+		return results.items();
 	}
 
 	/**
@@ -1683,14 +1682,13 @@ public class Stats {
 		} catch (final MathIllegalArgumentException | MathIllegalStateException e) {
 			throw GamaRuntimeException.error("kmeans: " + e.getMessage(), scope);
 		}
-		try (final Collector.AsList results = Collector.getList()) {
-			for (final Cluster<DoublePoint> cl : clusters) {
-				final IList clG = GamaListFactory.create();
-				for (final DoublePoint pt : cl.getPoints()) { clG.addValue(scope, ((Instance) pt).getId()); }
-				results.add(clG);
-			}
-			return results.items();
+		final Collector.AsList results = Collector.getList();
+		for (final Cluster<DoublePoint> cl : clusters) {
+			final IList clG = GamaListFactory.create();
+			for (final DoublePoint pt : cl.getPoints()) { clG.addValue(scope, ((Instance) pt).getId()); }
+			results.add(clG);
 		}
+		return results.items();
 	}
 
 	/**

@@ -63,7 +63,7 @@ public class GamaLogger extends LegacyAbstractLogger {
 	protected void handleNormalizedLoggingCall(final Level level, final Marker marker, final String messagePattern,
 			final Object[] arguments, final Throwable throwable) {
 		DEBUG.BANNER(BANNER_CATEGORY.SLF4J, basicArrayFormat(messagePattern, arguments), "issued by", getName());
-		if (throwable != null) { throwable.printStackTrace(); }
+		if (throwable != null) { throwable.printStackTrace(GamaLogFile.err()); }
 	}
 
 	@Override

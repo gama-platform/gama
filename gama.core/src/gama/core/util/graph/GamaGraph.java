@@ -120,6 +120,9 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 
 	private transient Set<V> verticesView;
 
+	/** Monotonic counter incremented whenever vertices are added to or removed from {@link #vertexMap}. */
+	protected int vertexVersion;
+
 	private final class VertexSet extends AbstractSet<V> {
 		@Override
 		public int size() { return vertexMap.size(); }
@@ -152,6 +155,7 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 					if (!canRemove) throw new IllegalStateException();
 					for (final Object edge : edgesOf(current)) { removeEdge(edge); }
 					vertices.remove();
+					vertexVersion++;
 					canRemove = false;
 					getPathComputer().incVersion();
 					dispatchEvent(graphScope,
@@ -908,7 +912,7 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 		// we set the vertex species with the species of the added agent
 		if (v instanceof IAgent agentVertex) {
 			// if it's different than the previous species we switch it to null
-			if (!getVertices().isEmpty() && agentVertex.getSpecies() != vertexSpecies) {
+			if (!vertexMap.isEmpty() && agentVertex.getSpecies() != vertexSpecies) {
 				vertexSpecies = null;
 			} else {
 				vertexSpecies = agentVertex.getSpecies();
@@ -928,9 +932,11 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 			throw e;
 		}
 		// if ( vertex == null ) { return false; }
+		vertex.setKey(v);
 		vertexMap.put((V) v, vertex);
-		getPathComputer().incVersion();
-		dispatchEvent(graphScope, new GraphEvent(graphScope, this, null, v, GraphEventType.VERTEX_ADDED));
+		vertexVersion++;
+		if (pathComputer != null) { pathComputer.incVersion(); }
+		if (hasListeners) { dispatchEvent(graphScope, new GraphEvent(graphScope, this, null, v, GraphEventType.VERTEX_ADDED)); }
 		return true;
 
 	}
@@ -992,47 +998,53 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 	@Override
 	public Set getAllEdges(final Object v1, final Object v2) {
 		final Set s = new LinkedHashSet();
-		if (!containsVertex(v1) || !containsVertex(v2)) return s;
-		s.addAll(getVertex(v1).edgesTo(v2));
-		if (!directed) { s.addAll(getVertex(v2).edgesTo(v1)); }
+		final _Vertex<V, E> vert1 = getVertex(v1);
+		final _Vertex<V, E> vert2 = getVertex(v2);
+		if (vert1 == null || vert2 == null) return s;
+		s.addAll(vert1.edgesTo(v2));
+		if (!directed) { s.addAll(vert2.edgesTo(v1)); }
 		return s;
 	}
 
 	@Override
 	public Object getEdge(final Object v1, final Object v2) {
-		if (!containsVertex(v1) || !containsVertex(v2)) return null;
-		final Object o = getVertex(v1).edgeTo(v2);
-		return o == null && !directed ? getVertex(v2).edgeTo(v1) : o;
+		final _Vertex<V, E> vert1 = getVertex(v1);
+		final _Vertex<V, E> vert2 = getVertex(v2);
+		if (vert1 == null || vert2 == null) return null;
+		final Object o = vert1.edgeTo(v2);
+		return o == null && !directed ? vert2.edgeTo(v1) : o;
 	}
 
 	@Override
 	public Object getEdgeSource(final Object e) {
-		if (!containsEdge(e)) return null;
-		return getEdge(e).getSource();
+		final _Edge<V, E> edge = getEdge(e);
+		return edge == null ? null : edge.getSource();
 	}
 
 	@Override
 	public Object getEdgeTarget(final Object e) {
-		if (!containsEdge(e)) return null;
-		return getEdge(e).getTarget();
+		final _Edge<V, E> edge = getEdge(e);
+		return edge == null ? null : edge.getTarget();
 	}
 
 	@Override
 	public double getEdgeWeight(final Object e) {
-		if (!containsEdge(e)) return Graph.DEFAULT_EDGE_WEIGHT;
-		return getEdge(e).getWeight();
+		final _Edge<V, E> edge = getEdge(e);
+		return edge == null ? Graph.DEFAULT_EDGE_WEIGHT : edge.getWeight();
 	}
 
 	@Override
 	public double getVertexWeight(final Object v) {
-		if (!containsVertex(v)) return DEFAULT_VERTEX_WEIGHT;
-		return getVertex(v).getWeight();
+		final _Vertex<V, E> vert = getVertex(v);
+		return vert == null ? DEFAULT_VERTEX_WEIGHT : vert.getWeight();
 	}
 
 	@Override
 	public Double getWeightOf(final Object v) {
-		if (containsVertex(v)) return getVertexWeight(v);
-		if (containsEdge(v)) return getEdgeWeight(v);
+		final _Vertex<V, E> vert = getVertex(v);
+		if (vert != null) return vert.getWeight();
+		final _Edge<V, E> edge = getEdge(v);
+		if (edge != null) return edge.getWeight();
 		return null;
 	}
 
@@ -1044,17 +1056,23 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 
 	@Override
 	public int inDegreeOf(final Object vertex) {
-		return incomingEdgesOf(vertex).size();
+		final _Vertex<V, E> v = getVertex(vertex);
+		if (v == null) return 0;
+		return isDirected() ? v.getInEdges().size() : v.getEdges().size();
 	}
 
 	@Override
 	public int outDegreeOf(final Object vertex) {
-		return outgoingEdgesOf(vertex).size();
+		final _Vertex<V, E> v = getVertex(vertex);
+		if (v == null) return 0;
+		return isDirected() ? v.getOutEdges().size() : v.getEdges().size();
 	}
 
 	@Override
 	public int degreeOf(final Object v) {
-		return isDirected() ? inDegreeOf(v) + outDegreeOf(v) : inDegreeOf(v);
+		final _Vertex<V, E> vert = getVertex(v);
+		if (vert == null) return 0;
+		return isDirected() ? vert.getInEdges().size() + vert.getOutEdges().size() : vert.getEdges().size();
 	}
 
 	@Override
@@ -1130,6 +1148,7 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 		for (final Object e : edges) { removeEdge(e); }
 
 		vertexMap.remove(v);
+		vertexVersion++;
 		dispatchEvent(graphScope, new GraphEvent(graphScope, this, null, v, GraphEventType.VERTEX_REMOVED));
 		return true;
 	}
@@ -1256,18 +1275,22 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 
 	@Override
 	public E firstValue(final IScope scope) {
-		return listValue(scope, Types.NO_TYPE, false).firstValue(scope);
+		if (edgeMap.isEmpty()) return null;
+		return edgeMap instanceof java.util.SequencedMap<E, _Edge<V, E>> sm ? sm.sequencedKeySet().getFirst()
+				: edgeMap.keySet().iterator().next();
 	}
 
 	@Override
 	public E lastValue(final IScope scope) {
 		// Solution d�bile. On devrait conserver le dernier entr�.
-		return listValue(scope, Types.NO_TYPE, false).lastValue(scope);
+		if (edgeMap.isEmpty()) return null;
+		if (edgeMap instanceof java.util.SequencedMap<E, _Edge<V, E>> sm) return sm.sequencedKeySet().getLast();
+		return com.google.common.collect.Iterables.getLast(edgeMap.keySet(), null);
 	}
 
 	@Override
 	public int length(final IScope scope) {
-		return listValue(scope, Types.NO_TYPE, false).length(scope);
+		return edgeMap.size();
 	}
 
 	@Override
@@ -1393,10 +1416,16 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 		return array[i];
 	}
 
+	/** Fast flag avoiding GraphEvent allocation and synchronization when no listeners are registered. */
+	private volatile boolean hasListeners;
+
 	@Override
 	public void addListener(final IGraphEventListener listener) {
 		synchronized (listeners) {
-			if (!listeners.contains(listener)) { listeners.add(listener); }
+			if (!listeners.contains(listener)) {
+				listeners.add(listener);
+				hasListeners = true;
+			}
 		}
 
 	}
@@ -1405,11 +1434,13 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 	public void removeListener(final IGraphEventListener listener) {
 		synchronized (listeners) {
 			listeners.remove(listener);
+			hasListeners = !listeners.isEmpty();
 		}
 	}
 
 	@Override
 	public void dispatchEvent(final IScope scope, final GraphEvent event) {
+		if (!hasListeners) return;
 		synchronized (listeners) {
 			if (listeners.isEmpty()) return;
 			for (final IGraphEventListener l : listeners) { l.receiveEvent(scope, event); }
@@ -1418,7 +1449,7 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 
 	@Override
 	public java.lang.Iterable<E> iterable(final IScope scope) {
-		return listValue(scope, Types.NO_TYPE, false);
+		return edgeSet();
 	}
 
 	@Override
@@ -1521,14 +1552,13 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 	 */
 	@Override
 	public IContainer<?, GraphObjectToAdd> buildValues(final IScope scope, final IContainer objects) {
-		try (final Collector.AsList list = Collector.getList()) {
-			if (!(objects instanceof gama.core.util.graph.NodesToAdd)) {
-				for (final Object o : objects.iterable(scope)) { list.add(buildValue(scope, o)); }
-			} else {
-				for (final Object o : objects.iterable(scope)) { list.add(buildValue(scope, new NodeToAdd(o, 0d))); }
-			}
-			return list.items();
+		final Collector.AsList list = Collector.getList();
+		if (!(objects instanceof gama.core.util.graph.NodesToAdd)) {
+			for (final Object o : objects.iterable(scope)) { list.add(buildValue(scope, o)); }
+		} else {
+			for (final Object o : objects.iterable(scope)) { list.add(buildValue(scope, new NodeToAdd(o, 0d))); }
 		}
+		return list.items();
 	}
 
 	/**
@@ -1558,18 +1588,22 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 	 */
 	@Override
 	public IMatrix toMatrix(final IScope scope) {
-		final int nbVertices = this.getVertices().size();
+		final int nbVertices = vertexMap.size();
 		if (nbVertices == 0) return null;
+		final Map<V, Integer> vertexIndex = new java.util.HashMap<>(nbVertices);
+		int idx = 0;
+		for (final V v : vertexMap.keySet()) { vertexIndex.put(v, idx++); }
 		final IMatrix mat = GamaMatrixFactory.createFloatMatrix(nbVertices, nbVertices);
 		mat.setAllValues(scope, Double.POSITIVE_INFINITY);
-		for (int i = 0; i < nbVertices; i++) {
-			for (int j = 0; j < nbVertices; j++) {
-				if (i == j) {
-					mat.set(scope, i, j, 0);
-				} else {
-					final Object edge = getEdge(getVertices().get(i), getVertices().get(j));
-					if (edge != null) { mat.set(scope, i, j, getWeightOf(edge)); }
-				}
+		for (int i = 0; i < nbVertices; i++) { mat.set(scope, i, i, 0); }
+		for (final Map.Entry<E, _Edge<V, E>> entry : edgeMap.entrySet()) {
+			final _Edge<V, E> edge = entry.getValue();
+			final Integer i = vertexIndex.get(edge.getSource());
+			final Integer j = vertexIndex.get(edge.getTarget());
+			if (i != null && j != null && !i.equals(j)) {
+				final double w = edge.getWeight();
+				mat.set(scope, i, j, w);
+				if (!directed) { mat.set(scope, j, i, w); }
 			}
 		}
 		return mat;

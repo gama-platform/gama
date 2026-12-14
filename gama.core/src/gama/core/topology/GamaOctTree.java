@@ -206,11 +206,7 @@ public class GamaOctTree implements ISpatialIndex {
 			return source.getLocation().euclidianDistanceTo(target.getLocation());
 		}
 		final IEnvelope se = source.getEnvelope();
-		try {
-			return distance3D(source, target, se);
-		} finally {
-			if (se != null) { se.dispose(); }
-		}
+		return distance3D(source, target, se);
 	}
 
 	private static double distance3D(final IShape source, final IShape target, final IEnvelope sourceEnvelope) {
@@ -218,11 +214,7 @@ public class GamaOctTree implements ISpatialIndex {
 			return source.getLocation().euclidianDistanceTo(target.getLocation());
 		}
 		final IEnvelope te = target.getEnvelope();
-		try {
-			return sourceEnvelope == null || te == null ? Double.MAX_VALUE : sourceEnvelope.distance(te);
-		} finally {
-			if (te != null && te != sourceEnvelope) { te.dispose(); }
-		}
+		return sourceEnvelope == null || te == null ? Double.MAX_VALUE : sourceEnvelope.distance(te);
 	}
 
 	// -------------------------------------------------------------------------
@@ -444,9 +436,7 @@ public class GamaOctTree implements ISpatialIndex {
 	 */
 	@Override
 	public void dispose() {
-		final Set<IIntersectable> removed = Collections.newSetFromMap(new IdentityHashMap<>());
-		root.dispose(removed);
-		removed.forEach(IIntersectable::dispose);
+		root.dispose();
 	}
 
 	/**
@@ -609,10 +599,7 @@ public class GamaOctTree implements ISpatialIndex {
 	public void update(final IEnvelope previous, final IAgent agent) {
 		if (previous != null && !previous.isNull() && previous.getWidth() == 0 && previous.getHeight() == 0
 				&& previous.getDepth() == 0 && agent.isPoint()
-				&& root.updatePoint(previous, agent.getLocation(), agent)) {
-			previous.dispose();
-			return;
-		}
+				&& root.updatePoint(previous, agent.getLocation(), agent)) return;
 		ISpatialIndex.super.update(previous, agent);
 	}
 
@@ -622,7 +609,7 @@ public class GamaOctTree implements ISpatialIndex {
 	 * <p>
 	 * The previous envelope is needed because the agent's current envelope may already have changed
 	 * (e.g. after a move). If {@code previous} is {@code null}, the agent's current envelope is used
-	 * as a fallback. The envelope is disposed after the removal.
+	 * as a fallback.
 	 * </p>
 	 *
 	 * @param previous
@@ -635,16 +622,10 @@ public class GamaOctTree implements ISpatialIndex {
 		final IEnvelope current = previous == null ? agent.getEnvelope() : previous;
 		if (current == null) return;
 		if (current.getArea() == 0.0) {
-			final IIntersectable removed = root.remove(current.center(), agent);
-			if (removed != null && removed != current) { removed.dispose(); }
-			current.dispose();
+			root.remove(current.center(), agent);
 			return;
 		}
-		final Set<IIntersectable> removed = Collections.newSetFromMap(new IdentityHashMap<>());
-		root.remove(current, agent, removed);
-		// Leaves can share a key: release it only after every reference has been removed.
-		removed.add(current);
-		removed.forEach(IIntersectable::dispose);
+		root.remove(current, agent);
 	}
 
 	// -------------------------------------------------------------------------
@@ -677,13 +658,12 @@ public class GamaOctTree implements ISpatialIndex {
 
 	private Collection<IAgent> findIntersects(final IScope scope, final IShape source, final IEnvelope r,
 			final IAgentFilter filter, final boolean shuffle) {
-		try (final ICollector<IAgent> list = Collector.getOrderedSet()) {
-			root.findIntersects(r, list);
-			if (list.isEmpty()) return GamaListFactory.create();
-			filter.filter(scope, source, list);
-			if (shuffle) { list.shuffleInPlaceWith(scope.getRandom()); }
-			return list.items();
-		}
+		final ICollector<IAgent> list = Collector.getOrderedSet();
+		root.findIntersects(r, list);
+		if (list.isEmpty()) return GamaListFactory.create();
+		filter.filter(scope, source, list);
+		if (shuffle) { list.shuffleInPlaceWith(scope.getRandom()); }
+		return list.items();
 	}
 
 	// -------------------------------------------------------------------------
@@ -731,14 +711,10 @@ public class GamaOctTree implements ISpatialIndex {
 	public Collection<IAgent> allAtDistance(final IScope scope, final IShape source, final double dist,
 			final IAgentFilter f) {
 		final IEnvelope env = buildSearchEnvelope(source, dist);
-		try {
-			final Collection<IAgent> result = findIntersects(scope, source, env, f);
-			if (result.isEmpty()) return GamaListFactory.create();
-			result.removeIf(each -> distance3D(source, each) > dist);
-			return result;
-		} finally {
-			env.dispose();
-		}
+		final Collection<IAgent> result = findIntersects(scope, source, env, f);
+		if (result.isEmpty()) return GamaListFactory.create();
+		result.removeIf(each -> distance3D(source, each) > dist);
+		return result;
 	}
 
 	/**
@@ -770,16 +746,12 @@ public class GamaOctTree implements ISpatialIndex {
 	public Collection<IAgent> firstAtDistance(final IScope scope, final IShape source, final double dist,
 			final IAgentFilter f, final int number, final Collection<IAgent> alreadyChosen) {
 		final IEnvelope env = buildSearchEnvelope(source, dist);
-		try {
-			final Collection<IAgent> in_cube = findIntersects(scope, source, env, f);
-			in_cube.removeAll(alreadyChosen);
-			if (in_cube.isEmpty()) return GamaListFactory.create();
-			if (in_cube.size() <= number) return in_cube;
-			final Ordering<IShape> ordering = Ordering.natural().onResultOf(input -> distance3D(source, input));
-			return ordering.leastOf(in_cube, number);
-		} finally {
-			env.dispose();
-		}
+		final Collection<IAgent> in_cube = findIntersects(scope, source, env, f);
+		in_cube.removeAll(alreadyChosen);
+		if (in_cube.isEmpty()) return GamaListFactory.create();
+		if (in_cube.size() <= number) return in_cube;
+		final Ordering<IShape> ordering = Ordering.natural().onResultOf(input -> distance3D(source, input));
+		return ordering.leastOf(in_cube, number);
 	}
 
 	/**
@@ -809,47 +781,43 @@ public class GamaOctTree implements ISpatialIndex {
 	public IAgent firstAtDistance(final IScope scope, final IShape source, final double dist, final IAgentFilter f) {
 		if (!(dist > 0)) return null;
 		final IEnvelope env = source.getEnvelope();
-		try {
-			final PriorityQueue<NodeCandidate> pending = new PriorityQueue<>();
-			final Set<IAgent> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-			final List<IAgent> nearest = new ArrayList<>();
-			final List<IAgent> candidates = new ArrayList<>();
-			enqueue(pending, env, root, dist);
-			double best = dist;
-			while (!pending.isEmpty()) {
-				final NodeCandidate next = pending.poll();
-				if (next.distance() > best) break;
-				final OctNode node = next.node();
-				if (node.nwf != null) {
-					enqueue(pending, env, node.nwf, best);
-					enqueue(pending, env, node.nef, best);
-					enqueue(pending, env, node.swf, best);
-					enqueue(pending, env, node.sef, best);
-					enqueue(pending, env, node.nwb, best);
-					enqueue(pending, env, node.neb, best);
-					enqueue(pending, env, node.swb, best);
-					enqueue(pending, env, node.seb, best);
-					continue;
-				}
-				candidates.clear();
-				node.objects.forEach((agent, key) -> {
-					if (key != null && visited.add(agent)) { candidates.add(agent); }
-				});
-				if (f != null) { f.filter(scope, source, candidates); }
-				for (final IAgent agent : candidates) {
-					final double distance = distance3D(source, agent, env);
-					if (distance < best) {
-						best = distance;
-						nearest.clear();
-					}
-					if (distance == best && distance < dist) { nearest.add(agent); }
-				}
+		final PriorityQueue<NodeCandidate> pending = new PriorityQueue<>();
+		final Set<IAgent> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+		final List<IAgent> nearest = new ArrayList<>();
+		final List<IAgent> candidates = new ArrayList<>();
+		enqueue(pending, env, root, dist);
+		double best = dist;
+		while (!pending.isEmpty()) {
+			final NodeCandidate next = pending.poll();
+			if (next.distance() > best) break;
+			final OctNode node = next.node();
+			if (node.nwf != null) {
+				enqueue(pending, env, node.nwf, best);
+				enqueue(pending, env, node.nef, best);
+				enqueue(pending, env, node.swf, best);
+				enqueue(pending, env, node.sef, best);
+				enqueue(pending, env, node.nwb, best);
+				enqueue(pending, env, node.neb, best);
+				enqueue(pending, env, node.swb, best);
+				enqueue(pending, env, node.seb, best);
+				continue;
 			}
-			if (nearest.isEmpty()) return null;
-			return nearest.get(nearest.size() == 1 ? 0 : scope.getRandom().between(0, nearest.size() - 1));
-		} finally {
-			env.dispose();
+			candidates.clear();
+			node.objects.forEach((agent, key) -> {
+				if (key != null && visited.add(agent)) { candidates.add(agent); }
+			});
+			if (f != null) { f.filter(scope, source, candidates); }
+			for (final IAgent agent : candidates) {
+				final double distance = distance3D(source, agent, env);
+				if (distance < best) {
+					best = distance;
+					nearest.clear();
+				}
+				if (distance == best && distance < dist) { nearest.add(agent); }
+			}
 		}
+		if (nearest.isEmpty()) return null;
+		return nearest.get(nearest.size() == 1 ? 0 : scope.getRandom().between(0, nearest.size() - 1));
 	}
 
 	@Override
@@ -1023,20 +991,19 @@ public class GamaOctTree implements ISpatialIndex {
 		// ------------------------------------------------------------------
 
 		/**
-		 * Recursively clears this node and its children, collecting shared spatial keys for disposal after traversal.
+		 * Recursively clears this node and its children.
 		 */
-		public void dispose(final Set<IIntersectable> removed) {
-			objects.forEach((a, e) -> { if (e != null) { removed.add(e); } });
+		public void dispose() {
 			objects.clear();
 			if (nwf != null) {
-				nwf.dispose(removed); nwf = null;
-				nef.dispose(removed); nef = null;
-				swf.dispose(removed); swf = null;
-				sef.dispose(removed); sef = null;
-				nwb.dispose(removed); nwb = null;
-				neb.dispose(removed); neb = null;
-				swb.dispose(removed); swb = null;
-				seb.dispose(removed); seb = null;
+				nwf.dispose(); nwf = null;
+				nef.dispose(); nef = null;
+				swf.dispose(); swf = null;
+				sef.dispose(); sef = null;
+				nwb.dispose(); nwb = null;
+				neb.dispose(); neb = null;
+				swb.dispose(); swb = null;
+				seb.dispose(); seb = null;
 			}
 		}
 
@@ -1121,8 +1088,12 @@ public class GamaOctTree implements ISpatialIndex {
 		 * @param a
 		 *            the agent to remove
 		 */
-		private IIntersectable remove(final IPoint p, final IShape a) {
-			return nwf == null ? objects.remove(a) : getNode(p).remove(p, a);
+		private void remove(final IPoint p, final IShape a) {
+			if (nwf == null) {
+				objects.remove(a);
+			} else {
+				getNode(p).remove(p, a);
+			}
 		}
 
 		private boolean updatePoint(final IEnvelope previous, final IPoint point, final IAgent agent) {
@@ -1134,7 +1105,6 @@ public class GamaOctTree implements ISpatialIndex {
 			final IIntersectable old = objects.get(agent);
 			if (!(old instanceof IPoint)) return false;
 			objects.put(agent, point);
-			if (old != point && old != previous) { old.dispose(); }
 			return true;
 		}
 
@@ -1142,9 +1112,9 @@ public class GamaOctTree implements ISpatialIndex {
 		 * Removes a non-point agent from this node (or its descendants).
 		 *
 		 * <p>
-		 * If this is a leaf, the agent is removed from {@link #objects} and its spatial key is collected for later disposal.
-		 * Otherwise, the removal request is forwarded to every child whose bounds intersect the agent's
-		 * envelope (since a spanning agent may have been stored in multiple octants).
+		 * If this is a leaf, the agent is removed from {@link #objects}. Otherwise, the removal request is
+		 * forwarded to every child whose bounds intersect the agent's envelope (since a spanning agent may
+		 * have been stored in multiple octants).
 		 * </p>
 		 *
 		 * @param e
@@ -1152,19 +1122,18 @@ public class GamaOctTree implements ISpatialIndex {
 		 * @param a
 		 *            the agent to remove
 		 */
-		private void remove(final IEnvelope e, final IShape a, final Set<IIntersectable> removed) {
+		private void remove(final IEnvelope e, final IShape a) {
 			if (nwf == null) {
-				final IIntersectable env = objects.remove(a);
-				if (env != null) { removed.add(env); }
+				objects.remove(a);
 			} else {
-				if (nwf.bounds.intersects(e)) { nwf.remove(e, a, removed); }
-				if (nef.bounds.intersects(e)) { nef.remove(e, a, removed); }
-				if (swf.bounds.intersects(e)) { swf.remove(e, a, removed); }
-				if (sef.bounds.intersects(e)) { sef.remove(e, a, removed); }
-				if (nwb.bounds.intersects(e)) { nwb.remove(e, a, removed); }
-				if (neb.bounds.intersects(e)) { neb.remove(e, a, removed); }
-				if (swb.bounds.intersects(e)) { swb.remove(e, a, removed); }
-				if (seb.bounds.intersects(e)) { seb.remove(e, a, removed); }
+				if (nwf.bounds.intersects(e)) { nwf.remove(e, a); }
+				if (nef.bounds.intersects(e)) { nef.remove(e, a); }
+				if (swf.bounds.intersects(e)) { swf.remove(e, a); }
+				if (sef.bounds.intersects(e)) { sef.remove(e, a); }
+				if (nwb.bounds.intersects(e)) { nwb.remove(e, a); }
+				if (neb.bounds.intersects(e)) { neb.remove(e, a); }
+				if (swb.bounds.intersects(e)) { swb.remove(e, a); }
+				if (seb.bounds.intersects(e)) { seb.remove(e, a); }
 			}
 		}
 

@@ -44,6 +44,7 @@ import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.IExecutable;
 import gama.api.runtime.scope.IScope;
 import gama.api.ui.IOutput;
+import gama.api.ui.layers.ILayer;
 import gama.core.outputs.layers.SpeciesLayerStatement.SpeciesLayerSerializer;
 import gama.core.outputs.layers.SpeciesLayerStatement.SpeciesLayerValidator;
 import gama.gaml.statements.AspectStatement;
@@ -281,6 +282,11 @@ public class SpeciesLayerStatement extends AgentLayerStatement {
 	@Override
 	public LayerType getType(final IOutput output) {
 		return LayerType.SPECIES;
+	}
+
+	@Override
+	public ILayer createLayer(final IOutput.Display output) {
+		return new SpeciesLayer(this);
 	}
 
 	/**

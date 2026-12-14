@@ -63,19 +63,18 @@ public class NoCacheNeighborhood implements INeighborhood {
 	 * @return the sets the
 	 */
 	private Set<IAgent> computeNeighborsFrom(final IScope scope, final int placeIndex, final int begin, final int end) {
-		try (final Collector.AsOrderedSet<IAgent> result = Collector.getOrderedSet()) {
-			final IntConsumer addNeighbor = index -> result.add(matrix.matrix[index].getAgent());
-			for (int i = begin; i <= end; i++) {
-				if (matrix.usesVN) {
-					forEach4NeighborAtRadius(placeIndex, i, addNeighbor);
-				} else {
-					forEach8NeighborAtRadius(placeIndex, i, addNeighbor);
-				}
+		final Collector.AsOrderedSet<IAgent> result = Collector.getOrderedSet();
+		final IntConsumer addNeighbor = index -> result.add(matrix.matrix[index].getAgent());
+		for (int i = begin; i <= end; i++) {
+			if (matrix.usesVN) {
+				forEach4NeighborAtRadius(placeIndex, i, addNeighbor);
+			} else {
+				forEach8NeighborAtRadius(placeIndex, i, addNeighbor);
 			}
-			// Addresses Issue 1071 by explicitly shuffling the result
-			result.shuffleInPlaceWith(scope.getRandom());
-			return result.items();
 		}
+		// Addresses Issue 1071 by explicitly shuffling the result
+		result.shuffleInPlaceWith(scope.getRandom());
+		return result.items();
 	}
 
 	/**

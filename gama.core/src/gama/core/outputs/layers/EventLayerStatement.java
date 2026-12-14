@@ -45,6 +45,7 @@ import gama.api.runtime.IExecutable;
 import gama.api.runtime.SystemInfo;
 import gama.api.runtime.scope.IScope;
 import gama.api.ui.IOutput;
+import gama.api.ui.layers.ILayer;
 import gama.api.ui.layers.ILayerStatement;
 import gama.api.ui.layers.KeyCombination;
 import gama.core.outputs.layers.EventLayerStatement.EventLayerValidator;
@@ -393,6 +394,11 @@ public class EventLayerStatement extends AbstractLayerStatement implements ILaye
 	@Override
 	public LayerType getType(final IOutput output) {
 		return LayerType.EVENT;
+	}
+
+	@Override
+	public ILayer createLayer(final IOutput.Display output) {
+		return new EventLayer(this);
 	}
 
 	@Override

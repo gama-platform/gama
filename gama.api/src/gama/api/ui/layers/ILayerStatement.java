@@ -60,6 +60,17 @@ public interface ILayerStatement extends IStepable, ISymbol, Comparable<ILayerSt
 	}
 
 	/**
+	 * Chart statements that expose chart-specific display actions.
+	 */
+	public interface Chart extends ILayerStatement {
+
+		boolean keepsHistory();
+
+		void saveHistory();
+
+	}
+
+	/**
 	 * The Enum LayerType.
 	 */
 	public enum LayerType {
@@ -134,6 +145,12 @@ public interface ILayerStatement extends IStepable, ISymbol, Comparable<ILayerSt
 	 * @return the type
 	 */
 	LayerType getType(IOutput output);
+
+	/**
+	 * Creates the concrete layer for this statement, or returns {@code null} when the statement does not create a
+	 * display layer.
+	 */
+	default ILayer createLayer(final IOutput.Display output) { return null; }
 
 	/**
 	 * Sets the display output.

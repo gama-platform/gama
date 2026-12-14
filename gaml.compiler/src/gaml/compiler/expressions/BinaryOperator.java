@@ -107,8 +107,14 @@ public class BinaryOperator extends AbstractNAryOperator {
 	 * @param args
 	 *            the args
 	 */
+	/** Cached laziness flags for both operands. */
+	private final boolean lazy0;
+	private final boolean lazy1;
+
 	public BinaryOperator(final IArtefact.Operator proto, final IDescription context, final IExpression... args) {
 		super(proto, args);
+		this.lazy0 = lazy != null && lazy.length > 0 && lazy[0];
+		this.lazy1 = lazy != null && lazy.length > 1 && lazy[1];
 		if (context != null) { prototype.verifyExpectedTypes(context, exprs[1].getGamlType()); }
 	}
 
@@ -151,9 +157,9 @@ public class BinaryOperator extends AbstractNAryOperator {
 	public Object _value(final IScope scope) throws GamaRuntimeException {
 		Object leftVal = null, rightVal = null;
 		try {
-			leftVal = prototype.getLazyness()[0] ? exprs[0] : exprs[0].value(scope);
-			rightVal = prototype.getLazyness()[1] ? exprs[1] : exprs[1].value(scope);
-			return prototype.getHelper().getBinary(scope, leftVal, rightVal);
+			leftVal = lazy0 ? exprs[0] : exprs[0].value(scope);
+			rightVal = lazy1 ? exprs[1] : exprs[1].value(scope);
+			return helper.getBinary(scope, leftVal, rightVal);
 		} catch (final GamaRuntimeException ge) {
 			throw ge;
 		} catch (final Throwable ex) {

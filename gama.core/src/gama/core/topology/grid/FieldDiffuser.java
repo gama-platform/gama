@@ -96,8 +96,22 @@ public class FieldDiffuser {
 	/** The scope. */
 	final IScope scope;
 
-	/** The output. */
+	/** Reusable per-simulation scratch buffers (grow-on-demand to avoid per-step reallocations across grids). */
 	double[] input, output;
+
+	/** Reusable scratch array for vectorized convolution edge fallback. */
+	private final double[] tempSum = new double[SPECIES.length()];
+
+	/** Reusable scratch array for avoid-mask redistribution indices. */
+	private int[] nonMaskedIndices;
+
+	/**
+	 * Ensures {@link #nonMaskedIndices} can hold at least {@code required} elements.
+	 */
+	private int[] ensureNonMaskedIndices(final int required) {
+		if (nonMaskedIndices == null || nonMaskedIndices.length < required) { nonMaskedIndices = new int[required]; }
+		return nonMaskedIndices;
+	}
 
 	/**
 	 * The Class DiffusionContext.
@@ -357,8 +371,6 @@ public class FieldDiffuser {
 		final int kCols = diffusion.diffusionMatrix[0].length;
 		final int kCenterX = kCols / 2;
 		final int kCenterY = kRows / 2;
-		final double[] tempSum = new double[SPECIES.length()];
-		final double[] tempOut = new double[SPECIES.length()];
 		
 		// Flatten the kernel to use vector api on it inside the inner loop if possible, 
 		// but since the kernel is usually very small (3x3), standard array access is often faster.
@@ -396,15 +408,14 @@ public class FieldDiffuser {
 				
 				// Apply sumVec to output
 				// Handle -Double.MAX_VALUE initialization
+				final int rowOffset = j * context.nbCols + i;
 				for (int v = 0; v < SPECIES.length(); v++) {
-					if (output[j * context.nbCols + i + v] == -Double.MAX_VALUE) {
-						tempOut[v] = sumVec.lane(v);
+					final int idx = rowOffset + v;
+					if (output[idx] == -Double.MAX_VALUE) {
+						output[idx] = sumVec.lane(v);
 					} else {
-						tempOut[v] = output[j * context.nbCols + i + v] + sumVec.lane(v);
+						output[idx] += sumVec.lane(v);
 					}
-				}
-				for (int v = 0; v < SPECIES.length(); v++) {
-					output[j * context.nbCols + i + v] = tempOut[v];
 				}
 			}
 			
@@ -446,7 +457,7 @@ public class FieldDiffuser {
 
 		final int kCenterX = kCols / 2;
 		final int kCenterY = kRows / 2;
-		final int[] nonMaskedIndices = new int[kRows * kCols];
+		final int[] nonMaskedIndices = ensureNonMaskedIndices(kRows * kCols);
 
 		for (int i = 0; i < context.nbCols; ++i) // output rows
 		{
@@ -562,7 +573,7 @@ public class FieldDiffuser {
 
 		final int kCenterX = kCols / 2;
 		final int kCenterY = kRows / 2;
-		final int[] nonMaskedIndices = new int[kRows * kCols];
+		final int[] nonMaskedIndices = ensureNonMaskedIndices(kRows * kCols);
 
 		for (int ii = 0; ii < context.nbRows; ++ii) // input rows
 		{
@@ -640,7 +651,8 @@ public class FieldDiffuser {
 	 * Finish diffusion.
 	 */
 	public void finishDiffusion() {
-		for (int i = 0; i < output.length; i++) {
+		final int length = context.nbCols * context.nbRows;
+		for (int i = 0; i < length; i++) {
 			double valToPut = output[i];
 			if (valToPut == -Double.MAX_VALUE) { continue; }
 			if (diffusion.isGradient) {
@@ -664,14 +676,15 @@ public class FieldDiffuser {
 		if (scope == null || scope.interrupted()) return false;
 		diffusionsMap.asMap().forEach((context, diffusions) -> {
 			loadGridProperties(context);
-			int length = context.nbCols * context.nbRows;
-			if (input != null && input.length == length) {
-				Arrays.fill(input, 0);
+			final int length = context.nbCols * context.nbRows;
+			// Grow-on-demand so diffusing multiple grids/fields of different sizes does not reallocate every step.
+			if (input == null || input.length < length) {
+				input = new double[length];
+				output = new double[length];
 			} else {
-				input = new double[context.nbCols * context.nbRows];
-				output = new double[context.nbCols * context.nbRows];
+				Arrays.fill(input, 0, length, 0);
 			}
-			Arrays.fill(output, -Double.MAX_VALUE);
+			Arrays.fill(output, 0, length, -Double.MAX_VALUE);
 
 			diffusions.forEach(diffusion -> {
 				loadDiffProperties(diffusion);

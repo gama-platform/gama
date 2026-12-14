@@ -75,6 +75,9 @@ public class KeystoneHelper extends AbstractRendererHelper
 	/** The ib idx buff. */
 	final IntBuffer ibIdxBuff = Buffers.newDirectIntBuffer(new int[] { 0, 1, 2, 0, 2, 3 });
 
+	/** Reusable direct buffer for VBO attribute uploads on the GL thread. */
+	private FloatBuffer attributeUploadBuffer;
+
 	/**
 	 * Instantiates a new keystone helper.
 	 *
@@ -492,8 +495,13 @@ public class KeystoneHelper extends AbstractRendererHelper
 		// compute the total size of the buffer :
 		final int numBytes = data.length * 4;
 		gl.glBufferData(GL.GL_ARRAY_BUFFER, numBytes, null, GL.GL_STATIC_DRAW);
-		final FloatBuffer fbData = Buffers.newDirectFloatBuffer(data);
-		gl.glBufferSubData(GL.GL_ARRAY_BUFFER, 0, numBytes, fbData);
+		// Reuse a direct buffer on the GL thread to avoid off-heap allocation churn on every attribute upload.
+		if (attributeUploadBuffer == null || attributeUploadBuffer.capacity() < data.length) {
+			attributeUploadBuffer = Buffers.newDirectFloatBuffer(data.length);
+		}
+		attributeUploadBuffer.clear();
+		attributeUploadBuffer.put(data).flip();
+		gl.glBufferSubData(GL.GL_ARRAY_BUFFER, 0, numBytes, attributeUploadBuffer);
 		gl.glEnableVertexAttribArray(shaderAttributeType);
 	}
 

@@ -10,6 +10,7 @@
  ********************************************************************************************************/
 package gama.api.types.list;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -249,6 +250,11 @@ public class GamaListFactory {
 	 * @return the created {@link IList}.
 	 */
 	public static <T> IList<T> createWithoutCasting(final IType contentType, final Iterable<T> objects) {
+		if (objects instanceof Collection<T> col) {
+			final IList<T> list = create(contentType, col.size());
+			list.addAll(col);
+			return list;
+		}
 		final IList<T> list = create(contentType);
 		for (T o : objects) { list.add(o); }
 		return list;
@@ -286,14 +292,15 @@ public class GamaListFactory {
 	 */
 	public static IList create(final IScope scope, final IType contentType, final IContainer container) {
 		if (container == null) return create(contentType);
+		final Iterable<?> it = container.iterable(scope);
 		if (FLAGS.CAST_CONTAINER_CONTENTS
-				&& GamaType.requiresContentTypeCasting(scope, contentType, container.getGamlType().getContentType(),
-						container.iterable(scope))) {
-			final IList list = create(contentType);
-			for (final Object o : container.iterable(scope)) { castAndAdd(scope, list, o); }
+				&& GamaType.requiresContentTypeCasting(scope, contentType, container.getGamlType().getContentType(), it)) {
+			final int size = it instanceof Collection<?> col ? col.size() : container.length(scope);
+			final IList list = create(contentType, size);
+			for (final Object o : it) { castAndAdd(scope, list, o); }
 			return list;
 		}
-		return createWithoutCasting(contentType, container.iterable(scope));
+		return createWithoutCasting(contentType, it);
 	}
 
 	/**
@@ -310,7 +317,14 @@ public class GamaListFactory {
 	 * @return the created {@link IList}.
 	 */
 	public static <T> IList<T> create(final IScope scope, final IType contentType, final IList<T> list) {
-		return create(scope, contentType, (Iterable<T>) list);
+		if (list == null) return create(contentType);
+		if (FLAGS.CAST_CONTAINER_CONTENTS
+				&& GamaType.requiresContentTypeCasting(scope, contentType, list.getGamlType().getContentType(), list)) {
+			final IList<T> result = create(contentType, list.size());
+			for (final Object o : list) { castAndAdd(scope, result, o); }
+			return result;
+		}
+		return createWithoutCasting(contentType, list);
 	}
 
 	/**
@@ -328,7 +342,7 @@ public class GamaListFactory {
 	 */
 	public static <T> IList<T> create(final IScope scope, final IType contentType, final Iterable<T> iterable) {
 		if (!FLAGS.CAST_CONTAINER_CONTENTS) return createWithoutCasting(contentType, iterable);
-		final IList<T> list = create(contentType);
+		final IList<T> list = iterable instanceof Collection<?> col ? create(contentType, col.size()) : create(contentType);
 		for (final Object o : iterable) { castAndAdd(scope, list, o); }
 		return list;
 	}
@@ -560,23 +574,31 @@ public class GamaListFactory {
 	public static IList create(final IScope scope, final IExpression fillExpr, final Integer size,
 			final boolean parallel) {
 		if (fillExpr == null) return create(Types.NO_TYPE, size);
-		final Object[] contents = new Object[size];
+		if (size <= 0) return create(fillExpr.getGamlType(), 0);
 		final IType contentType = fillExpr.getGamlType();
 		// 10/01/14. Cannot use Arrays.fill() everywhere: see Issue 778.
 		if (fillExpr.isConst()) {
-			final Object o = fillExpr.value(scope);
-			GamaExecutorService.executeThreaded(() -> IntStream.range(0, contents.length).parallel().forEach(i -> {
-				contents[i] = o;
-			}));
-		} else if (parallel) {
+			final Object raw = fillExpr.value(scope);
+			final Object o = FLAGS.CAST_CONTAINER_CONTENTS ? contentType.cast(scope, raw, null, false) : raw;
+			final Object[] contents = new Object[size];
+			Arrays.fill(contents, o);
+			return createWithoutCasting(contentType, contents);
+		}
+		if (parallel) {
+			final Object[] contents = new Object[size];
 			GamaExecutorService.executeThreaded(
 					() -> IntStream.range(0, contents.length)./* see #2974. parallel(). */forEach(i -> {
 						contents[i] = fillExpr.value(scope);
 					}));
-		} else {
-			for (int i = 0; i < contents.length; i++) { contents[i] = fillExpr.value(scope); }
+			return create(scope, contentType, contents);
 		}
-		return create(scope, contentType, contents);
+		final IList result = create(contentType, size);
+		if (!FLAGS.CAST_CONTAINER_CONTENTS) {
+			for (int i = 0; i < size; i++) { result.add(fillExpr.value(scope)); }
+		} else {
+			for (int i = 0; i < size; i++) { castAndAdd(scope, result, fillExpr.value(scope)); }
+		}
+		return result;
 	}
 
 	// ================================================================================================
@@ -729,10 +751,12 @@ public class GamaListFactory {
 	 * @return true if lists are equal, false otherwise.
 	 */
 	public static boolean equals(final IList one, final IList two) {
+		if (one == two) return true;
+		if (one == null || two == null || one.size() != two.size()) return false;
 		final Iterator<Object> it1 = one.iterator();
 		final Iterator<Object> it2 = two.iterator();
-		while (it1.hasNext() && it2.hasNext()) { if (!Objects.equals(it1.next(), it2.next())) return false; }
-		return !it1.hasNext() && !it2.hasNext();
+		while (it1.hasNext()) { if (!Objects.equals(it1.next(), it2.next())) return false; }
+		return true;
 	}
 
 	/**

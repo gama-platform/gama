@@ -1,0 +1,16 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: Additional control architectures
+Bundle-SymbolicName: gama.extension.architectures;singleton:=true
+Bundle-Version: 0.0.0.qualifier
+Bundle-Vendor: UMMISCO
+Require-Bundle: gama.core,
+ gama.dependencies
+Bundle-ActivationPolicy: lazy
+Export-Package: gama.extension.architectures.fsm,
+ gama.extension.architectures.rules,
+ gama.extension.architectures.tasks,
+ gama.extension.architectures.user
+Bundle-ClassPath: .
+Bundle-RequiredExecutionEnvironment: JavaSE-25
+Automatic-Module-Name: gama.extension.architectures

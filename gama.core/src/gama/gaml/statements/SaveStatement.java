@@ -52,7 +52,6 @@ import gama.api.utils.files.SaveOptions;
 import gama.api.utils.prefs.GamaPreferences;
 import gama.dev.DEBUG;
 import gama.gaml.statements.SaveStatement.SaveValidator;
-import gaml.compiler.expressions.ConstantExpression;
 
 /**
  * The Class SaveStatement.
@@ -356,11 +355,10 @@ public class SaveStatement extends AbstractStatementSequence {
 									ATTRIBUTES);
 							return;
 						}
-						if (!(exp instanceof ConstantExpression ce)) {
+						if (!exp.isConst() || !(exp.getConstValue() instanceof String attribute)) {
 							desc.warning("Elements of the attributes list should be constant expressions",
 									IGamlIssue.WRONG_TYPE, ATTRIBUTES);
 						} else {
-							String attribute = (String) ce.getConstValue();
 							final IType<?> t = dataType.getContentType();
 							/** The species. */
 							final ITypeDescription species = t.getSpecies();

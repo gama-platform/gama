@@ -17,8 +17,9 @@ import java.util.Map;
 import java.util.RandomAccess;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import org.jgrapht.GraphPath;
 import org.jgrapht.alg.interfaces.KShortestPathAlgorithm;
@@ -70,6 +71,41 @@ import gama.core.util.matrix.GamaIntMatrix;
  * @date 30 oct. 2023
  */
 public class PathComputer<V, E> implements IPathComputer<V, E> {
+
+	/** Shared daemon executor for parallel JGraphT shortest-path algorithms (prevents per-query thread leaks). */
+	private static volatile ThreadPoolExecutor sharedRoutingExecutor;
+
+	/**
+	 * Returns a shared daemon {@link ThreadPoolExecutor} sized to {@link GamaExecutorService#THREADS_NUMBER}.
+	 */
+	private static ThreadPoolExecutor getSharedRoutingExecutor() {
+		final int targetThreads = Math.max(1, GamaExecutorService.THREADS_NUMBER.getValue());
+		ThreadPoolExecutor exec = sharedRoutingExecutor;
+		if (exec == null || exec.isShutdown()) {
+			synchronized (PathComputer.class) {
+				exec = sharedRoutingExecutor;
+				if (exec == null || exec.isShutdown()) {
+					exec = new ThreadPoolExecutor(targetThreads, targetThreads, 60L, TimeUnit.SECONDS,
+							new LinkedBlockingQueue<>(), r -> {
+								final Thread t = new Thread(r, "GAMA-GraphRouting");
+								t.setDaemon(true);
+								return t;
+							});
+					exec.allowCoreThreadTimeOut(true);
+					sharedRoutingExecutor = exec;
+				}
+			}
+		} else if (exec.getMaximumPoolSize() != targetThreads) {
+			if (targetThreads > exec.getMaximumPoolSize()) {
+				exec.setMaximumPoolSize(targetThreads);
+				exec.setCorePoolSize(targetThreads);
+			} else {
+				exec.setCorePoolSize(targetThreads);
+				exec.setMaximumPoolSize(targetThreads);
+			}
+		}
+		return exec;
+	}
 
 	/**
 	 * Cached suffixes share one route snapshot until a caller modifies an individual list.
@@ -214,21 +250,40 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 	 *            the scope
 	 * @return the gama int matrix
 	 */
+	/** Cached random-access vertex list and reverse index map, invalidated on version change. */
+	private List<V> cachedVertices;
+	private Map<V, Integer> cachedVertexIndices;
+	private int cachedVerticesVersion = -1;
+
+	private List<V> getVertexListSnapshot() {
+		if (cachedVertices == null || cachedVerticesVersion != version) {
+			final Set<V> vSet = graph.vertexSet();
+			final List<V> list = new ArrayList<>(vSet);
+			final Map<V, Integer> idxMap = new java.util.HashMap<>(list.size());
+			for (int i = 0, n = list.size(); i < n; i++) { idxMap.put(list.get(i), i); }
+			cachedVertices = list;
+			cachedVertexIndices = idxMap;
+			cachedVerticesVersion = version;
+		}
+		return cachedVertices;
+	}
+
 	@Override
 	public GamaIntMatrix saveShortestPaths(final IScope scope) {
 		final IMap<V, Integer> indexVertices = GamaMapFactory.create(graph.getGamlType().getKeyType(), Types.INT);
-		final IList<V> vertices = graph.getVertices();
+		final List<V> vertices = getVertexListSnapshot();
+		final int nbVertices = vertices.size();
 
-		for (int i = 0; i < graph.getVertexMap().size(); i++) { indexVertices.put(vertices.get(i), i); }
+		for (int i = 0; i < nbVertices; i++) { indexVertices.put(vertices.get(i), i); }
 		final GamaIntMatrix matrix =
-				(GamaIntMatrix) GamaMatrixFactory.create(vertices.size(), vertices.size(), IType.INT);
-		for (int i = 0; i < vertices.size(); i++) {
-			for (int j = 0; j < vertices.size(); j++) { matrix.set(scope, j, i, i); }
+				(GamaIntMatrix) GamaMatrixFactory.create(nbVertices, nbVertices, IType.INT);
+		for (int i = 0; i < nbVertices; i++) {
+			for (int j = 0; j < nbVertices; j++) { matrix.set(scope, j, i, i); }
 		}
 		if (optimizer != null) {
-			for (int i = 0; i < vertices.size(); i++) {
+			for (int i = 0; i < nbVertices; i++) {
 				final V v1 = vertices.get(i);
-				for (int j = 0; j < vertices.size(); j++) {
+				for (int j = 0; j < nbVertices; j++) {
 					final V v2 = vertices.get(j);
 					final GraphPath<V, E> path = optimizer.getShortestPath(v1, v2);
 					if (path == null || path.getEdgeList() == null || path.getEdgeList().isEmpty()) { continue; }
@@ -239,8 +294,8 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 		} else if (ShortestPathAlgorithmEnum.FloydWarshall.equals(pathFindingAlgo)) {
 			optimizer = new FloydWarshallShortestPathsGAMA<>(graph);
 			optimizer.lazyCalculateMatrix();
-			for (int i = 0; i < graph.getVertexMap().size(); i++) {
-				for (int j = 0; j < graph.getVertexMap().size(); j++) {
+			for (int i = 0; i < nbVertices; i++) {
+				for (int j = 0; j < nbVertices; j++) {
 					if (i == j) { continue; }
 					matrix.set(scope, j, i, optimizer.succRecur(i, j));
 				}
@@ -369,11 +424,14 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 	 */
 	@Override
 	public IList<E> getShortestPathFromMatrix(final V s, final V t) {
-		final IList<V> vertices = graph.getVertices();
+		final List<V> vertices = getVertexListSnapshot();
 		final IList<E> edges = GamaListFactory.create(graph.getGamlType().getContentType());
 		V vs = s;
-		final int indexS = vertices.indexOf(vs);
-		final int indexT = vertices.indexOf(t);
+		final Integer idxSObj = cachedVertexIndices.get(vs);
+		final Integer idxTObj = cachedVertexIndices.get(t);
+		if (idxSObj == null || idxTObj == null) return edges;
+		final int indexS = idxSObj;
+		final int indexT = idxTObj;
 		int previous = indexS;
 		Integer next = shortestPathMatrix.get(graph.getScope(), indexT, previous);
 		if (previous == next) return edges;
@@ -527,24 +585,20 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 					spl = getShortestPath(scope, new BellmanFordShortestPath<>(graph), source, target);
 					break;
 				case DeltaStepping: {
-					ThreadPoolExecutor executor = (ThreadPoolExecutor) Executors
-							.newFixedThreadPool(GamaExecutorService.THREADS_NUMBER.getValue());
-					spl = getShortestPath(scope, new DeltaSteppingShortestPath<>(graph, executor), source, target);
+					spl = getShortestPath(scope, new DeltaSteppingShortestPath<>(graph, getSharedRoutingExecutor()),
+							source, target);
 					break;
 				}
 				case TransitNodeRouting:
 					if (transitNodeRouting == null) {
-						ThreadPoolExecutor executor = (ThreadPoolExecutor) Executors
-								.newFixedThreadPool(GamaExecutorService.THREADS_NUMBER.getValue());
-						transitNodeRouting = new TransitNodeRoutingShortestPath<>(graph, executor);
+						transitNodeRouting = new TransitNodeRoutingShortestPath<>(graph, getSharedRoutingExecutor());
 					}
 					spl = getShortestPath(scope, transitNodeRouting, source, target);
 					break;
 				case CHBidirectionalDijkstra:
 					if (contractionHierarchyBD == null) {
-						ThreadPoolExecutor executor = (ThreadPoolExecutor) Executors
-								.newFixedThreadPool(GamaExecutorService.THREADS_NUMBER.getValue());
-						contractionHierarchyBD = new ContractionHierarchyBidirectionalDijkstra<>(graph, executor);
+						contractionHierarchyBD =
+								new ContractionHierarchyBidirectionalDijkstra<>(graph, getSharedRoutingExecutor());
 					}
 					spl = getShortestPath(scope, contractionHierarchyBD, source, target);
 					break;
@@ -790,12 +844,14 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 	}
 
 	private void invalidateRoutingData() {
-		shortestPathComputed = new ConcurrentHashMap<>();
+		if (!shortestPathComputed.isEmpty()) { shortestPathComputed = new ConcurrentHashMap<>(); }
 		optimizer = null;
 		contractionHierarchyBD = null;
 		transitNodeRouting = null;
 		linkedJGraph = null;
 		fromLinkedGtoEdges = null;
+		cachedVertices = null;
+		cachedVertexIndices = null;
 	}
 
 	/**

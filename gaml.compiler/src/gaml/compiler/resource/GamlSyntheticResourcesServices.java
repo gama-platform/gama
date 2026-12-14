@@ -89,7 +89,8 @@ public class GamlSyntheticResourcesServices {
 			final IExecutionContext tempContext) throws GamaRuntimeException {
 		final String s = STANDALONE_BLOCK_PREFIX + " {" + string + "}";
 		final GamlResource resource = GamlResourceServices.getTemporaryResource(actionContext);
-		try (final Collector.AsList<IDescription> result = Collector.getList()) {
+		final Collector.AsList<IDescription> result = Collector.getList();
+		try {
 			final InputStream is = new ByteArrayInputStream(s.getBytes());
 			try {
 				resource.loadSynthetic(is, tempContext);

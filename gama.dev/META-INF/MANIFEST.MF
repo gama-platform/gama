@@ -11,4 +11,5 @@ Require-Bundle: slf4j.api;visibility:=reexport
 Bundle-RequiredExecutionEnvironment: JavaSE-25
 Automatic-Module-Name: gama.dev
 Bundle-ActivationPolicy: lazy
-Import-Package: org.osgi.framework
+Import-Package: org.eclipse.osgi.framework.log,
+ org.osgi.framework

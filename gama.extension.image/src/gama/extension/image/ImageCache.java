@@ -28,7 +28,6 @@ import javax.media.jai.RenderedOp;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
-import com.google.common.io.Files;
 import com.sun.media.jai.codec.FileSeekableStream;
 
 import gama.api.runtime.scope.IScope;
@@ -147,7 +146,7 @@ public class ImageCache {
 		BufferedImage result = getNoImage();
 		if (file == null) return result;
 		final String name = file.getName();
-		String ext = null;
+		String ext = "";
 		if (name.contains(".")) { ext = name.substring(file.getName().lastIndexOf('.')); }
 		if (tiffExt.contains(ext)) {
 			try (FileSeekableStream stream = new FileSeekableStream(file.getAbsolutePath())) {
@@ -189,23 +188,24 @@ public class ImageCache {
 	 */
 	private BufferedImage ioRead(final File file, final IIOReadProgressListener listener, final String extension)
 			throws IOException {
-		ImageReader imageReader = null;
-		ImageInputStream imageInputStream = null;
-		try {
-			Iterator<ImageReader> readers = ImageIO
-					.getImageReadersBySuffix(extension != null ? extension : Files.getFileExtension(file.getName()));
-			imageReader = readers.next();
-			imageInputStream = ImageIO.createImageInputStream(file);
-
-		} catch (final Exception e) {
-			Iterator<ImageReader> readers = ImageIO.getImageReadersBySuffix("jpg");
-			imageReader = readers.next();
-			imageInputStream = ImageIO.createImageInputStream(file);
+		try (ImageInputStream input = ImageIO.createImageInputStream(file)) {
+			if (input == null) throw new IOException("Cannot open image file: " + file);
+			// Downloaded files can have extensionless or misleading cache names: when no usable extension is
+			// given, detect the format from the contents.
+			final String suffix = extension == null ? "" : extension.strip().replaceFirst("^\\.", "");
+			Iterator<ImageReader> readers =
+					suffix.isEmpty() ? ImageIO.getImageReaders(input) : ImageIO.getImageReadersBySuffix(suffix);
+			if (!readers.hasNext() && !suffix.isEmpty()) { readers = ImageIO.getImageReaders(input); }
+			if (!readers.hasNext()) throw new IOException("No image reader recognizes the format of: " + file);
+			final ImageReader reader = readers.next();
+			try {
+				reader.setInput(input, false);
+				if (listener != null) { reader.addIIOReadProgressListener(listener); }
+				return reader.read(0);
+			} finally {
+				reader.dispose();
+			}
 		}
-
-		imageReader.setInput(imageInputStream, false);
-		if (listener != null) { imageReader.addIIOReadProgressListener(listener); }
-		return imageReader.read(0);
 	}
 
 	/**
@@ -241,7 +241,7 @@ public class ImageCache {
 	public BufferedImage getImageFromFile(final File file, final boolean useCache,
 			final IIOReadProgressListener listener, final String extension) {
 		final BufferedImage image;
-		String name, ext = null;
+		String name, ext = "";
 		try {
 			name = file.getName();
 			if (name.contains(".")) { ext = name.substring(file.getName().lastIndexOf('.')); }

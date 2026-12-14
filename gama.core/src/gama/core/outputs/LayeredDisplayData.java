@@ -552,7 +552,6 @@ public class LayeredDisplayData implements IDisplayData {
 		}
 		setEnvWidth(env.getWidth());
 		setEnvHeight(env.getHeight());
-		env.dispose();
 
 		updateAutoSave(scope, facets.getExpr(IKeyword.AUTOSAVE));
 		final IExpression toolbar = facets.getExpr(IKeyword.TOOLBAR);

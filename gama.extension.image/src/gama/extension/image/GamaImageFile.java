@@ -34,7 +34,6 @@ import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.file;
 import gama.annotations.support.IConcept;
-import gama.api.GAMA;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.symbols.Facets;
 import gama.api.gaml.types.IType;
@@ -263,25 +262,18 @@ public class GamaImageFile extends GamaFile<IMatrix<Integer>, Integer>
 	 * @return the buffered image
 	 */
 	protected BufferedImage loadImage(final IScope scope, final boolean useCache) {
-		// if (image == null) {
-		final BufferedImage image;
-		try {
-			image = ImageCache.getInstance().getImageFromFile(scope, getPath(scope), useCache, null, extension);
-			if (image == null) {
-				if (isRemote())
-					throw GamaRuntimeException.error(
-							"Could not load the image from URL '" + getOriginalPath()
-									+ "'. The file may not have been downloaded correctly. Please check the URL and your network connection.",
-							scope);
-				throw GamaRuntimeException.error("This image format (." + getExtension(scope)
-						+ ") is not recognized. Please use a proper operator to read it (for example, pgm_file to read a .pgm format",
+		final BufferedImage image =
+				ImageCache.getInstance().getImageFromFile(scope, getPath(scope), useCache, null, extension);
+		if (image == null) {
+			if (isRemote())
+				throw GamaRuntimeException.error(
+						"Could not decode the downloaded image from URL '" + getOriginalPath()
+								+ "'. The response may be an unsupported image or a service error instead of an image.",
 						scope);
-			}
-		} catch (final Exception e) {
-			GAMA.reportAndThrowIfNeeded(scope, GamaRuntimeException.create(e, scope), true);
-			return null;
+			throw GamaRuntimeException.error("This image format (." + getExtension(scope)
+					+ ") is not recognized. Please use a proper operator to read it (for example, pgm_file to read a .pgm format",
+					scope);
 		}
-		// }
 		return image;
 	}
 

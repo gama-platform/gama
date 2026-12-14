@@ -131,7 +131,7 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 	public final Signature signature;
 
 	/** The lazy. */
-	public boolean[] lazy;
+	public volatile boolean[] lazy;
 
 	/** The key type provider. */
 	public final int typeProvider, contentTypeProvider, keyTypeProvider, contentTypeContentTypeProvider;
@@ -238,21 +238,22 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 	 */
 	@Override
 	public boolean[] getLazyness() {
-		if (lazy == null) {
-			lazy = new boolean[signature.size()];
-			if (lazy.length == 0) return lazy;
-			if (support instanceof Method m) {
+		boolean[] result = lazy;
+		if (result == null) {
+			result = new boolean[signature.size()];
+			if (result.length > 0 && support instanceof Method m) {
 				final Class[] classes = m.getParameterTypes();
-				if (classes.length == 0) return lazy;
-				int begin = 0;
-				if (classes[0] == IScope.class) { begin = 1; }
-				for (int i = begin; i < classes.length; i++) {
-					if (IExpression.class.isAssignableFrom(classes[i])) { lazy[i - begin] = true; }
+				if (classes.length > 0) {
+					final int begin = classes[0] == IScope.class ? 1 : 0;
+					for (int i = begin; i < classes.length; i++) {
+						if (IExpression.class.isAssignableFrom(classes[i])) { result[i - begin] = true; }
+					}
 				}
 			}
+			lazy = result;
 		}
 
-		return lazy;
+		return result;
 	}
 
 	/**

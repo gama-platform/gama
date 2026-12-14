@@ -324,9 +324,16 @@ public class MeshDrawer extends ObjectDrawer<MeshObject, OpenGL> {
 	 * @return the min max
 	 */
 	public void getMinMax(final double[] data, final double noData) {
-		final var stats = DoubleStreamEx.of(data).parallel().filter(f -> f != noData).summaryStatistics();
-		minMax[0] = stats.getMin();
-		minMax[1] = stats.getMax();
+		double min = Double.POSITIVE_INFINITY;
+		double max = Double.NEGATIVE_INFINITY;
+		for (final double f : data) {
+			if (f != noData) {
+				if (f < min) { min = f; }
+				if (f > max) { max = f; }
+			}
+		}
+		minMax[0] = min;
+		minMax[1] = max;
 	}
 
 	/**
@@ -417,8 +424,11 @@ public class MeshDrawer extends ObjectDrawer<MeshObject, OpenGL> {
 				double y2 = -(j + 1) * cy;
 				var z = get(data, i, j);
 				if (z == noData) { continue; }
-				vertexBuffer.put(new float[] { (float) x1, (float) y1, (float) z, (float) x2, (float) y1, (float) z,
-						(float) x2, (float) y2, (float) z, (float) x1, (float) y2, (float) z });
+				final float fx1 = (float) x1, fx2 = (float) x2;
+				final float fy1 = (float) y1, fy2 = (float) y2;
+				final float fz = (float) z;
+				vertexBuffer.put(fx1).put(fy1).put(fz).put(fx2).put(fy1).put(fz)
+						.put(fx2).put(fy2).put(fz).put(fx1).put(fy2).put(fz);
 				setColor(z, i, j);
 				setColor(z, i + 1, j);
 				setColor(z, i + 1, j + 1);
@@ -643,8 +653,8 @@ public class MeshDrawer extends ObjectDrawer<MeshObject, OpenGL> {
 		// VBO Management. The buffers are only uploaded to the graphics card when they have changed
 		if (useVBO) {
 			if (vboIds == null) {
-				vboIds = new int[5]; // Vertex, Normal, Tex, Color, LineColor
-				ogl.glGenBuffers(5, vboIds, 0);
+				vboIds = new int[6]; // Vertex, Normal, Tex, Color, LineColor, Indices (EBO)
+				ogl.glGenBuffers(6, vboIds, 0);
 				needsUpload = true;
 			}
 			if (needsUpload) {
@@ -654,6 +664,7 @@ public class MeshDrawer extends ObjectDrawer<MeshObject, OpenGL> {
 				if (outputsTextures) { upload(ogl, vboIds[2], texBuffer); }
 				if (outputsColors) { upload(ogl, vboIds[3], colorBuffer); }
 				if (outputsLines) { upload(ogl, vboIds[4], lineColorBuffer); }
+				uploadIndices(ogl, vboIds[5], indexBuffer);
 			}
 		}
 
@@ -679,6 +690,7 @@ public class MeshDrawer extends ObjectDrawer<MeshObject, OpenGL> {
 					ogl.glBindBuffer(GL.GL_ARRAY_BUFFER, vboIds[3]);
 					ogl.glColorPointer(4, GL.GL_FLOAT, 0, 0);
 				}
+				ogl.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, vboIds[5]);
 			} else {
 				ogl.glVertexPointer(3, GL.GL_FLOAT, 0, vertexBuffer);
 				ogl.glNormalPointer(GL.GL_FLOAT, 0, normalBuffer);
@@ -689,7 +701,11 @@ public class MeshDrawer extends ObjectDrawer<MeshObject, OpenGL> {
 
 			if (!gl.isWireframe()) {
 				try (var offset = PolygonOffset.forOutline(gl, outputsLines)) {
-					ogl.glDrawElements(GL.GL_TRIANGLES, indexBuffer.limit(), GL.GL_UNSIGNED_INT, indexBuffer);
+					if (useVBO) {
+						ogl.glDrawElements(GL.GL_TRIANGLES, indexBuffer.limit(), GL.GL_UNSIGNED_INT, 0L);
+					} else {
+						ogl.glDrawElements(GL.GL_TRIANGLES, indexBuffer.limit(), GL.GL_UNSIGNED_INT, indexBuffer);
+					}
 				}
 			}
 			if (outputsLines) {
@@ -702,14 +718,21 @@ public class MeshDrawer extends ObjectDrawer<MeshObject, OpenGL> {
 				}
 				boolean previous = gl.setObjectWireframe(true);
 				try {
-					ogl.glDrawElements(GL.GL_TRIANGLES, indexBuffer.limit(), GL.GL_UNSIGNED_INT, indexBuffer);
+					if (useVBO) {
+						ogl.glDrawElements(GL.GL_TRIANGLES, indexBuffer.limit(), GL.GL_UNSIGNED_INT, 0L);
+					} else {
+						ogl.glDrawElements(GL.GL_TRIANGLES, indexBuffer.limit(), GL.GL_UNSIGNED_INT, indexBuffer);
+					}
 				} finally {
 					gl.setObjectWireframe(previous);
 				}
 			}
 
 		} finally {
-			if (useVBO) { ogl.glBindBuffer(GL.GL_ARRAY_BUFFER, 0); }
+			if (useVBO) {
+				ogl.glBindBuffer(GL.GL_ARRAY_BUFFER, 0);
+				ogl.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, 0);
+			}
 			gl.disable(GLPointerFunc.GL_NORMAL_ARRAY);
 			if (outputsTextures) { gl.disable(GLPointerFunc.GL_TEXTURE_COORD_ARRAY); }
 			if (outputsColors || outputsLines) { gl.disable(GLPointerFunc.GL_COLOR_ARRAY); }
@@ -735,6 +758,11 @@ public class MeshDrawer extends ObjectDrawer<MeshObject, OpenGL> {
 	private void upload(final GL2 ogl, final int id, final FloatBuffer buffer) {
 		ogl.glBindBuffer(GL.GL_ARRAY_BUFFER, id);
 		ogl.glBufferData(GL.GL_ARRAY_BUFFER, (long) buffer.limit() * Float.BYTES, buffer, GL.GL_STATIC_DRAW);
+	}
+
+	private void uploadIndices(final GL2 ogl, final int id, final IntBuffer buffer) {
+		ogl.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, id);
+		ogl.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER, (long) buffer.limit() * Integer.BYTES, buffer, GL.GL_STATIC_DRAW);
 	}
 
 	/**

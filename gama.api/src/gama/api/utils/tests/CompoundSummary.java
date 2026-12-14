@@ -44,6 +44,7 @@ public class CompoundSummary<T extends AbstractSummary<?>, S extends WithTestSum
 	public volatile boolean aborted;
 
 	private volatile TestState terminationState;
+	private volatile boolean empty;
 
 	/**
 	 * Instantiates a new compound summary.
@@ -105,6 +106,7 @@ public class CompoundSummary<T extends AbstractSummary<?>, S extends WithTestSum
 	@Override
 	public void setState(final TestState s) {
 		aborted = s == TestState.ABORTED;
+		empty = s == TestState.EMPTY;
 		terminationState = s == TestState.INTERRUPTED || s == TestState.TIMED_OUT ? s : null;
 	}
 
@@ -147,6 +149,7 @@ public class CompoundSummary<T extends AbstractSummary<?>, S extends WithTestSum
 		super.reset();
 		getSummaries().values().forEach(AbstractSummary::reset);
 		aborted = false;
+		empty = false;
 		terminationState = null;
 	}
 
@@ -166,20 +169,30 @@ public class CompoundSummary<T extends AbstractSummary<?>, S extends WithTestSum
 	public TestState getState() {
 		if (terminationState != null) return terminationState;
 		if (aborted) return TestState.ABORTED;
+		if (empty) return TestState.EMPTY;
 		TestState state = TestState.NOT_RUN;
+		boolean hasUnreachedChild = false;
+		boolean hasEmptyChild = false;
 		for (final AbstractSummary<?> a : getSummaries().values()) {
 			final TestState s = a.getState();
 			switch (s) {
 				case NOT_RUN:
+					hasUnreachedChild = true;
+					break;
+				case EMPTY:
+					hasEmptyChild = true;
 					break;
 				case FAILED:
 					state = TestState.FAILED;
 					break;
 				case PASSED:
-					if (TestState.NOT_RUN.equals(state)) { state = TestState.PASSED; }
+					if (TestState.NOT_RUN.equals(state) || TestState.EMPTY.equals(state)) {
+						state = TestState.PASSED;
+					}
 					break;
 				case WARNING:
-					if (TestState.PASSED.equals(state) || TestState.NOT_RUN.equals(state)) {
+					if (TestState.PASSED.equals(state) || TestState.NOT_RUN.equals(state)
+							|| TestState.EMPTY.equals(state)) {
 						state = TestState.WARNING;
 					}
 					break;
@@ -188,6 +201,10 @@ public class CompoundSummary<T extends AbstractSummary<?>, S extends WithTestSum
 				case INTERRUPTED, TIMED_OUT:
 					return s;
 			}
+		}
+		if (state == TestState.NOT_RUN) {
+			if (hasUnreachedChild) return TestState.NOT_RUN;
+			if (hasEmptyChild) return TestState.EMPTY;
 		}
 		return state;
 
@@ -257,6 +274,7 @@ public class CompoundSummary<T extends AbstractSummary<?>, S extends WithTestSum
 		map.put(TestState.WARNING, 0);
 		map.put(TestState.INTERRUPTED, 0);
 		map.put(TestState.TIMED_OUT, 0);
+		map.put(TestState.EMPTY, 0);
 		final int[] size = { 0 };
 		getSummaries().values().forEach(t -> {
 			map.keySet().forEach(state -> map.put(state, map.get(state) + t.countTestsWith(state)));

@@ -585,7 +585,8 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public final boolean interrupted() {
-		if (INTERRUPTING_STATUSES.contains(flowStatus)) return true;
+		// FlowStatus.NORMAL is the only non-interrupting state; avoid EnumSet.contains on every statement check.
+		if (flowStatus != FlowStatus.NORMAL) return true;
 		final IExperimentAgent experiment = getExperiment();
 		return experiment != null && experiment.isCancellationRequested();
 	}
@@ -667,7 +668,10 @@ public class ExecutionScope implements IScope {
 	 * @param agent
 	 *            the new root
 	 */
-	protected void setRoot(final ITopLevelAgent agent) { additionalContext.rootAgent = agent; }
+	protected void setRoot(final ITopLevelAgent agent) {
+		additionalContext.rootAgent = agent;
+		additionalContext.experiment = agent == null ? null : agent.getExperiment();
+	}
 
 	/**
 	 * Method pop()
@@ -819,6 +823,46 @@ public class ExecutionScope implements IScope {
 	}
 
 	@Override
+	public Object executeInCurrentContext(final IStatement statement) {
+		if (statement == null) return EXECUTION_FAILED;
+		final IObject target = getCurrentObjectOrAgent();
+		if (!canContinue(target)) return EXECUTION_FAILED;
+		final boolean hasInvocation = statement instanceof IStatement.WithArgs || statement instanceof IStatement.Remote;
+		Invocation previous = null;
+		try (StopWatch w = GAMA.benchmark(this, statement)) {
+			final IAgent agent = getAgent();
+			// Preserve #3407: when executing a Remote 'create' in the caller's own context, myself is the outer agent.
+			final IAgent myself = statement instanceof IStatement.Remote remote
+					&& "create".equals(remote.getDescription().getKeyword())
+							? this.agentContext.getOuterContext().getFirstAgent() : agent;
+			if (hasInvocation) {
+				previous = setInvocation(new Invocation(statement, null, null, myself));
+			} else {
+				statement.setRuntimeArgs(this, null);
+				statement.setMyself(myself);
+			}
+			return statement.executeOn(this);
+		} catch (final Exception g) {
+			GAMA.reportAndThrowIfNeeded(this, g instanceof GamaRuntimeException e ? e : create(g, this), true);
+			return EXECUTION_FAILED;
+		} finally {
+			if (hasInvocation) { setInvocation(previous); }
+		}
+	}
+
+	@Override
+	public void resetLoopContext(final ISymbol loopSymbol, final String varName, final Object value) {
+		// Reuse unshared loop frames in place; shared frames retained by a fork/copy must be replaced to keep snapshots intact.
+		if (executionContext instanceof ExecutionContext ec && !ec.isShared()) {
+			ec.resetForLoop(varName, value);
+		} else {
+			pop(loopSymbol);
+			push(loopSymbol);
+			if (varName != null) { setVarValue(varName, value, true); }
+		}
+	}
+
+	@Override
 	public boolean executeDraw(final IStatement.Draw statement) {
 		if (!canContinue(getCurrentObjectOrAgent())) return false;
 		try (StopWatch w = GAMA.benchmark(this, statement)) {
@@ -843,6 +887,15 @@ public class ExecutionScope implements IScope {
 	@Override
 	public void stackArguments(final Arguments actualArgs, final IObject caller) {
 		if (actualArgs == null) return;
+		if (actualArgs.hasEvaluatedValues()) {
+			// Values were already evaluated in the caller's scope by evaluateAgainst(), so no caller push is needed.
+			final int count = actualArgs.getEvaluatedCount();
+			final String[] keys = actualArgs.getEvaluatedKeys();
+			final Object[] vals = actualArgs.getEvaluatedValues();
+			for (int i = 0; i < count; i++) { addVarWithValue(keys[i], vals[i]); }
+			return;
+		}
+		if (actualArgs.isEmpty()) return;
 		boolean callerPushed = false;
 		if (caller != null) { callerPushed = push(caller); }
 		try {
@@ -1175,9 +1228,21 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public Object getGlobalVarValue(final String name) throws GamaRuntimeException {
-		final IObject owner = findAttributeOwner(name);
-		if (owner == null) throw GamaRuntimeException.error("No accessible global variable named " + name, this);
-		return owner.getDirectVarValue(this, name);
+		// Walk ownership directly to avoid the duplicate hasVar/getVar lookup split across findAttributeOwner and getDirectVarValue.
+		IObject current = getCurrentObjectOrAgent();
+		if (current == null) { current = getRoot(); }
+		while (current != null) {
+			final IVariable var = current.getSpecies().getVar(name);
+			if (var != null) return var.value(this, current);
+			if (current instanceof ITopLevelAgent) { break; }
+			if (current instanceof IAgent agent) {
+				current = agent.getHost();
+			} else {
+				final ISimulationAgent owner = current.getModelOwner();
+				current = owner == null || owner.dead() ? null : owner;
+			}
+		}
+		throw GamaRuntimeException.error("No accessible global variable named " + name, this);
 	}
 
 	@Override
@@ -1192,9 +1257,24 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public void setGlobalVarValue(final String name, final Object v) throws GamaRuntimeException {
-		final IObject owner = findAttributeOwner(name);
-		if (owner == null) throw GamaRuntimeException.error("No accessible global variable named " + name, this);
-		owner.setDirectVarValue(this, name, v);
+		// Walk ownership directly to avoid the duplicate hasVar/getVar lookup split across findAttributeOwner and setDirectVarValue.
+		IObject current = getCurrentObjectOrAgent();
+		if (current == null) { current = getRoot(); }
+		while (current != null) {
+			final IVariable var = current.getSpecies().getVar(name);
+			if (var != null) {
+				var.setVal(this, current, v);
+				return;
+			}
+			if (current instanceof ITopLevelAgent) { break; }
+			if (current instanceof IAgent agent) {
+				current = agent.getHost();
+			} else {
+				final ISimulationAgent owner = current.getModelOwner();
+				current = owner == null || owner.dead() ? null : owner;
+			}
+		}
+		throw GamaRuntimeException.error("No accessible global variable named " + name, this);
 	}
 
 	/**
@@ -1295,9 +1375,14 @@ public class ExecutionScope implements IScope {
 
 	@Override
 	public IExperimentAgent getExperiment() {
+		// Cached on SpecialContext (invalidated in setRoot) to avoid walking the host chain on every interrupted() check.
+		IExperimentAgent exp = additionalContext.experiment;
+		if (exp != null) return exp;
 		final ITopLevelAgent root = getRoot();
 		if (root == null) return null;
-		return root.getExperiment();
+		exp = root.getExperiment();
+		if (exp != null) { additionalContext.experiment = exp; }
+		return exp;
 	}
 
 	@Override

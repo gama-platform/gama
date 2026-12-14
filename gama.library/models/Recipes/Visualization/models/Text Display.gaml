@@ -30,7 +30,6 @@ experiment Strings {
 				int y <- 4;
 				float precision <- 0.01;
 			loop p over: anchors.pairs {
-				write current_font.size;
 					draw circle(0.5) at: {50, y} color: #red;
 					draw p.key + " ABCDE...WXYZ 1234567890 precision: "+precision at: {50, y} anchor: p.value color: rnd_color(255) font: current_font with_size (current_font.size) depth: 8 precision: precision ;
 					y <- y + y_step;

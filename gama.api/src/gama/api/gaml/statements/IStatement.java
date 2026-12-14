@@ -9,6 +9,7 @@
  ********************************************************************************************************/
 package gama.api.gaml.statements;
 
+import java.util.List;
 import java.util.Map;
 
 import gama.api.gaml.expressions.IExpression;
@@ -99,6 +100,13 @@ public interface IStatement extends ISymbol, IExecutable {
 	 * </p>
 	 */
 	public interface UserCommand extends IStatement.WithArgs, IExperimentDisplayable {
+
+	}
+
+	/** A user-control panel that exposes the commands to display in the UI. */
+	public interface UserPanel extends IStatement {
+
+		List<IStatement> getUserCommands();
 
 	}
 

@@ -11,6 +11,7 @@ Require-Bundle: gama.core,
 Bundle-ActivationPolicy: lazy
 Export-Package: gama.extension.stats,
  gama.extension.stats.analysis,
+ gama.extension.stats.multicriteria,
  gama.extension.stats.sampling,
  gama.extension.stats.utils,
  org.moeaframework.util.sequence

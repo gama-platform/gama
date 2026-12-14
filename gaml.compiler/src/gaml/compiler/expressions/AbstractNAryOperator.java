@@ -28,6 +28,7 @@ import java.util.function.Predicate;
 
 import gama.annotations.constants.IKeyword;
 import gama.annotations.support.ITypeProvider;
+import gama.api.additions.IGamaGetter;
 import gama.api.compilation.artefacts.IArtefact;
 import gama.api.compilation.descriptions.ITypeDescription;
 import gama.api.compilation.descriptions.IVarDescriptionUser;
@@ -58,6 +59,10 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 	/** The prototype. */
 	protected IArtefact.Operator prototype;
 
+	/** Cached operator helper and laziness flags to avoid per-evaluation prototype lookups. */
+	protected final IGamaGetter helper;
+	protected final boolean[] lazy;
+
 	/**
 	 * Instantiates a new abstract N ary operator.
 	 *
@@ -79,6 +84,8 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 			// Arrays.copyOf(expressions,expressions.length);
 		}
 		this.prototype = proto;
+		this.helper = proto == null ? null : proto.getHelper();
+		this.lazy = proto == null ? null : proto.getLazyness();
 		type = computeType();
 	}
 
@@ -366,12 +373,50 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 
 	@Override
 	public Object _value(final IScope scope) throws GamaRuntimeException {
-		final Object[] values = new Object[exprs == null ? 0 : exprs.length];
-		try {
-			for (int i = 0; i < values.length; i++) {
-				values[i] = prototype.getLazyness()[i] ? exprs[i] : exprs[i].value(scope);
+		final int n = exprs == null ? 0 : exprs.length;
+		if (n == 3) {
+			Object v0 = null, v1 = null, v2 = null;
+			try {
+				v0 = lazy[0] ? exprs[0] : exprs[0].value(scope);
+				v1 = lazy[1] ? exprs[1] : exprs[1].value(scope);
+				v2 = lazy[2] ? exprs[2] : exprs[2].value(scope);
+				return helper.getTernary(scope, v0, v1, v2);
+			} catch (final GamaRuntimeException e1) {
+				e1.addContext("when applying the " + literalValue() + " operator on [" + v0 + ", " + v1 + ", " + v2
+						+ "]");
+				throw e1;
+			} catch (final Throwable e) {
+				final GamaRuntimeException ee = GamaRuntimeException.create(e, scope);
+				ee.addContext("when applying the " + literalValue() + " operator on [" + v0 + ", " + v1 + ", " + v2
+						+ "]");
+				throw ee;
 			}
-			return prototype.getHelper().get(scope, values);
+		}
+		if (n == 4) {
+			Object v0 = null, v1 = null, v2 = null, v3 = null;
+			try {
+				v0 = lazy[0] ? exprs[0] : exprs[0].value(scope);
+				v1 = lazy[1] ? exprs[1] : exprs[1].value(scope);
+				v2 = lazy[2] ? exprs[2] : exprs[2].value(scope);
+				v3 = lazy[3] ? exprs[3] : exprs[3].value(scope);
+				return helper.getQuaternary(scope, v0, v1, v2, v3);
+			} catch (final GamaRuntimeException e1) {
+				e1.addContext("when applying the " + literalValue() + " operator on [" + v0 + ", " + v1 + ", " + v2
+						+ ", " + v3 + "]");
+				throw e1;
+			} catch (final Throwable e) {
+				final GamaRuntimeException ee = GamaRuntimeException.create(e, scope);
+				ee.addContext("when applying the " + literalValue() + " operator on [" + v0 + ", " + v1 + ", " + v2
+						+ ", " + v3 + "]");
+				throw ee;
+			}
+		}
+		final Object[] values = new Object[n];
+		try {
+			for (int i = 0; i < n; i++) {
+				values[i] = lazy[i] ? exprs[i] : exprs[i].value(scope);
+			}
+			return helper.get(scope, values);
 		} catch (final GamaRuntimeException e1) {
 			e1.addContext("when applying the " + literalValue() + " operator on " + Arrays.toString(values));
 			throw e1;

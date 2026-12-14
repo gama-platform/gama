@@ -1003,4 +1003,12 @@ public class GAML {
 				: gamlTextValidator.getSourceLocation(source);
 	}
 
+	/**
+	 * Returns the source text written by the modeler for the given EObject, or {@code null} if it is not attached to a
+	 * parsed source or before the text validator is registered.
+	 */
+	public static String getSourceText(final EObject source) {
+		return source == null || gamlTextValidator == null ? null : gamlTextValidator.getSourceText(source);
+	}
+
 }

@@ -76,6 +76,9 @@ public interface IGamaIcons {
 	/** The browser forward. */
 	String BROWSER_FORWARD = "editor/command.nextedit";
 
+	/** The parameter preset. */
+	String PARAMETER_PRESET = "editor/command.down";
+
 	/** The browser home. */
 	String BROWSER_HOME = "generic/menu.about";
 
@@ -99,9 +102,6 @@ public interface IGamaIcons {
 
 	/** The display scale lock. */
 	String DISPLAY_SCALE_LOCK = "display/scale.lock";
-
-	/** The chart parameters. */
-	String CHART_PARAMETERS = "layer/chart.parameters";
 
 	/** The paste. */
 	String COPY = "generic/menu.copy";

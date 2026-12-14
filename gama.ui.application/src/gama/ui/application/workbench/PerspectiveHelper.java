@@ -13,8 +13,12 @@ package gama.ui.application.workbench;
 import java.util.List;
 import java.util.Map;
 
+import org.eclipse.core.runtime.preferences.IEclipsePreferences;
+import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.e4.ui.model.application.MApplication;
 import org.eclipse.e4.ui.model.application.ui.MUIElement;
+import org.eclipse.e4.ui.model.application.ui.advanced.MPerspective;
+import org.eclipse.e4.ui.model.application.ui.advanced.MPlaceholder;
 import org.eclipse.e4.ui.model.application.ui.advanced.impl.PerspectiveImpl;
 import org.eclipse.e4.ui.workbench.modeling.EModelService;
 import org.eclipse.swt.graphics.Color;
@@ -340,6 +344,9 @@ public class PerspectiveHelper {
 		if (GamaPreferences.Modeling.EDITOR_PERSPECTIVE_SAVE.getValue()) { page.saveAllEditors(false); }
 		if (memorizeEditors) { memorizeActiveEditor(page); }
 		final IPerspectiveDescriptor oldDescriptor = page.getPerspective();
+		if (oldDescriptor != null && isSimulationPerspective(oldDescriptor.getId())) {
+			recordServerConsoleVisibility(oldDescriptor.getId());
+		}
 		final IPerspectiveDescriptor descriptor = findOrBuildPerspectiveWithId(perspectiveId);
 		final WorkbenchWindow window = (WorkbenchWindow) page.getWorkbenchWindow();
 
@@ -579,8 +586,42 @@ public class PerspectiveHelper {
 	/**
 	 * Delete current simulation perspective.
 	 */
+	/** Workspace-scoped preference node and key recording that the user closed the server console in simulations. */
+	private static final String PREF_QUALIFIER = "gama.ui.application";
+	private static final String SERVER_CONSOLE_CLOSED_IN_SIMULATION = "server.console.simulation.closed";
+
+	/**
+	 * Whether the server console should be opened in new simulation perspectives. Simulation perspectives are rebuilt
+	 * for each experiment, so whether the user closed it in the previous one is stored in the workspace preferences.
+	 */
+	public static boolean showServerConsoleInSimulation() {
+		return !InstanceScope.INSTANCE.getNode(PREF_QUALIFIER).getBoolean(SERVER_CONSOLE_CLOSED_IN_SIMULATION, false);
+	}
+
+	/** Records whether the server console is open in the simulation perspective about to be deleted. */
+	private static void recordServerConsoleVisibility(final String perspectiveId) {
+		try {
+			final MApplication a = PlatformUI.getWorkbench().getService(MApplication.class);
+			final EModelService e = PlatformUI.getWorkbench().getService(EModelService.class);
+			final List<MPerspective> perspectives = e.findElements(a, MPerspective.class, EModelService.ANYWHERE,
+					element -> element.getElementId() != null && element.getElementId().contains(perspectiveId));
+			if (perspectives.isEmpty()) return;
+			final List<MPlaceholder> placeholders =
+					e.findElements(perspectives.get(0), IGui.SERVER_CONSOLE_VIEW_ID, MPlaceholder.class);
+			if (placeholders.isEmpty()) return;
+			final boolean closed = placeholders.stream().noneMatch(MPlaceholder::isToBeRendered);
+			final IEclipsePreferences node = InstanceScope.INSTANCE.getNode(PREF_QUALIFIER);
+			if (node.getBoolean(SERVER_CONSOLE_CLOSED_IN_SIMULATION, false) == closed) return;
+			node.putBoolean(SERVER_CONSOLE_CLOSED_IN_SIMULATION, closed);
+			node.flush();
+		} catch (final Exception ex) {
+			DEBUG.ERR("Unable to record the server console state", ex);
+		}
+	}
+
 	public static void deleteCurrentSimulationPerspective() {
 		if (currentSimulationPerspective != null) {
+			recordServerConsoleVisibility(currentSimulationPerspective.getId());
 			final IWorkbenchPage page = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage();
 			if (page != null) {
 				page.closePerspective(currentSimulationPerspective, false, false);

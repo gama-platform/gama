@@ -271,36 +271,35 @@ public class VariableDescription extends SymbolDescription implements IVariableD
 	public Collection<IVariableDescription> getDependencies(final Set<String> facetsToVisit,
 			final boolean includingThis, final boolean includingSpecies) {
 
-		try (final ICollector<IVarDescriptionUser> alreadyProcessed = Collector.getSet();
-				final ICollector<IVariableDescription> result = Collector.getSet()) {
-			final String varName = getName();
-			final Collection<String> deps = dependencies.get(varName);
-			if (deps != null) {
-				final ITypeDescription speciesContext = getTypeContext();
-				for (final String s : deps) {
-					final IVariableDescription vd = speciesContext.getAttribute(s);
-					if (vd != null) { result.add(vd); }
-				}
-			}
-
+		final ICollector<IVarDescriptionUser> alreadyProcessed = Collector.getSet();
+		final ICollector<IVariableDescription> result = Collector.getSet();
+		final String varName = getName();
+		final Collection<String> deps = dependencies.get(varName);
+		if (deps != null) {
 			final ITypeDescription speciesContext = getTypeContext();
-			this.visitFacets(facetsToVisit, (fName, exp) -> {
-				final IExpression expression = exp.getExpression();
-				if (expression != null) { expression.collectUsedVarsOf(speciesContext, alreadyProcessed, result); }
-				return true;
-			});
-			if (isSynthetic()) {
-				final ISpeciesDescription mySpecies = (ISpeciesDescription) getEnclosingDescription();
-				final ISpeciesDescription sd = mySpecies.getMicroSpecies(varName);
-				if (sd != null) {
-					sd.collectUsedVarsOf(mySpecies, alreadyProcessed, result);
-				}
+			for (final String s : deps) {
+				final IVariableDescription vd = speciesContext.getAttribute(s);
+				if (vd != null) { result.add(vd); }
 			}
-			if (!includingThis) { result.remove(this); }
-			if (!includingSpecies) { result.removeIf(IVariableDescription::isSynthetic); }
-			result.remove(null);
-			return result.items();
 		}
+
+		final ITypeDescription speciesContext = getTypeContext();
+		this.visitFacets(facetsToVisit, (fName, exp) -> {
+			final IExpression expression = exp.getExpression();
+			if (expression != null) { expression.collectUsedVarsOf(speciesContext, alreadyProcessed, result); }
+			return true;
+		});
+		if (isSynthetic()) {
+			final ISpeciesDescription mySpecies = (ISpeciesDescription) getEnclosingDescription();
+			final ISpeciesDescription sd = mySpecies.getMicroSpecies(varName);
+			if (sd != null) {
+				sd.collectUsedVarsOf(mySpecies, alreadyProcessed, result);
+			}
+		}
+		if (!includingThis) { result.remove(this); }
+		if (!includingSpecies) { result.removeIf(IVariableDescription::isSynthetic); }
+		result.remove(null);
+		return result.items();
 	}
 
 	/**

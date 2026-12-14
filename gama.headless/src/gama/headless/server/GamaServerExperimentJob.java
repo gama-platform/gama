@@ -32,7 +32,7 @@ import gama.api.kernel.species.IModelSpecies;
 import gama.api.runtime.scope.IExecutionResult;
 import gama.api.types.list.IList;
 import gama.api.types.map.IMap;
-import gama.api.utils.server.GamaServerExperimentConfiguration;
+import gama.server.GamaServerExperimentConfiguration;
 import gama.core.experiment.ExperimentSpecies;
 import gama.headless.core.GamaHeadlessException;
 import gama.headless.core.RichExperiment;
@@ -99,9 +99,18 @@ public class GamaServerExperimentJob extends ExperimentJob {
 
 	@Override
 	public void load() throws IOException, GamaCompilationFailedException {
-		System.setProperty("user.dir", this.sourcePath);
 		final List<GamlCompilationError> errors = new ArrayList<>();
-		final IModelSpecies mdl = GamlModelBuilder.getInstance().compile(new File(this.sourcePath), errors, null);
+		load(GamlModelBuilder.getInstance().compile(new File(this.sourcePath), errors, null));
+	}
+
+	/**
+	 * Loads an already compiled model, which must have been compiled from the source path of this job.
+	 *
+	 * @param mdl
+	 *            the compiled model
+	 */
+	public void load(final IModelSpecies mdl) {
+		System.setProperty("user.dir", this.sourcePath);
 		this.modelName = mdl.getName();
 		this.simulator = new RichExperiment(mdl);
 	}

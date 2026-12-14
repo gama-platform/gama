@@ -10,6 +10,7 @@
  ********************************************************************************************************/
 package gama.gaml.statements.create;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -53,12 +54,15 @@ public class CreateFromNullDelegate implements ICreateDelegate {
 	@Override
 	public boolean createFrom(final IScope scope, final List<Map<String, Object>> inits, final Integer max,
 			final Object input, final Arguments init, final IStatement.Create statement) {
-		Map<String, Object> nullMap = null;
-		if (init == null) { nullMap = GamaMapFactory.create(); }
 		final int num = max == null ? 1 : max;
+		if (init == null) {
+			final Map<String, Object> emptyMap = java.util.Collections.emptyMap();
+			for (int i = 0; i < num; i++) { inits.add(emptyMap); }
+			return true;
+		}
+		final int initSize = Math.max(4, init.size());
 		for (int i = 0; i < num; i++) {
-			final Map<String, Object> map =
-					init == null ? nullMap : GamaMapFactory.create(Types.NO_TYPE, Types.NO_TYPE);
+			final Map<String, Object> map = new HashMap<>(initSize);
 			statement.fillWithUserInit(scope, map);
 			inits.add(map);
 		}

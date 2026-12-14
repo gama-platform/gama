@@ -255,8 +255,6 @@ public class GeometryUtils {
 				});
 			} catch (final LocateFailureException | ConstraintEnforcementException e) {
 				// triangulation failed – fall through to rejection sampling below
-			} finally {
-				envBuf.dispose();
 			}
 
 			if (!triangles.isEmpty()) {
@@ -770,29 +768,25 @@ public class GeometryUtils {
 		final Geometry bufferClip = sizeTol != 0.0 ? clip.buffer(sizeTol, 5, 0) : clip;
 		final PreparedGeometry buffered = PREPARED_GEOMETRY_FACTORY.create(bufferClip);
 		final IEnvelope env = GamaEnvelopeFactory.of(buffered.getGeometry());
-		try {
-			for (int i = 0; i < geom.getNumGeometries(); i++) {
-				final Geometry gg = geom.getGeometryN(i);
-				if (toCLip && !clip.covers(gg.getCentroid())) { continue; }
-				final Coordinate[] coord = gg.getCoordinates();
-				boolean cond = env.covers(gg.getCentroid().getCoordinate());
-				cond = cond && (!toCLip || (approxClipping
-						? buffered.covers(gg.getCentroid())
-								&& buffered.covers(getGeometryFactory().createPoint(coord[0]))
-								&& buffered.covers(getGeometryFactory().createPoint(coord[1]))
-								&& buffered.covers(getGeometryFactory().createPoint(coord[2]))
-						: bufferClip.covers(gg)));
-				if (cond) {
-					if (setZ) {
-						final ICoordinates cc = GamaCoordinateSequenceFactory.pointsOf(gg);
-						cc.setAllZ(elevation);
-						gg.geometryChanged();
-					}
-					result.add(GamaShapeFactory.createFrom(gg));
+		for (int i = 0; i < geom.getNumGeometries(); i++) {
+			final Geometry gg = geom.getGeometryN(i);
+			if (toCLip && !clip.covers(gg.getCentroid())) { continue; }
+			final Coordinate[] coord = gg.getCoordinates();
+			boolean cond = env.covers(gg.getCentroid().getCoordinate());
+			cond = cond && (!toCLip || (approxClipping
+					? buffered.covers(gg.getCentroid())
+							&& buffered.covers(getGeometryFactory().createPoint(coord[0]))
+							&& buffered.covers(getGeometryFactory().createPoint(coord[1]))
+							&& buffered.covers(getGeometryFactory().createPoint(coord[2]))
+					: bufferClip.covers(gg)));
+			if (cond) {
+				if (setZ) {
+					final ICoordinates cc = GamaCoordinateSequenceFactory.pointsOf(gg);
+					cc.setAllZ(elevation);
+					gg.geometryChanged();
 				}
+				result.add(GamaShapeFactory.createFrom(gg));
 			}
-		} finally {
-			env.dispose();
 		}
 		/*
 		 * applyToInnerGeometries(geom, (gg) -> { final ICoordinates cc = getContourCoordinates(gg); if
@@ -835,8 +829,6 @@ public class GeometryUtils {
 					false);
 			iterateOverTriangles((Polygon) DouglasPeuckerSimplifier.simplify(polygon, 0.1), action);
 			return;
-		} finally {
-			env.dispose();
 		}
 	}
 

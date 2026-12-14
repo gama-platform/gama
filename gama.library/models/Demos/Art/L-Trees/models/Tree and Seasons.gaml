@@ -425,9 +425,7 @@ experiment "Random" mode: gui autorun: true {
 experiment "4 simulations" mode: gui autorun: true {
 
 	init {
-		create simulation number: 3  {
-			self.seed <- rnd(1000.0);
-		}
+		create simulation(seed: rnd(1000)) number: 3;
 	}
 
 	output {

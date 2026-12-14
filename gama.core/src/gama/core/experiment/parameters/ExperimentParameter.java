@@ -19,8 +19,6 @@ import java.util.List;
 import java.util.Set;
 
 import org.eclipse.emf.ecore.EObject;
-import org.eclipse.xtext.nodemodel.ICompositeNode;
-import org.eclipse.xtext.nodemodel.util.NodeModelUtils;
 import org.locationtech.jts.util.NumberUtil;
 
 import gama.annotations.doc;
@@ -1147,10 +1145,9 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 	 */
 	private static String sourceOf(final IDescription sd, final IExpressionDescription description) {
 		final EObject facet = sd.getUnderlyingElement(IKeyword.UNIT, true);
-		final ICompositeNode node = facet == null ? null : NodeModelUtils.getNode(facet);
-		if (node != null) {
-			final String text = NodeModelUtils.getTokenText(node).trim().replaceFirst("^" + IKeyword.UNIT + "\\s*:", "")
-					.trim();
+		final String source = GAML.getSourceText(facet);
+		if (source != null) {
+			final String text = source.trim().replaceFirst("^" + IKeyword.UNIT + "\\s*:", "").trim();
 			if (!text.isEmpty()) return text;
 		}
 		return description.cleanCopy().serializeToGaml(false);

@@ -9,7 +9,7 @@
  ********************************************************************************************************/
 package gama.api.gaml.types;
 
-import java.util.stream.IntStream;
+import java.util.Arrays;
 
 import gama.annotations.doc;
 import gama.annotations.example;
@@ -114,7 +114,7 @@ public class Cast {
 			concept = { IConcept.CAST, IConcept.SKILL })
 	@doc (
 			value = "returns true if the left operand is an agent whose species implements the right-hand skill name")
-	@test ("simulation is_skill 'moving' = false")
+	@test ("self is_skill 'moving' = false")
 	public static Boolean isSkill(final IScope scope, final Object agent, final String skill) {
 		return agent instanceof IAgent a && a.getSpecies().implementsSkill(skill);
 	}
@@ -386,30 +386,32 @@ public class Cast {
 			examples = { @example (
 					value = "list_with(5,2)",
 					equals = "[2,2,2,2,2]") })
-	@tests ({
-			@test ("list_with(5,2) = [2,2,2,2,2]"),
-			@test ("5 list_with(i: i+1) = [1,2,3,4,5]"),
+	@tests ({ @test ("list_with(5,2) = [2,2,2,2,2]"), @test ("5 list_with(i: i+1) = [1,2,3,4,5]"),
 			@test ("5 list_with string(each / 2) = ['0.0','0.5','1.0','1.5','2.0']"),
-			@test ("list_with(3, 0) = [0, 0, 0]")
-	})
+			@test ("list_with(3, 0) = [0, 0, 0]") })
 	public static IList list_with(final IScope scope, final String eachName, final Integer size,
 			final IExpression fillExpr) {
 		if (fillExpr == null || size <= 0) return GamaListFactory.create(Types.NO_TYPE);
-		final Object[] contents = new Object[size];
 		final IType contentType = fillExpr.getGamlType();
 
-		// Use parallel fill for constant expressions, sequential for others
 		if (fillExpr.isConst()) {
-			final Object value = fillExpr.value(scope);
-			GamaExecutorService
-					.executeThreaded(() -> IntStream.range(0, size).parallel().forEach(i -> contents[i] = value));
-		} else {
+			final Object raw = fillExpr.value(scope);
+			final Object value = contentType.cast(scope, raw, null, false);
+			final Object[] contents = new Object[size];
+			Arrays.fill(contents, value);
+			return GamaListFactory.createWithoutCasting(contentType, contents);
+		}
+		final IList result = GamaListFactory.create(contentType, size);
+		final Object previous = scope.getEach(eachName);
+		try {
 			for (int i = 0; i < size; i++) {
 				scope.setEach(eachName, i);
-				contents[i] = fillExpr.value(scope);
+				result.addValue(scope, fillExpr.value(scope));
 			}
+		} finally {
+			scope.setEach(eachName, previous);
 		}
-		return GamaListFactory.create(scope, contentType, contents);
+		return result;
 	}
 
 	/**

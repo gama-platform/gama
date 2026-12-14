@@ -35,8 +35,9 @@ import gama.api.GAMA;
 import gama.api.ui.ConsoleEvent;
 import gama.api.ui.IConsoleSink;
 import gama.api.utils.prefs.GamaPreferences;
-import gama.api.utils.server.GamaServerConsole;
-import gama.api.utils.server.GamaServerConsole.State;
+import gama.server.GamaServerConsole;
+import gama.server.GamaServerConsole.State;
+import gama.server.ServerPreferences;
 import gama.ui.application.server.GamaGuiWebSocketServer;
 import gama.ui.shared.menus.GamaMenu;
 import gama.ui.shared.resources.GamaColors;
@@ -87,7 +88,7 @@ public class ServerConsoleView extends ConsoleView implements IConsoleSink {
 		port.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, true));
 		port.setMinimum(1);
 		port.setMaximum(65535);
-		configuredPort = GamaPreferences.Runtime.CORE_SERVER_PORT.getValue();
+		configuredPort = ServerPreferences.SERVER_PORT.getValue();
 		port.setSelection(configuredPort);
 		port.setToolTipText("Port to use when Start or Restart is clicked");
 		GamaColors.setBackground(left.getBackground(), portControls, portLabel);
@@ -137,7 +138,7 @@ public class ServerConsoleView extends ConsoleView implements IConsoleSink {
 		stop.setEnabled(!transitioning && GAMA.getServer() instanceof GamaGuiWebSocketServer);
 		restart.setEnabled(!transitioning && active);
 		port.setEnabled(!transitioning);
-		final int preferencePort = GamaPreferences.Runtime.CORE_SERVER_PORT.getValue();
+		final int preferencePort = ServerPreferences.SERVER_PORT.getValue();
 		if (configuredPort != preferencePort) {
 			configuredPort = preferencePort;
 			port.setSelection(preferencePort);
@@ -184,10 +185,10 @@ public class ServerConsoleView extends ConsoleView implements IConsoleSink {
 		final boolean transitioning = busy || snapshot.state() == State.STARTING || snapshot.state() == State.STOPPING;
 		final MenuItem startup = new MenuItem(menu, SWT.CHECK);
 		startup.setText("Enable at startup");
-		startup.setSelection(GamaPreferences.Runtime.CORE_SERVER_MODE.getValue());
+		startup.setSelection(ServerPreferences.SERVER_MODE.getValue());
 		startup.setEnabled(!transitioning);
 		startup.addListener(SWT.Selection, e -> {
-			GamaPreferences.setNewPreferences(Map.of(GamaPreferences.Runtime.CORE_SERVER_MODE.getKey(),
+			GamaPreferences.setNewPreferences(Map.of(ServerPreferences.SERVER_MODE.getKey(),
 					startup.getSelection()));
 			requestUpdate();
 		});
@@ -203,13 +204,13 @@ public class ServerConsoleView extends ConsoleView implements IConsoleSink {
 		final MenuItem logging = new MenuItem(menu, SWT.CHECK);
 		logging.setText("Log all exchanges to file");
 		logging.setSelection(snapshot.state() == State.RUNNING ? snapshot.exchangeLogging()
-				: GamaPreferences.Runtime.CORE_SERVER_LOG.getValue());
+				: ServerPreferences.SERVER_LOG.getValue());
 		logging.setEnabled(!transitioning);
 		logging.addListener(SWT.Selection, e -> {
 			final boolean enabled = logging.getSelection();
 			control(() -> GamaGuiWebSocketServer.setServerLogging(enabled).thenRun(() ->
 					WorkbenchHelper.asyncRun(() -> GamaPreferences.setNewPreferences(
-							Map.of(GamaPreferences.Runtime.CORE_SERVER_LOG.getKey(), enabled)))));
+							Map.of(ServerPreferences.SERVER_LOG.getKey(), enabled)))));
 		});
 		final Path file = snapshot.logFile();
 		final MenuItem openLog = new MenuItem(menu, SWT.PUSH);

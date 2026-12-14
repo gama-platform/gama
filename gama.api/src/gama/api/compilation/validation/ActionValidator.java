@@ -119,39 +119,38 @@ public class ActionValidator implements IDescriptionValidator<IDescription> {
 		final IExpression nilExpression = expressionFactory.getNil();
 		final String actionName = cd.getName();
 		
-		try (final ICollector<IDescription> returns = getOrderedSet()) {
-			final DescriptionVisitor<IDescription> finder = desc -> {
-				if (RETURN.equals(desc.getKeyword())) { returns.add(desc); }
-				return true;
-			};
-			cd.visitOwnChildrenRecursively(finder);
-			if (returns.isEmpty() && !cd.isAbstract()) {
-				cd.error("Action " + actionName + " must return a result of type " + at, IGamlIssue.MISSING_RETURN);
-				return;
-			}
-			for (final IDescription ret : returns) {
-				final IExpression ie = ret.getFacetExpr(VALUE);
-				if (ie == null) continue;
-				
-				if (ie.equals(nilExpression)) {
-					if (at.getDefault() == null) continue;
-					ret.error("'nil' is not an acceptable return value. A valid " + at + " is expected instead.",
-							IGamlIssue.WRONG_TYPE, VALUE);
+		final ICollector<IDescription> returns = getOrderedSet();
+		final DescriptionVisitor<IDescription> finder = desc -> {
+			if (RETURN.equals(desc.getKeyword())) { returns.add(desc); }
+			return true;
+		};
+		cd.visitOwnChildrenRecursively(finder);
+		if (returns.isEmpty() && !cd.isAbstract()) {
+			cd.error("Action " + actionName + " must return a result of type " + at, IGamlIssue.MISSING_RETURN);
+			return;
+		}
+		for (final IDescription ret : returns) {
+			final IExpression ie = ret.getFacetExpr(VALUE);
+			if (ie == null) continue;
+			
+			if (ie.equals(nilExpression)) {
+				if (at.getDefault() == null) continue;
+				ret.error("'nil' is not an acceptable return value. A valid " + at + " is expected instead.",
+						IGamlIssue.WRONG_TYPE, VALUE);
+			} else {
+				final IType<?> rt = ie.getGamlType();
+				if (!rt.isTranslatableInto(at)) {
+					ret.error("Action " + actionName + " must return a result of type " + at + " (and not " + rt
+							+ ")", IGamlIssue.SHOULD_CAST, VALUE, at.toString());
 				} else {
-					final IType<?> rt = ie.getGamlType();
-					if (!rt.isTranslatableInto(at)) {
-						ret.error("Action " + actionName + " must return a result of type " + at + " (and not " + rt
-								+ ")", IGamlIssue.SHOULD_CAST, VALUE, at.toString());
-					} else {
-						final IType<?> rtContent = rt.getContentType();
-						final IType<?> atContent = at.getContentType();
-						if (intFloatCase(rt, at) || intFloatCase(rtContent, atContent)) {
-							// See Issue #3059
-							ret.warning("The returned value (of type " + rt + ") will be casted to " + at,
-									IGamlIssue.WRONG_TYPE, VALUE);
-							ret.setFacet(VALUE, expressionFactory.createAs(cd.getTypeContext(), ie,
-									expressionFactory.createTypeExpression(at)));
-						}
+					final IType<?> rtContent = rt.getContentType();
+					final IType<?> atContent = at.getContentType();
+					if (intFloatCase(rt, at) || intFloatCase(rtContent, atContent)) {
+						// See Issue #3059
+						ret.warning("The returned value (of type " + rt + ") will be casted to " + at,
+								IGamlIssue.WRONG_TYPE, VALUE);
+						ret.setFacet(VALUE, expressionFactory.createAs(cd.getTypeContext(), ie,
+								expressionFactory.createTypeExpression(at)));
 					}
 				}
 			}

@@ -228,8 +228,8 @@ public class Facets extends HashMap<String, IExpressionDescription> implements I
 	 */
 	@Override
 	public IExpressionDescription put(final String key, final IExpressionDescription expr) {
-		final IExpressionDescription existing = get(key);
-		return existing != null ? replace(key, expr) : super.put(key, expr);
+		// HashMap.put already replaces existing entries and returns the previous value; avoid a separate get() lookup.
+		return super.put(key, expr);
 	}
 
 	/**

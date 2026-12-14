@@ -35,7 +35,7 @@ import gama.api.kernel.simulation.IExperimentStateListener;
 import gama.api.kernel.species.IExperimentSpecies;
 import gama.api.utils.server.CommandResponse;
 import gama.api.utils.server.GamaServerMessage;
-import gama.api.utils.server.GamaWebSocketServer;
+import gama.server.GamaWebSocketServer;
 import gama.api.utils.server.IGamaServer;
 import gama.api.utils.server.IServerConfiguration;
 import gama.api.utils.server.ISocketCommand;
