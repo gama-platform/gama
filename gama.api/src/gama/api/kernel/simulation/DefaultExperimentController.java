@@ -196,6 +196,17 @@ public class DefaultExperimentController extends AbstractExperimentController {
 
 	private volatile GamaRuntimeException lastRuntimeError;
 
+	/** Latch set by {@code _STEP} and released when the triggered step completes (avoids stale permits on first/post-play steps). */
+	private volatile java.util.concurrent.CountDownLatch stepLatch;
+
+	private void releaseStepWaiter() {
+		final java.util.concurrent.CountDownLatch l = stepLatch;
+		if (l != null) {
+			stepLatch = null;
+			l.countDown();
+		}
+	}
+
 	public void recordRuntimeError(final GamaRuntimeException error) {
 		if (lastRuntimeError == null) { lastRuntimeError = error; }
 	}
@@ -312,10 +323,17 @@ public class DefaultExperimentController extends AbstractExperimentController {
 				lastRuntimeError = null;
 				// As we are in GUI, we assume there's only one step
 				GAMA.updateExperimentState(experiment, IExperimentStateListener.State.PAUSED);
+				final java.util.concurrent.CountDownLatch stepDone = new java.util.concurrent.CountDownLatch(1);
+				stepLatch = stepDone;
 				paused = true;
 				lock.release(); // let the execution thread run one step
 				// Wait for that step to complete; abort command if interrupted.
-				if (!previouslock.acquire()) return false;
+				try {
+					stepDone.await();
+				} catch (final InterruptedException e) {
+					Thread.currentThread().interrupt();
+					return false;
+				}
 				return true;
 
 			case _BACK:
@@ -649,7 +667,10 @@ public class DefaultExperimentController extends AbstractExperimentController {
 		// so it can exit the while(experimentAlive) loop cleanly.
 		// dispose() sets experimentAlive = false BEFORE releasing the lock so that
 		// the execution thread can exit cleanly without executing one extra step.
-		if (paused && (!lock.acquire() || !experimentAlive)) return;
+		if (paused && (!lock.acquire() || !experimentAlive)) {
+			releaseStepWaiter();
+			return;
+		}
 
 		// Cache scope reference to avoid repeated volatile reads
 		final IScope currentScope = scope;
@@ -657,8 +678,7 @@ public class DefaultExperimentController extends AbstractExperimentController {
 		// Early exit if scope is not initialized yet
 		if (currentScope == null) {
 			// Scope not yet initialized - this can happen during startup
-			// Release previouslock to prevent deadlock in STEP command
-			previouslock.release();
+			releaseStepWaiter();
 			return;
 		}
 
@@ -697,9 +717,8 @@ public class DefaultExperimentController extends AbstractExperimentController {
 			// Pause execution on error to prevent error spam
 			paused = true;
 		} finally {
-			// Always release previouslock to unblock STEP command
-			// This ensures step-by-step execution can continue even if step fails
-			previouslock.release();
+			// Always unblock any pending STEP command, even if the step failed.
+			releaseStepWaiter();
 		}
 	}
 

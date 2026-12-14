@@ -147,8 +147,8 @@ public class AgentSpliterator implements Spliterator<IAgent> {
 	 */
 	@Override
 	public void forEachRemaining(final Consumer<? super IAgent> action) {
-		for (int i = begin; i < end; ++i) {
-			action.accept((IAgent) agents[i]);
+		while (begin < end) {
+			action.accept((IAgent) agents[begin++]);
 		}
 	}
 

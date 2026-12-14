@@ -88,10 +88,13 @@ public class ParallelAgentStepper extends ParallelAgentRunner<Boolean> {
 	@Override
 	public Boolean executeOn(final IScope scope) throws GamaRuntimeException {
 		boolean result = true;
-		// Plain boolean is sufficient: forEachRemaining runs sequentially on this single thread
+		// Plain boolean is sufficient: partition runs sequentially on this single thread.
 		for (final IAgent[] box = { null }; agents.tryAdvance(a -> box[0] = a);) {
 			if (!result) break;
-			result = scope.step(box[0]).passed();
+			final IAgent agent = box[0];
+			// Skip null or dead agents instead of failing and aborting remaining living agents in this partition.
+			if (agent == null || agent.dead()) { continue; }
+			result = scope.step(agent).passed();
 		}
 		return result;
 	}

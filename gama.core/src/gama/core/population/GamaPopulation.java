@@ -637,7 +637,11 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 
 	@Override
 	public void clear() {
-		synchronized (agentsContainer) { agentsContainer.clear(); }
+		synchronized (agentsContainer) {
+			agentsContainer.clear();
+			agentSlots.clear();
+			tombstoneCount = 0;
+		}
 	}
 
 }

@@ -141,26 +141,37 @@ public class GamaServerExperimentController extends AbstractExperimentController
 		@Override
 		public void run() {
 			try {
-
-				while (experimentAlive) {
-					synchronized (executionLock) {
-						if (!experimentAlive) { break; }
-						if (!experiment.isBatch() && mexp.simulator.isInterrupted()) { break; }
-						if (hasReachedStopCondition()) {
-							final IExperimentAgent exp = mexp.simulator.getExperimentPlan().getAgent();
-							if (experiment.isBatch() || !"".equals(stopCondition)) {
-								mexp.socket.send(GAMA.getJsonEncoder()
-										.valueOf(new CommandResponse(MessageType.SimulationEnded, "",
-												exp.getAttribute("%%playCommand%%") instanceof ReceivedMessage command
-														? command : Map.of("exp_id", mexp.getExperimentID()),
-												false))
-										.toString());
-
-							}
-							break;
-						}
+				// Check initial stop condition once before blocking on pause so already-terminated experiments notify immediately.
+				synchronized (executionLock) {
+					if (!experimentAlive) return;
+					if (!experiment.isBatch() && mexp.simulator.isInterrupted()) return;
+					if (hasReachedStopCondition()) {
+						sendSimulationEnded(mexp);
+						return;
 					}
-					step();
+				}
+				while (experimentAlive) {
+					if (paused && !lock.acquire()) { break; }
+					try {
+						synchronized (executionLock) {
+							if (!experimentAlive || executionFinished) { break; }
+							if (!experiment.isBatch() && mexp.simulator.isInterrupted()) { break; }
+							_job.doStep();
+							if (!experiment.isBatch() && mexp.simulator.isInterrupted()) { break; }
+							// Evaluate stop condition once per step instead of twice (before and inside step()).
+							if (hasReachedStopCondition()) {
+								executionFinished = true;
+								sendSimulationEnded(mexp);
+								break;
+							}
+						}
+					} catch (final Throwable e) {
+						serverConfiguration.socket()
+								.send(GAMA.getJsonEncoder().valueOf(new GamaServerMessage(MessageType.RuntimeError, e))
+										.toString());
+					} finally {
+						previouslock.release();
+					}
 				}
 			} catch (Exception e) {
 				DEBUG.OUT(e);
@@ -168,6 +179,18 @@ public class GamaServerExperimentController extends AbstractExperimentController
 				// Releasing previouslock unblocks any step waiting on the iteration that was not run.
 				executionFinished = true;
 				previouslock.release();
+			}
+		}
+
+		private void sendSimulationEnded(final GamaServerExperimentJob job) {
+			final IExperimentAgent exp = job.simulator.getExperimentPlan().getAgent();
+			if (experiment.isBatch() || !"".equals(stopCondition)) {
+				job.socket.send(GAMA.getJsonEncoder()
+						.valueOf(new CommandResponse(MessageType.SimulationEnded, "",
+								exp.getAttribute("%%playCommand%%") instanceof ReceivedMessage command
+										? command : Map.of("exp_id", job.getExperimentID()),
+								false))
+						.toString());
 			}
 		}
 	}

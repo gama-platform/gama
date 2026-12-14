@@ -125,11 +125,11 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	/** The random. */
 	protected IRandom random;
 
-	/** The current minimum duration. */
-	protected Double currentMinimumDuration = 0d;
+	/** The current minimum duration (volatile for cross-thread visibility with UI/status readers). */
+	protected volatile Double currentMinimumDuration = 0d;
 
-	/** The current maximum duration. */
-	protected Double currentMaximumDuration = 1d;
+	/** The current maximum duration (volatile for cross-thread visibility with UI/status readers). */
+	protected volatile Double currentMaximumDuration = 1d;
 
 	/** The own clock. */
 	final protected ExperimentClock ownClock;

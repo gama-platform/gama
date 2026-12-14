@@ -15,7 +15,6 @@ import static gama.api.utils.prefs.GamaPreferences.create;
 import java.lang.Thread.UncaughtExceptionHandler;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinPool.ForkJoinWorkerThreadFactory;
 import java.util.concurrent.ForkJoinTask;
@@ -152,19 +151,6 @@ public abstract class GamaExecutorService {
 	/** The agent parallel executor. */
 	public static volatile ForkJoinPool AGENT_PARALLEL_EXECUTOR;
 
-	/**
-	 * Identity-based cache for constant, non-boolean parallelism expressions. Boolean expressions also depend on
-	 * the current thread-count preference and are evaluated on each call.
-	 *
-	 * <p>
-	 * Keyed by {@code (System.identityHashCode(expr) as long) << 32 | caller.ordinal()} so that we avoid the
-	 * cost of {@link IExpression#serializeToGaml(boolean)} (which may involve string allocation and traversal)
-	 * on every call. Constant expressions are compiled once per model and their identity never changes, so
-	 * identity-hash-code is a stable, collision-rare key for a small number of species.
-	 * </p>
-	 */
-	private static final ConcurrentHashMap<Long, Integer> PARALLELISM_IDENTITY_CACHE = new ConcurrentHashMap<>();
-
 	/** The Constant THREADS_NUMBER. */
 	public static final Pref<Integer> THREADS_NUMBER =
 			create("pref_parallel_threads",
@@ -246,15 +232,8 @@ public abstract class GamaExecutorService {
 	 * @return 0 for sequential execution, or a positive concurrency level or splitting threshold
 	 */
 	public static int getParallelism(final IScope scope, final IExpression concurrency, final Caller caller) {
-		if (concurrency != null && concurrency.isConst() && GamaType.of(concurrency).id() != IType.BOOL) {
-			// Use the expression's object identity as cache key. Constant expressions are
-			// compiled once; using System.identityHashCode avoids the serializeToGaml()
-			// string allocation of the previous string-concatenation approach.
-			final long cacheKey =
-					((long) System.identityHashCode(concurrency) << 32) | (caller.ordinal() & 0xFFFFFFFFL);
-			return PARALLELISM_IDENTITY_CACHE.computeIfAbsent(cacheKey,
-					k -> computeParallelism(scope, concurrency, caller));
-		}
+		if (concurrency == null) return caller == Caller.SIMULATION ? THREADS_NUMBER.getValue() : 0;
+		// Evaluate directly instead of caching by 32-bit identityHashCode (which can collide and leak across reloads).
 		return computeParallelism(scope, concurrency, caller);
 	}
 
@@ -393,7 +372,7 @@ public abstract class GamaExecutorService {
 					break;
 				}
 				default:
-					ParallelAgentRunner.step(scope, array, threshold);
+					return ParallelAgentRunner.step(scope, array, threshold);
 			}
 		}
 		return true;

@@ -40,6 +40,8 @@ public class THREADS {
 			}
 			Thread.sleep(msec);
 		} catch (InterruptedException e) {
+			// Restore interrupt status so callers can observe stop/dispose signals.
+			Thread.currentThread().interrupt();
 			if (error != null) {
 				DEBUG.ERR(error);
 			}

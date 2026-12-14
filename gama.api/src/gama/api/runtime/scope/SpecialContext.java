@@ -300,7 +300,9 @@ class SpecialContext {
 	 * @return the value associated with the key, or null if not found or if data map is null
 	 */
 	Object getData(final String key) {
-		return data == null ? null : data.get(key);
+		// Read volatile field once to avoid a NullPointerException race with concurrent clear()/setData(key, null).
+		final Map<String, Object> d = data;
+		return d == null ? null : d.get(key);
 	}
 
 	/**

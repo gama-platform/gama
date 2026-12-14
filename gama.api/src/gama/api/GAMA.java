@@ -365,8 +365,8 @@ public class GAMA {
 	// Variables and methods for performance monitoring
 	// ==================================================================================
 
-	/** The benchmark agent for performance monitoring */
-	private static IBenchmark benchmarkAgent;
+	/** The benchmark agent for performance monitoring (volatile for cross-thread visibility). */
+	private static volatile IBenchmark benchmarkAgent;
 
 	/** The factory creating benchmark agents (contributed by the platform core) */
 	private static Function<IExperimentSpecies, IBenchmark> benchmarkFactory;
@@ -1127,10 +1127,11 @@ public class GAMA {
 	 * @return a stopwatch for timing the operation
 	 */
 	public static StopWatch benchmark(final IScope scope, final Object symbol) {
-		if (benchmarkAgent == null || scope == null) return StopWatch.NULL;
+		final IBenchmark ba = benchmarkAgent;
+		if (ba == null || scope == null) return StopWatch.NULL;
 		return switch (symbol) {
-			case IBenchmarkable ib -> benchmarkAgent.record(scope, ib);
-			case ISymbol is -> benchmarkAgent.record(scope, is.getDescription());
+			case IBenchmarkable ib -> ba.record(scope, ib);
+			case ISymbol is -> ba.record(scope, is.getDescription());
 			default -> StopWatch.NULL;
 		};
 	}
@@ -1154,8 +1155,9 @@ public class GAMA {
 	 *            the experiment to stop benchmarking for
 	 */
 	public static void stopBenchmark(final IExperimentSpecies experiment) {
-		if (benchmarkAgent != null) { benchmarkAgent.saveAndDispose(experiment); }
+		final IBenchmark ba = benchmarkAgent;
 		benchmarkAgent = null;
+		if (ba != null) { ba.saveAndDispose(experiment); }
 	}
 
 	// ==================================================================================

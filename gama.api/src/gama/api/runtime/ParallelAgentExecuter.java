@@ -88,10 +88,13 @@ public class ParallelAgentExecuter extends ParallelAgentRunner<Object> {
 	@Override
 	public Object executeOn(final IScope scope) throws GamaRuntimeException {
 		boolean result = true;
-		// Plain boolean is sufficient: forEachRemaining runs sequentially on this single thread
+		// Plain boolean is sufficient: partition runs sequentially on this single thread.
 		for (final IAgent[] box = { null }; agents.tryAdvance(a -> box[0] = a);) {
 			if (!result) break;
-			result = scope.execute(executable, box[0], null).passed();
+			final IAgent agent = box[0];
+			// Skip null or dead agents instead of failing and aborting remaining living agents in this partition.
+			if (agent == null || agent.dead()) { continue; }
+			result = scope.execute(executable, agent, null).passed();
 		}
 		return result;
 	}
