@@ -338,7 +338,7 @@ public class DEBUG {
 	 * </p>
 	 */
 	public static final void OFF() {
-		if (!ENABLE_DEBUG || !ENABLE_LOGGING) return;
+		if (!ENABLE_DEBUG || !ENABLE_LOGGING || REGISTERED.isEmpty()) return;
 		final String name = findCallingClassName();
 		REGISTERED.remove(name);
 	}
@@ -356,6 +356,9 @@ public class DEBUG {
 	 */
 	public static boolean IS_ON() {
 		if (!ENABLE_DEBUG || !ENABLE_LOGGING) return false;
+		// Fast path: avoid StackWalker when no class is registered for debugging
+		if (FORCE_ON) return true;
+		if (REGISTERED.isEmpty()) return false;
 		return IS_ON(findCallingClassName());
 	}
 
@@ -560,7 +563,8 @@ public class DEBUG {
 	 */
 	public static final void OUT(final Object s) {
 		if (!ENABLE_DEBUG || !ENABLE_LOGGING) return;
-		if (IS_ON(findCallingClassName())) { LOG(s, true); }
+		if (!FORCE_ON && REGISTERED.isEmpty()) return;
+		if (FORCE_ON || IS_ON(findCallingClassName())) { LOG(s, true); }
 	}
 
 	/**
@@ -573,7 +577,8 @@ public class DEBUG {
 	 */
 	public static final void OUT(final Object s, final boolean newLine) {
 		if (!ENABLE_DEBUG || !ENABLE_LOGGING) return;
-		if (IS_ON(findCallingClassName())) { LOG(s, newLine); }
+		if (!FORCE_ON && REGISTERED.isEmpty()) return;
+		if (FORCE_ON || IS_ON(findCallingClassName())) { LOG(s, newLine); }
 	}
 
 	/**
@@ -588,7 +593,8 @@ public class DEBUG {
 	 */
 	public static final void OUT(final String title, final int pad, final Object other) {
 		if (!ENABLE_DEBUG || !ENABLE_LOGGING || title == null) return;
-		if (IS_ON(findCallingClassName())) { LOG(STRINGS.PAD(title, pad) + STRINGS.TO_STRING(other)); }
+		if (!FORCE_ON && REGISTERED.isEmpty()) return;
+		if (FORCE_ON || IS_ON(findCallingClassName())) { LOG(STRINGS.PAD(title, pad) + STRINGS.TO_STRING(other)); }
 	}
 
 	/**
@@ -624,7 +630,8 @@ public class DEBUG {
 	 * starting from the caller, skipping internal DEBUG class frames.
 	 */
 	public static void STACK() {
-		if (!ENABLE_LOGGING || !IS_ON(findCallingClassName())) return;
+		if (!ENABLE_LOGGING || (!FORCE_ON && REGISTERED.isEmpty()) || (!FORCE_ON && !IS_ON(findCallingClassName())))
+			return;
 		LOG(STRINGS.PAD("--- Stack trace ", 80, '-'));
 		STACK_WALKER.walk(stream1 -> {
 			stream1.skip(2).forEach(s -> DEBUG.LOG("> " + s));

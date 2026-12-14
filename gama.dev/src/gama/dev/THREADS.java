@@ -16,6 +16,25 @@ package gama.dev;
 public class THREADS {
 
 	/**
+	 * Wait. Make the current thread wait for the specified amount of milliseconds without varargs allocation.
+	 * Restores the interrupt status if interrupted so stop/dispose signals are not lost.
+	 *
+	 * @param msec
+	 *            the duration in milliseconds
+	 * @return true if the wait completed normally, false if interrupted
+	 */
+	public static boolean WAIT(final long msec) {
+		if (msec <= 0) return true;
+		try {
+			Thread.sleep(msec);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			return false;
+		}
+		return true;
+	}
+
+	/**
 	 * Wait. Make the current thread wait for the specified amount of msec, and
 	 * optionnaly outputs a text while it is waiting and a text in case it is
 	 * interrupted
@@ -25,10 +44,10 @@ public class THREADS {
 	 * @return true, if successful
 	 */
 	public static boolean WAIT(final long msec, final String... texts) {
-		if (msec == 0)
+		if (msec <= 0)
 			return true;
 		String title = null, error = null;
-		if (texts.length > 0) {
+		if (texts != null && texts.length > 0) {
 			title = texts[0];
 			if (texts.length > 1) {
 				error = texts[1];
@@ -40,10 +59,11 @@ public class THREADS {
 			}
 			Thread.sleep(msec);
 		} catch (InterruptedException e) {
+			// Restore interrupt status so callers waiting for cancellation/shutdown observe it.
+			Thread.currentThread().interrupt();
 			if (error != null) {
 				DEBUG.ERR(error);
 			}
-			// e.printStackTrace();
 			return false;
 		}
 		return true;
