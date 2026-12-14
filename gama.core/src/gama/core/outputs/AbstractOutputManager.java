@@ -164,8 +164,10 @@ public abstract class AbstractOutputManager extends Symbol implements IOutputMan
 	 */
 	static class OutputMap implements Map<String, IOutput> {
 		// an internal data structure that preserves concurrency and the definition order of outputs
-		/** The monitor order. */
+		/** Empty snapshot constant. */
+		private static final IOutput[] EMPTY_SNAPSHOT = new IOutput[0];
 
+		/** The monitor order. */
 		int monitorOrder;
 
 		/** The actual outputs. */
@@ -174,9 +176,26 @@ public abstract class AbstractOutputManager extends Symbol implements IOutputMan
 		/** The output names. */
 		final ConcurrentLinkedReducedHashSet<String> outputNames = new ConcurrentLinkedReducedHashSet<>();
 
+		/** Cached ordered array snapshot rebuilt only on rare map mutations (eliminates Stream alloc per cycle). */
+		private volatile IOutput[] orderedSnapshot = EMPTY_SNAPSHOT;
+
 		/** The virtual outputs. */
 		final IMap<String, IOutput> virtualOutputs = GamaMapFactory.create(); // Necessary
 		// ?
+
+		private synchronized void rebuildSnapshot() {
+			final List<IOutput> list = new ArrayList<>(actualOutputs.size());
+			outputNames.forEach(n -> {
+				final IOutput o = actualOutputs.get(n);
+				if (o != null) { list.add(o); }
+			});
+			orderedSnapshot = list.isEmpty() ? EMPTY_SNAPSHOT : list.toArray(new IOutput[0]);
+		}
+
+		/** Returns a lock-free ordered snapshot of all active outputs. */
+		IOutput[] snapshot() {
+			return orderedSnapshot;
+		}
 
 		@Override
 		public int size() {
@@ -208,12 +227,16 @@ public abstract class AbstractOutputManager extends Symbol implements IOutputMan
 			if (value instanceof MonitorOutput mo) { mo.setOrder(monitorOrder++); }
 			if (actualOutputs.containsKey(key)) { outputNames.remove(key); }
 			outputNames.add(key);
-			return actualOutputs.put(key, value);
+			final IOutput prev = actualOutputs.put(key, value);
+			rebuildSnapshot();
+			return prev;
 		}
 
 		@Override
 		public IOutput remove(final Object key) {
-			return outputNames.remove(key) ? actualOutputs.remove(key) : null;
+			final IOutput removed = outputNames.remove(key) ? actualOutputs.remove(key) : null;
+			if (removed != null) { rebuildSnapshot(); }
+			return removed;
 		}
 
 		@Override
@@ -225,6 +248,7 @@ public abstract class AbstractOutputManager extends Symbol implements IOutputMan
 		public void clear() {
 			outputNames.clear();
 			actualOutputs.clear();
+			orderedSnapshot = EMPTY_SNAPSHOT;
 		}
 
 		@Override
@@ -402,14 +426,17 @@ public abstract class AbstractOutputManager extends Symbol implements IOutputMan
 	}
 
 	/** Prepares output locals before any facets, without retaining the caller's transient execution frames. */
-	public synchronized IScope getInitializationScope(final IScope scope) {
+	public IScope getInitializationScope(final IScope scope) {
+		// Fast path: avoid acquiring the synchronized monitor when no output-level local variables exist.
 		if (localVariables.isEmpty()) return scope;
-		if (initializationScope == null || initializationScope.getRoot() != scope.getRoot()) {
-			GAMA.releaseScope(initializationScope);
-			initializationScope = scope.detachedCopy("for output local variables");
+		synchronized (this) {
+			if (initializationScope == null || initializationScope.getRoot() != scope.getRoot()) {
+				GAMA.releaseScope(initializationScope);
+				initializationScope = scope.detachedCopy("for output local variables");
+			}
+			localVariables.initialize(initializationScope);
+			return initializationScope;
 		}
-		localVariables.initialize(initializationScope);
-		return initializationScope;
 	}
 
 	@Override
@@ -550,12 +577,32 @@ public abstract class AbstractOutputManager extends Symbol implements IOutputMan
 
 	@Override
 	public boolean step(final IScope scope) {
-		outputs.forEach((name, each) -> {
-			if (each instanceof LayeredDisplayOutput ldo) { ldo.linkScopeWithGraphics(); }
-			if (each.isRefreshable() && each.getScope().step(each).passed()) { each.update(); }
-		});
+		final IOutput[] snapshot = outputs.snapshot();
+		if (snapshot.length > 0) {
+			final boolean overlapSync = snapshot.length > 1 && GAMA.isSynchronized();
+			List<LayeredDisplayOutput> pendingDisplays = null;
+			for (final IOutput each : snapshot) {
+				if (!each.isRefreshable()) { continue; }
+				if (each instanceof LayeredDisplayOutput ldo) { ldo.linkScopeWithGraphics(); }
+				if (each.getScope().step(each).passed()) {
+					if (overlapSync && each instanceof LayeredDisplayOutput ldo) {
+						if (ldo.triggerUpdate()) {
+							if (pendingDisplays == null) { pendingDisplays = new ArrayList<>(snapshot.length); }
+							pendingDisplays.add(ldo);
+						}
+					} else {
+						each.update();
+					}
+				}
+			}
+			if (pendingDisplays != null) {
+				for (int i = 0, n = pendingDisplays.size(); i < n; i++) {
+					pendingDisplays.get(i).awaitUpdate();
+				}
+			}
+		}
 
-		evaluateAutoSave(getInitializationScope(scope));
+		if (autosave != null) { evaluateAutoSave(getInitializationScope(scope)); }
 		return true;
 	}
 

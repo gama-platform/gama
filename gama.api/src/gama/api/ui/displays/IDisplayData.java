@@ -406,6 +406,14 @@ public interface IDisplayData {
 	void update(IScope scope, Facets facets);
 
 	/**
+	 * Returns {@code true} if any display facet or camera/rotation/light requires per-cycle re-evaluation.
+	 * When {@code false}, callers may skip creating a {@code GraphicsScope} and invoking {@link #update}.
+	 */
+	default boolean hasDynamicData(final Facets facets) {
+		return true;
+	}
+
+	/**
 	 * Checks if is open GL 2.
 	 *
 	 * @return true, if is open GL 2

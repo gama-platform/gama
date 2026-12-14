@@ -90,7 +90,7 @@ public class Java2DDisplaySurface extends JPanel implements IDisplaySurface {
 	private static final long serialVersionUID = 1L;
 
 	static {
-		DEBUG.ON();
+		DEBUG.OFF();
 		GamaPreferences.Displays.DISPLAY_NO_ACCELERATION.onChange(newValue -> {
 			System.setProperty("sun.java2d.noddraw", newValue ? "true" : "false");
 			System.setProperty("sun.awt.noerasebackground", "true");

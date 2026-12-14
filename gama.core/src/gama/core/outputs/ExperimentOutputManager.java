@@ -132,8 +132,23 @@ public class ExperimentOutputManager extends AbstractOutputManager {
 	@Override
 	public boolean step(final IScope scope) {
 		super.step(scope);
-		if (GamaPreferences.Runtime.CORE_MONITOR_PARAMETERS.getValue()) { GAMA.getGui().updateParameterView(scope); }
+		// Only schedule/join the parameters view UIJob when at least one monitor exists in the experiment or its simulations.
+		if (GamaPreferences.Runtime.CORE_MONITOR_PARAMETERS.getValue() && hasAnyActiveMonitors(scope)) {
+			GAMA.getGui().updateParameterView(scope);
+		}
 		return true;
+	}
+
+	private boolean hasAnyActiveMonitors(final IScope scope) {
+		if (hasMonitors()) return true;
+		final var exp = scope == null ? null : scope.getExperiment();
+		final var pop = exp == null ? null : exp.getSimulationPopulation();
+		if (pop == null) return false;
+		for (final var sim : pop) {
+			final var om = sim == null ? null : sim.getOutputManager();
+			if (om != null && om.hasMonitors()) return true;
+		}
+		return false;
 	}
 
 	// We don't allow permanent outputs for batch experiments to do their first step (to fix Issue

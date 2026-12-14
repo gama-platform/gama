@@ -100,8 +100,11 @@ public class MonitorOutput extends AbstractValuedDisplayOutput implements IExper
 	/** The constant color. */
 	protected IColor constantColor = null;
 
-	/** The history. */
-	protected List<Object> history;
+	/** Maximum retained history entries per monitor to prevent unbounded memory growth on long simulations. */
+	private static final int MAX_HISTORY_SIZE = 100_000;
+
+	/** The history (bounded ring buffer). */
+	protected java.util.ArrayDeque<Object> history;
 
 	/** The should be initialized. */
 	protected boolean shouldBeInitialized;
@@ -198,7 +201,10 @@ public class MonitorOutput extends AbstractValuedDisplayOutput implements IExper
 			if (getValue() != null) {
 				try {
 					lastValue = getValue().value(getScope());
-					if (history != null) { history.add(lastValue); }
+					if (history != null) {
+						if (history.size() >= MAX_HISTORY_SIZE) { history.pollFirst(); }
+						history.addLast(lastValue);
+					}
 				} catch (final GamaRuntimeException e) {
 					lastValue = IItemList.ERROR_CODE + e.getMessage();
 				}
@@ -248,7 +254,7 @@ public class MonitorOutput extends AbstractValuedDisplayOutput implements IExper
 		if (value != null) {
 			final IType<?> t = value.getGamlType();
 			if (t.isNumber() || t.isContainer() && t.getContentType().isNumber()) {
-				history = GamaListFactory.create(t);
+				history = new java.util.ArrayDeque<>();
 			}
 		}
 	}

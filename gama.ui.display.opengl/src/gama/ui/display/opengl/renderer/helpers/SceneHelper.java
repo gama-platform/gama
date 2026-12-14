@@ -202,9 +202,8 @@ public class SceneHelper extends AbstractRendererHelper {
 			// Newly visible static layers can be added after the first scene was created.
 			if (hasStructurallyChanged()) { discardStaticScene(); }
 			backScene.orderLayers();
-			final ModelScene previousStaticScene = staticScene;
-			staticScene = createSceneFrom(backScene);
-			if (previousStaticScene != null) { previousStaticScene.dispose(); }
+			// Only rebuild staticScene when absent or invalidated; otherwise backScene reused staticScene unchanged.
+			if (staticScene == null) { staticScene = createSceneFrom(backScene); }
 			// If there is another frontScene, we discard it (will be disposed of
 			// later)
 			if (frontScene != null) {

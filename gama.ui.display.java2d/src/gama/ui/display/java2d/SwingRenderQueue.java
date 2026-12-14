@@ -36,15 +36,19 @@ final class SwingRenderQueue {
 		final ArrayList<GeneralSynchronizer> toRelease;
 		synchronized (this) {
 			if (closed) return;
-			toRelease = new ArrayList<>(synchronizers);
-			synchronizers.clear();
+			if (synchronizers.isEmpty()) {
+				toRelease = null;
+			} else {
+				toRelease = new ArrayList<>(synchronizers);
+				synchronizers.clear();
+			}
 			// Requests arriving during this paint belong to the next frame.
 			pending = false;
 		}
 		try {
 			paint.run();
 		} finally {
-			toRelease.forEach(GeneralSynchronizer::release);
+			if (toRelease != null) { toRelease.forEach(GeneralSynchronizer::release); }
 		}
 	}
 

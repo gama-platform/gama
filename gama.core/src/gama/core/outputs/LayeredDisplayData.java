@@ -697,6 +697,16 @@ public class LayeredDisplayData implements IDisplayData {
 	 *            the facets
 	 */
 	@Override
+	public boolean hasDynamicData(final Facets facets) {
+		if (!constantBackground || cameraNameExpression != null || camera != null || rotation != null
+				|| !lights.isEmpty()) return true;
+		if (facets == null) return false;
+		final IExpression mapOrderExpression = facets.getExpr("map_order");
+		if (mapOrderExpression != null && !mapOrderExpression.isConst()) return true;
+		return facets.getExpr(IKeyword.AUTOSAVE) != null;
+	}
+
+	@Override
 	public void update(final IScope scope, final Facets facets) {
 
 		final IExpression mapOrderExpression = facets.getExpr("map_order");

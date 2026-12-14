@@ -362,10 +362,11 @@ public abstract class LayeredDisplayView extends GamaViewPart
 	 */
 	@Override
 	public void update(final IOutput output) {
-		final long t0 = System.currentTimeMillis();
-		// DEBUG.OUT("[LayeredDisplayView.update] START for " + getTitle() + " thread=" +
-		// Thread.currentThread().getName()
-		// + " isDisplayThread=" + WorkbenchHelper.isDisplayThread());
+		if (triggerUpdate(output)) { awaitUpdate(); }
+	}
+
+	@Override
+	public boolean triggerUpdate(final IOutput output) {
 		final boolean waitForRendering =
 				GAMA.isSynchronized() && !WorkbenchHelper.isDisplayThread() && !EventQueue.isDispatchThread();
 		final IDisplaySurface surface = getDisplaySurface();
@@ -374,41 +375,30 @@ public abstract class LayeredDisplayView extends GamaViewPart
 				// Input actions refresh every output too. Neither UI thread may wait for a paint, or
 				// signal the semaphore on behalf of the simulation thread that is waiting for one.
 				surface.updateDisplay(false, waitForRendering ? syncSemaphore : null);
-				GAMA.getGui().getStatus().informStatus("Updating " + this.getTitle(), IStatusMessage.VIEW_ICON);
 			} catch (Exception e) {
 				DEBUG.OUT("Error when updating " + getTitle() + ": " + e.getMessage());
 			}
-			// displaySemaphore.acquire();
+			if (waitForRendering) return true;
 		}
-		// if (!updateThread.isAlive()) {
-		// updateThread.start();
-		// t.start();
-		// final Job job = getUpdateJob();
-		// job.schedule();
-		// }
-		if (waitForRendering && surface != null && !surface.isDisposed()) {
+		updateSnapshot();
+		return false;
+	}
+
+	@Override
+	public void awaitUpdate() {
+		final IDisplaySurface surface = getDisplaySurface();
+		if (surface != null && !surface.isDisposed()) {
 			final var graphicsScope = surface.getScope();
 			final var graphics = graphicsScope == null ? null : graphicsScope.getGraphics();
 			final var diagnostics = graphics == null ? null : graphics.getPreparationDiagnostics();
 			final long waitStart = diagnostics == null ? 0 : diagnostics.startTimer();
-			// Should we put a time out in case ?
-			// syncSemaphore.tryAcquire(5, TimeUnit.SECONDS);
-			// If interrupted, return early: the interrupt flag is already restored by acquire().
-			// DEBUG.OUT("[LayeredDisplayView.update] waiting on syncSemaphore for " + getTitle());
-			// final long t1 = System.currentTimeMillis();
 			try {
 				if (!syncSemaphore.acquire()) return;
 			} finally {
 				if (diagnostics != null) { diagnostics.renderWaitFinished(waitStart); }
 			}
-			// DEBUG.OUT("[LayeredDisplayView.update] acquired syncSemaphore for " + getTitle() + " waited="
-			// + (System.currentTimeMillis() - t1) + "ms");
 		}
-		// displaySemaphore.release();
 		updateSnapshot();
-		// DEBUG.OUT("[LayeredDisplayView.update] END for " + getTitle() + " total=" + (System.currentTimeMillis() - t0)
-		// + "ms");
-
 	}
 
 	/**

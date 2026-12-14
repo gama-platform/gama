@@ -75,7 +75,7 @@ public final class GamaServerStatusDisplayer extends GamaServerMessager implemen
 	@Override
 	public void setStatus(final String message, final String icon, final IColor color) {
 		final var exp = currentExperiment();
-		if (exp == null) return;
+		if (!canSendMessage(exp)) return;
 		forwardMessage(exp.getScope(), GAMA.getJsonEncoder().object("message", message, "icon", icon, "color", color)
 				.toString(), MessageType.SimulationStatusInform);
 	}
@@ -101,6 +101,7 @@ public final class GamaServerStatusDisplayer extends GamaServerMessager implemen
 	 *            the error
 	 */
 	public void errorStatus(final IScope scope, final Exception error) {
+		if (scope == null || !canSendMessage(scope.getExperiment())) return;
 		forwardMessage(scope, GAMA.getJsonEncoder().object("message", error.getMessage()).toString(),
 				MessageType.SimulationStatusError);
 	}
@@ -147,6 +148,7 @@ public final class GamaServerStatusDisplayer extends GamaServerMessager implemen
 	 *            the icon
 	 */
 	public void informStatus(final IScope scope, final String message, final String icon) {
+		if (scope == null || !canSendMessage(scope.getExperiment())) return;
 		forwardMessage(scope, GAMA.getJsonEncoder().object("message", message, "icon", icon).toString(),
 				MessageType.SimulationStatusInform);
 	}

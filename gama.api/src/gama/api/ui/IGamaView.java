@@ -90,6 +90,21 @@ public interface IGamaView {
 	void update(IOutput output);
 
 	/**
+	 * Two-phase synchronized display update (Phase 1): triggers rendering without blocking on the synchronizer.
+	 * Returns {@code true} if the caller must later invoke {@link #awaitUpdate()} to wait for completion.
+	 */
+	default boolean triggerUpdate(final IOutput output) {
+		update(output);
+		return false;
+	}
+
+	/**
+	 * Two-phase synchronized display update (Phase 2): blocks until rendering triggered by {@link #triggerUpdate}
+	 * completes and updates snapshots.
+	 */
+	default void awaitUpdate() {}
+
+	/**
 	 * Adds an output to this view.
 	 * 
 	 * <p>Multiple outputs can be added to the same view (e.g., multiple monitors

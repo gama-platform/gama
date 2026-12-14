@@ -457,26 +457,34 @@ public class LayeredDisplayOutput extends AbstractOutput implements IOutput.Disp
 		return true;
 	}
 
-	@Override
-	public void update() throws GamaRuntimeException {
-
-		if (surface == null) return;
-		final long t0 = System.currentTimeMillis();
-		DEBUG.OUT(
-				"[LayeredDisplayOutput.update] START for " + getName() + " thread=" + Thread.currentThread().getName());
+	private void refreshDynamicDataIfNeeded() {
+		final var facets = description == null ? null : description.getFacets();
+		if (!getData().hasDynamicData(facets)) return;
 		final IGraphicsScope source = getScope();
 		// Input callbacks and simulation updates can refresh the same display concurrently.
 		try (IGraphicsScope refreshScope = source.copyForGraphics("for display update")) {
 			refreshScope.setGraphics(source.getGraphics());
-			getData().update(refreshScope, description.getFacets());
+			getData().update(refreshScope, facets);
 		}
-		DEBUG.OUT("[LayeredDisplayOutput.update] after getData().update=" + (System.currentTimeMillis() - t0) + "ms");
+	}
 
+	@Override
+	public void update() throws GamaRuntimeException {
+		if (surface == null) return;
+		refreshDynamicDataIfNeeded();
 		super.update();
-		DEBUG.OUT("[LayeredDisplayOutput.update] END for " + getName() + " total=" + (System.currentTimeMillis() - t0)
-				+ "ms");
-		// See #3696
-		// if (!surface.shouldWaitToBecomeRendered()) { setRendered(true); }
+	}
+
+	/** Phase 1 of overlapped multi-display synchronized update. Returns true if {@link #awaitUpdate()} must be called. */
+	public boolean triggerUpdate() throws GamaRuntimeException {
+		if (surface == null) return false;
+		refreshDynamicDataIfNeeded();
+		return view != null && view.triggerUpdate(this);
+	}
+
+	/** Phase 2 of overlapped multi-display synchronized update. */
+	public void awaitUpdate() {
+		if (view != null) { view.awaitUpdate(); }
 	}
 
 	@Override
