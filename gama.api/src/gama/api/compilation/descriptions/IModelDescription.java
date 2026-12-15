@@ -171,4 +171,14 @@ public interface IModelDescription extends ISpeciesDescription {
 	 */
 	IClassDescription getClassDescription(String p);
 
+	/**
+	 * Returns true when this model declared the {@code @no_compilation} pragma to disable JVM bytecode compilation.
+	 */
+	default boolean isNoCompilation() { return false; }
+
+	/**
+	 * Marks whether JVM bytecode compilation is disabled for this model (set from the {@code @no_compilation} pragma).
+	 */
+	default void setNoCompilation(final boolean noCompilation) {}
+
 }

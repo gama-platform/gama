@@ -292,4 +292,10 @@ public interface IArchitecture extends ISkill, IStatement {
 	 */
 	@Override
 	default void setOrder(final int o) {}
+
+	/**
+	 * Returns the ordered reflex statements when this architecture is the exact default {@code ReflexArchitecture}
+	 * (not a subclass such as FSM, BDI, or task-based architectures), or {@code null} otherwise.
+	 */
+	default gama.api.gaml.statements.IStatement[] getPlainReflexes() { return null; }
 }

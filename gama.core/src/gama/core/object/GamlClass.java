@@ -95,6 +95,12 @@ public class GamlClass extends Symbol implements IClass {
 	/** The parent species. */
 	protected IModelSpecies macroSpecies;
 
+	/** Lazily computed typed attribute slot layout shared by all instances of this class. */
+	private volatile gama.api.kernel.object.AttributeLayout attributeLayout;
+
+	/** Lazily generated Stage 3 GamlObject subclass factory (cleared on dispose for hidden-class GC). */
+	private volatile Object generatedFactory;
+
 	/**
 	 * The Class ClassValidator.
 	 */
@@ -240,8 +246,21 @@ public class GamlClass extends Symbol implements IClass {
 	/**
 	 */
 	@Override
+	public Object getGeneratedFactory() { return generatedFactory; }
+
+	@Override
+	public void setGeneratedFactory(final Object factory) { this.generatedFactory = factory; }
+
+	@Override
+	public boolean isBytecodeCompilationDisabled() {
+		return macroSpecies != null && macroSpecies.isBytecodeCompilationDisabled();
+	}
+
+	@Override
 	public void dispose() {
 		if (getDescription().isBuiltIn()) return;
+		attributeLayout = null;
+		generatedFactory = null;
 		// Dispose of resources if necessary
 		for (IVariable variable : variables.values()) { variable.dispose(); }
 		for (IStatement.Action action : actions.values()) { action.dispose(); }
@@ -332,6 +351,8 @@ public class GamlClass extends Symbol implements IClass {
 			if (getDescription().getJavaBase() != IObject.class)
 				throw GamaRuntimeException.error(
 						"No Java instance constructor for class " + getName(), scope);
+			final ObjectClassGenerator.Factory genFactory = ObjectClassGenerator.getFactory(this);
+			if (genFactory != null) return genFactory.create(scope, this, args);
 			return new GamlObject(scope, this, args);
 		}
 		if (!(constructor instanceof IObjectConstructor objectConstructor))
@@ -342,6 +363,22 @@ public class GamlClass extends Symbol implements IClass {
 					"Java constructor did not create an instance of " + getName(), scope);
 		object.initializeAttributesWithOwner(scope, args);
 		return object;
+	}
+
+	@Override
+	public gama.api.kernel.object.AttributeLayout getAttributeLayout() {
+		gama.api.kernel.object.AttributeLayout layout = attributeLayout;
+		if (layout != null) return layout;
+		synchronized (this) {
+			layout = attributeLayout;
+			if (layout != null) return layout;
+			final IClass parent = getParent();
+			final gama.api.kernel.object.AttributeLayout parentLayout =
+					parent != null && parent != this ? parent.getAttributeLayout() : null;
+			layout = gama.api.kernel.object.AttributeLayout.build(parentLayout, variables.values());
+			attributeLayout = layout;
+			return layout;
+		}
 	}
 
 }

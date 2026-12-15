@@ -73,12 +73,23 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 		super(s, index);
 	}
 
+	/** Constructor for generated species subclasses storing slotted attributes as inline Java fields. */
+	protected GamlAgent(final IPopulation<? extends IAgent> s, final int index, final boolean allocateSlotArrays) {
+		super(s, index, allocateSlotArrays);
+	}
+
 	/**
 	 * @param gridPopulation
 	 * @param geometry
 	 */
 	public GamlAgent(final IPopulation<? extends IAgent> gridPopulation, final int index, final IShape geometry) {
 		super(gridPopulation, index, geometry);
+	}
+
+	/** Geometry constructor for generated species subclasses storing slotted attributes as inline Java fields. */
+	protected GamlAgent(final IPopulation<? extends IAgent> gridPopulation, final int index, final IShape geometry,
+			final boolean allocateSlotArrays) {
+		super(gridPopulation, index, geometry, allocateSlotArrays);
 	}
 
 	/**

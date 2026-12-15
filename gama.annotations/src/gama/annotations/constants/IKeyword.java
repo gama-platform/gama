@@ -813,6 +813,9 @@ public interface IKeyword {
 	/** The pragma. */
 	String PRAGMA = "pragma";
 
+	/** The no compilation. */
+	String PRAGMA_NO_COMPILATION = "no_compilation";
+
 	/** The no experiment. */
 	String PRAGMA_NO_EXPERIMENT = "no_experiment";
 

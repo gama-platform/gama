@@ -82,6 +82,10 @@ public class ReflexStatement extends AbstractStatementSequence {
 	/** The when. */
 	private final IExpression when;
 
+	/** Lazily compiled bytecode evaluator for {@link #when}. */
+	private static final gama.api.compilation.bytecode.CompiledExpression NO_COMPILED_WHEN = (s, o) -> null;
+	private volatile gama.api.compilation.bytecode.CompiledExpression compiledWhen;
+
 	/**
 	 * Instantiates a new reflex statement.
 	 *
@@ -95,12 +99,30 @@ public class ReflexStatement extends AbstractStatementSequence {
 	}
 
 	@Override
+	protected boolean supportsCompiledExecuteOn() { return true; }
+
+	@Override
 	public Object executeOn(final IScope scope) throws GamaRuntimeException {
 		// Evaluate 'when:' before pushing an ExecutionContext frame so non-firing reflexes incur zero frame allocation.
 		if (when != null) {
 			try {
 				scope.setCurrentSymbol(this);
-				final Object cond = when.value(scope);
+				final Object cond;
+				final gama.api.kernel.object.IObject self = scope.getCurrentObjectOrAgent();
+				if (gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(self == null ? null : self.getSpecies(),
+						scope.getModel()) && !gama.api.GAMA.isBenchmarking() && !scope.isTracing()) {
+					gama.api.compilation.bytecode.CompiledExpression cw = compiledWhen;
+					if (cw == null) {
+						final gama.api.compilation.bytecode.CompiledExpression built =
+								gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(when,
+										self == null ? null : self.getSpecies(), scope.getModel());
+						cw = built == null ? NO_COMPILED_WHEN : built;
+						compiledWhen = cw;
+					}
+					cond = cw != NO_COMPILED_WHEN ? cw.eval(scope, self) : when.value(scope);
+				} else {
+					cond = when.value(scope);
+				}
 				final boolean active = cond instanceof Boolean b ? b : Cast.asBool(scope, cond);
 				if (!active) return null;
 			} catch (final GamaRuntimeException e) {
@@ -112,6 +134,12 @@ public class ReflexStatement extends AbstractStatementSequence {
 			}
 		}
 		return super.executeOn(scope);
+	}
+
+	@Override
+	public void dispose() {
+		compiledWhen = null;
+		super.dispose();
 	}
 
 	@Override

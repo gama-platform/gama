@@ -225,6 +225,7 @@ public class SimulationPopulation extends GamaPopulation<ISimulationAgent> imple
 	private void initSimulation(final IScope scope, final ISimulationAgent sim,
 			final List<? extends Map<String, Object>> initialValues, final int index, final boolean isRestored,
 			final boolean toBeScheduled, final IStatement sequence, final boolean isBatch) {
+		gama.api.compilation.bytecode.GamlBytecodeCompiler.precompileModel(scope.getModel());
 		final Runnable initBody = () -> {
 			final Map<String, Object> firstInitValues =
 					initialValues.isEmpty() ? ParametersSet.EMPTY : initialValues.get(index);

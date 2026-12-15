@@ -672,6 +672,9 @@ public interface IPopulation<T extends IAgent>
 	 */
 	boolean isStepOverriden();
 
+	/** Returns the dependency-ordered updatable variables for this population, or {@code null} if unavailable. */
+	default IVariable[] getUpdatableVars() { return null; }
+
 	/**
 	 * Gets the or create agent. If the agent cannot be found at this index, creates a "blank" agent (no initialisation
 	 * of any kind except the index). Used for serialisation

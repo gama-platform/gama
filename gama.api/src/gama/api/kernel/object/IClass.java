@@ -293,4 +293,24 @@ public interface IClass extends ISymbol, ITyped, IJsonable {
 	 */
 	default boolean isSpecies() { return false; }
 
+	/**
+	 * Returns the compile-time typed attribute slot layout for instances of this class or species.
+	 */
+	default AttributeLayout getAttributeLayout() { return AttributeLayout.EMPTY; }
+
+	/**
+	 * Returns the cached bytecode-generated instance factory for this species/class, if any.
+	 */
+	default Object getGeneratedFactory() { return null; }
+
+	/**
+	 * Stores the cached bytecode-generated instance factory for this species/class.
+	 */
+	default void setGeneratedFactory(final Object factory) {}
+
+	/**
+	 * Returns true when the owning model declared {@code @no_compilation} to disable JVM bytecode compilation.
+	 */
+	default boolean isBytecodeCompilationDisabled() { return false; }
+
 }

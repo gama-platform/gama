@@ -16,6 +16,7 @@ import gama.api.gaml.types.IType;
 import gama.api.kernel.simulation.ISimulationAgent;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.IList;
+import gama.api.types.map.IMap;
 import gama.api.types.misc.IContainer;
 import gama.api.types.misc.IValue;
 import gama.api.utils.interfaces.IAttributed;
@@ -29,7 +30,7 @@ public interface IObject extends IAttributed, IContainer.ToGet<String, Object>, 
 	 * Initializes GAML attributes after the Java constructor and field initializers have completed.
 	 */
 	default void initializeAttributes(final IScope scope, final Map<String, Object> values) {
-		if (values != null) { getAttributes(true).putAll(values); }
+		if (values != null && !values.isEmpty()) { getAttributes(true).putAll(values); }
 		for (final var variable : getSpecies().getVars()) {
 			variable.initializeWith(scope, this, values == null ? null : values.get(variable.getName()),
 					values != null && values.containsKey(variable.getName()));
@@ -122,5 +123,64 @@ public interface IObject extends IAttributed, IContainer.ToGet<String, Object>, 
 		if (indices == null || indices.isEmpty()) return null;
 		String key = indices.getFirst();
 		return get(scope, key);
+	}
+
+	/** Returns the compile-time typed attribute slot layout for this object, or {@link AttributeLayout#EMPTY}. */
+	default AttributeLayout getAttributeLayout() { return AttributeLayout.EMPTY; }
+
+	/** Returns true when this object stores declared attributes in typed slot arrays. */
+	default boolean hasSlottedStorage() { return false; }
+
+	/** Returns true when the slot identified by {@code bitIndex} holds an initialized value. */
+	default boolean isSlotInitialized(final int bitIndex) { return false; }
+
+	/** Reads a primitive {@code int} attribute slot by typed index. */
+	default int getIntSlot(final int index) { throw new UnsupportedOperationException(); }
+
+	/** Writes a primitive {@code int} attribute slot and marks {@code bitIndex} initialized. */
+	default void setIntSlot(final int index, final int bitIndex, final int value) {
+		throw new UnsupportedOperationException();
+	}
+
+	/** Reads a primitive {@code double} attribute slot by typed index. */
+	default double getDoubleSlot(final int index) { throw new UnsupportedOperationException(); }
+
+	/** Writes a primitive {@code double} attribute slot and marks {@code bitIndex} initialized. */
+	default void setDoubleSlot(final int index, final int bitIndex, final double value) {
+		throw new UnsupportedOperationException();
+	}
+
+	/** Reads a primitive {@code boolean} attribute slot by typed index. */
+	default boolean getBoolSlot(final int index) { throw new UnsupportedOperationException(); }
+
+	/** Writes a primitive {@code boolean} attribute slot and marks {@code bitIndex} initialized. */
+	default void setBoolSlot(final int index, final int bitIndex, final boolean value) {
+		throw new UnsupportedOperationException();
+	}
+
+	/** Reads an object attribute slot by typed index. */
+	default Object getObjSlot(final int index) { throw new UnsupportedOperationException(); }
+
+	/** Writes an object attribute slot and marks {@code bitIndex} initialized. */
+	default void setObjSlot(final int index, final int bitIndex, final Object value) {
+		throw new UnsupportedOperationException();
+	}
+
+	/** Reads a slotted attribute boxed as {@link Object}. */
+	default Object getSlotBoxed(final AttributeLayout.Slot slot) {
+		return switch (slot.kind()) {
+			case AttributeLayout.SLOT_INT -> getIntSlot(slot.typedIndex());
+			case AttributeLayout.SLOT_DOUBLE -> getDoubleSlot(slot.typedIndex());
+			case AttributeLayout.SLOT_BOOL -> getBoolSlot(slot.typedIndex());
+			default -> getObjSlot(slot.typedIndex());
+		};
+	}
+
+	/** Clears an initialized slot (used by map view removals/clear). */
+	default void clearSlot(final AttributeLayout.Slot slot) { throw new UnsupportedOperationException(); }
+
+	/** Returns the overflow attribute map backing undeclared/dynamic attributes on slotted objects. */
+	default IMap<String, Object> getOverflowAttributes(final boolean createIfNeeded) {
+		return getAttributes(createIfNeeded);
 	}
 }

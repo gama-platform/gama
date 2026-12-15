@@ -589,13 +589,24 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	private final boolean checkLazyInit;
 
 	/** Built-in IAgent getter fast-path tag for scope-push-free dot reads (set in {@link #buildHelpers}). */
-	private static final byte DIRECT_NONE = 0;
-	private static final byte DIRECT_LOCATION = 1;
-	private static final byte DIRECT_SHAPE = 2;
-	private static final byte DIRECT_INDEX = 3;
-	private static final byte DIRECT_NAME = 4;
-	private static final byte DIRECT_HOST = 5;
+	public static final byte DIRECT_NONE = 0;
+	public static final byte DIRECT_LOCATION = 1;
+	public static final byte DIRECT_SHAPE = 2;
+	public static final byte DIRECT_INDEX = 3;
+	public static final byte DIRECT_NAME = 4;
+	public static final byte DIRECT_HOST = 5;
 	private byte directBuiltinKind;
+
+	/** Lazily compiled bytecode evaluators for {@link #updateExpression} and {@link #functionExpression}. */
+	private static final gama.api.compilation.bytecode.CompiledExpression NO_COMPILED_EXPR = (s, o) -> null;
+	private volatile gama.api.compilation.bytecode.CompiledExpression compiledUpdate;
+	private volatile gama.api.compilation.bytecode.CompiledExpression compiledFunction;
+
+	/** Typed slot coordinates assigned by {@link gama.api.kernel.object.AttributeLayout}. */
+	private byte slotKind = gama.api.kernel.object.AttributeLayout.SLOT_NONE;
+	private int slotIndex = -1;
+	private int slotBitIndex = -1;
+	private boolean directSlotWritable;
 
 	public AttributeDeclaration(final IDescription sd) {
 		super(sd);
@@ -730,6 +741,47 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		// computeSpeciesConst();
 	}
 
+	/**
+	 * Returns true if this attribute is stored directly on the agent/object without custom Java getters/setters or a
+	 * computed {@code function:} expression, making it eligible for typed slot storage.
+	 */
+	public boolean isSlottable() {
+		return getter == null && setter == null && functionExpression == null;
+	}
+
+	/** Subclasses with min/max clamping override this to report active range constraints. */
+	protected boolean hasRangeConstraints() { return false; }
+
+	/** Assigns typed slot coordinates computed by {@link gama.api.kernel.object.AttributeLayout}. */
+	public void assignSlot(final byte kind, final int typedIndex, final int bitIndex) {
+		this.slotKind = kind;
+		this.slotIndex = typedIndex;
+		this.slotBitIndex = bitIndex;
+		this.directSlotWritable = kind != gama.api.kernel.object.AttributeLayout.SLOT_NONE && !isNotModifiable
+				&& !mustNotifyOfChanges && amongExpression == null && !hasRangeConstraints();
+	}
+
+	@Override
+	public byte getSlotKind() { return slotKind; }
+
+	@Override
+	public int getSlotIndex() { return slotIndex; }
+
+	@Override
+	public int getSlotBitIndex() { return slotBitIndex; }
+
+	@Override
+	public boolean isDirectSlotWritable() { return directSlotWritable; }
+
+	@Override
+	public boolean hasLazyInitCheck() { return checkLazyInit; }
+
+	@Override
+	public byte getDirectBuiltinKind() { return directBuiltinKind; }
+
+	@Override
+	public IExpression getUpdateExpression() { return updateExpression; }
+
 	@Override
 	public void dispose() {
 		super.dispose();
@@ -738,6 +790,30 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		setter = null;
 		sSkill = null;
 		gSkill = null;
+		slotKind = gama.api.kernel.object.AttributeLayout.SLOT_NONE;
+		slotIndex = -1;
+		slotBitIndex = -1;
+		directSlotWritable = false;
+		compiledUpdate = null;
+		compiledFunction = null;
+	}
+
+	/** Eagerly compiles {@code update:} and {@code function:} expressions when bytecode compilation is enabled. */
+	public void precompileExpressions(final gama.api.kernel.object.IClass owner,
+			final gama.api.kernel.object.IClass model) {
+		if (!gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(owner, model)) return;
+		if (updateExpression != null && compiledUpdate == null) {
+			final gama.api.compilation.bytecode.CompiledExpression built =
+					gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(updateExpression, owner,
+							model);
+			compiledUpdate = built == null ? NO_COMPILED_EXPR : built;
+		}
+		if (functionExpression != null && compiledFunction == null) {
+			final gama.api.compilation.bytecode.CompiledExpression built =
+					gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(functionExpression, owner,
+							model);
+			compiledFunction = built == null ? NO_COMPILED_EXPR : built;
+		}
 	}
 
 	@Override
@@ -976,6 +1052,33 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		if (setter != null) {
 			setter.run(scope, object instanceof IAgent agent ? agent : scope.getAgent(),
 					sSkill == null ? object : sSkill, val);
+		} else if (slotKind != gama.api.kernel.object.AttributeLayout.SLOT_NONE && object.hasSlottedStorage()
+				&& object.getAttributeLayout().matches(slotBitIndex, slotKind)) {
+			switch (slotKind) {
+				case gama.api.kernel.object.AttributeLayout.SLOT_INT -> {
+					if (val instanceof Integer i) {
+						object.setIntSlot(slotIndex, slotBitIndex, i);
+						return;
+					}
+				}
+				case gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE -> {
+					if (val instanceof Double d) {
+						object.setDoubleSlot(slotIndex, slotBitIndex, d);
+						return;
+					}
+				}
+				case gama.api.kernel.object.AttributeLayout.SLOT_BOOL -> {
+					if (val instanceof Boolean b) {
+						object.setBoolSlot(slotIndex, slotBitIndex, b);
+						return;
+					}
+				}
+				default -> {
+					object.setObjSlot(slotIndex, slotBitIndex, val);
+					return;
+				}
+			}
+			object.setAttribute(name, val);
 		} else {
 			object.setAttribute(name, val);
 		}
@@ -1046,6 +1149,17 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 			};
 		}
 		if (getter != null || functionExpression != null) return REQUIRES_SCOPE_PUSH;
+		if (slotKind != gama.api.kernel.object.AttributeLayout.SLOT_NONE && object.hasSlottedStorage()
+				&& object.getAttributeLayout().matches(slotBitIndex, slotKind)) {
+			if (object.isSlotInitialized(slotBitIndex)) {
+				return switch (slotKind) {
+					case gama.api.kernel.object.AttributeLayout.SLOT_INT -> object.getIntSlot(slotIndex);
+					case gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE -> object.getDoubleSlot(slotIndex);
+					case gama.api.kernel.object.AttributeLayout.SLOT_BOOL -> object.getBoolSlot(slotIndex);
+					default -> object.getObjSlot(slotIndex);
+				};
+			}
+		}
 		if (checkLazyInit) {
 			final Object stored = object.getAttribute(name, ABSENT_ATTRIBUTE);
 			return stored == ABSENT_ATTRIBUTE ? REQUIRES_SCOPE_PUSH : stored;
@@ -1059,7 +1173,41 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		if (getter != null)
 			return getter.run(scope, object instanceof IAgent agent ? agent : scope.getAgent(),
 					gSkill == null ? object : gSkill);
-		if (functionExpression != null) return scope.evaluateValue(functionExpression, object);
+		if (functionExpression != null) {
+			if (object != null && gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(object.getSpecies(),
+					scope.getModel()) && !GAMA.isBenchmarking() && !scope.isTracing()) {
+				gama.api.compilation.bytecode.CompiledExpression cf = compiledFunction;
+				if (cf == null) {
+					final gama.api.compilation.bytecode.CompiledExpression built =
+							gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(functionExpression,
+									object.getSpecies(), scope.getModel());
+					cf = built == null ? NO_COMPILED_EXPR : built;
+					compiledFunction = cf;
+				}
+				if (cf != NO_COMPILED_EXPR) {
+					if (object == scope.getCurrentObjectOrAgent()) return cf.eval(scope, object);
+					if (object instanceof IAgent a && a.dead()) return null;
+					final boolean pushed = scope.push(object);
+					try {
+						return cf.eval(scope, object);
+					} finally {
+						if (pushed) { scope.pop(object); }
+					}
+				}
+			}
+			return scope.evaluateValue(functionExpression, object);
+		}
+		if (slotKind != gama.api.kernel.object.AttributeLayout.SLOT_NONE && object.hasSlottedStorage()
+				&& object.getAttributeLayout().matches(slotBitIndex, slotKind)) {
+			if (object.isSlotInitialized(slotBitIndex)) {
+				return switch (slotKind) {
+					case gama.api.kernel.object.AttributeLayout.SLOT_INT -> object.getIntSlot(slotIndex);
+					case gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE -> object.getDoubleSlot(slotIndex);
+					case gama.api.kernel.object.AttributeLayout.SLOT_BOOL -> object.getBoolSlot(slotIndex);
+					default -> object.getObjSlot(slotIndex);
+				};
+			}
+		}
 		// Var not yet initialized. May happen when asking for its value while initializing an editor
 		// See Issue #2781 + Issue #3920
 		if (checkLazyInit) {
@@ -1071,6 +1219,19 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 
 	@Override
 	public Object getUpdatedValue(final IScope scope) {
+		final IObject self = scope.getCurrentObjectOrAgent();
+		if (gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(self == null ? null : self.getSpecies(),
+				scope.getModel()) && !GAMA.isBenchmarking() && !scope.isTracing()) {
+			gama.api.compilation.bytecode.CompiledExpression ce = compiledUpdate;
+			if (ce == null) {
+				final gama.api.compilation.bytecode.CompiledExpression built =
+						gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(updateExpression,
+								self == null ? null : self.getSpecies(), scope.getModel());
+				ce = built == null ? NO_COMPILED_EXPR : built;
+				compiledUpdate = ce;
+			}
+			if (ce != NO_COMPILED_EXPR) return ce.eval(scope, self);
+		}
 		return updateExpression.value(scope);
 	}
 

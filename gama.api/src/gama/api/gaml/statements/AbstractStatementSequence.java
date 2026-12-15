@@ -15,9 +15,15 @@ import java.util.List;
 
 import com.google.common.collect.FluentIterable;
 
+import gama.api.GAMA;
+import gama.api.compilation.bytecode.BytecodeRuntime;
+import gama.api.compilation.bytecode.CompiledStatement;
+import gama.api.compilation.bytecode.GamlBytecodeCompiler;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.symbols.ISymbol;
+import gama.api.kernel.object.IClass;
+import gama.api.kernel.object.IObject;
 import gama.api.runtime.scope.IScope;
 
 /**
@@ -81,6 +87,18 @@ public class AbstractStatementSequence extends AbstractStatement {
 	 */
 	protected boolean needsLocalScope = true;
 
+	/** Sentinel marking a sequence for which bytecode compilation was attempted and declined. */
+	private static final CompiledStatement NO_COMPILED = (s, o) -> null;
+
+	/** Lazily compiled bytecode delegate for this sequence (or {@link #NO_COMPILED} if declined). */
+	private volatile CompiledStatement compiled;
+
+	/** Whether {@link #compiled} still requires an {@link gama.api.runtime.scope.ExecutionContext} frame. */
+	private volatile boolean compiledNeedsFrame = true;
+
+	/** Whether {@link #compiled} references {@code myself} (used to skip per-agent resetLoopContext in ask loops). */
+	private volatile boolean compiledUsesMyself = true;
+
 	/**
 	 * Constructs a new statement sequence.
 	 *
@@ -115,6 +133,22 @@ public class AbstractStatementSequence extends AbstractStatement {
 		if (cls.startsWith("gama.gaml.statements.") && cls.indexOf('.', "gama.gaml.statements.".length()) < 0)
 			return false;
 		return true;
+	}
+
+	/**
+	 * Returns true when local variables declared inside this sequence cannot be observed outside its execution,
+	 * allowing the bytecode compiler to allocate them in JVM local slots rather than {@code ExecutionContext}.
+	 * Extension sequences (such as FSM {@code state}/{@code enter}/{@code exit}, which share locals across blocks or
+	 * persist them into {@code state_memory}) return {@code false} so their locals stay in {@code ExecutionContext}.
+	 */
+	public boolean allowsJvmLocalVariables() {
+		final String cls = getClass().getName();
+		if (cls.equals("gama.api.gaml.statements.AbstractStatementSequence")
+				|| cls.equals("gama.api.gaml.statements.ActionStatement")
+				|| cls.equals("gama.api.gaml.statements.AbstractStatementSequenceWithArgs")
+				|| cls.equals("gama.gaml.architecture.reflex.ReflexStatement"))
+			return true;
+		return cls.startsWith("gama.gaml.statements.") && cls.indexOf('.', "gama.gaml.statements.".length()) < 0;
 	}
 
 	private static boolean mayDeclareEnclosingLocal(final IStatement c) {
@@ -169,8 +203,81 @@ public class AbstractStatementSequence extends AbstractStatement {
 	 * @throws GamaRuntimeException
 	 *             if execution fails
 	 */
+	/**
+	 * Returns true for statement sequences whose {@link #executeOn(IScope)} simply runs {@link #commands} without
+	 * subclass-specific preamble logic (e.g. plain sequences and reflexes). Subclasses like {@code IfStatement},
+	 * {@code LoopStatement}, or {@code ActionStatement} return {@code false} so their own {@code privateExecuteIn}
+	 * logic is never bypassed.
+	 */
+	protected boolean supportsCompiledExecuteOn() {
+		return getClass() == AbstractStatementSequence.class;
+	}
+
+	/** Returns true if the compiled bytecode still requires an ExecutionContext frame. */
+	public final boolean isCompiledNeedsFrame() { return compiledNeedsFrame; }
+
+	/** Returns true if the compiled bytecode references {@code myself}. */
+	protected final boolean isCompiledUsesMyself() { return compiledUsesMyself; }
+
+	/**
+	 * Lazily compiles this sequence to JVM bytecode on first execution when enabled. Thread-safe across parallel
+	 * simulations sharing the same compiled model AST.
+	 */
+	protected final CompiledStatement getOrCompile(final IScope scope) {
+		final IObject self = scope.getCurrentObjectOrAgent();
+		return getOrCompileForOwner(self == null ? null : self.getSpecies(), scope.getModel());
+	}
+
+	/**
+	 * Lazily compiles this sequence against an explicit {@code owner} species/class and {@code model}, allowing batch
+	 * executors (such as {@code RemoteSequence.executeBatch}) and whole-species step compilers to hoist compilation
+	 * outside per-agent loops.
+	 */
+	public final CompiledStatement getOrCompileForOwner(final IClass owner, final IClass model) {
+		if (!BytecodeRuntime.isEnabled(owner, model)) return null;
+		CompiledStatement cs = compiled;
+		if (cs != null) return cs == NO_COMPILED ? null : cs;
+		if (commands == null || commands.length == 0) {
+			compiled = NO_COMPILED;
+			return null;
+		}
+		synchronized (this) {
+			cs = compiled;
+			if (cs != null) return cs == NO_COMPILED ? null : cs;
+			final GamlBytecodeCompiler.CompiledSequenceResult res =
+					GamlBytecodeCompiler.compileSequence(this, owner, model);
+			if (res == null) {
+				compiled = NO_COMPILED;
+				return null;
+			}
+			compiledNeedsFrame = res.needsLocalFrame();
+			compiledUsesMyself = res.usesMyself();
+			compiled = res.code();
+			return res.code();
+		}
+	}
+
 	@Override
 	public Object executeOn(final IScope scope) throws GamaRuntimeException {
+		if (supportsCompiledExecuteOn() && !GAMA.isBenchmarking() && !scope.isTracing()) {
+			final CompiledStatement cs = getOrCompile(scope);
+			if (cs != null) {
+				final boolean pushFrame = compiledNeedsFrame && needsLocalScope;
+				if (pushFrame) { scope.push(this); }
+				try {
+					scope.setCurrentSymbol(this);
+					return cs.execute(scope, scope.getCurrentObjectOrAgent());
+				} catch (final GamaRuntimeException e) {
+					e.addContext(this);
+					GAMA.reportAndThrowIfNeeded(scope, e, true);
+					return null;
+				} finally {
+					scope.setCurrentSymbol(null);
+					if (isTopLevel) { scope.getAndClearReturnStatus(); }
+					if (pushFrame) { scope.pop(this); }
+				}
+			}
+		}
 		enterScope(scope);
 		try {
 			return super.executeOn(scope);
@@ -195,6 +302,10 @@ public class AbstractStatementSequence extends AbstractStatement {
 	 */
 	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
+		if (!GAMA.isBenchmarking() && !scope.isTracing()) {
+			final CompiledStatement cs = getOrCompile(scope);
+			if (cs != null) return cs.execute(scope, scope.getCurrentObjectOrAgent());
+		}
 		Object lastResult = null;
 		for (final IStatement command : commands) {
 			// Avoid IExecutionResult wrapper allocation and redundant agent push/pop on every statement in a sequence.
@@ -246,6 +357,7 @@ public class AbstractStatementSequence extends AbstractStatement {
 
 	@Override
 	public void dispose() {
+		compiled = null;
 		if (commands != null) {
 			for (IStatement statement : commands) { statement.dispose(); }
 			commands = null;

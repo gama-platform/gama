@@ -314,6 +314,39 @@ public interface IVariable extends ISymbol, IParameter {
 	 */
 	default Object readDirect(final IScope scope, final IObject object) { return REQUIRES_SCOPE_PUSH; }
 
+	/** Returns the typed slot kind ({@link gama.api.kernel.object.AttributeLayout#SLOT_NONE} when unslotted). */
+	default byte getSlotKind() { return gama.api.kernel.object.AttributeLayout.SLOT_NONE; }
+
+	/** Returns the typed slot array index, or {@code -1} when unslotted. */
+	default int getSlotIndex() { return -1; }
+
+	/** Returns the initialization bit index in {@link gama.api.kernel.object.AttributeLayout}, or {@code -1}. */
+	default int getSlotBitIndex() { return -1; }
+
+	/** Returns true when this attribute can be written directly to its typed slot without listeners/clamping/among. */
+	default boolean isDirectSlotWritable() { return false; }
+
+	/** Returns true when reading an uninitialized slot must lazily evaluate the variable's init expression. */
+	default boolean hasLazyInitCheck() { return false; }
+
+	/** Returns the built-in direct agent getter tag (0 = none, 1 = location, 2 = shape, 3 = index, 4 = name, 5 = host). */
+	default byte getDirectBuiltinKind() { return 0; }
+
+	/** Returns the {@code update:} expression if declared, or {@code null}. */
+	default gama.api.gaml.expressions.IExpression getUpdateExpression() { return null; }
+
+	/**
+	 * Returns true when this numeric variable can be written directly to its typed slot with inline {@code int}/
+	 * {@code double} min/max clamping (no listeners, custom setter, or {@code among:} constraint).
+	 */
+	default boolean isInlineClampedSlotWritable() { return false; }
+
+	/** Returns the {@code min:} constraint expression if declared, or {@code null}. */
+	default gama.api.gaml.expressions.IExpression getMinExpression() { return null; }
+
+	/** Returns the {@code max:} constraint expression if declared, or {@code null}. */
+	default gama.api.gaml.expressions.IExpression getMaxExpression() { return null; }
+
 	boolean isNotModifiable();
 
 }

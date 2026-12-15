@@ -491,6 +491,11 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 	public IModelSpecies getModel() { return model; }
 
 	@Override
+	public boolean isBytecodeCompilationDisabled() {
+		return model != null && model.isBytecodeCompilationDisabled();
+	}
+
+	@Override
 	public void setModel(final IModelSpecies model) {
 		this.model = model;
 		if (!isBatch()) {

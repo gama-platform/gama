@@ -272,9 +272,16 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 	/** The formal parameter declarations for this action. */
 	Arguments formalArgs = new Arguments();
 
-	/** Pre-extracted formal parameter names and default expressions to avoid per-call Map/iterator traversal. */
+	/** Pre-extracted formal parameter names, types, and default expressions to avoid per-call Map/iterator traversal. */
 	private String[] formalNames;
+	private IType<?>[] formalTypes;
 	private IExpression[] formalDefaultExprs;
+
+	/** Sentinel marking an action for which Stage 3 direct-action compilation was declined. */
+	private static final Object NO_COMPILED_ACTION = new Object();
+
+	/** Lazily compiled Stage 3 direct-call action descriptor (keyed to the owning species/class). */
+	private volatile Object compiledDirectAction;
 
 	/** The simulation context. */
 	private final boolean simulationContext;
@@ -397,30 +404,101 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 	 * @param args
 	 *            the formal argument declarations
 	 */
+	/** Returns true when this action must redirect from experiment to simulation scope. */
+	public boolean isSimulationContext() { return simulationContext; }
+
+	/** Returns the ordered formal parameter names, or {@code null} if this action takes no parameters. */
+	public String[] getFormalNames() { return formalNames; }
+
+	/** Returns the ordered formal parameter GAML types matching {@link #getFormalNames()}, or {@code null}. */
+	public IType<?>[] getFormalTypes() { return formalTypes; }
+
+	/** Returns the ordered formal parameter default expressions matching {@link #getFormalNames()}, or {@code null}. */
+	public IExpression[] getFormalDefaultExprs() { return formalDefaultExprs; }
+
+	/**
+	 * Lazily compiles this action into a Stage 3 {@link gama.api.compilation.bytecode.CompiledAction} bound to
+	 * {@code ownerClass}, or returns {@code null} when direct compilation is disabled or unsupported.
+	 */
+	public gama.api.compilation.bytecode.CompiledAction getOrCompileDirectAction(
+			final gama.api.kernel.object.IClass ownerClass, final gama.api.kernel.object.IClass modelSpecies) {
+		if (!gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(ownerClass, modelSpecies) || simulationContext)
+			return null;
+		final Object cached = compiledDirectAction;
+		if (cached != null) {
+			if (cached == NO_COMPILED_ACTION) return null;
+			final gama.api.compilation.bytecode.CompiledAction ca =
+					(gama.api.compilation.bytecode.CompiledAction) cached;
+			return ca.ownerClass() == ownerClass ? ca : null;
+		}
+		if (commands == null || commands.length == 0) {
+			compiledDirectAction = NO_COMPILED_ACTION;
+			return null;
+		}
+		synchronized (this) {
+			final Object again = compiledDirectAction;
+			if (again != null) {
+				if (again == NO_COMPILED_ACTION) return null;
+				final gama.api.compilation.bytecode.CompiledAction ca =
+						(gama.api.compilation.bytecode.CompiledAction) again;
+				return ca.ownerClass() == ownerClass ? ca : null;
+			}
+			final gama.api.compilation.bytecode.CompiledAction built =
+					gama.api.compilation.bytecode.GamlBytecodeCompiler.compileDirectAction(this, ownerClass,
+							modelSpecies);
+			if (built == null) {
+				// Do not cache NO_COMPILED_ACTION if skipped only due to an active recursive compilation cycle.
+				if (!gama.api.compilation.bytecode.GamlBytecodeCompiler.isCompilingAction(this)) {
+					compiledDirectAction = NO_COMPILED_ACTION;
+				}
+				return null;
+			}
+			compiledDirectAction = built;
+			return built;
+		}
+	}
+
 	@Override
 	public void setFormalArgs(final Arguments args) {
 		formalArgs.putAll(args);
 		if (formalArgs.isEmpty()) {
 			formalNames = null;
+			formalTypes = null;
 			formalDefaultExprs = null;
 		} else {
 			final int n = formalArgs.size();
 			final String[] names = new String[n];
+			final IType<?>[] types = new IType<?>[n];
 			final IExpression[] exprs = new IExpression[n];
+			final java.util.Map<String, IType<?>> descTypes = new java.util.HashMap<>(n * 2);
+			if (description instanceof gama.api.compilation.descriptions.IStatementDescription sd) {
+				for (final IDescription argDesc : sd.getFormalArgs()) {
+					if (argDesc != null && argDesc.getName() != null) {
+						descTypes.put(argDesc.getName(), argDesc.getGamlType());
+					}
+				}
+			}
 			int i = 0;
 			for (final Map.Entry<String, IExpressionDescription> entry : formalArgs.entrySet()) {
-				names[i] = entry.getKey();
+				final String argName = entry.getKey();
+				names[i] = argName;
 				final IExpressionDescription desc = entry.getValue();
-				exprs[i] = desc == null ? null : desc.getExpression();
+				final IExpression expr = desc == null ? null : desc.getExpression();
+				exprs[i] = expr;
+				IType<?> t = descTypes.get(argName);
+				if (t == null && expr != null) { t = expr.getGamlType(); }
+				types[i] = t;
 				i++;
 			}
 			formalNames = names;
+			formalTypes = types;
 			formalDefaultExprs = exprs;
 		}
 	}
 
 	@Override
 	public void dispose() {
+		compiledDirectAction = null;
 		formalArgs.dispose();
 		super.dispose();
 	}

@@ -50,6 +50,9 @@ public class TypeAttributeExpression extends VariableExpression implements IVarE
 	}
 
 	@Override
+	public Category getCategory() { return Category.AGENT; }
+
+	@Override
 	public IExpression getOwner() {
 		return new SelfExpression(this.getDefinitionDescription().getTypeContext().getGamlType());
 	}

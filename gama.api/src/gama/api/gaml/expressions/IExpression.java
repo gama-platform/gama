@@ -232,6 +232,11 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	interface Map extends IExpression {
 
 		/**
+		 * Returns all key expressions in declaration order matching {@link #getValues()}.
+		 */
+		default IExpression[] getKeys() { return getElements().keySet().toArray(new IExpression[0]); }
+
+		/**
 		 * Returns all value expressions contained in this map literal. The order may not be guaranteed depending on the
 		 * map implementation.
 		 *
@@ -285,6 +290,24 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 		 * @return the content of {@code sb} (empty string when there are no arguments)
 		 */
 		String argsToGaml(StringBuilder sb, boolean includingBuiltIn);
+
+		/** Returns the name of the invoked action. */
+		default String getActionName() { return getName(); }
+
+		/** Returns the receiver expression, or {@code null} when targeting {@code self}. */
+		default IExpression getTarget() { return null; }
+
+		/** Returns true when this call targets the current executing agent/object ({@code self}). */
+		default boolean isTargetCurrent() { return false; }
+
+		/** Returns true when this call is a {@code super} invocation. */
+		default boolean isSuperInvocation() { return false; }
+
+		/** Returns the ordered argument names passed at this call site, or {@code null} when no args are passed. */
+		default String[] getArgNames() { return null; }
+
+		/** Returns the ordered argument expressions matching {@link #getArgNames()}, or {@code null}. */
+		default IExpression[] getArgExprs() { return null; }
 	}
 
 	/**

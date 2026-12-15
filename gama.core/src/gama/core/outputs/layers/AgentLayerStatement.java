@@ -197,6 +197,10 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 	/** The agents expr. */
 	private IExpression agentsExpr;
 
+	/** Lazily compiled bytecode evaluator for {@link #agentsExpr}. */
+	private static final gama.api.compilation.bytecode.CompiledExpression NO_COMPILED_AGENTS = (s, o) -> null;
+	private volatile gama.api.compilation.bytecode.CompiledExpression compiledAgentsExpr;
+
 	/** The constant aspect name. */
 	protected String constantAspectName = null;
 
@@ -279,7 +283,10 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 	 * @param setOfAgents
 	 *            the new agents expr
 	 */
-	public void setAgentsExpr(final IExpression setOfAgents) { this.agentsExpr = setOfAgents; }
+	public void setAgentsExpr(final IExpression setOfAgents) {
+		this.agentsExpr = setOfAgents;
+		this.compiledAgentsExpr = null;
+	}
 
 	/**
 	 * Gets the agents expr.
@@ -287,6 +294,33 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 	 * @return the agents expr
 	 */
 	IExpression getAgentsExpr() { return agentsExpr; }
+
+	/** Evaluates {@link #agentsExpr}, using compiled bytecode when enabled. */
+	Object evaluateAgents(final IScope scope) throws GamaRuntimeException {
+		final IExpression expr = agentsExpr;
+		if (expr == null) return null;
+		final gama.api.kernel.object.IObject self = scope.getCurrentObjectOrAgent();
+		final gama.api.kernel.object.IClass owner = self == null ? null : self.getSpecies();
+		if (gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(owner, scope.getModel())
+				&& !gama.api.GAMA.isBenchmarking() && !scope.isTracing()) {
+			gama.api.compilation.bytecode.CompiledExpression ce = compiledAgentsExpr;
+			if (ce == null) {
+				final gama.api.compilation.bytecode.CompiledExpression built =
+						gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(expr, owner,
+								scope.getModel());
+				ce = built == null ? NO_COMPILED_AGENTS : built;
+				compiledAgentsExpr = ce;
+			}
+			if (ce != NO_COMPILED_AGENTS) return ce.eval(scope, self);
+		}
+		return expr.value(scope);
+	}
+
+	@Override
+	public void dispose() {
+		compiledAgentsExpr = null;
+		super.dispose();
+	}
 
 	/**
 	 * Gets the aspect.

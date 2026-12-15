@@ -577,6 +577,9 @@ public class ExecutionScope implements IScope {
 	@Override
 	public void setTrace(final boolean t) { _trace = t; }
 
+	@Override
+	public boolean isTracing() { return _trace; }
+
 	/**
 	 *
 	 * Method interrupted(). Returns true if the scope is currently marked as interrupted.

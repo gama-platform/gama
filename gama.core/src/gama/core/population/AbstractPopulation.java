@@ -248,6 +248,9 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 	public boolean isStepOverriden() { return isStepOverriden; }
 
 	@Override
+	public IVariable[] getUpdatableVars() { return updatableVars; }
+
+	@Override
 	public boolean isDisposing() { return isDisposing; }
 
 	/** Returns true if the species declares any change listener on {@code location}. */
@@ -260,8 +263,8 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 
 	@Override
 	public void updateVariables(final IScope scope, final IAgent a) {
-		final boolean fastDirect = (a.getClass() == MinimalAgent.class || a.getClass() == GamlAgent.class)
-				&& a == scope.getCurrentObjectOrAgent();
+		final boolean isStandard = a.hasStandardStep();
+		final boolean fastDirect = isStandard && a == scope.getCurrentObjectOrAgent();
 		final boolean benchmarking = GAMA.isBenchmarking();
 		for (final IVariable v : updatableVars) {
 			final StopWatch w = benchmarking ? GAMA.benchmark(scope, v) : null;
@@ -270,7 +273,7 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 				final Object value = v.getUpdatedValue(scope);
 				if (fastDirect) {
 					v.setVal(scope, a, value);
-				} else if (a.getClass() == MinimalAgent.class || a.getClass() == GamlAgent.class) {
+				} else if (isStandard) {
 					scope.setAgentVariableValue(a, v, value);
 				} else {
 					scope.setAgentVarValue(a, v.getName(), value);

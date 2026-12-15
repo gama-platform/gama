@@ -223,7 +223,7 @@ import gama.gaml.statements.SwitchStatement.SwitchValidator;
 		see = { IKeyword.MATCH, IKeyword.DEFAULT, IKeyword.IF })
 @validator (SwitchValidator.class)
 @SuppressWarnings ({ "rawtypes" })
-public class SwitchStatement extends AbstractStatementSequence implements Breakable {
+public class SwitchStatement extends AbstractStatementSequence implements Breakable, IStatement.Switch {
 
 	/**
 	 * The Class SwitchValidator.
@@ -348,6 +348,15 @@ public class SwitchStatement extends AbstractStatementSequence implements Breaka
 			scope.getAndClearBreakStatus();
 		}
 	}
+
+	@Override
+	public IExpression getSwitchValue() { return value; }
+
+	@Override
+	public IStatement[] getMatchStatements() { return matches; }
+
+	@Override
+	public IStatement getDefaultStatement() { return defaultMatch; }
 
 	@Override
 	public void leaveScope(final IScope scope) {

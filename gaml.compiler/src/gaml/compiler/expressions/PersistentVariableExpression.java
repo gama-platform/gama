@@ -26,6 +26,9 @@ public final class PersistentVariableExpression extends TempVariableExpression i
 	}
 
 	@Override
+	public Category getCategory() { return null; }
+
+	@Override
 	public Object _value(final IScope scope) {
 		return PersistentLocalVariables.get(scope, getDefinitionDescription(), getName());
 	}

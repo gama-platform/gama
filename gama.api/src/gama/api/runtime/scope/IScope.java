@@ -145,6 +145,9 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 */
 	void setTrace(boolean trace);
 
+	/** Returns true when statement execution tracing is currently active on this scope. */
+	default boolean isTracing() { return false; }
+
 	/**
 	 * Returns the name of this scope, which is typically used for identification and debugging purposes.
 	 *

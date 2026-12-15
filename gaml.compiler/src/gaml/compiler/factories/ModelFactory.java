@@ -277,6 +277,14 @@ public class ModelFactory implements IModelFactory {
 		final IModelDescription model = buildPrimaryModel(projectPath, modelPath, collector, doc, models, source,
 				globalFacets, modelName, absoluteAlternatePathAsStrings);
 
+		for (final ISyntacticElement m : models) {
+			final Map<String, List<String>> p = m == null ? null : m.getPragmas();
+			if (p != null && p.containsKey(IKeyword.PRAGMA_NO_COMPILATION)) {
+				model.setNoCompilation(true);
+				break;
+			}
+		}
+
 		// hqnghi add micro-models
 		if (mm != null) {
 			mm.forEach((k, v) -> v.setMicroAlias(k));
@@ -588,6 +596,7 @@ public class ModelFactory implements IModelFactory {
 	 * <li><code>no_info</code> - Suppresses informational messages</li>
 	 * <li><code>no_warning</code> - Suppresses warning messages</li>
 	 * <li><code>no_experiment</code> - Disables experiment validation</li>
+	 * <li><code>no_compilation</code> - Disables JVM bytecode compilation for the model</li>
 	 * <li><code>requires</code> - Specifies required plugins for the model</li>
 	 * </ul>
 	 *

@@ -188,7 +188,7 @@ import gama.api.types.misc.IContainer;
 										value = "}",
 										isExecutable = false) }) })
 
-public class AskStatement extends AbstractStatementSequence implements Breakable {
+public class AskStatement extends AbstractStatementSequence implements IStatement.Breakable, IStatement.Ask {
 
 	/**
 	 * The sequence of statements to execute on each target agent.
@@ -226,6 +226,15 @@ public class AskStatement extends AbstractStatementSequence implements Breakable
 		sequence.setName("commands of " + getName());
 		sequence.setChildren(com);
 	}
+
+	@Override
+	public IExpression getTarget() { return target; }
+
+	@Override
+	public IExpression getParallel() { return parallel; }
+
+	@Override
+	public IStatement.Remote getSequence() { return sequence; }
 
 	@Override
 	public Iterable<IStatement> getSubStatements() {

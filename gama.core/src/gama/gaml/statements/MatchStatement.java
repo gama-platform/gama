@@ -27,6 +27,7 @@ import gama.api.compilation.descriptions.IDescription;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.statements.AbstractStatementSequence;
+import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.runtime.scope.IScope;
@@ -104,7 +105,7 @@ import gama.api.types.misc.IContainer;
 										test = false) }) },
 		see = { IKeyword.SWITCH, IKeyword.DEFAULT })
 @SuppressWarnings ({ "rawtypes" })
-public class MatchStatement extends AbstractStatementSequence {
+public class MatchStatement extends AbstractStatementSequence implements IStatement.Match {
 
 	/** The value. */
 	final IExpression value;

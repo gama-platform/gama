@@ -809,4 +809,10 @@ public interface ISpecies
 	@Override
 	default boolean isSpecies() { return true; }
 
+	/**
+	 * Returns the lazily compiled Stage 4B fused species step executor for this species, or {@code null} if this
+	 * species is ineligible or bytecode compilation is disabled.
+	 */
+	default gama.api.compilation.bytecode.CompiledSpeciesStep getOrCompileStep(final IScope scope) { return null; }
+
 }

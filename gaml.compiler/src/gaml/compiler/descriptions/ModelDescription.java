@@ -248,6 +248,15 @@ public class ModelDescription extends SpeciesDescription implements IModelDescri
 	/** The model file path. */
 	private String modelFilePath;
 
+	/** Whether the {@code @no_compilation} pragma disables JVM bytecode compilation for this model. */
+	private boolean noCompilation;
+
+	@Override
+	public boolean isNoCompilation() { return noCompilation; }
+
+	@Override
+	public void setNoCompilation(final boolean noCompilation) { this.noCompilation = noCompilation; }
+
 	/** The model project path. */
 	private final String modelProjectPath;
 

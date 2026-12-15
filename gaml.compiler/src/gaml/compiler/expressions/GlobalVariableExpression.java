@@ -76,6 +76,9 @@ public class GlobalVariableExpression extends VariableExpression implements IVar
 	}
 
 	@Override
+	public Category getCategory() { return Category.GLOBAL; }
+
+	@Override
 	public boolean isConst() {
 		// Allow global variables to report that they are constant if they are noted so (except if they are containers).
 		if (type.isContainer()) return false;

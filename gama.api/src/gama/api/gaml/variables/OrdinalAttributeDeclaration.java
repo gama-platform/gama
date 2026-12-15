@@ -285,6 +285,26 @@ public class OrdinalAttributeDeclaration<T extends Comparable, Step extends Comp
 		}
 	}
 
+	@Override
+	protected boolean hasRangeConstraints() {
+		return min != null || max != null;
+	}
+
+	@Override
+	public boolean isInlineClampedSlotWritable() {
+		final byte sk = getSlotKind();
+		return (min != null || max != null) && !isNotModifiable && setter == null && !hasChangeListeners()
+				&& amongExpression == null
+				&& (sk == gama.api.kernel.object.AttributeLayout.SLOT_INT
+						|| sk == gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE);
+	}
+
+	@Override
+	public IExpression getMinExpression() { return min; }
+
+	@Override
+	public IExpression getMaxExpression() { return max; }
+
 	/**
 	 * Coerces a value to this variable's type and clamps it to the min/max range.
 	 *

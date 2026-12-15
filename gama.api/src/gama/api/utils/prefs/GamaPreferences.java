@@ -1387,6 +1387,14 @@ public class GamaPreferences {
 						}).hidden();
 
 		/**
+		 * Whether hot GAML statement sequences and expressions should be compiled on demand to JVM bytecode via JDK
+		 * 25's {@code java.lang.classfile} API. Can be overridden with {@code -Dgama.bytecode=true|false}.
+		 */
+		public static final Pref<Boolean> BYTECODE_COMPILATION = create("pref_optimize_bytecode_compilation",
+				"Compile hot GAML behaviors and expressions to JVM bytecode (experimental)", true, IType.BOOL, true)
+						.in(NAME, UNSAFE).inPlayer(false);
+
+		/**
 		 * Super-advanced GAML-only control. Disabling automatic container element casting can leave values inconsistent
 		 * with their declared GAML type and cause runtime errors.
 		 */

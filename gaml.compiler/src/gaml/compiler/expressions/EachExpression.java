@@ -43,6 +43,9 @@ public class EachExpression extends VariableExpression {
 	}
 
 	@Override
+	public Category getCategory() { return Category.EACH; }
+
+	@Override
 	public Object _value(final IScope scope) {
 		// see Issue #return scope.getVarValue(getName());
 		// Issue #2521. Extra step to coerce the type of 'each' to what's expected by the expression (problem with ints

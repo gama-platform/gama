@@ -146,6 +146,10 @@ public class FsmTransitionStatement extends AbstractStatementSequence {
 	/** The when. */
 	final IExpression when;
 
+	/** Lazily compiled bytecode evaluator for {@link #when}. */
+	private static final gama.api.compilation.bytecode.CompiledExpression NO_COMPILED_WHEN = (s, o) -> null;
+	private volatile gama.api.compilation.bytecode.CompiledExpression compiledWhen;
+
 	/** Constant field TRANSITION. */
 	public static final String TRANSITION = "transition";
 
@@ -179,8 +183,28 @@ public class FsmTransitionStatement extends AbstractStatementSequence {
 	 *             the gama runtime exception
 	 */
 	public boolean evaluatesTrueOn(final IScope scope) throws GamaRuntimeException {
+		final gama.api.kernel.object.IObject self = scope.getCurrentObjectOrAgent();
+		final gama.api.kernel.object.IClass owner = self == null ? null : self.getSpecies();
+		if (gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(owner, scope.getModel())
+				&& !gama.api.GAMA.isBenchmarking() && !scope.isTracing()) {
+			gama.api.compilation.bytecode.CompiledExpression cw = compiledWhen;
+			if (cw == null) {
+				final gama.api.compilation.bytecode.CompiledExpression built =
+						gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(when, owner,
+								scope.getModel());
+				cw = built == null ? NO_COMPILED_WHEN : built;
+				compiledWhen = cw;
+			}
+			if (cw != NO_COMPILED_WHEN) return Cast.asBool(scope, cw.eval(scope, self));
+		}
 		return Cast.asBool(scope, when.value(scope));
 		// Normally, the agent is still in the "currentState" scope.
+	}
+
+	@Override
+	public void dispose() {
+		compiledWhen = null;
+		super.dispose();
 	}
 
 }

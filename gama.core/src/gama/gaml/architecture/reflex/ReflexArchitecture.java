@@ -63,6 +63,12 @@ public class ReflexArchitecture extends AbstractArchitecture {
 	public boolean hasInits() { return initsArray != null && initsArray.length > 0; }
 
 	@Override
+	public IStatement[] getPlainReflexes() {
+		if (getClass() != ReflexArchitecture.class) return null;
+		return reflexesArray == null ? new IStatement[0] : reflexesArray;
+	}
+
+	@Override
 	public boolean hasAutomaticBehaviors() {
 		return getClass() != ReflexArchitecture.class || reflexesArray != null && reflexesArray.length > 0;
 	}

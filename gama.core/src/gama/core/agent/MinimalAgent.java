@@ -9,6 +9,7 @@
  ********************************************************************************************************/
 package gama.core.agent;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -34,7 +35,9 @@ import gama.api.kernel.agent.AgentReference;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IMacroAgent;
 import gama.api.kernel.agent.IPopulation;
+import gama.api.kernel.object.AttributeLayout;
 import gama.api.kernel.object.IClass;
+import gama.api.kernel.object.SlottedAttributesMap;
 import gama.api.kernel.serialization.ISerialisedAgent;
 import gama.api.kernel.serialization.SerialisedAgent;
 import gama.api.kernel.simulation.IExperimentAgent;
@@ -94,6 +97,15 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	/** The attributes (volatile + VarHandle eliminates 16B AtomicReference wrapper and pointer chase per agent). */
 	protected volatile IMap<String, Object> attributes;
 
+	/** Compile-time typed attribute slot layout and backing arrays (null when count is 0). */
+	private final AttributeLayout attributeLayout;
+	private final int[] intSlots;
+	private final double[] doubleSlots;
+	private final boolean[] boolSlots;
+	private final Object[] objSlots;
+	private long initMask;
+	private final long[] extraInitMask;
+
 	private static final java.lang.invoke.VarHandle ATTRIBUTES_HANDLE;
 
 	static {
@@ -126,6 +138,14 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	/**
+	 * Constructor for generated species subclasses that store slotted attributes as inline Java fields instead of
+	 * allocating backing slot arrays.
+	 */
+	protected MinimalAgent(final IPopulation<? extends IAgent> s, final int index, final boolean allocateSlotArrays) {
+		this(s, index, Objects.hash(s, index), GamaShapeFactory.create(), allocateSlotArrays);
+	}
+
+	/**
 	 * Instantiates a new minimal agent.
 	 *
 	 * @param population
@@ -136,7 +156,15 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 *            the geometry
 	 */
 	public MinimalAgent(final IPopulation<? extends IAgent> population, final int index, final IShape geometry) {
-		this(population, index, Objects.hash(population, index), geometry);
+		this(population, index, Objects.hash(population, index), geometry, true);
+	}
+
+	/**
+	 * Geometry constructor for generated species subclasses that store slotted attributes as inline Java fields.
+	 */
+	protected MinimalAgent(final IPopulation<? extends IAgent> population, final int index, final IShape geometry,
+			final boolean allocateSlotArrays) {
+		this(population, index, Objects.hash(population, index), geometry, allocateSlotArrays);
 	}
 
 	/**
@@ -152,11 +180,26 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 *            the geometry
 	 */
 	private MinimalAgent(final IPopulation<? extends IAgent> population, final int index, final int hashcode,
-			final IShape geometry) {
+			final IShape geometry, final boolean allocateSlotArrays) {
 		this.index = index;
 		this.population = population;
 		this.hashCode = hashcode;
 		this.geometry = geometry;
+		final AttributeLayout layout = population != null && population.getSpecies() != null
+				? population.getSpecies().getAttributeLayout() : AttributeLayout.EMPTY;
+		this.attributeLayout = layout;
+		if (allocateSlotArrays) {
+			this.intSlots = layout.intCount() > 0 ? new int[layout.intCount()] : null;
+			this.doubleSlots = layout.doubleCount() > 0 ? new double[layout.doubleCount()] : null;
+			this.boolSlots = layout.boolCount() > 0 ? new boolean[layout.boolCount()] : null;
+			this.objSlots = layout.objCount() > 0 ? new Object[layout.objCount()] : null;
+		} else {
+			this.intSlots = null;
+			this.doubleSlots = null;
+			this.boolSlots = null;
+			this.objSlots = null;
+		}
+		this.extraInitMask = layout.totalCount() > 64 ? new long[(layout.totalCount() - 1) >>> 6] : null;
 		geometry.setAgent(this);
 	}
 
@@ -338,6 +381,17 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 
 	/** Updates this agent's slot inside its owning {@code GamaPopulation} (caller holds population monitor). */
 	public void setPopulationSlot(final int slot) { this.populationSlot = slot; }
+
+	@Override
+	public boolean hasStandardStep() {
+		final Class<?> c = getClass();
+		if (c == MinimalAgent.class || c == GamlAgent.class) return true;
+		if (c.isHidden()) {
+			final Class<?> sup = c.getSuperclass();
+			return sup == MinimalAgent.class || sup == GamlAgent.class;
+		}
+		return false;
+	}
 
 	public boolean doStep(final IScope scope) {
 		if (!getPopulation().isStepOverriden()) {
@@ -758,8 +812,89 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 * @return the attributes
 	 * @date 17 sept. 2023
 	 */
+	protected final void markSlotInitialized(final int bitIndex) {
+		if (bitIndex < 64) {
+			final long bit = 1L << bitIndex;
+			if ((initMask & bit) == 0L) { initMask |= bit; }
+		} else {
+			final int word = (bitIndex >>> 6) - 1;
+			final long bit = 1L << (bitIndex & 63);
+			if ((extraInitMask[word] & bit) == 0L) { extraInitMask[word] |= bit; }
+		}
+	}
+
+	protected final void clearSlotBit(final int bitIndex) {
+		if (bitIndex < 64) {
+			initMask &= ~(1L << bitIndex);
+		} else {
+			extraInitMask[(bitIndex >>> 6) - 1] &= ~(1L << (bitIndex & 63));
+		}
+	}
+
+	private boolean hasAnyInitializedSlot() {
+		if (initMask != 0L) return true;
+		if (extraInitMask != null) {
+			for (final long w : extraInitMask) { if (w != 0L) return true; }
+		}
+		return false;
+	}
+
 	@Override
-	public IMap<String, Object> getAttributes(final boolean createIfNeeded) {
+	public AttributeLayout getAttributeLayout() { return attributeLayout; }
+
+	@Override
+	public boolean hasSlottedStorage() { return !attributeLayout.isEmpty(); }
+
+	@Override
+	public boolean isSlotInitialized(final int bitIndex) {
+		if (bitIndex < 64) return (initMask & (1L << bitIndex)) != 0L;
+		return extraInitMask != null && (extraInitMask[(bitIndex >>> 6) - 1] & (1L << (bitIndex & 63))) != 0L;
+	}
+
+	@Override
+	public int getIntSlot(final int idx) { return intSlots[idx]; }
+
+	@Override
+	public void setIntSlot(final int idx, final int bitIndex, final int value) {
+		intSlots[idx] = value;
+		markSlotInitialized(bitIndex);
+	}
+
+	@Override
+	public double getDoubleSlot(final int idx) { return doubleSlots[idx]; }
+
+	@Override
+	public void setDoubleSlot(final int idx, final int bitIndex, final double value) {
+		doubleSlots[idx] = value;
+		markSlotInitialized(bitIndex);
+	}
+
+	@Override
+	public boolean getBoolSlot(final int idx) { return boolSlots[idx]; }
+
+	@Override
+	public void setBoolSlot(final int idx, final int bitIndex, final boolean value) {
+		boolSlots[idx] = value;
+		markSlotInitialized(bitIndex);
+	}
+
+	@Override
+	public Object getObjSlot(final int idx) { return objSlots[idx]; }
+
+	@Override
+	public void setObjSlot(final int idx, final int bitIndex, final Object value) {
+		objSlots[idx] = value;
+		markSlotInitialized(bitIndex);
+	}
+
+	@Override
+	public void clearSlot(final AttributeLayout.Slot slot) {
+		clearSlotBit(slot.bitIndex());
+		if (slot.kind() == AttributeLayout.SLOT_OBJECT) { objSlots[slot.typedIndex()] = null; }
+	}
+
+	@Override
+	public IMap<String, Object> getOverflowAttributes(final boolean createIfNeeded) {
 		IMap<String, Object> att = attributes;
 		if (createIfNeeded && att == null) {
 			att = GamaMapFactory.create(Types.STRING, Types.NO_TYPE);
@@ -769,17 +904,103 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	@Override
+	public IMap<String, Object> getAttributes(final boolean createIfNeeded) {
+		if (attributeLayout.isEmpty()) return getOverflowAttributes(createIfNeeded);
+		if (!createIfNeeded && !hasAnyInitializedSlot() && attributes == null) return null;
+		return GamaMapFactory.wrap(Types.STRING, Types.NO_TYPE, new SlottedAttributesMap(this));
+	}
+
+	@Override
+	public Object getAttribute(final String key) {
+		if (!attributeLayout.isEmpty()) {
+			final AttributeLayout.Slot slot = attributeLayout.get(key);
+			if (slot != null && isSlotInitialized(slot.bitIndex())) return getSlotBoxed(slot);
+		}
+		final IMap<String, Object> att = attributes;
+		return att == null ? null : att.get(key);
+	}
+
+	@Override
 	public Object getAttribute(final String key, final Object defaultValue) {
-		if (getClass() != MinimalAgent.class && getClass() != GamlAgent.class)
-			return IAgent.super.getAttribute(key, defaultValue);
-		final IMap<String, Object> att = getAttributes(false);
+		if (!attributeLayout.isEmpty()) {
+			final AttributeLayout.Slot slot = attributeLayout.get(key);
+			if (slot != null && isSlotInitialized(slot.bitIndex())) return getSlotBoxed(slot);
+		}
+		final IMap<String, Object> att = attributes;
 		return att == null ? defaultValue : att.getOrDefault(key, defaultValue);
+	}
+
+	@Override
+	public boolean hasAttribute(final String key) {
+		if (!attributeLayout.isEmpty()) {
+			final AttributeLayout.Slot slot = attributeLayout.get(key);
+			if (slot != null && isSlotInitialized(slot.bitIndex())) return true;
+		}
+		final IMap<String, Object> att = attributes;
+		return att != null && att.containsKey(key);
 	}
 
 	@Override
 	public void setAttribute(final String key, final Object value) {
 		if ("attached_graph".equals(key)) { hasAttachedGraph = value != null; }
-		IAgent.super.setAttribute(key, value);
+		if (!attributeLayout.isEmpty()) {
+			final AttributeLayout.Slot slot = attributeLayout.get(key);
+			if (slot != null) {
+				switch (slot.kind()) {
+					case AttributeLayout.SLOT_INT -> {
+						if (value instanceof Integer i) {
+							setIntSlot(slot.typedIndex(), slot.bitIndex(), i);
+							return;
+						}
+					}
+					case AttributeLayout.SLOT_DOUBLE -> {
+						if (value instanceof Double d) {
+							setDoubleSlot(slot.typedIndex(), slot.bitIndex(), d);
+							return;
+						}
+					}
+					case AttributeLayout.SLOT_BOOL -> {
+						if (value instanceof Boolean b) {
+							setBoolSlot(slot.typedIndex(), slot.bitIndex(), b);
+							return;
+						}
+					}
+					default -> {
+						setObjSlot(slot.typedIndex(), slot.bitIndex(), value);
+						return;
+					}
+				}
+				// Uncoerced raw value placed before AttributeDeclaration coercion: hold in overflow until coerced.
+				clearSlotBit(slot.bitIndex());
+				getOverflowAttributes(true).put(key, value);
+				return;
+			}
+		}
+		getOverflowAttributes(true).put(key, value);
+	}
+
+	@Override
+	public void forEachAttribute(final gama.api.utils.interfaces.BiConsumerWithPruning<String, Object> visitor) {
+		if (visitor == null) return;
+		if (!attributeLayout.isEmpty()) {
+			final int total = attributeLayout.totalCount();
+			for (int i = 0; i < total; i++) {
+				final AttributeLayout.Slot slot = attributeLayout.getByBit(i);
+				if (slot != null && isSlotInitialized(i)) {
+					if (!visitor.process(slot.name(), getSlotBoxed(slot))) return;
+				}
+			}
+		}
+		final IMap<String, Object> att = attributes;
+		if (att != null && !att.isEmpty()) {
+			for (final Map.Entry<String, Object> entry : att.entrySet()) {
+				if (!attributeLayout.isEmpty()) {
+					final AttributeLayout.Slot slot = attributeLayout.get(entry.getKey());
+					if (slot != null && isSlotInitialized(slot.bitIndex())) { continue; }
+				}
+				if (!visitor.process(entry.getKey(), entry.getValue())) return;
+			}
+		}
 	}
 
 	/**
@@ -884,6 +1105,9 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		if (p != null && !p.isDisposing()) { p.removeValue(null, this); }
 		final IShape s = getGeometry();
 		if (s != null) { s.dispose(); }
+		initMask = 0L;
+		if (extraInitMask != null) { Arrays.fill(extraInitMask, 0L); }
+		if (objSlots != null) { Arrays.fill(objSlots, null); }
 		@SuppressWarnings ("unchecked")
 		final IMap<String, Object> attrs = (IMap<String, Object>) ATTRIBUTES_HANDLE.getAndSet(this, null);
 		if (attrs != null) { attrs.clear(); }

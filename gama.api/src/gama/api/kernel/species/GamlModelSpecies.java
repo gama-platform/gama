@@ -215,6 +215,12 @@ public class GamlModelSpecies extends GamlSpecies implements IModelSpecies {
 	public IModelDescription getDescription() { return (IModelDescription) description; }
 
 	@Override
+	public boolean isBytecodeCompilationDisabled() {
+		final IModelDescription d = getDescription();
+		return d != null && d.isNoCompilation();
+	}
+
+	@Override
 	public Collection<String> getImportedPaths() { return getDescription().getAlternatePaths(); }
 
 	@Override

@@ -484,6 +484,16 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	/** The control architecture that governs how agents of this species execute their behaviors. */
 	final IArchitecture control;
 
+	/** Lazily computed typed attribute slot layout shared by all instances of this species. */
+	private volatile gama.api.kernel.object.AttributeLayout attributeLayout;
+
+	/** Lazily generated Stage 3 agent subclass factory (cleared on dispose for automatic hidden-class GC). */
+	private volatile Object generatedFactory;
+
+	/** Lazily compiled Stage 4B fused species step executor (cleared on dispose for automatic hidden-class GC). */
+	private static final gama.api.compilation.bytecode.CompiledSpeciesStep NO_COMPILED_STEP = (s, a, c) -> false;
+	private volatile gama.api.compilation.bytecode.CompiledSpeciesStep compiledStep;
+
 	/**
 	 * Constructs a new GAML species from its description.
 	 *
@@ -861,9 +871,78 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	}
 
 	@Override
+	public gama.api.kernel.object.AttributeLayout getAttributeLayout() {
+		gama.api.kernel.object.AttributeLayout layout = attributeLayout;
+		if (layout != null) return layout;
+		synchronized (this) {
+			layout = attributeLayout;
+			if (layout != null) return layout;
+			final ISpecies parent = getParent();
+			final gama.api.kernel.object.AttributeLayout parentLayout =
+					parent != null && parent != this ? parent.getAttributeLayout() : null;
+			layout = gama.api.kernel.object.AttributeLayout.build(parentLayout, variables.values());
+			attributeLayout = layout;
+			return layout;
+		}
+	}
+
+	@Override
+	public Object getGeneratedFactory() { return generatedFactory; }
+
+	@Override
+	public void setGeneratedFactory(final Object factory) { this.generatedFactory = factory; }
+
+	@Override
+	public boolean isBytecodeCompilationDisabled() {
+		return macroSpecies != null && macroSpecies != this && macroSpecies.isBytecodeCompilationDisabled();
+	}
+
+	@Override
+	public gama.api.compilation.bytecode.CompiledSpeciesStep getOrCompileStep(final IScope scope) {
+		final IClass model = scope == null ? null : scope.getModel();
+		if (!gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(this, model)) return null;
+		gama.api.compilation.bytecode.CompiledSpeciesStep cs = compiledStep;
+		if (cs != null) return cs == NO_COMPILED_STEP ? null : cs;
+		if (this instanceof IModelSpecies || this instanceof IExperimentSpecies || hasMicroSpecies()) {
+			compiledStep = NO_COMPILED_STEP;
+			return null;
+		}
+		final IPopulation<? extends IAgent> pop = scope == null ? null : getPopulation(scope);
+		if (pop == null) return null;
+		synchronized (this) {
+			cs = compiledStep;
+			if (cs != null) return cs == NO_COMPILED_STEP ? null : cs;
+			if (pop.isStepOverriden()) {
+				compiledStep = NO_COMPILED_STEP;
+				return null;
+			}
+			final IStatement.WithArgs stepAction = getAction(ISpecies.stepActionName);
+			if (stepAction == null || stepAction.getDescription() == null
+					|| !stepAction.getDescription().isBuiltIn()) {
+				compiledStep = NO_COMPILED_STEP;
+				return null;
+			}
+			final IStatement[] reflexes = control == null ? null : control.getPlainReflexes();
+			if (reflexes == null) {
+				compiledStep = NO_COMPILED_STEP;
+				return null;
+			}
+			final gama.api.compilation.bytecode.CompiledSpeciesStep built =
+					gama.api.compilation.bytecode.GamlBytecodeCompiler.compileSpeciesStep(this, model,
+							pop.getUpdatableVars(), reflexes);
+			cs = built == null ? NO_COMPILED_STEP : built;
+			compiledStep = cs;
+			return cs == NO_COMPILED_STEP ? null : cs;
+		}
+	}
+
+	@Override
 	public void dispose() {
 		if (isBuiltIn()) return;
 		super.dispose();
+		attributeLayout = null;
+		generatedFactory = null;
+		compiledStep = null;
 		for (final IVariable v : variables.values()) { v.dispose(); }
 		variables.clear();
 		for (final IStatement.Aspect ac : aspects.values()) { ac.dispose(); }

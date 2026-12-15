@@ -32,6 +32,9 @@ public class SuperExpression extends VariableExpression {
 	}
 
 	@Override
+	public Category getCategory() { return Category.SUPER; }
+
+	@Override
 	public Object _value(final IScope scope) {
 		return scope.getCurrentObjectOrAgent();
 	}

@@ -138,6 +138,9 @@ public interface IVarExpression extends IExpression {
 	/** Whether this expression denotes an iterator binding rather than an ordinary variable with the same name. */
 	default boolean isEach() { return false; }
 
+	/** Returns the compile-time storage category of this variable expression, or {@code null} if specialized. */
+	default Category getCategory() { return null; }
+
 	/** An assignment index binding an attribute to a statically known species. */
 	interface SpeciesAttribute extends IVarExpression {}
 

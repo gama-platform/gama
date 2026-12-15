@@ -584,4 +584,10 @@ public interface IAgent extends IObject, IDelegatingShape, INamed, Comparable<IA
 	@Override
 	default String getSpeciesName() { return getSpecies().getName(); }
 
+	/**
+	 * Returns true when this agent uses standard {@code MinimalAgent}/{@code GamlAgent} step and variable-update
+	 * semantics (including Stage 3 generated hidden subclasses) without Java subclass overrides.
+	 */
+	default boolean hasStandardStep() { return false; }
+
 }

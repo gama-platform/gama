@@ -128,6 +128,36 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	public String getName() { return actionName; }
 
 	@Override
+	public String getActionName() { return actionName; }
+
+	@Override
+	public IExpression getTarget() { return target; }
+
+	@Override
+	public boolean isTargetCurrent() { return targetIsCurrent || target == null; }
+
+	@Override
+	public boolean isSuperInvocation() { return isSuperInvocation; }
+
+	@Override
+	public String[] getArgNames() { return argNames; }
+
+	@Override
+	public IExpression[] getArgExprs() { return argExprs; }
+
+	@Override
+	public boolean findAny(final java.util.function.Predicate<IExpression> predicate) {
+		if (predicate.test(this)) return true;
+		if (target != null && target.findAny(predicate)) return true;
+		if (argExprs != null) {
+			for (final IExpression e : argExprs) {
+				if (e != null && e.findAny(predicate)) return true;
+			}
+		}
+		return false;
+	}
+
+	@Override
 	public Object value(final IScope scope) throws GamaRuntimeException {
 		if (scope == null) return null;
 

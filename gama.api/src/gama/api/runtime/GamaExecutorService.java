@@ -363,6 +363,11 @@ public abstract class GamaExecutorService {
 			if (count <= threshold) { concurrency = 0; }
 			switch (concurrency) {
 				case 0:
+					if (species != null && !GAMA.isBenchmarking() && !scope.isTracing()) {
+						final gama.api.compilation.bytecode.CompiledSpeciesStep compiledStep =
+								species.getOrCompileStep(scope);
+						if (compiledStep != null) return compiledStep.stepBatch(scope, array, count);
+					}
 					for (int i = 0; i < count; i++) {
 						final IAgent agent = (IAgent) array[i];
 						if (agent == null || agent.dead()) {

@@ -44,6 +44,9 @@ public class TempVariableExpression extends VariableExpression {
 	}
 
 	@Override
+	public Category getCategory() { return Category.TEMP; }
+
+	@Override
 	public Object _value(final IScope scope) {
 		return scope.getVarValue(name);
 	}

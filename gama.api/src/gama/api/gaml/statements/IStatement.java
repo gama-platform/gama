@@ -210,6 +210,22 @@ public interface IStatement extends ISymbol, IExecutable {
 	}
 
 	/**
+	 * Interface exposing the target, parallelism expression, and compiled remote sequence of an {@code ask} statement
+	 * so {@code gama.api}'s bytecode compiler can emit direct homogeneous population loops.
+	 */
+	public interface Ask extends IStatement {
+
+		/** Returns the target expression of the {@code ask} statement. */
+		IExpression getTarget();
+
+		/** Returns the optional {@code parallel:} facet expression, or {@code null}. */
+		IExpression getParallel();
+
+		/** Returns the remote body sequence executed on each target agent. */
+		IStatement.Remote getSequence();
+	}
+
+	/**
 	 * Interface for test statements used in model validation.
 	 *
 	 * <p>
@@ -270,6 +286,31 @@ public interface IStatement extends ISymbol, IExecutable {
 	 */
 	public interface Draw extends IStatement {
 
+	}
+
+	/**
+	 * Read-only view of a {@code switch} statement enabling Stage 4C bytecode compilation without depending on
+	 * {@code gama.core}.
+	 */
+	public interface Switch extends IStatement {
+
+		/** Returns the expression evaluated once to match against branches. */
+		IExpression getSwitchValue();
+
+		/** Returns the ordered {@code match} / {@code match_one} / {@code match_between} / {@code match_regex} branches. */
+		IStatement[] getMatchStatements();
+
+		/** Returns the optional {@code default} branch, or {@code null}. */
+		IStatement getDefaultStatement();
+	}
+
+	/**
+	 * Read-only view of a {@code match} branch inside a {@code switch} statement.
+	 */
+	public interface Match extends IStatement {
+
+		/** Returns true when {@code switchValue} matches this branch's criterion. */
+		boolean matches(IScope scope, Object switchValue) throws gama.api.exceptions.GamaRuntimeException;
 	}
 
 	/**

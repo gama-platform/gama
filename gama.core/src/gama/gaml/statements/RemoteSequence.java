@@ -51,34 +51,111 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 	public void executeBatch(final IScope scope, final IShape[] agents) throws GamaRuntimeException {
 		if (agents == null || agents.length == 0 || commands == null || commands.length == 0 || scope.interrupted())
 			return;
+		final int len = agents.length;
+		// Hoist compilation and benchmarking/tracing checks outside the per-agent loop.
+		gama.api.compilation.bytecode.CompiledStatement cs = null;
+		if (!gama.api.GAMA.isBenchmarking() && !scope.isTracing()) {
+			IAgent firstLiving = null;
+			for (int i = 0; i < len; i++) {
+				if (agents[i] instanceof IAgent a && !a.dead()) {
+					firstLiving = a;
+					break;
+				}
+			}
+			if (firstLiving == null) return;
+			cs = getOrCompileForOwner(firstLiving.getSpecies(), scope.getModel());
+		}
+
+		// Stage 3 fast path: compiled sequence needs neither an ExecutionContext frame nor 'myself', so skip
+		// scope.push(this), per-agent resetLoopContext, and per-agent setCurrentSymbol churn entirely.
+		if (cs != null && !isCompiledNeedsFrame() && !isCompiledUsesMyself() && !isCreate) {
+			scope.setCurrentSymbol(this);
+			try {
+				for (int i = 0; i < len; i++) {
+					if (scope.interrupted()) { break; }
+					final IShape shape = agents[i];
+					if (!(shape instanceof IAgent target) || target.dead()) { continue; }
+					final boolean pushed = scope.push(target);
+					try {
+						cs.execute(scope, target);
+					} catch (final Exception g) {
+						gama.api.GAMA.reportAndThrowIfNeeded(scope,
+								g instanceof GamaRuntimeException e ? e : GamaRuntimeException.create(g, scope), true);
+					} finally {
+						if (pushed) { scope.pop(target); }
+					}
+					if (scope.interrupted()) {
+						if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
+						scope.getAndClearContinueStatus();
+					}
+				}
+			} finally {
+				scope.setCurrentSymbol(null);
+			}
+			return;
+		}
+
 		final IObject caller = scope.getCurrentObjectOrAgent();
 		final IAgent callerAgent = scope.getAgent();
 		// Push a single ExecutionContext frame for the whole batch and reset it in place per agent,
 		// eliminating per-agent Invocation + ExecutionContext allocations and scope.push/pop(this) overhead.
 		scope.push(this);
 		try {
-			for (final IShape shape : agents) {
-				if (scope.interrupted()) { break; }
-				if (!(shape instanceof IAgent target) || target.dead()) { continue; }
-				if (isCreate && target.equals(caller)) {
-					// #3407 edge case: delegate to standard executePassed so outer-agent myself resolution runs.
-					scope.executePassed(this, target, null);
-				} else {
-					scope.resetLoopContext(this, IKeyword.MYSELF, callerAgent);
-					final boolean pushed = scope.push(target);
-					try {
-						for (final IStatement command : commands) {
-							final Object result = scope.executeInCurrentContext(command);
-							if (result == IScope.EXECUTION_FAILED) { break; }
-							final FlowStatus fs = scope.getAndClearContinueStatus();
-							if (fs == FlowStatus.CONTINUE) { continue; }
-							if (fs != FlowStatus.NORMAL || scope.interrupted()) { break; }
+			if (cs != null) {
+				scope.setCurrentSymbol(this);
+				try {
+					for (int i = 0; i < len; i++) {
+						if (scope.interrupted()) { break; }
+						final IShape shape = agents[i];
+						if (!(shape instanceof IAgent target) || target.dead()) { continue; }
+						if (isCreate && target.equals(caller)) {
+							scope.executePassed(this, target, null);
+						} else {
+							scope.resetLoopContext(this, IKeyword.MYSELF, callerAgent);
+							final boolean pushed = scope.push(target);
+							try {
+								cs.execute(scope, target);
+							} catch (final Exception g) {
+								gama.api.GAMA.reportAndThrowIfNeeded(scope,
+										g instanceof GamaRuntimeException e ? e : GamaRuntimeException.create(g, scope),
+										true);
+							} finally {
+								if (pushed) { scope.pop(target); }
+							}
 						}
-					} finally {
-						if (pushed) { scope.pop(target); }
+						if (scope.interrupted()) {
+							if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
+							scope.getAndClearContinueStatus();
+						}
 					}
+				} finally {
+					scope.setCurrentSymbol(null);
 				}
-				if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
+			} else {
+				for (int i = 0; i < len; i++) {
+					if (scope.interrupted()) { break; }
+					final IShape shape = agents[i];
+					if (!(shape instanceof IAgent target) || target.dead()) { continue; }
+					if (isCreate && target.equals(caller)) {
+						// #3407 edge case: delegate to standard executePassed so outer-agent myself resolution runs.
+						scope.executePassed(this, target, null);
+					} else {
+						scope.resetLoopContext(this, IKeyword.MYSELF, callerAgent);
+						final boolean pushed = scope.push(target);
+						try {
+							for (final IStatement command : commands) {
+								final Object result = scope.executeInCurrentContext(command);
+								if (result == IScope.EXECUTION_FAILED) { break; }
+								final FlowStatus fs = scope.getAndClearContinueStatus();
+								if (fs == FlowStatus.CONTINUE) { continue; }
+								if (fs != FlowStatus.NORMAL || scope.interrupted()) { break; }
+							}
+						} finally {
+							if (pushed) { scope.pop(target); }
+						}
+					}
+					if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
+				}
 			}
 		} finally {
 			scope.pop(this);
@@ -90,6 +167,14 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 		// The calling agent is handed by the scope, as this sequence is shared by all the simulations and threads
 		final Invocation invocation = scope.takeInvocation(this);
 		scope.addVarWithValue(IKeyword.MYSELF, invocation == null ? null : invocation.myself());
+		if (!gama.api.GAMA.isBenchmarking() && !scope.isTracing()) {
+			final gama.api.compilation.bytecode.CompiledStatement cs = getOrCompile(scope);
+			if (cs != null) {
+				final Object res = cs.execute(scope, scope.getCurrentObjectOrAgent());
+				scope.getAndClearContinueStatus();
+				return res;
+			}
+		}
 		Object lastResult = null;
 		for (final IStatement command : commands) {
 			// Avoid IExecutionResult wrapper allocation on every statement inside remote blocks (e.g. ask/create).

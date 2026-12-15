@@ -1,0 +1,874 @@
+/*******************************************************************************************************
+ *
+ * BytecodeRuntime.java, in gama.api, is part of the source code of the GAMA modeling and simulation platform
+ * (v.2025-03).
+ *
+ * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
+ *
+ * Visit https://github.com/gama-platform/gama for license information and contacts.
+ *
+ ********************************************************************************************************/
+package gama.api.compilation.bytecode;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.RandomAccess;
+
+import gama.api.GAMA;
+import gama.api.additions.IGamaGetter;
+import gama.api.exceptions.GamaRuntimeException;
+import gama.api.gaml.expressions.IExpression;
+import gama.api.gaml.expressions.IVarExpression;
+import gama.api.gaml.statements.IStatement;
+import gama.api.gaml.symbols.Arguments;
+import gama.api.gaml.symbols.ISymbol;
+import gama.api.gaml.symbols.IVariable;
+import gama.api.gaml.types.Cast;
+import gama.api.gaml.types.IContainerType;
+import gama.api.gaml.types.IType;
+import gama.api.gaml.types.Types;
+import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.agent.IPopulation;
+import gama.api.kernel.object.IClass;
+import gama.api.kernel.object.IObject;
+import gama.api.kernel.simulation.IExperimentAgent;
+import gama.api.kernel.simulation.ISimulationAgent;
+import gama.api.kernel.species.ISpecies;
+import gama.api.runtime.GamaExecutorService;
+import gama.api.runtime.scope.IScope;
+import gama.api.types.geometry.IPoint;
+import gama.api.types.geometry.IShape;
+import gama.api.types.list.GamaListFactory;
+import gama.api.types.list.IList;
+import gama.api.types.map.GamaMapFactory;
+import gama.api.types.map.IMap;
+import gama.api.types.misc.IContainer;
+import gama.api.utils.MathUtils;
+import gama.api.utils.StringUtils;
+import gama.api.utils.prefs.GamaPreferences;
+
+/**
+ * Small, HotSpot-inlineable static runtime helpers invoked by bytecode emitted by {@link GamlBytecodeCompiler}.
+ *
+ * <p>
+ * Keeps emitted bytecode compact while preserving exact GAML semantics (epsilon-tolerant float equality, degree-based
+ * trigonometry, divide-by-zero checks, polymorphic attribute fallback, and runtime error context wrapping).
+ * </p>
+ */
+@SuppressWarnings ({ "rawtypes", "unchecked" })
+public final class BytecodeRuntime {
+
+	/** Degrees-to-radians conversion factor matching {@code Maths.toRad}. */
+	public static final double TO_RAD = Math.PI / 180.0;
+
+	/** Radians-to-degrees conversion factor matching {@code Maths.toDeg}. */
+	public static final double TO_DEG = 180.0 / Math.PI;
+
+	private static final Boolean SYS_PROP_OVERRIDE = parseSysPropOverride();
+	private static final boolean VERIFY_BYTECODE = Boolean.getBoolean("gama.bytecode.verify");
+
+	private BytecodeRuntime() {}
+
+	private static Boolean parseSysPropOverride() {
+		final String prop = System.getProperty("gama.bytecode");
+		return prop == null ? null : Boolean.parseBoolean(prop);
+	}
+
+	/**
+	 * Returns true when on-demand GAML bytecode compilation is active. A {@code -Dgama.bytecode=true|false} JVM system
+	 * property overrides the preference value for deterministic testing and benchmarking.
+	 */
+	public static boolean isEnabled() {
+		if (SYS_PROP_OVERRIDE != null) return SYS_PROP_OVERRIDE;
+		return Boolean.TRUE.equals(GamaPreferences.Experimental.BYTECODE_COMPILATION.getValue());
+	}
+
+	/**
+	 * Returns true when bytecode compilation is globally enabled and not suppressed by {@code @no_compilation} on the
+	 * given species, class, or model.
+	 */
+	public static boolean isEnabled(final IClass ownerOrModel) {
+		return isEnabled() && (ownerOrModel == null || !ownerOrModel.isBytecodeCompilationDisabled());
+	}
+
+	/**
+	 * Returns true when bytecode compilation is globally enabled and not suppressed by {@code @no_compilation} on either
+	 * the owning species/class or the model.
+	 */
+	public static boolean isEnabled(final IClass owner, final IClass model) {
+		return isEnabled() && (model == null || !model.isBytecodeCompilationDisabled())
+				&& (owner == null || !owner.isBytecodeCompilationDisabled());
+	}
+
+	/** Returns true when {@code -Dgama.bytecode.verify=true} requests {@code ClassFile.verify} on every class. */
+	public static boolean isVerifyEnabled() { return VERIFY_BYTECODE; }
+
+	// -------------------------------------------------------------------------
+	// Arithmetic, math, and comparison helpers matching Maths / Comparison
+	// -------------------------------------------------------------------------
+
+	public static double divDouble(final IScope scope, final double a, final double b) throws GamaRuntimeException {
+		if (b == 0.0) throw GamaRuntimeException.error("Division by zero", scope);
+		return a / b;
+	}
+
+	public static int divInt(final IScope scope, final int a, final int b) throws GamaRuntimeException {
+		if (b == 0) throw GamaRuntimeException.error("Division by zero", scope);
+		return a / b;
+	}
+
+	public static int modInt(final IScope scope, final int a, final int b) throws GamaRuntimeException {
+		if (b == 0) throw GamaRuntimeException.error("Division by zero", scope);
+		return a % b;
+	}
+
+	public static double sqrt(final IScope scope, final double v) throws GamaRuntimeException {
+		if (v < 0.0) {
+			GAMA.reportAndThrowIfNeeded(scope,
+					GamaRuntimeException.error("The sqrt operator cannot accept negative inputs", scope), true);
+		}
+		return Math.sqrt(v);
+	}
+
+	public static double ln(final IScope scope, final double x) throws GamaRuntimeException {
+		if (x <= 0.0) {
+			GAMA.reportAndThrowIfNeeded(scope,
+					GamaRuntimeException.warning("The ln operator cannot accept negative or null inputs", scope),
+					false);
+		}
+		return Math.log(x);
+	}
+
+	public static double log10(final IScope scope, final double x) throws GamaRuntimeException {
+		if (x <= 0.0) {
+			GAMA.reportAndThrowIfNeeded(scope,
+					GamaRuntimeException.warning("The log operator cannot accept negative or null inputs", scope),
+					false);
+		}
+		return Math.log10(x);
+	}
+
+	public static double sinDeg(final double x) { return Math.sin(x * TO_RAD); }
+
+	public static double cosDeg(final double x) { return Math.cos(x * TO_RAD); }
+
+	public static double tanDeg(final double x) { return Math.tan(x * TO_RAD); }
+
+	public static double asinDeg(final double x) { return Math.asin(x) * TO_DEG; }
+
+	public static double acosDeg(final double x) { return Math.acos(x) * TO_DEG; }
+
+	public static double atanDeg(final double x) { return Math.atan(x) * TO_DEG; }
+
+	public static int absInt(final int a) { return (a ^ (a >> 31)) - (a >> 31); }
+
+	public static double absDouble(final double rv) {
+		return Double.isInfinite(rv) ? Double.POSITIVE_INFINITY : Math.abs(rv);
+	}
+
+	public static int roundDouble(final double v) {
+		return v >= 0.0 ? (int) (v + 0.5) : (int) (v - 0.5);
+	}
+
+	public static int floorDouble(final double d) { return (int) Math.floor(d); }
+
+	public static int ceilDouble(final double d) { return (int) Math.ceil(d); }
+
+	/** Epsilon-tolerant float equality matching {@code Comparison.equal(Double, Double)}. */
+	public static boolean eqDouble(final double a, final double b) {
+		if (a == b) return true;
+		if (Double.isNaN(a) && Double.isNaN(b)) return true;
+		return MathUtils.isZeroWidth(a, b);
+	}
+
+	// -------------------------------------------------------------------------
+	// Fast unboxing & casts
+	// -------------------------------------------------------------------------
+
+	public static int toInt(final IScope scope, final Object v) {
+		return v instanceof Integer i ? i : Cast.asInt(scope, v);
+	}
+
+	public static double toDouble(final IScope scope, final Object v) {
+		if (v instanceof Double d) return d;
+		if (v instanceof Integer i) return i.doubleValue();
+		return Cast.asFloat(scope, v);
+	}
+
+	public static boolean toBool(final IScope scope, final Object v) {
+		return v instanceof Boolean b ? b : Cast.asBool(scope, v);
+	}
+
+	public static String toStringVal(final IScope scope, final Object v) {
+		return v instanceof String s ? s : Cast.asString(scope, v);
+	}
+
+	/** Coerces a value to a local variable's declared GAML type when it is a reference type. */
+	public static Object castLocal(final IScope scope, final IType<?> type, final Object v) {
+		if (type == null || type.id() == IType.NONE) return v;
+		if (v != null) {
+			final int id = type.id();
+			if (id == IType.STRING && v instanceof String) return v;
+			if (id == IType.POINT && v instanceof IPoint) return v;
+		}
+		return type.cast(scope, v, null, false);
+	}
+
+	// -------------------------------------------------------------------------
+	// Slotted agent/object attribute readers & writers (polymorphic-safe)
+	// -------------------------------------------------------------------------
+
+	public static int readIntSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final IExpression fallback) {
+		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
+			return self.getIntSlot(typedIndex);
+		return toInt(scope, fallback.value(scope));
+	}
+
+	public static double readDoubleSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final IExpression fallback) {
+		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
+			return self.getDoubleSlot(typedIndex);
+		return toDouble(scope, fallback.value(scope));
+	}
+
+	public static boolean readBoolSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final IExpression fallback) {
+		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
+			return self.getBoolSlot(typedIndex);
+		return toBool(scope, fallback.value(scope));
+	}
+
+	public static Object readObjSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final IExpression fallback) {
+		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
+			return self.getObjSlot(typedIndex);
+		return fallback.value(scope);
+	}
+
+	public static void writeIntSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final int value, final IVarExpression fallback) {
+		if (self != null && self.getSpecies() == expectedSpecies && self.hasSlottedStorage()) {
+			self.setIntSlot(typedIndex, bitIndex, value);
+			return;
+		}
+		fallback.setVal(scope, value, false);
+	}
+
+	public static void writeDoubleSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final double value, final IVarExpression fallback) {
+		if (self != null && self.getSpecies() == expectedSpecies && self.hasSlottedStorage()) {
+			self.setDoubleSlot(typedIndex, bitIndex, value);
+			return;
+		}
+		fallback.setVal(scope, value, false);
+	}
+
+	public static void writeBoolSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final boolean value, final IVarExpression fallback) {
+		if (self != null && self.getSpecies() == expectedSpecies && self.hasSlottedStorage()) {
+			self.setBoolSlot(typedIndex, bitIndex, value);
+			return;
+		}
+		fallback.setVal(scope, value, false);
+	}
+
+	public static void writeObjSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final Object value, final IType<?> type,
+			final IVarExpression fallback) {
+		if (self != null && self.getSpecies() == expectedSpecies && self.hasSlottedStorage()) {
+			self.setObjSlot(typedIndex, bitIndex, castLocal(scope, type, value));
+			return;
+		}
+		fallback.setVal(scope, value, false);
+	}
+
+	// -------------------------------------------------------------------------
+	// Slotted global variable readers & writers
+	// -------------------------------------------------------------------------
+
+	public static int readGlobalInt(final IScope scope, final IClass modelSpecies, final int typedIndex,
+			final int bitIndex, final IExpression fallback) {
+		final ISimulationAgent sim = scope.getSimulation();
+		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
+			return sim.getIntSlot(typedIndex);
+		return toInt(scope, fallback.value(scope));
+	}
+
+	public static double readGlobalDouble(final IScope scope, final IClass modelSpecies, final int typedIndex,
+			final int bitIndex, final IExpression fallback) {
+		final ISimulationAgent sim = scope.getSimulation();
+		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
+			return sim.getDoubleSlot(typedIndex);
+		return toDouble(scope, fallback.value(scope));
+	}
+
+	public static boolean readGlobalBool(final IScope scope, final IClass modelSpecies, final int typedIndex,
+			final int bitIndex, final IExpression fallback) {
+		final ISimulationAgent sim = scope.getSimulation();
+		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
+			return sim.getBoolSlot(typedIndex);
+		return toBool(scope, fallback.value(scope));
+	}
+
+	public static Object readGlobalObj(final IScope scope, final IClass modelSpecies, final int typedIndex,
+			final int bitIndex, final IExpression fallback) {
+		final ISimulationAgent sim = scope.getSimulation();
+		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
+			return sim.getObjSlot(typedIndex);
+		return fallback.value(scope);
+	}
+
+	public static void writeGlobalInt(final IScope scope, final IClass modelSpecies, final int typedIndex,
+			final int bitIndex, final int value, final IVarExpression fallback) {
+		final ISimulationAgent sim = scope.getSimulation();
+		if (sim != null && sim.getSpecies() == modelSpecies && sim.hasSlottedStorage()) {
+			sim.setIntSlot(typedIndex, bitIndex, value);
+			return;
+		}
+		fallback.setVal(scope, value, false);
+	}
+
+	public static void writeGlobalDouble(final IScope scope, final IClass modelSpecies, final int typedIndex,
+			final int bitIndex, final double value, final IVarExpression fallback) {
+		final ISimulationAgent sim = scope.getSimulation();
+		if (sim != null && sim.getSpecies() == modelSpecies && sim.hasSlottedStorage()) {
+			sim.setDoubleSlot(typedIndex, bitIndex, value);
+			return;
+		}
+		fallback.setVal(scope, value, false);
+	}
+
+	public static void writeGlobalBool(final IScope scope, final IClass modelSpecies, final int typedIndex,
+			final int bitIndex, final boolean value, final IVarExpression fallback) {
+		final ISimulationAgent sim = scope.getSimulation();
+		if (sim != null && sim.getSpecies() == modelSpecies && sim.hasSlottedStorage()) {
+			sim.setBoolSlot(typedIndex, bitIndex, value);
+			return;
+		}
+		fallback.setVal(scope, value, false);
+	}
+
+	// -------------------------------------------------------------------------
+	// Built-in direct agent attribute readers
+	// -------------------------------------------------------------------------
+
+	public static Object readLocation(final IScope scope, final IObject self, final IExpression fallback) {
+		return self instanceof IAgent a ? a.getLocation(scope) : fallback.value(scope);
+	}
+
+	public static Object readShape(final IScope scope, final IObject self, final IExpression fallback) {
+		return self instanceof IAgent a ? a.getGeometry(scope) : fallback.value(scope);
+	}
+
+	public static int readIndex(final IScope scope, final IObject self, final IExpression fallback) {
+		return self instanceof IAgent a ? a.getIndex() : toInt(scope, fallback.value(scope));
+	}
+
+	public static Object readName(final IScope scope, final IObject self, final IExpression fallback) {
+		return self instanceof IAgent a ? a.getName() : fallback.value(scope);
+	}
+
+	public static Object readHost(final IScope scope, final IObject self, final IExpression fallback) {
+		return self instanceof IAgent a ? a.getHost() : fallback.value(scope);
+	}
+
+	// -------------------------------------------------------------------------
+	// Operator fallback invokers (exact error-context wrapping)
+	// -------------------------------------------------------------------------
+
+	public static Object callUnary(final IScope scope, final IGamaGetter helper, final String opName, final Object a) {
+		try {
+			return helper.getUnary(scope, a);
+		} catch (final GamaRuntimeException ge) {
+			throw ge;
+		} catch (final Throwable ex) {
+			final GamaRuntimeException e1 = GamaRuntimeException.create(ex, scope);
+			e1.addContext("when applying the " + opName + " operator on " + StringUtils.toGaml(a, false));
+			throw e1;
+		}
+	}
+
+	public static Object callBinary(final IScope scope, final IGamaGetter helper, final String opName, final Object a,
+			final Object b) {
+		try {
+			return helper.getBinary(scope, a, b);
+		} catch (final GamaRuntimeException ge) {
+			throw ge;
+		} catch (final Throwable ex) {
+			final GamaRuntimeException e1 = GamaRuntimeException.create(ex, scope);
+			e1.addContext("when applying the " + opName + " operator on " + StringUtils.toGaml(a, false) + " and "
+					+ StringUtils.toGaml(b, false));
+			throw e1;
+		}
+	}
+
+	public static Object callTernary(final IScope scope, final IGamaGetter helper, final String opName, final Object a,
+			final Object b, final Object c) {
+		try {
+			return helper.getTernary(scope, a, b, c);
+		} catch (final GamaRuntimeException ge) {
+			throw ge;
+		} catch (final Throwable ex) {
+			final GamaRuntimeException e1 = GamaRuntimeException.create(ex, scope);
+			e1.addContext("when applying the " + opName + " operator");
+			throw e1;
+		}
+	}
+
+	public static Object callQuaternary(final IScope scope, final IGamaGetter helper, final String opName,
+			final Object a, final Object b, final Object c, final Object d) {
+		try {
+			return helper.getQuaternary(scope, a, b, c, d);
+		} catch (final GamaRuntimeException ge) {
+			throw ge;
+		} catch (final Throwable ex) {
+			final GamaRuntimeException e1 = GamaRuntimeException.create(ex, scope);
+			e1.addContext("when applying the " + opName + " operator");
+			throw e1;
+		}
+	}
+
+	// -------------------------------------------------------------------------
+	// Loop 'over:' container helpers
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Extracts a living agents array when {@code obj} is an {@link IPopulation} or {@link ISpecies}, returning
+	 * {@code null} for all other containers.
+	 */
+	public static IShape[] extractOverArray(final IScope scope, final Object obj) {
+		if (obj instanceof IPopulation<?> pop) return pop.toLivingAgentsArray();
+		if (obj instanceof ISpecies sp) {
+			final IPopulation<?> pop = sp.getPopulation(scope);
+			if (pop != null) return pop.toLivingAgentsArray();
+		}
+		return null;
+	}
+
+	/** Returns {@code obj} as a {@link List} when it supports {@link java.util.RandomAccess}, else {@code null}. */
+	public static List<?> extractRandomAccessList(final Object obj) {
+		return obj instanceof List<?> list && list instanceof java.util.RandomAccess ? list : null;
+	}
+
+	/** Converts any non-array/non-RandomAccess {@code over:} value into an {@link Iterable}. */
+	public static Iterable<?> toIterable(final IScope scope, final Object obj) {
+		return obj instanceof IContainer c ? c.iterable(scope) : GamaListFactory.castToList(scope, obj);
+	}
+
+	// -------------------------------------------------------------------------
+	// Fallback statement execution & flow helpers
+	// -------------------------------------------------------------------------
+
+	public static boolean isExecutionFailed(final Object result) {
+		return result == IScope.EXECUTION_FAILED;
+	}
+
+	public static Object execFallback(final IScope scope, final IStatement statement) {
+		return scope.executeInCurrentContext(statement);
+	}
+
+	/** Reports an exception caught inside a compiled block with the owning statement context. */
+	public static void handleException(final IScope scope, final ISymbol owner, final Throwable t) {
+		final GamaRuntimeException e = t instanceof GamaRuntimeException gre ? gre : GamaRuntimeException.create(t, scope);
+		if (owner != null) { e.addContext(owner); }
+		GAMA.reportAndThrowIfNeeded(scope, e, true);
+	}
+
+	// -------------------------------------------------------------------------
+	// Stage 3: Direct GAML action calls & compiled homogeneous ask loops
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Returns true when {@code self} can safely invoke a direct-compiled action pinned to {@code expectedSpecies} on
+	 * the current executing agent/object without pushing a new target scope.
+	 */
+	public static boolean canDirectSelfCall(final IObject self, final IClass expectedSpecies) {
+		return self != null && self.getSpecies() == expectedSpecies && !(self instanceof IAgent a && a.dead());
+	}
+
+	/**
+	 * Returns true when {@code targetObj} can safely invoke a direct-compiled action pinned to {@code expectedSpecies}
+	 * via a fast {@code scope.push(target)} without switching simulation scopes.
+	 */
+	public static boolean canDirectRemoteCall(final IScope scope, final Object targetObj,
+			final IClass expectedSpecies) {
+		if (!(targetObj instanceof IObject obj) || obj.getSpecies() != expectedSpecies) return false;
+		if (obj instanceof IAgent a && a.dead()) return false;
+		// Experiment calling into a simulation requires useTargetScope=true; route through fallback.
+		return !(scope.getRoot() instanceof IExperimentAgent && obj instanceof ISimulationAgent);
+	}
+
+	/**
+	 * Polymorphic / nil / dead / cross-scope fallback for a Stage 3 direct action call using the already-evaluated
+	 * arguments (so neither target nor arguments are ever evaluated twice, and caller locals need not escape).
+	 */
+	public static Object invokeActionFallback(final IScope scope, final Object targetObj, final String actionName,
+			final String[] argNames, final Object[] argValues) {
+		if (targetObj == null) throw GamaRuntimeException.error("Agent or object is nil.", scope);
+		if (!(targetObj instanceof IObject object))
+			throw GamaRuntimeException.error("Agent or object is invalid.", scope);
+		final IClass context = object.getSpecies();
+		if (context == null)
+			throw GamaRuntimeException.error("No species/class available to execute " + actionName, scope);
+		final IStatement.WithArgs executer = context.getAction(actionName);
+		if (executer == null)
+			throw GamaRuntimeException.error("Action '" + actionName + "' is not available in the context of "
+					+ scope.getAgent() + ". Check that it is defined for this agent; actions defined in 'global' must"
+					+ " be called on the simulation (e.g. ask simulation { do " + actionName + "(); }).", scope);
+		final boolean useTargetScope = scope.getRoot() instanceof IExperimentAgent && object instanceof ISimulationAgent;
+		final Arguments args = argNames != null && argNames.length > 0
+				? Arguments.ofEvaluated(argNames, argValues, argNames.length, scope.getCurrentObjectOrAgent()) : null;
+		return scope.executeValue(executer, object, useTargetScope, args);
+	}
+
+	/**
+	 * Direct non-parallel {@code ask} execution invoked from Stage 3 compiled bytecode, bypassing
+	 * {@code AskStatement.executeOn} and {@code GamaExecutorService.execute} dispatch overhead.
+	 */
+	@SuppressWarnings ("unchecked")
+	public static Object execCompiledAsk(final IScope scope, final Object target, final IStatement.Remote sequence,
+			final IStatement askStmt) {
+		if (target instanceof IPopulation<?> pop) {
+			sequence.executeBatch(scope, pop.toLivingAgentsArray());
+			return askStmt;
+		}
+		if (target instanceof ISpecies sp) {
+			final IPopulation<? extends IAgent> pop = sp.getPopulation(scope);
+			if (pop != null) {
+				sequence.executeBatch(scope, pop.toLivingAgentsArray());
+				return askStmt;
+			}
+		}
+		if (target instanceof List<?> list) {
+			final int n = list.size();
+			if (n == 0) return askStmt;
+			final IAgent[] arr = new IAgent[n];
+			int count = 0;
+			if (list instanceof RandomAccess) {
+				for (int i = 0; i < n; i++) {
+					final Object o = list.get(i);
+					final IAgent a = o instanceof IAgent ag ? ag : Cast.asAgent(scope, o);
+					if (a != null) { arr[count++] = a; }
+				}
+			} else {
+				for (final Object o : list) {
+					final IAgent a = o instanceof IAgent ag ? ag : Cast.asAgent(scope, o);
+					if (a != null) { arr[count++] = a; }
+				}
+			}
+			if (count > 0) {
+				sequence.executeBatch(scope, count == n ? arr : Arrays.copyOf(arr, count));
+			}
+			return askStmt;
+		}
+		if (target instanceof IContainer ic) {
+			final List<? extends IAgent> list = ((IContainer<?, IAgent>) ic).listValue(scope, Types.AGENT, false);
+			if (list != null && !list.isEmpty()) {
+				sequence.executeBatch(scope, list.toArray(new IAgent[0]));
+			}
+			return askStmt;
+		}
+		final IAgent agent = target instanceof IAgent a ? a : Cast.asAgent(scope, target);
+		if (agent == null) throw GamaRuntimeException.error("Can not execute ask on a nil agent", scope);
+		return scope.executeValue(sequence, agent, false, null);
+	}
+
+	// -------------------------------------------------------------------------
+	// Stage 4A: Direct dot-attribute readers/writers & compiled iterator helpers
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Fallback for {@code targetObj.attr} matching {@code System.opGetValue} semantics (nil/dead agent warnings and
+	 * polymorphic or getter-backed attributes) without re-evaluating the owner expression.
+	 */
+	public static Object readDotFallback(final IScope scope, final Object targetObj, final IExpression attrExpr) {
+		if (targetObj == null) {
+			if (!scope.interrupted()) throw GamaRuntimeException
+					.warning("Cannot evaluate " + attrExpr.serializeToGaml(false) + " as the target agent is nil",
+							scope);
+			return null;
+		}
+		if (targetObj instanceof IAgent a && a.dead()) {
+			if (!scope.interrupted()) throw GamaRuntimeException
+					.warning("Cannot evaluate " + attrExpr.serializeToGaml(false) + " as the target agent is dead",
+							scope);
+			return null;
+		}
+		if (!(targetObj instanceof IObject obj))
+			throw GamaRuntimeException.error("Invalid object : " + targetObj, scope);
+		if (attrExpr instanceof IVarExpression.Agent attr) return attr.valueOn(scope, obj);
+		return scope.evaluateValue(attrExpr, obj);
+	}
+
+	public static int readDotIntSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final IExpression attrExpr) {
+		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
+			return o.getIntSlot(typedIndex);
+		return toInt(scope, readDotFallback(scope, targetObj, attrExpr));
+	}
+
+	public static double readDotDoubleSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final IExpression attrExpr) {
+		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
+			return o.getDoubleSlot(typedIndex);
+		return toDouble(scope, readDotFallback(scope, targetObj, attrExpr));
+	}
+
+	public static boolean readDotBoolSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final IExpression attrExpr) {
+		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
+			return o.getBoolSlot(typedIndex);
+		return toBool(scope, readDotFallback(scope, targetObj, attrExpr));
+	}
+
+	public static Object readDotObjSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final IExpression attrExpr) {
+		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
+			return o.getObjSlot(typedIndex);
+		return readDotFallback(scope, targetObj, attrExpr);
+	}
+
+	public static Object readDotLocation(final IScope scope, final Object targetObj, final IExpression attrExpr) {
+		if (targetObj instanceof IAgent a && !a.dead()) return a.getLocation(scope);
+		return readDotFallback(scope, targetObj, attrExpr);
+	}
+
+	public static Object readDotShape(final IScope scope, final Object targetObj, final IExpression attrExpr) {
+		if (targetObj instanceof IAgent a && !a.dead()) return a.getGeometry(scope);
+		return readDotFallback(scope, targetObj, attrExpr);
+	}
+
+	public static int readDotIndex(final IScope scope, final Object targetObj, final IExpression attrExpr) {
+		if (targetObj instanceof IAgent a && !a.dead()) return a.getIndex();
+		return toInt(scope, readDotFallback(scope, targetObj, attrExpr));
+	}
+
+	public static Object readDotName(final IScope scope, final Object targetObj, final IExpression attrExpr) {
+		if (targetObj instanceof IAgent a && !a.dead()) return a.getName();
+		return readDotFallback(scope, targetObj, attrExpr);
+	}
+
+	public static Object readDotHost(final IScope scope, final Object targetObj, final IExpression attrExpr) {
+		if (targetObj instanceof IAgent a && !a.dead()) return a.getHost();
+		return readDotFallback(scope, targetObj, attrExpr);
+	}
+
+	public static void writeDotFallback(final IScope scope, final Object targetObj, final String attrName,
+			final Object value) {
+		if (!(targetObj instanceof IObject oo))
+			throw GamaRuntimeException.error("Invalid object : " + targetObj, scope);
+		scope.setAgentVarValue(oo, attrName, value);
+	}
+
+	public static void writeDotIntSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final int value, final String attrName) {
+		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+				&& !(o instanceof IAgent a && a.dead()) && o.hasSlottedStorage()) {
+			o.setIntSlot(typedIndex, bitIndex, value);
+			return;
+		}
+		writeDotFallback(scope, targetObj, attrName, value);
+	}
+
+	public static void writeDotDoubleSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final double value, final String attrName) {
+		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+				&& !(o instanceof IAgent a && a.dead()) && o.hasSlottedStorage()) {
+			o.setDoubleSlot(typedIndex, bitIndex, value);
+			return;
+		}
+		writeDotFallback(scope, targetObj, attrName, value);
+	}
+
+	public static void writeDotBoolSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final boolean value, final String attrName) {
+		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+				&& !(o instanceof IAgent a && a.dead()) && o.hasSlottedStorage()) {
+			o.setBoolSlot(typedIndex, bitIndex, value);
+			return;
+		}
+		writeDotFallback(scope, targetObj, attrName, value);
+	}
+
+	public static void writeDotObjSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final int typedIndex, final int bitIndex, final Object value, final IType<?> type,
+			final String attrName) {
+		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+				&& !(o instanceof IAgent a && a.dead()) && o.hasSlottedStorage()) {
+			o.setObjSlot(typedIndex, bitIndex, castLocal(scope, type, value));
+			return;
+		}
+		writeDotFallback(scope, targetObj, attrName, value);
+	}
+
+	/** Null check matching {@code Containers.notNull}. */
+	public static Object requireContainer(final IScope scope, final Object obj) {
+		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);
+		return obj;
+	}
+
+	/** Creates the output list for compiled {@code where}/{@code select} with the source's runtime content type. */
+	public static IList createWhereList(final Object src, final int hintCap) {
+		final IType<?> ct = src instanceof IContainer<?, ?> c && c.getGamlType() != null
+				? c.getGamlType().getContentType() : Types.NO_TYPE;
+		return GamaListFactory.create(ct == null ? Types.NO_TYPE : ct, Math.min(Math.max(hintCap, 0), 16));
+	}
+
+	/** Creates a pre-sized output list for compiled {@code collect}. */
+	public static IList createTypedList(final IType<?> contentType, final int initialCap) {
+		return GamaListFactory.create(contentType, Math.max(initialCap, 0));
+	}
+
+	/** Creates a list matching {@code ListExpression._value}. */
+	public static IList createListWithType(final IType<?> listType, final int initialCap) {
+		return GamaListFactory.createWithType(listType, initialCap);
+	}
+
+	/** Creates a map matching {@code MapExpression._value}. */
+	public static IMap createMapWithType(final IType<?> mapType, final int initialCap) {
+		return GamaMapFactory.createWithType((IContainerType) mapType, initialCap);
+	}
+
+	/**
+	 * Coerces an iterator element to the declared {@code EachExpression} type (Issue #2521) with fast paths for exact
+	 * runtime matches.
+	 */
+	public static Object coerceEach(final IScope scope, final Object val, final IType<?> type) {
+		if (type == null || type == Types.NO_TYPE) return val;
+		if (val == null) return type.cast(scope, null, null, false);
+		final int typeId = type.id();
+		if (typeId == IType.INT && val instanceof Integer || typeId == IType.FLOAT && val instanceof Double
+				|| typeId == IType.STRING && val instanceof String || typeId == IType.BOOL && val instanceof Boolean
+				|| typeId == IType.POINT && val instanceof IPoint || typeId == IType.AGENT && val instanceof IAgent)
+			return val;
+		final String speciesName = type.getSpeciesName();
+		if (speciesName != null && val instanceof IAgent a && speciesName.equals(a.getSpeciesName())) return val;
+		return type.cast(scope, val, null, false);
+	}
+
+	// -------------------------------------------------------------------------
+	// Stage 4B: Fused species step (clamping, direct var updates, reflex dispatch)
+	// -------------------------------------------------------------------------
+
+	public static boolean canDirectStep(final IAgent agent, final ISpecies expectedSpecies) {
+		return agent.getSpecies() == expectedSpecies && agent.hasStandardStep();
+	}
+
+	public static boolean stepFallbackAgent(final IScope scope, final IAgent agent) {
+		return scope.step(agent).passed();
+	}
+
+	public static boolean handleStepException(final IScope scope, final Throwable ex) {
+		if (ex instanceof OutOfMemoryError) {
+			GamaExecutorService.EXCEPTION_HANDLER.uncaughtException(Thread.currentThread(), ex);
+			return false;
+		}
+		final GamaRuntimeException g =
+				ex instanceof GamaRuntimeException gre ? gre : GamaRuntimeException.create(ex, scope);
+		GAMA.reportAndThrowIfNeeded(scope, g, true);
+		return false;
+	}
+
+	public static int clampInt(final int v, final int min, final int max) {
+		if (v < min) return min;
+		if (v > max) return max;
+		return v;
+	}
+
+	public static int clampIntMin(final int v, final int min) { return v < min ? min : v; }
+
+	public static int clampIntMax(final int v, final int max) { return v > max ? max : v; }
+
+	public static double clampDouble(final double v, final double min, final double max) {
+		if (Double.isNaN(v) || v < min) return min;
+		if (v > max) return max;
+		return v;
+	}
+
+	public static double clampDoubleMin(final double v, final double min) {
+		return Double.isNaN(v) || v < min ? min : v;
+	}
+
+	public static double clampDoubleMax(final double v, final double max) {
+		return Double.isNaN(v) || v > max ? max : v;
+	}
+
+	public static void writeVarIntSlot(final IScope scope, final IObject self, final int idx, final int bit,
+			final int value, final IVariable fallback) {
+		if (self.hasSlottedStorage()) {
+			self.setIntSlot(idx, bit, value);
+			return;
+		}
+		fallback.setVal(scope, self, value);
+	}
+
+	public static void writeVarDoubleSlot(final IScope scope, final IObject self, final int idx, final int bit,
+			final double value, final IVariable fallback) {
+		if (self.hasSlottedStorage()) {
+			self.setDoubleSlot(idx, bit, value);
+			return;
+		}
+		fallback.setVal(scope, self, value);
+	}
+
+	public static void writeVarBoolSlot(final IScope scope, final IObject self, final int idx, final int bit,
+			final boolean value, final IVariable fallback) {
+		if (self.hasSlottedStorage()) {
+			self.setBoolSlot(idx, bit, value);
+			return;
+		}
+		fallback.setVal(scope, self, value);
+	}
+
+	public static void writeVarObjSlot(final IScope scope, final IObject self, final int idx, final int bit,
+			final Object value, final IType<?> type, final IVariable fallback) {
+		if (self.hasSlottedStorage()) {
+			self.setObjSlot(idx, bit, castLocal(scope, type, value));
+			return;
+		}
+		fallback.setVal(scope, self, value);
+	}
+
+	public static void writeVarFallback(final IScope scope, final IObject self, final Object value,
+			final IVariable var) {
+		scope.setCurrentSymbol(var);
+		try {
+			var.setVal(scope, self, value);
+		} finally {
+			scope.setCurrentSymbol(null);
+		}
+	}
+
+	public static void execReflexCompiled(final IScope scope, final IObject self, final CompiledStatement cs,
+			final IStatement reflex) {
+		scope.setCurrentSymbol(reflex);
+		try {
+			cs.execute(scope, self);
+		} catch (final GamaRuntimeException e) {
+			e.addContext(reflex);
+			GAMA.reportAndThrowIfNeeded(scope, e, true);
+		} finally {
+			scope.setCurrentSymbol(null);
+			scope.getAndClearReturnStatus();
+		}
+	}
+
+	// -------------------------------------------------------------------------
+	// Stage 4C: Compiled try/catch & switch/match helpers
+	// -------------------------------------------------------------------------
+
+	public static void enterCatch(final IScope scope, final Throwable ex) {
+		scope.setCurrentError(GamaRuntimeException.create(ex, scope));
+		scope.disableTryMode();
+	}
+
+	/** Matches {@code MatchStatement.SimpleMatch.matches}. */
+	public static boolean matchEquals(final Object matchVal, final Object switchVal) {
+		return matchVal == null ? switchVal == null : matchVal.equals(switchVal);
+	}
+}

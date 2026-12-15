@@ -157,7 +157,7 @@ public class AgentLayer extends AbstractLayer {
 		final boolean trackShapes = g.is2D();
 		if (trackShapes) { shapes.clear(); }
 		final AgentLayerStatement def = (AgentLayerStatement) definition;
-		final Object o = def.getAgentsExpr().value(scope);
+		final Object o = def.evaluateAgents(scope);
 		final IContainer<?, ? extends IAgent> agents =
 				o instanceof ISpecies is ? is : o instanceof IList il ? il : null;
 		if (agents == null) return;
@@ -186,7 +186,7 @@ public class AgentLayer extends AbstractLayer {
 	public IList<? extends IAgent> getAgentsForMenu(final IScope scope) {
 		if (!shapes.isEmpty()) return GamaListFactory.wrap(Types.AGENT, shapes.keySet());
 		final AgentLayerStatement def = (AgentLayerStatement) definition;
-		final Object o = def.getAgentsExpr().value(scope);
+		final Object o = def.evaluateAgents(scope);
 		if (o instanceof IContainer<?, ?> c) return (IList<? extends IAgent>) c.listValue(scope, Types.AGENT, false);
 		return GamaListFactory.create(Types.AGENT);
 	}
