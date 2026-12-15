@@ -15,6 +15,7 @@ fi
 month=$(echo $inputVersion | awk -F '.' '{print $2}' | awk '{print int($1)}')
 id=$(echo $inputVersion | awk -F'.' '{print $3}' | awk '{print int($1)}')
 versionToTag=$(echo $inputVersion | awk -F'.' -v month="$month" -v id="$id" '{$2=month; $3=id; print}' | sed 's/\ /\./g') 
+uriToTag=$(echo "$inputVersion" | awk -F'.' '{print $1 "-" $2}')
 
 # Set path
 path="$( dirname $( realpath "${BASH_SOURCE[0]}" ) )/.."
@@ -23,8 +24,6 @@ path="$( dirname $( realpath "${BASH_SOURCE[0]}" ) )/.."
 TYCHO_VERSION=$(grep -m1 '<tycho.version>' "$path/gama.annotations/pom.xml" | sed 's/.*<tycho.version>\(.*\)<\/tycho.version>.*/\1/' | tr -d '[:space:]')
 TYCHO_VERSIONS_MOJO="org.eclipse.tycho:tycho-versions-plugin:${TYCHO_VERSION}:set-version"
 
-echo "[SNAPSHOT: $isSnapshot] Tagging GAMA packages release as $versionToTag"
-
 #
 #	Build Maven/OSGi version strings
 #
@@ -32,6 +31,9 @@ newVersion=$versionToTag
 if [ $isSnapshot = "true" ]; then
 	newVersion="$versionToTag-SNAPSHOT"
 fi
+
+echo "[SNAPSHOT: $isSnapshot] Tagging GAMA packages release as $versionToTag"
+echo "[SNAPSHOT: $isSnapshot] New URI for GAMA packages as $uriToTag"
 
 cd $path/gama.annotations && mvn clean -B
 cd $path/gama.processor && mvn clean -B
@@ -108,12 +110,12 @@ sed -i "s/gama.jdk\" value=\"SNAPSHOT/gama.jdk\" value=\"$JDK_EMBEDDED_VERSION/g
 
 if [ $isSnapshot = "false" ]; then
 	echo "Update p2 repositories to gama stable"
-	sed -i "s/\/SNAPSHOT/\/$versionToTag/g" $path/gama.product/gama.product
+	sed -i "s/\/SNAPSHOT/\/$uriToTag/g" $path/gama.product/gama.product
 
-	sed -i "s/\/gama_updates\/$oldVersion/\/gama_updates\/$versionToTag/g" $path/gama.p2site/pom.xml
+	sed -i "s/\/gama_updates\/$oldVersion/\/gama_updates\/$uriToTag/g" $path/gama.p2site/pom.xml
 
 	# Path to auto-discover
-	sed -i "s/\/SNAPSHOT/\/$versionToTag/g" $path/gama.ui.navigator/src/gama/ui/navigator/commands/InstallExtensionsContribution.java
+	sed -i "s/\/SNAPSHOT/\/$uriToTag/g" $path/gama.ui.navigator/src/gama/ui/navigator/commands/InstallExtensionsContribution.java
 fi
 
 echo "All good, ready to compile :)"
