@@ -111,6 +111,9 @@ if [ $isSnapshot = "false" ]; then
 	sed -i "s/\/SNAPSHOT/\/$versionToTag/g" $path/gama.product/gama.product
 
 	sed -i "s/\/gama_updates\/$oldVersion/\/gama_updates\/$versionToTag/g" $path/gama.p2site/pom.xml
+
+	# Path to auto-discover
+	sed -i "s/\/SNAPSHOT/\/$versionToTag/g" $path/gama.ui.navigator/src/gama/ui/navigator/commands/InstallExtensionsContribution.java
 fi
 
 echo "All good, ready to compile :)"

@@ -55,8 +55,8 @@ import gama.ui.shared.resources.GamaIcon;
  */
 public class InstallExtensionsContribution extends CompoundContributionItem implements IStartup {
 
-	private static final URI GAMA_REPOSITORY = URI.create("https://updates.gama-platform.org/2026-06/");
-	private static final URI PLUGINS_REPOSITORY = URI.create("https://updates.gama-platform.org/plugin/2026-06/");
+	private static final URI GAMA_REPOSITORY = URI.create("https://updates.gama-platform.org/SNAPSHOT/");
+	private static final URI PLUGINS_REPOSITORY = URI.create("https://updates.gama-platform.org/plugin/SNAPSHOT/");
 	private static final URI SHARED_MODELS_REPOSITORY = URI.create("https://gama-platform.org/gama.shared.models/");
 	private static final List<URI> REPOSITORIES = List.of(GAMA_REPOSITORY, PLUGINS_REPOSITORY,
 			SHARED_MODELS_REPOSITORY, InstallExtension.COPILOT_REPOSITORY);
