@@ -7,6 +7,8 @@
 *   all writes within a cycle and flushes them to disk in a single operation at the end of the cycle, dramatically
 *   reducing I/O overhead. This model uses timing measurements to quantify the speedup achieved by buffering,
 *   helping modelers make informed decisions about output strategy.
+*   This two-strategy teaching example is order-dependent and has no warm-up or replications.
+*   Use ../Benchmarks/models/File Output.gaml for systematic runs and labeled CSV results.
 * Tags: buffering, performance, file_writing, benchmark, save, I/O, optimization
 */
 
@@ -25,7 +27,11 @@ global{
 	float start_time;
 	
 	reflex write_duration_buffered when:state=3{
-		write "Duration for buffered writing: " + (gama.machine_time - start_time) + "ms";
+		write "COMPLETE: " + nb_rep + " buffered text appends, including the end-of-cycle flush: "
+			+ (gama.machine_time - start_time) + " ms (lower is better)."
+			+ "\nThis is one direct-then-buffered demonstration, not a statistically reliable speedup."
+			+ "\nExisting output files are appended. OS caching is included; durable disk synchronization is not guaranteed."
+			+ "\nFor independent runs and comparable CSV files, use Recipes/Benchmarks/models/File Output.gaml.";
 		experiment.pause();
 	}
 
@@ -38,7 +44,8 @@ global{
 	}
 	
 	reflex write_duration_direct when:state = 1 {
-		write "Duration for direct writing: " + (gama.machine_time - start_time) + "ms";
+		write "Direct text appends: " + nb_rep + " records in " + (gama.machine_time - start_time)
+			+ " ms, including the complete cycle (lower is better). Buffered demonstration follows.";
 		state <- 2;
 	}
 	
