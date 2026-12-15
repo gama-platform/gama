@@ -292,7 +292,7 @@ public class SaveStatement extends AbstractStatementSequence {
 
 			}
 
-			if (bufferingStrategy != null
+			if (bufferingStrategy != null && bufferingStrategy.isConst()
 					&& !BufferingUtils.BUFFERING_STRATEGIES.contains(bufferingStrategy.literalValue())) {
 				desc.error("The value for buffering must be '" + BufferingUtils.NO_BUFFERING + "', '"
 						+ BufferingUtils.PER_CYCLE_BUFFERING + "', '" + BufferingUtils.PER_AGENT + "'" + "' or '"
@@ -483,7 +483,8 @@ public class SaveStatement extends AbstractStatementSequence {
 
 		// First case: we have no destination file, so it means the item is a file;
 		if (file == null) {
-			if (async) throw GamaRuntimeException.error("The async facet requires an explicit image destination", scope);
+			if (async)
+				throw GamaRuntimeException.error("The async facet requires an explicit image destination", scope);
 			return saveFile(scope);
 		}
 

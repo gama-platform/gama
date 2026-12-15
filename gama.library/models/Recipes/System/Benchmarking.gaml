@@ -7,6 +7,8 @@
 *   (2) the 'benchmark' facet of the 'experiment' statement, which instruments the entire simulation execution and
 *   writes detailed timing results to a CSV file. Both approaches help modelers pinpoint performance bottlenecks
 *   and compare the speed of different implementation strategies.
+*   This is a one-block profiling tutorial, not an isolated throughput comparison.
+*   For warm-up, repeated simulations and labeled CSV results, use ../Benchmarks/README.txt.
 * Tags: benchmark, profiling, performance, experiment, timing, optimization
 ***/
 
@@ -16,6 +18,8 @@ model Benchmarking
 
 global {
 	init {
+		rng <- "mersenne";
+		seed <- 42.0;
 		create people number: 300;
 	}
 	
@@ -30,7 +34,12 @@ global {
 			}
 		}
 		float first_duration <- durations[0];
-		write "Average block duration: " + mean(durations) + " ms";
+		write "COMPLETE: 100 repetitions of nearest-neighbor queries for 300 agents."
+			+ "\nAverage complete block: " + mean(durations) + " ms; first: " + first_duration
+			+ " ms; minimum: " + min(durations) + " ms; maximum: " + max(durations) + " ms (lower is better)."
+			+ "\nNo warm-up is excluded. Experiment-wide profiling adds overhead; these are not unprofiled results."
+			+ "\nFor comparable result files, see Recipes/Benchmarks/README.txt.";
+		experiment.pause();
 	}
 }
 
