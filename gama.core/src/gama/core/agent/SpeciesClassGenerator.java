@@ -19,7 +19,6 @@ import static java.lang.constant.ConstantDescs.CD_void;
 import static java.lang.constant.ConstantDescs.INIT_NAME;
 
 import java.lang.classfile.ClassFile;
-import java.lang.classfile.ClassHierarchyResolver;
 import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.Label;
 import java.lang.classfile.instruction.SwitchCase;
@@ -30,7 +29,6 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import gama.api.compilation.bytecode.BytecodeRuntime;
@@ -186,12 +184,13 @@ public final class SpeciesClassGenerator {
 		try {
 			final String internalName = PKG_INTERNAL + "GenAgent$" + CLASS_COUNTER.incrementAndGet();
 			final ClassDesc thisDesc = ClassDesc.ofInternalName(internalName);
+			final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, thisDesc, superDesc);
 			final int intCount = layout.intCount();
 			final int doubleCount = layout.doubleCount();
 			final int boolCount = layout.boolCount();
 			final int objCount = layout.objCount();
 
-			final byte[] bytes = ClassFile.of().build(thisDesc, clb -> {
+			final byte[] bytes = classFile.build(thisDesc, clb -> {
 				clb.withVersion(ClassFile.JAVA_21_VERSION, 0);
 				clb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
 				clb.withSuperclass(superDesc);
@@ -252,10 +251,7 @@ public final class SpeciesClassGenerator {
 			});
 
 			if (BytecodeRuntime.isVerifyEnabled()) {
-				final ClassHierarchyResolver resolver = ClassHierarchyResolver.of(List.of(), Map.of(thisDesc, superDesc))
-						.orElse(ClassHierarchyResolver.defaultResolver());
-				final List<VerifyError> errors =
-						ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(resolver)).verify(bytes);
+				final List<VerifyError> errors = classFile.verify(bytes);
 				if (!errors.isEmpty()) {
 					DEBUG.ERR("SpeciesClassGenerator verification failed: " + errors.get(0));
 					return null;

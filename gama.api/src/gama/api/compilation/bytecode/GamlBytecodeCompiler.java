@@ -699,8 +699,9 @@ public final class GamlBytecodeCompiler {
 					paramSlots, slotCursor, returnKind);
 			final String internalName = PKG_INTERNAL + "GamlAct$" + CLASS_COUNTER.incrementAndGet();
 			final ClassDesc classDesc = ClassDesc.ofInternalName(internalName);
+			final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, classDesc, CD_Object);
 
-			final byte[] bytes = ClassFile.of().build(classDesc, clb -> {
+			final byte[] bytes = classFile.build(classDesc, clb -> {
 				clb.withVersion(ClassFile.JAVA_21_VERSION, 0);
 				clb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
 				clb.withMethodBody("invoke", invokeMtd,
@@ -710,7 +711,7 @@ public final class GamlBytecodeCompiler {
 			});
 
 			if (BytecodeRuntime.isVerifyEnabled()) {
-				final List<VerifyError> errors = ClassFile.of().verify(bytes);
+				final List<VerifyError> errors = classFile.verify(bytes);
 				if (!errors.isEmpty()) {
 					DEBUG.ERR("Direct action bytecode verification failed for " + action.getName() + ": "
 							+ errors.get(0));
@@ -774,8 +775,9 @@ public final class GamlBytecodeCompiler {
 			final Emitter emitter = new Emitter(analysis, ownerClass, modelSpecies);
 			final String internalName = PKG_INTERNAL + "GamlSeq$" + CLASS_COUNTER.incrementAndGet();
 			final ClassDesc classDesc = ClassDesc.ofInternalName(internalName);
+			final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, classDesc, CD_Object);
 
-			final byte[] bytes = ClassFile.of().build(classDesc, clb -> {
+			final byte[] bytes = classFile.build(classDesc, clb -> {
 				clb.withVersion(ClassFile.JAVA_21_VERSION, 0);
 				clb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
 				clb.withInterfaceSymbols(CD_COMPILED_STMT);
@@ -790,7 +792,7 @@ public final class GamlBytecodeCompiler {
 			});
 
 			if (BytecodeRuntime.isVerifyEnabled()) {
-				final List<VerifyError> errors = ClassFile.of().verify(bytes);
+				final List<VerifyError> errors = classFile.verify(bytes);
 				if (!errors.isEmpty()) {
 					DEBUG.ERR("Bytecode verification failed for " + sequence.getName() + ": " + errors.get(0));
 					return null;
@@ -837,8 +839,9 @@ public final class GamlBytecodeCompiler {
 			emitter.rootCompiledExpr = expr;
 			final String internalName = PKG_INTERNAL + "GamlExpr$" + CLASS_COUNTER.incrementAndGet();
 			final ClassDesc classDesc = ClassDesc.ofInternalName(internalName);
+			final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, classDesc, CD_Object);
 
-			final byte[] bytes = ClassFile.of().build(classDesc, clb -> {
+			final byte[] bytes = classFile.build(classDesc, clb -> {
 				clb.withVersion(ClassFile.JAVA_21_VERSION, 0);
 				clb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
 				clb.withInterfaceSymbols(CD_COMPILED_EXPR);
@@ -857,8 +860,11 @@ public final class GamlBytecodeCompiler {
 			if (emitter.rootExprFellBack) return null;
 
 			if (BytecodeRuntime.isVerifyEnabled()) {
-				final List<VerifyError> errors = ClassFile.of().verify(bytes);
-				if (!errors.isEmpty()) return null;
+				final List<VerifyError> errors = classFile.verify(bytes);
+				if (!errors.isEmpty()) {
+					DEBUG.ERR("Bytecode expression verification failed: " + errors.get(0));
+					return null;
+				}
 			}
 
 			final MethodHandles.Lookup hidden =
@@ -1021,8 +1027,9 @@ public final class GamlBytecodeCompiler {
 			final Emitter emitter = new Emitter(emptyAnalysis, species, modelSpecies, 1, 4, 5, 6);
 			final String internalName = PKG_INTERNAL + "GamlStep$" + CLASS_COUNTER.incrementAndGet();
 			final ClassDesc classDesc = ClassDesc.ofInternalName(internalName);
+			final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, classDesc, CD_Object);
 
-			final byte[] bytes = ClassFile.of().build(classDesc, clb -> {
+			final byte[] bytes = classFile.build(classDesc, clb -> {
 				clb.withVersion(ClassFile.JAVA_21_VERSION, 0);
 				clb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
 				clb.withInterfaceSymbols(CD_COMPILED_STEP);
@@ -1038,7 +1045,7 @@ public final class GamlBytecodeCompiler {
 			});
 
 			if (BytecodeRuntime.isVerifyEnabled()) {
-				final List<VerifyError> errors = ClassFile.of().verify(bytes);
+				final List<VerifyError> errors = classFile.verify(bytes);
 				if (!errors.isEmpty()) {
 					DEBUG.ERR("Species step bytecode verification failed for " + species.getName() + ": "
 							+ errors.get(0));

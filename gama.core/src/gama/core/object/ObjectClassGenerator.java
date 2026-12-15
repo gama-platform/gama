@@ -19,7 +19,6 @@ import static java.lang.constant.ConstantDescs.CD_void;
 import static java.lang.constant.ConstantDescs.INIT_NAME;
 
 import java.lang.classfile.ClassFile;
-import java.lang.classfile.ClassHierarchyResolver;
 import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.Label;
 import java.lang.classfile.instruction.SwitchCase;
@@ -131,12 +130,13 @@ public final class ObjectClassGenerator {
 		try {
 			final String internalName = PKG_INTERNAL + "GenObj$" + CLASS_COUNTER.incrementAndGet();
 			final ClassDesc thisDesc = ClassDesc.ofInternalName(internalName);
+			final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, thisDesc, CD_GAML_OBJECT);
 			final int intCount = layout.intCount();
 			final int doubleCount = layout.doubleCount();
 			final int boolCount = layout.boolCount();
 			final int objCount = layout.objCount();
 
-			final byte[] bytes = ClassFile.of().build(thisDesc, clb -> {
+			final byte[] bytes = classFile.build(thisDesc, clb -> {
 				clb.withVersion(ClassFile.JAVA_21_VERSION, 0);
 				clb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
 				clb.withSuperclass(CD_GAML_OBJECT);
@@ -184,11 +184,7 @@ public final class ObjectClassGenerator {
 			});
 
 			if (BytecodeRuntime.isVerifyEnabled()) {
-				final ClassHierarchyResolver resolver =
-						ClassHierarchyResolver.of(List.of(), Map.of(thisDesc, CD_GAML_OBJECT))
-								.orElse(ClassHierarchyResolver.defaultResolver());
-				final List<VerifyError> errors =
-						ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(resolver)).verify(bytes);
+				final List<VerifyError> errors = classFile.verify(bytes);
 				if (!errors.isEmpty()) {
 					DEBUG.ERR("ObjectClassGenerator verification failed: " + errors.get(0));
 					return null;

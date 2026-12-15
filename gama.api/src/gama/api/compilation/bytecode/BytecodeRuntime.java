@@ -10,8 +10,13 @@
  ********************************************************************************************************/
 package gama.api.compilation.bytecode;
 
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.ClassHierarchyResolver;
+import java.lang.constant.ClassDesc;
+import java.lang.invoke.MethodHandles;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.RandomAccess;
 
 import gama.annotations.constants.IKeyword;
@@ -108,6 +113,21 @@ public final class BytecodeRuntime {
 
 	/** Returns true when {@code -Dgama.bytecode.verify=true} requests {@code ClassFile.verify} on every class. */
 	public static boolean isVerifyEnabled() { return VERIFY_BYTECODE; }
+
+	/**
+	 * Configures generation and verification for a not-yet-defined hidden class. Its defining lookup's loader
+	 * resolves the remaining hierarchy, including imported OSGi bundles; the system loader cannot do so reliably.
+	 * Unknown types stay unresolved and JVM linkage still checks accessibility.
+	 */
+	public static ClassFile classFileFor(final MethodHandles.Lookup lookup, final ClassDesc generatedClass,
+			final ClassDesc superClass) {
+		final ClassLoader loader = lookup.lookupClass().getClassLoader();
+		final ClassHierarchyResolver visibleClasses = loader == null ? ClassHierarchyResolver.ofClassLoading(lookup)
+				: ClassHierarchyResolver.ofClassLoading(loader);
+		final ClassHierarchyResolver resolver =
+				ClassHierarchyResolver.of(List.of(), Map.of(generatedClass, superClass)).orElse(visibleClasses);
+		return ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(resolver));
+	}
 
 	// -------------------------------------------------------------------------
 	// Arithmetic, math, and comparison helpers matching Maths / Comparison
