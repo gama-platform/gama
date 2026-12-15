@@ -150,6 +150,18 @@ public class PrimitiveStatement extends ActionStatement {
 	@Override
 	public IActionDescription getDescription() { return (IActionDescription) description; }
 
+	/** Returns the backing Java {@link IGamaHelper} for direct Stage 5 invocation. */
+	public IGamaHelper getHelper() { return helper; }
+
+	/** Returns the skill instance providing this primitive, or {@code null} for agent-level primitives. */
+	public ISkill getSkill() { return skill; }
+
+	/** Returns true when this primitive declares no formal arguments at all (e.g. {@code die}). */
+	public boolean hasNoFormalArgs() {
+		final IActionDescription d = getDescription();
+		return d != null && !d.getFormalArgs().iterator().hasNext();
+	}
+
 	/**
 	 * Executes the primitive by invoking its Java helper.
 	 * 

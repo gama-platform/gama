@@ -103,6 +103,8 @@ public class GlobalVariableExpression extends VariableExpression implements IVar
 
 	@Override
 	public Object _value(final IScope scope) throws GamaRuntimeException {
+		// Parameter configuration has globals but deliberately exposes no self for the simulation fast path.
+		if (scope.getSimulation() == null) return scope.getGlobalVarValue(name);
 		final gama.api.kernel.object.IObject current = scope.getCurrentObjectOrAgent();
 		if (current != null) {
 			final gama.api.kernel.object.IClass currentCls = current.getSpecies();
@@ -135,6 +137,10 @@ public class GlobalVariableExpression extends VariableExpression implements IVar
 	@Override
 	public void setVal(final IScope scope, final Object v, final boolean create) throws GamaRuntimeException {
 		if (isNotModifiable) return;
+		if (scope.getSimulation() == null) {
+			scope.setGlobalVarValue(name, v);
+			return;
+		}
 		final gama.api.kernel.object.IObject current = scope.getCurrentObjectOrAgent();
 		if (current != null) {
 			final gama.api.kernel.object.IClass currentCls = current.getSpecies();

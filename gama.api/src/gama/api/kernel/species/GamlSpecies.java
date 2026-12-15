@@ -923,13 +923,17 @@ public class GamlSpecies extends Symbol implements ISpecies {
 				return null;
 			}
 			final IStatement[] reflexes = control == null ? null : control.getPlainReflexes();
-			if (reflexes == null) {
-				compiledStep = NO_COMPILED_STEP;
-				return null;
+			final gama.api.compilation.bytecode.CompiledSpeciesStep built;
+			if (reflexes != null) {
+				built = gama.api.compilation.bytecode.GamlBytecodeCompiler.compileSpeciesStep(this, model,
+						pop.getUpdatableVars(), reflexes);
+			} else {
+				final gama.api.kernel.skill.IArchitecture.FsmSpec fsmSpec =
+						control == null ? null : control.getFsmSpec();
+				built = fsmSpec == null ? null
+						: gama.api.compilation.bytecode.GamlBytecodeCompiler.compileFsmSpeciesStep(this, model,
+								pop.getUpdatableVars(), fsmSpec);
 			}
-			final gama.api.compilation.bytecode.CompiledSpeciesStep built =
-					gama.api.compilation.bytecode.GamlBytecodeCompiler.compileSpeciesStep(this, model,
-							pop.getUpdatableVars(), reflexes);
 			cs = built == null ? NO_COMPILED_STEP : built;
 			compiledStep = cs;
 			return cs == NO_COMPILED_STEP ? null : cs;

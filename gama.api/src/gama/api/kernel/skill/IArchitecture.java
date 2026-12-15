@@ -298,4 +298,18 @@ public interface IArchitecture extends ISkill, IStatement {
 	 * (not a subclass such as FSM, BDI, or task-based architectures), or {@code null} otherwise.
 	 */
 	default gama.api.gaml.statements.IStatement[] getPlainReflexes() { return null; }
+
+	/** Read-only description of a single FSM state for Stage 6B fused whole-species bytecode stepping. */
+	record FsmStateSpec(String name, IStatement stateStmt, IStatement enterStmt, IStatement exitStmt,
+			IStatement[] transitions, String[] transitionTargets,
+			gama.api.gaml.expressions.IExpression[] transitionWhens, boolean hasLocals) {}
+
+	/** Read-only description of an exact {@code FsmArchitecture} for Stage 6B fused whole-species bytecode stepping. */
+	record FsmSpec(IStatement[] reflexes, FsmStateSpec[] states) {}
+
+	/**
+	 * Returns the FSM specification when this architecture is the exact {@code FsmArchitecture} (not a subclass), or
+	 * {@code null} otherwise.
+	 */
+	default FsmSpec getFsmSpec() { return null; }
 }

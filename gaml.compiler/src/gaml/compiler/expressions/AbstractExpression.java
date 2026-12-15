@@ -13,10 +13,15 @@ package gaml.compiler.expressions;
 import java.util.Set;
 
 import gama.api.GAMA;
+import gama.api.compilation.bytecode.CompiledExpression;
+import gama.api.compilation.bytecode.GamlBytecodeCompiler;
 import gama.api.gaml.GAML;
 import gama.api.gaml.expressions.IExpression;
+import gama.api.gaml.expressions.IOperator;
+import gama.api.gaml.expressions.IVarExpression;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
+import gama.api.kernel.object.IClass;
 import gama.api.runtime.GamaExecutorService;
 import gama.api.runtime.scope.IScope;
 import gama.api.utils.benchmark.StopWatch;
@@ -289,11 +294,44 @@ public abstract class AbstractExpression implements IExpression {
 	 *            the execution scope providing context
 	 * @return the computed value
 	 */
+	private static final CompiledExpression NO_COMPILED_EXPR = (s, o) -> null;
+
+	/** Lazily or eagerly compiled Stage 6A bytecode evaluator for compound expressions. */
+	private volatile CompiledExpression compiledExpr;
+
 	@Override
 	public final Object value(final IScope scope) {
 		// Keep value() below HotSpot's inline threshold when benchmarking is inactive.
-		if (!GAMA.isBenchmarking()) return _value(scope);
+		if (!GAMA.isBenchmarking()) {
+			final CompiledExpression ce = compiledExpr;
+			if (ce != null && ce != NO_COMPILED_EXPR && scope != null)
+				return ce.eval(scope, scope.getCurrentObjectOrAgent());
+			return _value(scope);
+		}
 		return valueBenchmarked(scope);
+	}
+
+	@Override
+	public final Object evaluateInterpreted(final IScope scope) {
+		return _value(scope);
+	}
+
+	@Override
+	public void precompile(final IClass ownerClass, final IClass modelSpecies) {
+		if (compiledExpr != null) return;
+		// Only compile compound expressions (operators, dot-chains, list/map literals, action calls);
+		// leaf constants and single variable reads are already direct single-call lookups.
+		final boolean isCompound = this instanceof IOperator || this instanceof IExpression.ActionCall
+				|| this instanceof IExpression.List || this instanceof IExpression.Map
+				|| (this instanceof IVarExpression ve && GamlBytecodeCompiler.isDotVarAccess(ve));
+		if (!isCompound) return;
+		final CompiledExpression built = GamlBytecodeCompiler.compileExpression(this, ownerClass, modelSpecies);
+		compiledExpr = built == null ? NO_COMPILED_EXPR : built;
+	}
+
+	@Override
+	public void dispose() {
+		compiledExpr = null;
 	}
 
 	private Object valueBenchmarked(final IScope scope) {

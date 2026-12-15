@@ -201,6 +201,9 @@ public class FsmTransitionStatement extends AbstractStatementSequence {
 		// Normally, the agent is still in the "currentState" scope.
 	}
 
+	/** Returns the {@code when:} guard expression for Stage 6B fused FSM bytecode compilation. */
+	public IExpression getWhenExpression() { return when; }
+
 	@Override
 	public void dispose() {
 		compiledWhen = null;

@@ -14,14 +14,18 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.RandomAccess;
 
+import gama.annotations.constants.IKeyword;
 import gama.api.GAMA;
 import gama.api.additions.IGamaGetter;
+import gama.api.additions.IGamaHelper;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.expressions.IVarExpression;
 import gama.api.gaml.statements.IStatement;
+import gama.api.gaml.statements.PrimitiveStatement;
 import gama.api.gaml.symbols.Arguments;
 import gama.api.gaml.symbols.ISymbol;
+import gama.api.compilation.IVarAndActionSupport;
 import gama.api.gaml.symbols.IVariable;
 import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IContainerType;
@@ -33,6 +37,7 @@ import gama.api.kernel.object.IClass;
 import gama.api.kernel.object.IObject;
 import gama.api.kernel.simulation.IExperimentAgent;
 import gama.api.kernel.simulation.ISimulationAgent;
+import gama.api.kernel.skill.ISkill;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.GamaExecutorService;
 import gama.api.runtime.scope.IScope;
@@ -42,6 +47,7 @@ import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
 import gama.api.types.map.GamaMapFactory;
 import gama.api.types.map.IMap;
+import gama.api.types.matrix.IMatrix;
 import gama.api.types.misc.IContainer;
 import gama.api.utils.MathUtils;
 import gama.api.utils.StringUtils;
@@ -222,28 +228,28 @@ public final class BytecodeRuntime {
 			final int typedIndex, final int bitIndex, final IExpression fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
 			return self.getIntSlot(typedIndex);
-		return toInt(scope, fallback.value(scope));
+		return toInt(scope, fallback.evaluateInterpreted(scope));
 	}
 
 	public static double readDoubleSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
 			return self.getDoubleSlot(typedIndex);
-		return toDouble(scope, fallback.value(scope));
+		return toDouble(scope, fallback.evaluateInterpreted(scope));
 	}
 
 	public static boolean readBoolSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
 			return self.getBoolSlot(typedIndex);
-		return toBool(scope, fallback.value(scope));
+		return toBool(scope, fallback.evaluateInterpreted(scope));
 	}
 
 	public static Object readObjSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
 			return self.getObjSlot(typedIndex);
-		return fallback.value(scope);
+		return fallback.evaluateInterpreted(scope);
 	}
 
 	public static void writeIntSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
@@ -858,6 +864,51 @@ public final class BytecodeRuntime {
 		}
 	}
 
+	/** Executes a compiled statement sequence inside its own {@code ExecutionContext} frame. */
+	public static void execFramedCompiled(final IScope scope, final IObject self, final CompiledStatement cs,
+			final IStatement stmt) {
+		scope.push(stmt);
+		try {
+			cs.execute(scope, self);
+		} catch (final GamaRuntimeException e) {
+			e.addContext(stmt);
+			GAMA.reportAndThrowIfNeeded(scope, e, true);
+		} finally {
+			scope.getAndClearReturnStatus();
+			scope.pop(stmt);
+		}
+	}
+
+	// -------------------------------------------------------------------------
+	// Stage 6B: Fused whole-species FSM stepping helpers
+	// -------------------------------------------------------------------------
+
+	public static String fsmGetCurrentState(final IAgent agent) {
+		final Object s = agent.getAttribute(IKeyword.CURRENT_STATE);
+		return s instanceof String str ? str : null;
+	}
+
+	public static boolean fsmIsEnter(final IAgent agent) {
+		return Boolean.TRUE.equals(agent.getAttribute(IKeyword.ENTER));
+	}
+
+	public static void fsmClearEnter(final IAgent agent) {
+		agent.setAttribute(IKeyword.ENTER, Boolean.FALSE);
+	}
+
+	public static void fsmSetNextState(final IScope scope, final IAgent agent, final String nextState,
+			final boolean notifyListeners) {
+		if (agent == null || agent.dead() || nextState == null) return;
+		if (notifyListeners) {
+			scope.setAgentVarValue(agent, IKeyword.STATE, nextState);
+			return;
+		}
+		final Object cur = agent.getAttribute(IKeyword.CURRENT_STATE);
+		if (nextState.equals(cur)) return;
+		agent.setAttribute(IKeyword.ENTER, Boolean.TRUE);
+		agent.setAttribute(IKeyword.CURRENT_STATE, nextState);
+	}
+
 	// -------------------------------------------------------------------------
 	// Stage 4C: Compiled try/catch & switch/match helpers
 	// -------------------------------------------------------------------------
@@ -870,5 +921,197 @@ public final class BytecodeRuntime {
 	/** Matches {@code MatchStatement.SimpleMatch.matches}. */
 	public static boolean matchEquals(final Object matchVal, final Object switchVal) {
 		return matchVal == null ? switchVal == null : matchVal.equals(switchVal);
+	}
+
+	// -------------------------------------------------------------------------
+	// Stage 5A: Zero-allocation container indexing & length/empty fast paths
+	// -------------------------------------------------------------------------
+
+	/** Direct {@code list[idx]} avoiding temporary {@code [idx]} list allocation and Integer boxing. */
+	@SuppressWarnings ({ "unchecked", "rawtypes" })
+	public static Object listAtInt(final IScope scope, final Object obj, final int idx) {
+		if (obj instanceof IList<?> list) {
+			if (idx >= 0 && idx < list.size()) return list.get(idx);
+			return list.get(scope, idx);
+		}
+		if (obj instanceof IContainer.ToGet tg)
+			return tg.getFromIndicesList(scope, GamaListFactory.wrap(Types.INT, idx));
+		throw GamaRuntimeException.error("" + obj + " cannot be accessed using [" + idx + "]", scope);
+	}
+
+	/** Direct {@code map[key]} avoiding temporary {@code [key]} list allocation. */
+	@SuppressWarnings ({ "unchecked", "rawtypes" })
+	public static Object mapAt(final IScope scope, final Object obj, final Object key) {
+		if (obj instanceof IMap map) return map.get(scope, key);
+		if (obj instanceof IContainer.ToGet tg)
+			return tg.getFromIndicesList(scope, GamaListFactory.wrap(Types.NO_TYPE, key));
+		throw GamaRuntimeException.error("" + obj + " cannot be accessed using [" + key + "]", scope);
+	}
+
+	/** Direct {@code matrix[col, row]} avoiding temporary {@code [col, row]} list and point allocations. */
+	@SuppressWarnings ({ "unchecked", "rawtypes" })
+	public static Object matrixAtInt(final IScope scope, final Object obj, final int col, final int row) {
+		if (obj instanceof IMatrix mat) {
+			if (col >= 0 && col < mat.getCols(scope) && row >= 0 && row < mat.getRows(scope))
+				return mat.get(scope, col, row);
+			return mat.getFromIndicesList(scope, GamaListFactory.wrap(Types.INT, col, row));
+		}
+		if (obj instanceof IContainer.ToGet tg)
+			return tg.getFromIndicesList(scope, GamaListFactory.wrap(Types.INT, col, row));
+		throw GamaRuntimeException.error("" + obj + " cannot be accessed using [" + col + ", " + row + "]", scope);
+	}
+
+	public static int containerLength(final IScope scope, final Object obj) {
+		if (obj == null) return 0;
+		if (obj instanceof IList<?> l) return l.size();
+		if (obj instanceof IMap<?, ?> m) return m.size();
+		if (obj instanceof IContainer<?, ?> c) return c.length(scope);
+		return 0;
+	}
+
+	public static boolean containerEmpty(final IScope scope, final Object obj) {
+		if (obj == null) return true;
+		if (obj instanceof IList<?> l) return l.isEmpty();
+		if (obj instanceof IMap<?, ?> m) return m.isEmpty();
+		if (obj instanceof IContainer<?, ?> c) return c.isEmpty(scope);
+		return true;
+	}
+
+	public static int stringLength(final Object obj) {
+		if (!(obj instanceof String s)) return 0;
+		return s.codePointCount(0, s.length());
+	}
+
+	public static boolean stringEmpty(final Object obj) {
+		return obj instanceof String s && s.isEmpty();
+	}
+
+	// -------------------------------------------------------------------------
+	// Stage 5D: Direct primitive/skill Java action invocation (zero Arguments/Invocation)
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Directly invokes a monomorphic self primitive/skill Java action (e.g. {@code do wander}, {@code do goto},
+	 * {@code do die}) with already-evaluated arguments, skipping {@code DoStatement}, {@code ActionCallOperator},
+	 * {@code Arguments}, and {@code Invocation} allocations while keeping caller locals in JVM registers.
+	 */
+	public static Object invokePrimitiveSelf(final IScope scope, final IObject self, final IClass expectedSpecies,
+			final PrimitiveStatement prim, final String actionName, final String[] argNames, final Object[] argValues) {
+		if (!canDirectSelfCall(self, expectedSpecies))
+			return invokeActionFallback(scope, self, actionName, argNames, argValues);
+		final IGamaHelper helper = prim.getHelper();
+		if (helper == null) return invokeActionFallback(scope, self, actionName, argNames, argValues);
+		final ISkill skill = prim.getSkill();
+		final IVarAndActionSupport receiver = skill == null ? self : skill;
+		final int n = argNames == null ? 0 : argNames.length;
+		if (n == 0 && prim.hasNoFormalArgs()) {
+			scope.setCurrentSymbol(prim);
+			try {
+				return helper.run(scope, scope.getAgent(), receiver);
+			} finally {
+				scope.setCurrentSymbol(null);
+			}
+		}
+		scope.push(prim);
+		try {
+			for (int i = 0; i < n; i++) { scope.addVarWithValue(argNames[i], argValues[i]); }
+			return helper.run(scope, scope.getAgent(), receiver);
+		} finally {
+			scope.pop(prim);
+		}
+	}
+
+	/**
+	 * Directly invokes a monomorphic remote primitive/skill Java action with already-evaluated arguments.
+	 */
+	public static Object invokePrimitiveRemote(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final PrimitiveStatement prim, final String actionName, final String[] argNames, final Object[] argValues) {
+		if (!canDirectRemoteCall(scope, targetObj, expectedSpecies))
+			return invokeActionFallback(scope, targetObj, actionName, argNames, argValues);
+		final IGamaHelper helper = prim.getHelper();
+		if (helper == null) return invokeActionFallback(scope, targetObj, actionName, argNames, argValues);
+		final IObject target = (IObject) targetObj;
+		final ISkill skill = prim.getSkill();
+		final IVarAndActionSupport receiver = skill == null ? target : skill;
+		final int n = argNames == null ? 0 : argNames.length;
+		final boolean pushedTarget = scope.push(target);
+		try {
+			if (n == 0 && prim.hasNoFormalArgs()) {
+				scope.setCurrentSymbol(prim);
+				try {
+					return helper.run(scope, scope.getAgent(), receiver);
+				} finally {
+					scope.setCurrentSymbol(null);
+				}
+			}
+			scope.push(prim);
+			try {
+				for (int i = 0; i < n; i++) { scope.addVarWithValue(argNames[i], argValues[i]); }
+				return helper.run(scope, scope.getAgent(), receiver);
+			} finally {
+				scope.pop(prim);
+			}
+		} finally {
+			if (pushedTarget) { scope.pop(target); }
+		}
+	}
+
+	// -------------------------------------------------------------------------
+	// Stage 6A: Compiled lazy iterator body proxy
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Lightweight {@link IExpression} proxy delegating metadata/type to an original iterator body expression while
+	 * executing its {@link CompiledExpression} bytecode directly on every {@link #value(IScope)} call. Allows ALL
+	 * GAML and plugin iterator operators (e.g. {@code sort_by}, {@code group_by}, {@code index_by}, {@code as_map},
+	 * {@code accumulate}) to evaluate their per-element closure in compiled bytecode automatically.
+	 */
+	public static final class CompiledBodyExpression implements IExpression {
+		private final IExpression delegate;
+		private final CompiledExpression compiled;
+
+		public CompiledBodyExpression(final IExpression delegate, final CompiledExpression compiled) {
+			this.delegate = delegate;
+			this.compiled = compiled;
+		}
+
+		@Override
+		public Object value(final IScope scope) throws GamaRuntimeException {
+			if (scope != null && !GAMA.isBenchmarking()) return compiled.eval(scope, scope.getCurrentObjectOrAgent());
+			return delegate.evaluateInterpreted(scope);
+		}
+
+		@Override
+		public Object evaluateInterpreted(final IScope scope) {
+			return delegate.evaluateInterpreted(scope);
+		}
+
+		@Override
+		public boolean isConst() { return delegate.isConst(); }
+
+		@Override
+		public Object getConstValue() { return delegate.getConstValue(); }
+
+		@Override
+		public String literalValue() { return delegate.literalValue(); }
+
+		@Override
+		public String getName() { return delegate.getName(); }
+
+		@Override
+		public IType<?> getGamlType() { return delegate.getGamlType(); }
+
+		@Override
+		public IType<?> getDenotedType() { return delegate.getDenotedType(); }
+
+		@Override
+		public String serializeToGaml(final boolean includingBuiltIn) {
+			return delegate.serializeToGaml(includingBuiltIn);
+		}
+
+		@Override
+		public boolean findAny(final java.util.function.Predicate<IExpression> predicate) {
+			return delegate.findAny(predicate);
+		}
 	}
 }

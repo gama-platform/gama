@@ -38,6 +38,7 @@ import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.GAML;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.statements.AbstractStatementSequence;
+import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.symbols.ISymbol;
 import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
@@ -292,6 +293,12 @@ public class FsmStateStatement extends AbstractStatementSequence {
 	boolean isFinal;
 
 	/**
+	 * True when this state's {@code enter}, body, or {@code exit} declares local variables (or contains statements that
+	 * may write scope locals), requiring {@code state_memory} persistence across ticks.
+	 */
+	private boolean hasStateLocals = true;
+
+	/**
 	 * Instantiates a new fsm state statement.
 	 *
 	 * @param desc
@@ -317,6 +324,34 @@ public class FsmStateStatement extends AbstractStatementSequence {
 		transitionsSize = transitions.size();
 		super.setChildren(FluentIterable.from(children)
 				.filter(each -> (each != enterActions && each != exitActions && !transitions.contains(each))));
+		hasStateLocals = declaresAnyLocal(enterActions) || declaresAnyLocal(this) || declaresAnyLocal(exitActions);
+	}
+
+	private static boolean declaresAnyLocal(final IStatement stmt) {
+		if (stmt == null) return false;
+		if (stmt instanceof IStatement.Switch sw) {
+			final IStatement[] matches = sw.getMatchStatements();
+			if (matches != null) {
+				for (final IStatement m : matches) {
+					if (declaresAnyLocal(m)) return true;
+				}
+			}
+			if (declaresAnyLocal(sw.getDefaultStatement())) return true;
+		}
+		if (stmt instanceof AbstractStatementSequence seq) {
+			for (final IStatement sub : seq.getSubStatements()) {
+				if (sub == null) { continue; }
+				if (sub.hasFacet(IKeyword.RETURNS)) return true;
+				final String kw = sub.getKeyword();
+				if (IKeyword.LET.equals(kw) || IKeyword.LOOP.equals(kw) || IKeyword.USER_INPUT.equals(kw)
+						|| IKeyword.BENCHMARK.equals(kw) || IKeyword.ARG.equals(kw))
+					return true;
+				final String cls = sub.getClass().getName();
+				if (!cls.startsWith("gama.gaml.") && !cls.startsWith("gama.api.gaml.")) return true;
+				if (declaresAnyLocal(sub)) return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -332,14 +367,16 @@ public class FsmStateStatement extends AbstractStatementSequence {
 		final IAgent agent = scope.getAgent();
 		if (scope.interrupted()) return false;
 		final Boolean enter = (Boolean) agent.getAttribute(ENTER);
-		IMap<String, Object> memory = (IMap) agent.getAttribute(STATE_MEMORY);
-		if (enter || memory == null) {
-			memory = GamaMapFactory.create();
-			agent.setAttribute(STATE_MEMORY, memory);
-		} else {
-			memory.forEach((k, v) -> scope.addVarWithValue(k, v));
+		if (hasStateLocals) {
+			IMap<String, Object> memory = (IMap) agent.getAttribute(STATE_MEMORY);
+			if (Boolean.TRUE.equals(enter) || memory == null) {
+				memory = GamaMapFactory.create();
+				agent.setAttribute(STATE_MEMORY, memory);
+			} else if (!memory.isEmpty()) {
+				memory.forEach((k, v) -> scope.addVarWithValue(k, v));
+			}
 		}
-		if (enter) {
+		if (Boolean.TRUE.equals(enter)) {
 			if (enterActions != null) { scope.execute(enterActions); }
 			if (agent.dead()) return false;
 			agent.setAttribute(ENTER, false);
@@ -382,7 +419,9 @@ public class FsmStateStatement extends AbstractStatementSequence {
 				return futureState;
 			}
 		}
-		if (agent != null && !agent.dead()) { scope.saveAllVarValuesIn((Map) agent.getAttribute(STATE_MEMORY)); }
+		if (hasStateLocals && agent != null && !agent.dead()) {
+			scope.saveAllVarValuesIn((Map) agent.getAttribute(STATE_MEMORY));
+		}
 		return name;
 
 	}
@@ -404,6 +443,21 @@ public class FsmStateStatement extends AbstractStatementSequence {
 	 */
 	public void haltOn(final IScope scope) throws GamaRuntimeException {
 		if (exitActions != null) { scope.execute(exitActions); }
+	}
+
+	/** Builds a Stage 6B read-only specification of this FSM state for fused whole-species bytecode stepping. */
+	public gama.api.kernel.skill.IArchitecture.FsmStateSpec toFsmStateSpec() {
+		final IStatement[] transArr = new IStatement[transitionsSize];
+		final String[] targets = new String[transitionsSize];
+		final IExpression[] whens = new IExpression[transitionsSize];
+		for (int i = 0; i < transitionsSize; i++) {
+			final FsmTransitionStatement t = transitions.get(i);
+			transArr[i] = t;
+			targets[i] = t.getName();
+			whens[i] = t.getWhenExpression();
+		}
+		return new gama.api.kernel.skill.IArchitecture.FsmStateSpec(getName(), this, enterActions, exitActions,
+				transArr, targets, whens, hasStateLocals);
 	}
 
 	/**

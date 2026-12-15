@@ -25,6 +25,7 @@ import gama.api.compilation.descriptions.IStatementDescription;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.expressions.IOperator;
 import gama.api.gaml.expressions.IVarExpression;
+import gama.api.gaml.statements.AbstractContainerStatement;
 import gama.api.gaml.statements.AbstractStatementSequence;
 import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.symbols.Arguments;
@@ -217,13 +218,10 @@ final class BlockAnalyzer {
 			if (kw == null) return true;
 			switch (kw) {
 				case IKeyword.LET, IKeyword.SET -> {}
-				case IKeyword.DO -> {
-					final IExpression fn = s.getFacet(IInternalFacets.INTERNAL_FUNCTION);
-					if (!(fn instanceof IExpression.ActionCall ac)
-							|| GamlBytecodeCompiler.resolveDirectActionCall(ac, ownerClass, modelSpecies) == null)
-						return true;
+				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
+					if (!(s instanceof AbstractContainerStatement acs) || !acs.isBytecodeCompilable()) return true;
 				}
-				case IKeyword.RETURN, IKeyword.BREAK, IKeyword.CONTINUE -> {
+				case IKeyword.DO, IKeyword.RETURN, IKeyword.BREAK, IKeyword.CONTINUE -> {
 					return true;
 				}
 				case IKeyword.IF -> {
@@ -296,10 +294,15 @@ final class BlockAnalyzer {
 					if (!(n instanceof IVarExpression ve) || !isJvmLocal(ve.getName())) return true;
 				}
 				case IKeyword.SET, IKeyword.BREAK, IKeyword.CONTINUE, IKeyword.RETURN -> {}
+				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
+					if (!(s instanceof AbstractContainerStatement acs) || !acs.isBytecodeCompilable()) return true;
+				}
 				case IKeyword.DO -> {
 					final IExpression fn = s.getFacet(IInternalFacets.INTERNAL_FUNCTION);
 					if (!(fn instanceof IExpression.ActionCall ac)
-							|| GamlBytecodeCompiler.resolveDirectActionCall(ac, ownerClass, modelSpecies) == null)
+							|| (GamlBytecodeCompiler.resolveDirectActionCall(ac, ownerClass, modelSpecies) == null
+									&& GamlBytecodeCompiler.resolvePrimitiveActionCall(ac, ownerClass,
+											modelSpecies) == null))
 						return true;
 				}
 				case IKeyword.IF -> {
@@ -374,7 +377,7 @@ final class BlockAnalyzer {
 				final IExpression valExpr = stmt.getFacet(IKeyword.VALUE);
 				if (valExpr != null) { visitExpression(valExpr, false); }
 				if (nameExpr instanceof IVarExpression ve) {
-					if (ve.getOwner() != null && ve.getVar() != null) {
+					if (GamlBytecodeCompiler.isDotVarAccess(ve)) {
 						// Compiled dot-attribute write: owner expression is evaluated in bytecode.
 						visitExpression(ve.getOwner(), false);
 					} else if (ve.getCategory() != IVarExpression.Category.TEMP
@@ -449,7 +452,9 @@ final class BlockAnalyzer {
 			case IKeyword.DO -> {
 				final IExpression fn = stmt.getFacet(IInternalFacets.INTERNAL_FUNCTION);
 				if (fn instanceof IExpression.ActionCall ac
-						&& GamlBytecodeCompiler.resolveDirectActionCall(ac, ownerClass, modelSpecies) != null) {
+						&& (GamlBytecodeCompiler.resolveDirectActionCall(ac, ownerClass, modelSpecies) != null
+								|| GamlBytecodeCompiler.resolvePrimitiveActionCall(ac, ownerClass,
+										modelSpecies) != null)) {
 					hasCompilableWork = true;
 					visitDirectActionCall(ac);
 				} else {
@@ -463,6 +468,16 @@ final class BlockAnalyzer {
 						visitExpression(ask.getTarget(), false);
 						// Caller locals referenced inside the ask body must live in ExecutionContext.
 						escapeAllTempsInStatement(ask.getSequence());
+					} else {
+						markFallbackStatement(stmt);
+					}
+				}
+				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
+					if (stmt instanceof AbstractContainerStatement acs && acs.isBytecodeCompilable()) {
+						hasCompilableWork = true;
+						visitExpression(acs.getContainerExpr(), false);
+						if (acs.getIndexExpr() != null) { visitExpression(acs.getIndexExpr(), false); }
+						if (acs.getItemExpr() != null) { visitExpression(acs.getItemExpr(), false); }
 					} else {
 						markFallbackStatement(stmt);
 					}
@@ -651,7 +666,7 @@ final class BlockAnalyzer {
 		if (GamlBytecodeCompiler.isSafeCompileTimeConst(expr)) return;
 		if (expr instanceof IVarExpression ve) {
 			if (ve.isEach()) return;
-			if (ve.getOwner() != null && ve.getVar() != null) {
+			if (GamlBytecodeCompiler.isDotVarAccess(ve)) {
 				// Dot-attribute read (obj.attr) is compiled directly in bytecode; only owner is evaluated.
 				visitExpression(ve.getOwner(), false);
 				return;
@@ -672,7 +687,8 @@ final class BlockAnalyzer {
 			return;
 		}
 		if (expr instanceof IExpression.ActionCall ac
-				&& GamlBytecodeCompiler.resolveDirectActionCall(ac, ownerClass, modelSpecies) != null) {
+				&& (GamlBytecodeCompiler.resolveDirectActionCall(ac, ownerClass, modelSpecies) != null
+						|| GamlBytecodeCompiler.resolvePrimitiveActionCall(ac, ownerClass, modelSpecies) != null)) {
 			visitDirectActionCall(ac);
 			return;
 		}
@@ -718,10 +734,19 @@ final class BlockAnalyzer {
 				visitExpression(op.arg(1), false);
 				return;
 			}
-			// Stage 4A compiled iterator operators: container and body are both compiled in bytecode.
+			// Stage 4A/5 compiled iterator operators: container and body are both compiled in bytecode.
 			if (GamlBytecodeCompiler.resolveIteratorKind(op, proto) != null) {
 				visitExpression(op.arg(1), false);
 				visitExpression(op.arg(2), false);
+				return;
+			}
+			// Stage 6A generic iterator operators: container is evaluated in caller bytecode while body is compiled
+			// into a standalone CompiledBodyExpression (so outer temps referenced in body escape to ExecutionContext).
+			if (proto.isIterator() && arity == 3 && proto.getHelper() != null
+					&& GamlBytecodeCompiler.extractIteratorEachName(op) != null && op.arg(1) != null
+					&& op.arg(2) != null) {
+				visitExpression(op.arg(1), false);
+				escapeAllTempsInExpression(op.arg(2));
 				return;
 			}
 			// Other iterator operators, operators without a helper, or arity > 4 fall back to

@@ -134,6 +134,15 @@ public class FsmArchitecture extends ReflexArchitecture {
 	}
 
 	@Override
+	public FsmSpec getFsmSpec() {
+		if (getClass() != FsmArchitecture.class || states.isEmpty()) return null;
+		final FsmStateSpec[] specs = new FsmStateSpec[states.size()];
+		int idx = 0;
+		for (final FsmStateStatement s : states.values()) { specs[idx++] = s.toFsmStateSpec(); }
+		return new FsmSpec(getReflexesArray(), specs);
+	}
+
+	@Override
 	public void addBehavior(final IStatement c) {
 		if (c instanceof final FsmStateStatement state) {
 			states.put(state.getName(), state);

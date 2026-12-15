@@ -423,6 +423,56 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 		isGraph = t.isTranslatableInto(Types.GRAPH);
 	}
 
+	/**
+	 * Returns true when this container statement's sub-expressions ({@code to:}, {@code at:}, {@code item:}) can be
+	 * evaluated directly in Stage 5 compiled bytecode without escaping caller locals.
+	 */
+	public boolean isBytecodeCompilable() {
+		return !isGraph && list != null && !(index instanceof IVarExpression.SpeciesAttribute)
+				&& !(list instanceof IVarExpression ve
+						&& gama.api.compilation.bytecode.GamlBytecodeCompiler.isDotVarAccess(ve));
+	}
+
+	/** Returns the target container expression ({@code to:}/{@code from:}/{@code in:}). */
+	public IExpression getContainerExpr() { return list; }
+
+	/** Returns the optional index/key expression ({@code at:}/{@code key:}/{@code index:}), or {@code null}. */
+	public IExpression getIndexExpr() { return index; }
+
+	/** Returns the optional item expression ({@code item:}), or {@code null}. */
+	public IExpression getItemExpr() { return item; }
+
+	/**
+	 * Executes this container statement using already-evaluated container, position, and item values so compiled
+	 * bytecode keeps caller locals in JVM registers while preserving exact {@code add}/{@code put}/{@code remove}
+	 * semantics (including float-matrix coercion, {@code all:}, range replacement, and Issue #1048 agent-var writeback).
+	 */
+	public Object applyEvaluated(final IScope scope, final Object contObj, final Object position, Object object)
+			throws GamaRuntimeException {
+		final IContainer.Modifiable container;
+		if (isDirect) {
+			container = (IContainer.Modifiable) contObj;
+		} else if (contObj instanceof IShape s) {
+			container = s.getOrCreateAttributes();
+		} else {
+			throw GamaRuntimeException.warning("Cannot use " + list.serializeToGaml(false) + ", of type "
+					+ list.getGamlType().toString() + ", as a container", scope);
+		}
+		if (container == null) throw GamaRuntimeException.error("Cannot modify a nil container", scope);
+		if (item != null) {
+			final int id = container.getGamlType().id();
+			final int cid = container.getGamlType().getContentType().id();
+			if (id == IType.MATRIX && cid == IType.FLOAT || id == IType.FIELD) {
+				object = Cast.asFloat(scope, object);
+			}
+		}
+		apply(scope, object, position, container);
+		if (isDirect && list instanceof IVarExpression.Agent) {
+			((IVarExpression) list).setVal(scope, container, false);
+		}
+		return container;
+	}
+
 	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
 		// We then identify the container

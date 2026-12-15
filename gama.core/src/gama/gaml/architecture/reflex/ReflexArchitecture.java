@@ -62,10 +62,13 @@ public class ReflexArchitecture extends AbstractArchitecture {
 	/** Returns true if this architecture declares any {@code init} block. */
 	public boolean hasInits() { return initsArray != null && initsArray.length > 0; }
 
+	/** Returns the cached array of reflex statements for subclass architectures (e.g. FSM). */
+	protected IStatement[] getReflexesArray() { return reflexesArray == null ? new IStatement[0] : reflexesArray; }
+
 	@Override
 	public IStatement[] getPlainReflexes() {
 		if (getClass() != ReflexArchitecture.class) return null;
-		return reflexesArray == null ? new IStatement[0] : reflexesArray;
+		return getReflexesArray();
 	}
 
 	@Override
