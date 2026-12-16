@@ -25,9 +25,19 @@ public interface ISkillDescription extends ITypeDescription {
 	String getDeprecated();
 
 	/**
-	 * @return
+	 * Returns the platform-wide instance of this skill, used where no species is involved (skill constants, casts
+	 * and name-based registry lookups). Species use their own instances: see {@link #createInstance()}.
+	 *
+	 * @return the shared instance, or null if the skill cannot be instantiated
 	 */
 	ISkill getInstance();
+
+	/**
+	 * Creates a new instance of this skill, bound to this description. Species call it once per skill they own.
+	 *
+	 * @return the new instance, or null if the skill cannot be instantiated
+	 */
+	ISkill createInstance();
 
 	/**
 	 * @return

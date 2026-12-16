@@ -125,7 +125,12 @@ public interface IObject extends IAttributed, IContainer.ToGet<String, Object>, 
 		return get(scope, key);
 	}
 
-	/** Returns the compile-time typed attribute slot layout for this object, or {@link AttributeLayout#EMPTY}. */
+	/**
+	 * Returns the slotted storage layout of this object, or {@link AttributeLayout#EMPTY} when all its attributes
+	 * are kept in its attribute map. The slot accessors below are only valid for slots of this layout, with their
+	 * own kind; generic code should use {@link #getAttribute(String)} and the attribute map, which merge slots and
+	 * overflow transparently. See {@link AttributeLayout} for the storage model.
+	 */
 	default AttributeLayout getAttributeLayout() { return AttributeLayout.EMPTY; }
 
 	/** Returns true when this object stores declared attributes in typed slot arrays. */

@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * BytecodeRuntime.java, in gama.api, is part of the source code of the GAMA modeling and simulation platform
+ * BytecodeRuntime.java, in gaml.bytecode.compiler, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.compilation.bytecode;
+package gaml.bytecode.compiler;
 
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassHierarchyResolver;
@@ -23,6 +23,9 @@ import gama.annotations.constants.IKeyword;
 import gama.api.GAMA;
 import gama.api.additions.IGamaGetter;
 import gama.api.additions.IGamaHelper;
+import gama.api.compilation.IVarAndActionSupport;
+import gama.api.compilation.acceleration.ICompiledExpression;
+import gama.api.compilation.acceleration.ICompiledStatement;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.expressions.IVarExpression;
@@ -30,7 +33,6 @@ import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.statements.PrimitiveStatement;
 import gama.api.gaml.symbols.Arguments;
 import gama.api.gaml.symbols.ISymbol;
-import gama.api.compilation.IVarAndActionSupport;
 import gama.api.gaml.symbols.IVariable;
 import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IContainerType;
@@ -56,7 +58,6 @@ import gama.api.types.matrix.IMatrix;
 import gama.api.types.misc.IContainer;
 import gama.api.utils.MathUtils;
 import gama.api.utils.StringUtils;
-import gama.api.utils.prefs.GamaPreferences;
 
 /**
  * Small, HotSpot-inlineable static runtime helpers invoked by bytecode emitted by {@link GamlBytecodeCompiler}.
@@ -80,6 +81,12 @@ public final class BytecodeRuntime {
 
 	private BytecodeRuntime() {}
 
+	/**
+	 * Returns true when {@code -Dgama.bytecode} is set to a value other than {@code true}: the activator then does not
+	 * register the accelerator, matching {@link #isEnabled()}.
+	 */
+	static boolean isDisabledByProperty() { return Boolean.FALSE.equals(SYS_PROP_OVERRIDE); }
+
 	private static Boolean parseSysPropOverride() {
 		final String prop = System.getProperty("gama.bytecode");
 		return prop == null ? null : Boolean.parseBoolean(prop);
@@ -91,7 +98,7 @@ public final class BytecodeRuntime {
 	 */
 	public static boolean isEnabled() {
 		if (SYS_PROP_OVERRIDE != null) return SYS_PROP_OVERRIDE;
-		return Boolean.TRUE.equals(GamaPreferences.Experimental.BYTECODE_COMPILATION.getValue());
+		return Boolean.TRUE.equals(BytecodeAccelerator.COMPILATION.getValue());
 	}
 
 	/**
@@ -874,7 +881,7 @@ public final class BytecodeRuntime {
 		}
 	}
 
-	public static void execReflexCompiled(final IScope scope, final IObject self, final CompiledStatement cs,
+	public static void execReflexCompiled(final IScope scope, final IObject self, final ICompiledStatement cs,
 			final IStatement reflex) {
 		scope.setCurrentSymbol(reflex);
 		try {
@@ -889,7 +896,7 @@ public final class BytecodeRuntime {
 	}
 
 	/** Executes a compiled statement sequence inside its own {@code ExecutionContext} frame. */
-	public static void execFramedCompiled(final IScope scope, final IObject self, final CompiledStatement cs,
+	public static void execFramedCompiled(final IScope scope, final IObject self, final ICompiledStatement cs,
 			final IStatement stmt) {
 		scope.push(stmt);
 		try {
@@ -1086,15 +1093,15 @@ public final class BytecodeRuntime {
 
 	/**
 	 * Lightweight {@link IExpression} proxy delegating metadata/type to an original iterator body expression while
-	 * executing its {@link CompiledExpression} bytecode directly on every {@link #value(IScope)} call. Allows ALL
+	 * executing its {@link ICompiledExpression} bytecode directly on every {@link #value(IScope)} call. Allows ALL
 	 * GAML and plugin iterator operators (e.g. {@code sort_by}, {@code group_by}, {@code index_by}, {@code as_map},
 	 * {@code accumulate}) to evaluate their per-element closure in compiled bytecode automatically.
 	 */
 	public static final class CompiledBodyExpression implements IExpression {
 		private final IExpression delegate;
-		private final CompiledExpression compiled;
+		private final ICompiledExpression compiled;
 
-		public CompiledBodyExpression(final IExpression delegate, final CompiledExpression compiled) {
+		public CompiledBodyExpression(final IExpression delegate, final ICompiledExpression compiled) {
 			this.delegate = delegate;
 			this.compiled = compiled;
 		}

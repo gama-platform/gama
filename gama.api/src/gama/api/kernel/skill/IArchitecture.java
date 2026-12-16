@@ -299,12 +299,12 @@ public interface IArchitecture extends ISkill, IStatement {
 	 */
 	default gama.api.gaml.statements.IStatement[] getPlainReflexes() { return null; }
 
-	/** Read-only description of a single FSM state for Stage 6B fused whole-species bytecode stepping. */
+	/** Read-only description of a single FSM state for compiled whole-species stepping. */
 	record FsmStateSpec(String name, IStatement stateStmt, IStatement enterStmt, IStatement exitStmt,
 			IStatement[] transitions, String[] transitionTargets,
 			gama.api.gaml.expressions.IExpression[] transitionWhens, boolean hasLocals) {}
 
-	/** Read-only description of an exact {@code FsmArchitecture} for Stage 6B fused whole-species bytecode stepping. */
+	/** Read-only description of an exact {@code FsmArchitecture} for compiled whole-species stepping. */
 	record FsmSpec(IStatement[] reflexes, FsmStateSpec[] states) {}
 
 	/**

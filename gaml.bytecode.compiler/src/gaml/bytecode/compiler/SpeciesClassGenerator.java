@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * SpeciesClassGenerator.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform
+ * SpeciesClassGenerator.java, in gaml.bytecode.compiler, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.core.agent;
+package gaml.bytecode.compiler;
 
 import static java.lang.constant.ConstantDescs.CD_Object;
 import static java.lang.constant.ConstantDescs.CD_boolean;
@@ -34,18 +34,15 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import gama.annotations.constants.IKeyword;
-import gama.api.compilation.bytecode.BytecodeRuntime;
-import gama.api.compilation.bytecode.CompiledSpeciesStep;
-import gama.api.compilation.bytecode.CompiledStatement;
-import gama.api.compilation.bytecode.GamlBytecodeCompiler;
-import gama.api.compilation.bytecode.GamlBytecodeCompiler.CompiledSequenceResult;
-import gama.api.compilation.bytecode.GamlBytecodeCompiler.InlineSequence;
+import gama.api.compilation.acceleration.ICompiledAgentFactory;
+import gama.api.compilation.acceleration.CompiledSequence;
+import gama.api.compilation.acceleration.ICompiledSpeciesStep;
+import gama.api.compilation.acceleration.ICompiledStatement;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.statements.AbstractStatementSequence;
 import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.symbols.IVariable;
 import gama.api.kernel.agent.IAgent;
-import gama.api.kernel.agent.IAgentConstructor;
 import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.object.AttributeLayout;
 import gama.api.kernel.object.IClass;
@@ -54,8 +51,11 @@ import gama.api.kernel.skill.IArchitecture;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.IShape;
-import gama.core.agent.SpeciesMemberBodies.BoundBody;
+import gama.core.agent.GamlAgent;
+import gama.core.agent.MinimalAgent;
 import gama.dev.DEBUG;
+import gaml.bytecode.compiler.GamlBytecodeCompiler.InlineSequence;
+import gaml.bytecode.compiler.SpeciesMemberBodies.BoundBody;
 
 /**
  * Stage 3 hidden-class generator for user-defined GAML species whose Java base is {@link MinimalAgent} or
@@ -81,7 +81,7 @@ public final class SpeciesClassGenerator {
 
 	private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 	private static final AtomicLong CLASS_COUNTER = new AtomicLong();
-	private static final String PKG_INTERNAL = "gama/core/agent/";
+	private static final String PKG_INTERNAL = "gaml/bytecode/compiler/";
 
 	private static final ClassDesc CD_MINIMAL_AGENT = ClassDesc.of(MinimalAgent.class.getName());
 	private static final ClassDesc CD_GAML_AGENT = ClassDesc.of(GamlAgent.class.getName());
@@ -112,23 +112,23 @@ public final class SpeciesClassGenerator {
 	private static final MethodType MT_STEP =
 			MethodType.methodType(boolean.class, IScope.class, IShape[].class, int.class);
 
-	private static final Object NO_FACTORY = new Object();
-
 	private SpeciesClassGenerator() {}
 
+	/** Snapshot of the updates, reflexes and FSM plan emitted into one species step method. */
 	private record InlineStep(ISpecies species, IClass model, IVariable[] updates, IStatement[] reflexes,
 			IArchitecture.FsmSpec fsm) {}
 
 	/**
 	 * Instantiation factory backed by the generated hidden subclass's constructors.
 	 */
-	public static final class Factory implements IAgentConstructor, CompiledSpeciesStep.Provider, CompiledStatement.Provider {
+	public static final class Factory
+			implements ICompiledAgentFactory, ICompiledSpeciesStep.Provider, ICompiledStatement.Provider {
 
 		private final Class<? extends MinimalAgent> generatedClass;
 		private final MethodHandle ctor2;
 		private final MethodHandle ctor3;
 		private final InlineStep inlineStep;
-		private final CompiledSpeciesStep compiledStep;
+		private final ICompiledSpeciesStep compiledStep;
 		private final IClass bodyModel;
 		private final Map<AbstractStatementSequence, BoundBody> bodies;
 
@@ -153,7 +153,7 @@ public final class SpeciesClassGenerator {
 		}
 
 		@Override
-		public CompiledSequenceResult bodyFor(final AbstractStatementSequence sequence, final IObject self,
+		public CompiledSequence bodyFor(final AbstractStatementSequence sequence, final IObject self,
 				final IClass model) {
 			if (model != bodyModel || !generatedClass.isInstance(self)) return null;
 			final BoundBody body = bodies.get(sequence);
@@ -161,7 +161,7 @@ public final class SpeciesClassGenerator {
 		}
 
 		@Override
-		public CompiledSpeciesStep getCompiledStep(final IScope scope, final IClass model) {
+		public ICompiledSpeciesStep getCompiledStep(final IScope scope, final IClass model) {
 			if (inlineStep == null || scope == null || inlineStep.model() != model) return null;
 			final IPopulation<?> population = inlineStep.species().getPopulation(scope);
 			if (population == null || population.isStepOverriden()) return null;
@@ -190,6 +190,7 @@ public final class SpeciesClassGenerator {
 		}
 
 		/** Creates a grid cell agent directly with its pre-built cell geometry. */
+		@Override
 		public IAgent createOneAgent(final IPopulation<?> manager, final int index, final IShape geometry)
 				throws GamaRuntimeException {
 			try {
@@ -200,21 +201,6 @@ public final class SpeciesClassGenerator {
 				throw GamaRuntimeException.create(t, manager == null ? null : manager.getHost().getScope());
 			}
 		}
-	}
-
-	/**
-	 * Returns the {@link IAgentConstructor} to use for {@code species}, preferring a generated inline-field subclass
-	 * when enabled and eligible, and falling back to the species description's standard constructor otherwise.
-	 */
-	public static IAgentConstructor getConstructor(final ISpecies species) {
-		final Factory factory = getFactory(species);
-		return factory != null ? factory : species.getDescription().getConstructor();
-	}
-
-	public static IAgentConstructor getConstructor(final IPopulation<?> population, final IScope scope) {
-		final ISpecies species = population.getSpecies();
-		final Factory factory = getFactory(population, scope);
-		return factory != null ? factory : species.getDescription().getConstructor();
 	}
 
 	/**
@@ -231,13 +217,15 @@ public final class SpeciesClassGenerator {
 
 	private static Factory getFactory(final ISpecies species, final IPopulation<?> population, final IClass model) {
 		if (species == null || !BytecodeRuntime.isEnabled(species)) return null;
-		final Object cached = species.getGeneratedFactory();
-		if (cached != null) return cached == NO_FACTORY ? null : (Factory) cached;
+		final AcceleratorState state = AcceleratorState.of(species);
+		if (state == null) return null;
+		final Object cached = state.factory;
+		if (cached != null) return cached == AcceleratorState.DECLINED ? null : (Factory) cached;
 		synchronized (species) {
-			final Object again = species.getGeneratedFactory();
-			if (again != null) return again == NO_FACTORY ? null : (Factory) again;
+			final Object again = state.factory;
+			if (again != null) return again == AcceleratorState.DECLINED ? null : (Factory) again;
 			final Factory built = tryGenerate(species, population, model);
-			species.setGeneratedFactory(built == null ? NO_FACTORY : built);
+			state.factory = built == null ? AcceleratorState.DECLINED : built;
 			return built;
 		}
 	}

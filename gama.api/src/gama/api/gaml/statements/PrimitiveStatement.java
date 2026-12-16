@@ -150,7 +150,7 @@ public class PrimitiveStatement extends ActionStatement {
 	@Override
 	public IActionDescription getDescription() { return (IActionDescription) description; }
 
-	/** Returns the backing Java {@link IGamaHelper} for direct Stage 5 invocation. */
+	/** Returns the backing Java {@link IGamaHelper} for direct invocation by compiled code. */
 	public IGamaHelper getHelper() { return helper; }
 
 	/** Returns the skill instance providing this primitive, or {@code null} for agent-level primitives. */

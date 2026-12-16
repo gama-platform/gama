@@ -95,9 +95,6 @@ import gama.gaml.statements.UserCommandStatement;
 		see = { IKeyword.USER_COMMAND, IKeyword.USER_INIT, IKeyword.USER_INPUT })
 public class UserPanelStatement extends FsmStateStatement implements IStatement.UserPanel {
 
-	@Override
-	public boolean isSpeciesBodyCandidate() { return getClass() == UserPanelStatement.class; }
-
 	/** The user commands. */
 	List<IStatement> userCommands = new ArrayList<>();
 

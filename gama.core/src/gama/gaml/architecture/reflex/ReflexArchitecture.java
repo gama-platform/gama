@@ -19,9 +19,8 @@ import gama.annotations.doc;
 import gama.annotations.skill;
 import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
-import gama.api.GAMA;
-import gama.api.compilation.bytecode.BytecodeRuntime;
-import gama.api.compilation.bytecode.GamlBytecodeCompiler;
+import gama.api.compilation.acceleration.CompiledDelegate;
+import gama.api.compilation.acceleration.ExecutionAcceleration;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.symbols.ISymbol;
@@ -58,8 +57,8 @@ public class ReflexArchitecture extends AbstractArchitecture {
 	/** Array caches built once from the behavior lists to avoid Iterator allocation on every agent step. */
 	private IStatement[] initsArray;
 	private IStatement[] reflexesArray;
-	private record Dispatch(IStatement[] order, IExecutable code) {}
-	private volatile Dispatch dispatch;
+	/** Accelerator-owned dispatch of {@link #reflexesArray}; cleared with the reflexes. */
+	private final CompiledDelegate<Object> dispatch = new CompiledDelegate<>();
 	private IStatement[] abortsArray;
 
 	/**
@@ -103,7 +102,7 @@ public class ReflexArchitecture extends AbstractArchitecture {
 		if (_reflexes != null) { _reflexes.clear(); }
 		_reflexes = null;
 		reflexesArray = null;
-		dispatch = null;
+		dispatch.clear();
 	}
 
 	/**
@@ -155,18 +154,9 @@ public class ReflexArchitecture extends AbstractArchitecture {
 		final IStatement[] reflexes = reflexesArray;
 		if (reflexes == null) return null;
 		// Subclasses call this phase before or after their own policy. Never replace executeOn itself.
-		if (reflexes.length > 1 && !GAMA.isBenchmarking() && !scope.isTracing() && scope.getAgent() != null
-				&& BytecodeRuntime.isEnabled(scope.getAgent().getSpecies(), scope.getModel())) {
-			Dispatch current = dispatch;
-			if (current == null || current.order() != reflexes) {
-				synchronized (this) {
-					current = dispatch;
-					if (current == null || current.order() != reflexes) {
-						dispatch = current = new Dispatch(reflexes, GamlBytecodeCompiler.compileReflexDispatch(reflexes));
-					}
-				}
-			}
-			if (current.code() != null) return current.code().executeOn(scope);
+		if (scope.getAgent() != null && ExecutionAcceleration.isActive(scope, scope.getAgent().getSpecies())) {
+			final IExecutable code = ExecutionAcceleration.get().reflexDispatch(scope, reflexes, dispatch);
+			if (code != null) return code.executeOn(scope);
 		}
 		Object result = null;
 		for (int i = 0, n = reflexes.length; i < n; i++) {

@@ -1,0 +1,137 @@
+# GAML bytecode compiler (`gaml.bytecode.compiler`)
+
+This optional bundle compiles hot GAML behaviors and expressions to JVM bytecode. GAMA does not depend on it: without it every model is interpreted, with the same semantics. When it is installed, the runtime still interprets everything the compiler declines, and it falls back to interpretation for benchmarking and statement tracing.
+
+## Enabling and disabling
+
+The compiler runs only when all of the following allow it:
+
+1. **The bundle is installed.** It is part of the `gama.feature.core` feature. Removing the bundle from an installation, or from a launch configuration, is enough to disable compilation entirely.
+2. **The preference** `pref_optimize_bytecode_compilation` (*Compile hot GAML behaviors and expressions to JVM bytecode (experimental)*, default `true`) is on. It belongs to the legacy *Advanced* category, which the preferences dialog does not show. The preference is declared by the bundle, so it only exists when the bundle is installed.
+3. **The JVM property** `-Dgama.bytecode=true|false`, when present, overrides the preference. Use it for deterministic comparisons. With `false`, the accelerator is not even registered for the session; the preference still exists but has no effect.
+4. **The model does not declare the `@no_compilation` pragma.** The pragma disables compilation for the whole model, including its species, classes and experiments. It is recorded by the GAML compiler (`ModelDescription.setNoCompilation`) and exposed by `IClass.isBytecodeCompilationDisabled()`, so it is honoured whether or not the bundle is installed.
+
+`-Dgama.bytecode.verify=true` additionally verifies every generated class with `ClassFile.verify` before defining it.
+
+When comparing execution modes, compare checksums as well as timings and record the backend setting.
+
+## What the backend runs
+
+A compiled model can use generated JVM methods and ordinary GAMA statements in the same cycle. The backend does not change the GAML model format.
+
+| Phase | Generated path | What stays in the runtime |
+|---|---|---|
+| Agent members | Eligible actions, `init` blocks, aspects, task bodies, BDI plan bodies, user panels and their commands can have methods on the generated agent class. | The statement still binds arguments, checks guards and controls its scope. Draw-only aspects still call the graphics scope's draw operation. Selecting plans, waiting for user input and custom Java behavior are not compiled into the agent class. |
+| World cycle | The standard world with plain reflex control can dispatch ordered global updates, reflexes and live populations. | Global writes still go through their named setters. A custom step controls whether the built-in step runs. Clock, outputs, cancellation and population hooks remain runtime operations. |
+| Scheduling | Eligible `frequency:`, `schedules:` and `parallel:` expressions can run against the actual host, not the scheduled agent. Multi-reflex dispatch can run inside an architecture or on a worker scope. | Schedules are evaluated when needed, not frozen at compile time. Parallel partitioning, scope forking, joining and failure propagation remain with the executor. |
+| Java operators | Eligible processor-generated registrations identify the exact public Java overload. Generated code can invoke it with a typed method handle and retain proven primitive values at the call site. | Legacy and custom registrations, lazy operands and unsupported signatures retain their registered helpers. A typed call does not guarantee JIT inlining or a speedup. |
+
+Species methods require an eligible generated Java base and attribute layout. Member lookup checks the receiver, model, statement and command array; ordinary dispatch remains available for other receivers. GAML `@no_compilation`, tracing and benchmarking exclude the new fast paths where applicable. When comparing execution modes, compare checksums as well as timings and record the backend setting.
+
+For plugin developers: existing operator registrations remain compatible. To opt eligible operators into direct dispatch, rebuild the annotation processor (including the Eclipse processor JAR if applicable) and regenerate the bundle's additions. The current specialization covers eager static methods with one to four reference operands; primitive Java parameters, instance methods and lazy operators are not certified. No manual edit to generated registrations is needed.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph runtime["Runtime (gama.api, gama.core, extensions)"]
+    hooks["Uniform hooks<br/>CompiledDelegate fields"]
+    spi["SPI<br/>gama.api.compilation.acceleration"]
+    slots["Slotted attribute storage"]
+  end
+  subgraph bundle["gaml.bytecode.compiler (optional)"]
+    acc["BytecodeAccelerator"]
+    rules["LoweringRules"]
+    gen["GamlBytecodeCompiler<br/>class generators"]
+  end
+  hooks --> spi
+  acc -- "ExecutionAcceleration.register" --> spi
+  acc --> rules
+  acc --> gen
+  gen --> slots
+```
+
+Dependencies only go from the bundle to the runtime. The runtime knows the SPI, never the compiler.
+
+### SPI (`gama.api.compilation.acceleration`)
+
+| Type | Role |
+|---|---|
+| `IExecutionAccelerator` | The service. Every method has a no-op default returning `null`, which always means "interpret". `IExecutionAccelerator.NONE` is used until this bundle registers its accelerator. |
+| `ExecutionAcceleration` | Static holder of the registered accelerator, with `register(accelerator)`, `isActive(scope, owner)` (registered, not benchmarking, not tracing, enabled for the owner and model) and fallbacks such as `constructorFor` and `evaluateSchedulingFacet`. |
+| `CompiledDelegate<T>` | The field a runtime class keeps for its compiled form. It caches a result or a decline, never caches a decline while the accelerator reports an in-progress recursive compilation, and is cleared by its owner whenever the source changes or is disposed. Raw `load`/`store` let the accelerator keep its own state in it. |
+| `ICompiledExpression`, `ICompiledStatement`, `CompiledSequence`, `ICompiledSpeciesStep`, `ICompiledWorldStep`, `ICompiledAgentFactory` | Entry points implemented by generated code. |
+
+There is no extension point: GAMA has at most one accelerator. `GamaBundleLoader` looks up the `gaml.bytecode.compiler` bundle by name and starts it after all GAML additions are loaded, because compiled code links against their operators and skills. This happens in the same loader for the GUI and headless. The bundle's lazy activation policy keeps it inactive until then. Its `BytecodeCompilerActivator` always declares the bundle's preferences, so that compilation can be toggled. It then calls `ExecutionAcceleration.register`, unless `-Dgama.bytecode` is set to a value other than `true`. Without the bundle, or with that property, `NONE` remains in place and models are interpreted. A second registration is reported and ignored. `gama.api` has no compile-time dependency on the bundle.
+
+### Hooks
+
+A runtime class that can run compiled code keeps one `CompiledDelegate` field and, on its hot path, asks it for the compiled form, falling back to its usual code when it gets `null`. The field is cleared in `setChildren`, `dispose` and any setter of the compiled source. No map or service lookup happens per execution. Species, models and GAML classes expose a single `IClass.getAccelerationCache()` in which the accelerator keeps all its per-class state (generated factory, compiled step, scheduling facets, world program, precompilation flag); clearing it drops all compiled artefacts of the class at once.
+
+Generated classes are hidden classes defined in this bundle's package. Their class data references the live statements, variables and method handles of the resolved model, and their hierarchy is resolved through this bundle's class loader, which sees `gama.api`, `gama.core` and the bundles they re-export. Generated agent and object subclasses only use protected constructors and slot accessors of `MinimalAgent`, `GamlAgent` and `GamlObject`.
+
+### Lowering rules
+
+Which runtime constructs are compiled is decided in `LoweringRules`, from public facets and getters only:
+
+- `isSpeciesBodyCandidate`: exact statement classes whose execution reaches their child-body dispatch unchanged (actions not redirected to the simulation, `init`, aspects, species user commands without `action:`, weighted tasks, user panels and simple BDI plans).
+- `allowsJvmLocalVariables`: sequences whose locals cannot be observed elsewhere (FSM blocks keep their locals in the execution context).
+- `isCompilableContainer`: `add`/`put`/`remove` statements whose operands can be evaluated by compiled code.
+- `isCompound`: expressions worth compiling in place.
+
+Rules compare exact classes, never `instanceof`, so a plugin subclass that overrides execution is never lowered with its parent's semantics. Extension statements are compared by class name so that the bundle does not depend on their bundles. To add a rule:
+
+1. Check in the statement's source that its behaviour is fully described by its public facets and getters. If private state is unavoidable, add a narrow read-only getter to the runtime class, never compiler logic.
+2. Add an exact-class test to `LoweringRules`, and use it from `GamlBytecodeCompiler` or `BlockAnalyzer`.
+3. Keep the interpreted path as the fallback: a rule returning `false` must always be safe.
+
+## Slotted attribute storage
+
+Slotted storage is a runtime feature of `gama.api` and `gama.core`; it works with or without this bundle. Its full description is in the Javadoc of `gama.api.kernel.object.AttributeLayout`; in short:
+
+- **Purpose.** Plain stored attributes get fixed positions in type-segregated storage held by each instance (arrays in `MinimalAgent` and `GamlObject`, Java fields in generated subclasses) instead of a hash map, which removes hashing, boxing and per-agent map allocation.
+- **Eligibility.** A declared attribute is slotted when it has no Java getter or setter and no `function:` facet (`AttributeDeclaration.isSlottable`). Other and undeclared attributes live in the instance's overflow map.
+- **Slot kinds.** `int`, `float` and `bool` attributes use primitive slots; every other type uses an object slot. Each slot has a typed index and a bit index.
+- **Initialization bits.** One bit per slot records whether it holds a value. An unset slot behaves like an absent map key. A value that does not fit a primitive slot stays in the overflow map until a correctly typed value is written.
+- **Inheritance.** Layouts are prefix-preserving: sub-species keep the coordinates of inherited attributes of the same kind, so slot accesses compiled for a parent remain valid.
+- **Migration, serialization and inspectors.** Slot coordinates never cross layouts. `migrate`, capture and release, serialization, JSON export, inspectors and `forEachAttribute` access attributes by name through the live `SlottedAttributesMap` view, and every new instance is allocated with the layout of its own species.
+- **Compiled code.** Generated agent and object subclasses store slots as Java fields. Compiled expressions and statements read and write slots directly when the receiver's species is known, and go through the named accessors otherwise.
+
+### Diagnosing attribute storage
+
+Launch GAMA (GUI or headless) with `-Dgama.attributes.debug=true`. In Eclipse, add it to the VM arguments of the launch configuration; with an installed GAMA, add it to `Gama.ini` after `-vmargs`, or to the `java` command of the headless script. It is off by default, and works with or without this bundle.
+
+The report goes to standard output (the Eclipse console, or the headless terminal) when an experiment is closed or reloaded. Any data left is printed when the JVM exits. Each report covers what was observed since the previous one. For each species of the agents observed, and each class whose objects were created, it lists:
+
+- every declared attribute with its type and storage: typed slot (kind, index and bit), Java getter/setter (with its skill), `function:` (not stored) or other. It notes the declaring species when inherited and whether the attribute is built-in;
+- the slots that were not initialized in every observed instance;
+- how many instances had overflow entries, the mean and maximum number of entries, and for the 25 most frequent keys the number of instances holding each key, out of all observed instances. Each key is labelled *undeclared (dynamic)*, *declared, not slotted*, or *declared slot, value held in overflow* (a value that didn't fit the slot's type).
+
+Illustrative shape (not real output):
+
+```
+Agents of species 'prey' - 1000 instances observed at disposal
+  Layout: 14 declared attributes; slots: 1 int, 3 float, 1 bool, 2 object
+    energy                   float        slot float[0] bit 0
+    location                 point        Java accessors, built-in
+    speed                    float        Java accessors of MovingSkill (values the Java code keeps outside GAML storage are not visible here), built-in
+    ...
+  Overflow map: 400/1000 instances (40.0%) had entries; 0.52 entries per instance, max 3
+    key                      category                                 instances holding it
+    target                   undeclared (dynamic)                     400/1000 (40.0%)
+```
+
+How to read it. Recurring undeclared keys with high presence are the candidates for shared indexes or dynamic slots; keys present in few instances are better kept in the map. What is and isn't counted:
+
+- An agent is observed once, when it is disposed (death, migration or teardown), in its final state. A key added and removed during its life isn't seen. Agents still alive when the JVM exits aren't counted. A migrated agent is counted once per species it belonged to.
+- Objects of classes have no disposal: they are tracked with weak references and observed when the report is printed. Objects already garbage-collected aren't observed; the created count gives the denominator.
+- The report counts instances that hold a key, not reads or writes. Writes made through attribute maps go through the same storage and are therefore included.
+- The statistics are global to the JVM: experiments running at the same time are mixed, and the first one closed prints the report. Only the first 64 distinct overflow keys of a species are tracked; instances holding other keys are counted separately. Agents that use an older layout are left out of the slot counts.
+
+The diagnostics keep no instances or values, only names and counters per species, and they don't change how attributes are stored. The hooks are a static flag check when an agent is disposed and when an object is created.
+
+## What survives a restart
+
+Generated executables are reusable within their resolved model, not across JVMs. Their class data contains live statements, variable descriptors and method handles from the active bundles. Copying their `.class` bytes into a cache or JAR would not restore these bindings. There is no on-disk executable cache or standalone ahead-of-time model export.
+
+The headless launcher JAR is a separate distribution option: see `gama.headless/LAUNCHER.md`.

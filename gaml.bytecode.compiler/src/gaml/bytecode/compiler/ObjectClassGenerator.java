@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * ObjectClassGenerator.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform
+ * ObjectClassGenerator.java, in gaml.bytecode.compiler, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.core.object;
+package gaml.bytecode.compiler;
 
 import static java.lang.constant.ConstantDescs.CD_Object;
 import static java.lang.constant.ConstantDescs.CD_boolean;
@@ -32,11 +32,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
-import gama.api.compilation.bytecode.BytecodeRuntime;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.kernel.object.AttributeLayout;
 import gama.api.kernel.object.IClass;
 import gama.api.runtime.scope.IScope;
+import gama.core.object.GamlObject;
 import gama.dev.DEBUG;
 
 /**
@@ -57,7 +57,7 @@ public final class ObjectClassGenerator {
 
 	private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 	private static final AtomicLong CLASS_COUNTER = new AtomicLong();
-	private static final String PKG_INTERNAL = "gama/core/object/";
+	private static final String PKG_INTERNAL = "gaml/bytecode/compiler/";
 
 	private static final ClassDesc CD_GAML_OBJECT = ClassDesc.of(GamlObject.class.getName());
 	private static final ClassDesc CD_ICLASS = ClassDesc.of(IClass.class.getName());
@@ -79,8 +79,6 @@ public final class ObjectClassGenerator {
 	private static final MethodTypeDesc MTD_SLOT_INT = MethodTypeDesc.of(CD_int);
 	private static final MethodTypeDesc MTD_SLOT_BYTE = MethodTypeDesc.of(CD_byte);
 	private static final MethodTypeDesc MTD_AIOOBE_INIT = MethodTypeDesc.of(CD_void, CD_int);
-
-	private static final Object NO_FACTORY = new Object();
 
 	private ObjectClassGenerator() {}
 
@@ -113,13 +111,15 @@ public final class ObjectClassGenerator {
 	/** Returns the lazily generated {@link Factory} for {@code cls}, or {@code null} when not eligible. */
 	public static Factory getFactory(final IClass cls) {
 		if (cls == null || !BytecodeRuntime.isEnabled(cls)) return null;
-		final Object cached = cls.getGeneratedFactory();
-		if (cached != null) return cached == NO_FACTORY ? null : (Factory) cached;
+		final AcceleratorState state = AcceleratorState.of(cls);
+		if (state == null) return null;
+		final Object cached = state.factory;
+		if (cached != null) return cached == AcceleratorState.DECLINED ? null : (Factory) cached;
 		synchronized (cls) {
-			final Object again = cls.getGeneratedFactory();
-			if (again != null) return again == NO_FACTORY ? null : (Factory) again;
+			final Object again = state.factory;
+			if (again != null) return again == AcceleratorState.DECLINED ? null : (Factory) again;
 			final Factory built = generateForLayout(cls.getAttributeLayout());
-			cls.setGeneratedFactory(built == null ? NO_FACTORY : built);
+			state.factory = built == null ? AcceleratorState.DECLINED : built;
 			return built;
 		}
 	}

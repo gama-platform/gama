@@ -22,7 +22,6 @@ import gama.annotations.usage;
 import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
 import gama.annotations.support.ISymbolKind;
-import gama.api.GAMA;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.statements.AbstractStatementSequence;
@@ -88,10 +87,8 @@ public class AspectStatement extends AbstractStatementSequence implements IState
 
 	private boolean drawsOnly;
 
+	/** Returns true when this aspect only contains {@code draw} statements, which the graphics scope executes. */
 	public boolean isDrawsOnly() { return drawsOnly; }
-
-	@Override
-	public boolean isSpeciesBodyCandidate() { return getClass() == AspectStatement.class; }
 
 	@Override
 	public void setChildren(final Iterable<? extends ISymbol> children) {
@@ -154,7 +151,7 @@ public class AspectStatement extends AbstractStatementSequence implements IState
 		IGraphicsScope scope = (IGraphicsScope) sc;
 		final IGraphics g = scope.getGraphics();
 		if (drawsOnly) {
-			final var body = !GAMA.isBenchmarking() && !scope.isTracing() ? speciesBody(scope) : null;
+			final var body = speciesBody(scope);
 			if (body != null) {
 				body.code().execute(scope, scope.getCurrentObjectOrAgent());
 			} else {

@@ -13,12 +13,11 @@ package gaml.compiler.expressions;
 import java.util.Set;
 
 import gama.api.GAMA;
-import gama.api.compilation.bytecode.CompiledExpression;
-import gama.api.compilation.bytecode.GamlBytecodeCompiler;
+import gama.api.compilation.acceleration.CompiledDelegate;
+import gama.api.compilation.acceleration.ICompiledExpression;
+import gama.api.compilation.acceleration.IExecutionAccelerator;
 import gama.api.gaml.GAML;
 import gama.api.gaml.expressions.IExpression;
-import gama.api.gaml.expressions.IOperator;
-import gama.api.gaml.expressions.IVarExpression;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.object.IClass;
@@ -294,18 +293,19 @@ public abstract class AbstractExpression implements IExpression {
 	 *            the execution scope providing context
 	 * @return the computed value
 	 */
-	private static final CompiledExpression NO_COMPILED_EXPR = (s, o) -> null;
-
-	/** Lazily or eagerly compiled Stage 6A bytecode evaluator for compound expressions. */
-	private volatile CompiledExpression compiledExpr;
+	/**
+	 * Compiled form installed by {@link #precompile(IClass, IClass)}, then used by {@link #value(IScope)} whoever
+	 * evaluates this expression. Allocated only for expressions the accelerator precompiles.
+	 */
+	private volatile CompiledDelegate<ICompiledExpression> compiledExpr;
 
 	@Override
 	public final Object value(final IScope scope) {
 		// Keep value() below HotSpot's inline threshold when benchmarking is inactive.
 		if (!GAMA.isBenchmarking()) {
-			final CompiledExpression ce = compiledExpr;
-			if (ce != null && ce != NO_COMPILED_EXPR && scope != null)
-				return ce.eval(scope, scope.getCurrentObjectOrAgent());
+			final CompiledDelegate<ICompiledExpression> c = compiledExpr;
+			final ICompiledExpression ce = c == null ? null : c.compiled();
+			if (ce != null && scope != null) return ce.eval(scope, scope.getCurrentObjectOrAgent());
 			return _value(scope);
 		}
 		return valueBenchmarked(scope);
@@ -319,14 +319,9 @@ public abstract class AbstractExpression implements IExpression {
 	@Override
 	public void precompile(final IClass ownerClass, final IClass modelSpecies) {
 		if (compiledExpr != null) return;
-		// Only compile compound expressions (operators, dot-chains, list/map literals, action calls);
-		// leaf constants and single variable reads are already direct single-call lookups.
-		final boolean isCompound = this instanceof IOperator || this instanceof IExpression.ActionCall
-				|| this instanceof IExpression.List || this instanceof IExpression.Map
-				|| (this instanceof IVarExpression ve && GamlBytecodeCompiler.isDotVarAccess(ve));
-		if (!isCompound) return;
-		final CompiledExpression built = GamlBytecodeCompiler.compileExpression(this, ownerClass, modelSpecies);
-		compiledExpr = built == null ? NO_COMPILED_EXPR : built;
+		final CompiledDelegate<ICompiledExpression> c = new CompiledDelegate<>();
+		c.getForOwner(ownerClass, modelSpecies, this, IExecutionAccelerator::compileExpression);
+		compiledExpr = c;
 	}
 
 	@Override

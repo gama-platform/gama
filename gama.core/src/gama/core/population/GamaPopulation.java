@@ -273,7 +273,8 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 		final int number = geometries.length(scope);
 		if (number == 0) return GamaListFactory.getEmptyList();
 		final IList<T> list = GamaListFactory.create(getGamlType().getContentType(), number);
-		final IAgentConstructor constr = gama.core.agent.SpeciesClassGenerator.getConstructor(this, scope);
+		final IAgentConstructor constr =
+				gama.api.compilation.acceleration.ExecutionAcceleration.constructorFor(this, scope);
 		for (final IShape geom : geometries.iterable(scope)) {
 			// WARNING Should be redefined somehow
 			final T a = (T) constr.createOneAgent(this, currentAgentIndex++);
@@ -325,7 +326,8 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 			final boolean toBeScheduled, final IStatement sequence) throws GamaRuntimeException {
 		if (number == 0) return GamaListFactory.getEmptyList();
 		final IList<T> list = GamaListFactory.create(getGamlType().getContentType(), number);
-		final IAgentConstructor constr = gama.core.agent.SpeciesClassGenerator.getConstructor(this, scope);
+		final IAgentConstructor constr =
+				gama.api.compilation.acceleration.ExecutionAcceleration.constructorFor(this, scope);
 		final boolean hasInitialValues = initialValues != null && !initialValues.isEmpty();
 		for (int i = 0; i < number; i++) {
 			final T a = (T) constr.createOneAgent(this, currentAgentIndex++);

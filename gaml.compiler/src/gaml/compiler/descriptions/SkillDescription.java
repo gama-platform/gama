@@ -79,6 +79,7 @@ public class SkillDescription extends TypeDescription implements ISkillDescripti
 	 *
 	 * @return the skill
 	 */
+	@Override
 	public ISkill createInstance() {
 		ISkill instance1 = null;
 		try {

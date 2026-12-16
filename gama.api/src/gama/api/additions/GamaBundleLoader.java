@@ -37,6 +37,7 @@ import org.eclipse.core.runtime.IExtensionRegistry;
 import org.eclipse.core.runtime.InvalidRegistryObjectException;
 import org.eclipse.core.runtime.Platform;
 import org.osgi.framework.Bundle;
+import org.osgi.framework.BundleException;
 import org.osgi.framework.wiring.BundleRevision;
 import org.osgi.framework.wiring.BundleWire;
 import org.osgi.framework.wiring.BundleWiring;
@@ -241,6 +242,14 @@ public class GamaBundleLoader {
 
 	/** The server command extension. Allows plug-ins to register new gama-server (WebSocket) commands. */
 	public static final String SERVER_COMMAND_EXTENSION = "gama.server_command";
+
+	/**
+	 * The optional bundle of the GAML bytecode compiler. When present, it is started after all language additions and
+	 * its activator registers the accelerator (see
+	 * {@link gama.api.compilation.acceleration.ExecutionAcceleration#register}). When absent, GAMA interprets every
+	 * model.
+	 */
+	public static final String ACCELERATOR_PLUGIN = "gaml.bytecode.compiler";
 
 	/** The folder, at the root of each plugin, that contains all the models contributed by this plugin. */
 	public static final String REGULAR_MODELS_LAYOUT = "models";
@@ -468,6 +477,9 @@ public class GamaBundleLoader {
 				} catch (RuntimeException e) {
 					ERROR("Error in loading extensions to 'server_command'. ", e);
 				}
+				// Started after all language additions: compiled code links against their operators and skills.
+				// Until then, and without the bundle, models are interpreted.
+				startAccelerator();
 				try {
 					LoadingStatus.report("Gathering built-in models...");
 					TIMER_WITH_EXCEPTIONS(BANNER_CATEGORY.GAML, "Gathering built-in models", "completed in",
@@ -552,6 +564,23 @@ public class GamaBundleLoader {
 				// give the platform a chance to execute even in case of errors (to save files, to
 				// remove offending plugins, etc.)
 			}
+		}
+	}
+
+	/**
+	 * Starts the optional {@link #ACCELERATOR_PLUGIN} bundle, whose activator registers its preferences and, unless
+	 * disabled by {@code -Dgama.bytecode=false}, its accelerator. The bundle is lazy, so nothing else activates it
+	 * earlier. Its absence is a normal configuration and is not reported.
+	 */
+	private static void startAccelerator() {
+		final Bundle bundle = Platform.getBundle(ACCELERATOR_PLUGIN);
+		if (bundle == null) return;
+		try {
+			LoadingStatus.report("Starting the GAML bytecode compiler...");
+			// Transient and eager: activate now regardless of the lazy policy, without persisting the started state.
+			bundle.start(Bundle.START_TRANSIENT);
+		} catch (final BundleException | RuntimeException | LinkageError e) {
+			ERROR("Error in starting " + ACCELERATOR_PLUGIN + "; models will be interpreted. ", e);
 		}
 	}
 

@@ -423,16 +423,6 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 		isGraph = t.isTranslatableInto(Types.GRAPH);
 	}
 
-	/**
-	 * Returns true when this container statement's sub-expressions ({@code to:}, {@code at:}, {@code item:}) can be
-	 * evaluated directly in Stage 5 compiled bytecode without escaping caller locals.
-	 */
-	public boolean isBytecodeCompilable() {
-		return !isGraph && list != null && !(index instanceof IVarExpression.SpeciesAttribute)
-				&& !(list instanceof IVarExpression ve
-						&& gama.api.compilation.bytecode.GamlBytecodeCompiler.isDotVarAccess(ve));
-	}
-
 	/** Returns the target container expression ({@code to:}/{@code from:}/{@code in:}). */
 	public IExpression getContainerExpr() { return list; }
 
@@ -443,8 +433,8 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 	public IExpression getItemExpr() { return item; }
 
 	/**
-	 * Executes this container statement using already-evaluated container, position, and item values so compiled
-	 * bytecode keeps caller locals in JVM registers while preserving exact {@code add}/{@code put}/{@code remove}
+	 * Executes this container statement using already-evaluated container, position, and item values, so compiled
+	 * code can evaluate them itself while preserving exact {@code add}/{@code put}/{@code remove}
 	 * semantics (including float-matrix coercion, {@code all:}, range replacement, and Issue #1048 agent-var writeback).
 	 */
 	public Object applyEvaluated(final IScope scope, final Object contObj, final Object position, Object object)

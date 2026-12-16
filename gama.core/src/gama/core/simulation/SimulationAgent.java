@@ -32,7 +32,8 @@ import gama.annotations.vars;
 import gama.annotations.constants.IKeyword;
 import gama.annotations.support.ITypeProvider;
 import gama.api.GAMA;
-import gama.api.compilation.bytecode.CompiledWorldStep;
+import gama.api.compilation.acceleration.ICompiledWorldStep;
+import gama.api.compilation.acceleration.ExecutionAcceleration;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.compilation.descriptions.IExperimentDescription;
 import gama.api.compilation.descriptions.ISpeciesDescription;
@@ -49,7 +50,7 @@ import gama.api.kernel.serialization.ISerialisedPopulation;
 import gama.api.kernel.simulation.IClock;
 import gama.api.kernel.simulation.IExperimentAgent;
 import gama.api.kernel.simulation.ISimulationAgent;
-import gama.api.kernel.species.GamlModelSpecies;
+import gama.api.kernel.species.IModelSpecies;
 import gama.api.kernel.species.ISpecies;
 import gama.api.kernel.topology.IProjectionFactory;
 import gama.api.runtime.GamaExecutorService;
@@ -438,11 +439,12 @@ public class SimulationAgent extends GamlAgent implements ISimulationAgent {
 
 	@Override
 	public Object _step_(final IScope scope) {
-		if (getClass() != SimulationAgent.class || scope != ownScope || GAMA.isBenchmarking() || scope.isTracing()
-				|| !(getSpecies() instanceof GamlModelSpecies model)
-				|| scope.getModel() != model || scope.getSimulation() != this)
+		if (getClass() != SimulationAgent.class || scope != ownScope || !(getSpecies() instanceof IModelSpecies model)
+				|| scope.getModel() != model || scope.getSimulation() != this
+				|| !ExecutionAcceleration.isActive(scope, model))
 			return super._step_(scope);
-		final CompiledWorldStep program = model.getCompiledWorldStep(getPopulation().getUpdatableVars());
+		final ICompiledWorldStep program =
+				ExecutionAcceleration.get().worldStep(model, getPopulation().getUpdatableVars());
 		if (program == null) return super._step_(scope);
 		// doStep still selects any user override. Only the built-in step (including an explicit super call)
 		// uses this program. Fetch populations after global behaviors, never before them.

@@ -289,7 +289,7 @@ public interface IStatement extends ISymbol, IExecutable {
 	}
 
 	/**
-	 * Read-only view of a {@code switch} statement enabling Stage 4C bytecode compilation without depending on
+	 * Read-only view of a {@code switch} statement enabling bytecode compilation without depending on
 	 * {@code gama.core}.
 	 */
 	public interface Switch extends IStatement {

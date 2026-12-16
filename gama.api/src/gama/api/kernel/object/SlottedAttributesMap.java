@@ -22,12 +22,15 @@ import java.util.Set;
 import gama.api.types.map.IMap;
 
 /**
- * Live {@link Map} view over an {@link IObject}'s typed attribute slots combined with its overflow map.
+ * Live {@link Map} view over an {@link IObject}'s typed attribute slots combined with its overflow map. See
+ * {@link AttributeLayout} for the storage model.
  *
  * <p>
  * Wrapped via {@link gama.api.types.map.GamaMapFactory#wrap} whenever callers request {@code getAttributes(...)},
- * keeping UI inspectors, serialization, JSON export, and direct map mutations consistent with typed slot storage
- * without eagerly allocating a backing hash map for ordinary agents.
+ * keeping UI inspectors, serialization, JSON export, migration and direct map mutations consistent with typed slot
+ * storage without eagerly allocating a backing hash map for ordinary agents. An initialized slot hides an overflow
+ * entry with the same name; {@code put} writes the slot (or the overflow map when the value does not fit the slot
+ * kind) and {@code remove} clears the slot's initialization bit.
  * </p>
  */
 public final class SlottedAttributesMap extends AbstractMap<String, Object> {

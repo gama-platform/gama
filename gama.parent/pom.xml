@@ -137,6 +137,7 @@
 		<module>../gama.server</module>
 		<module>../gama.workspace</module>
 		<module>../gaml.compiler</module>
+		<module>../gaml.bytecode.compiler</module>
 
 		<!--
 			GAML language extensions modules

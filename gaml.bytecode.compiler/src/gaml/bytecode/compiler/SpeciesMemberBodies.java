@@ -1,13 +1,14 @@
 /*******************************************************************************************************
  *
- * SpeciesMemberBodies.java, in gama.core, is part of the source code of the GAMA modeling and simulation platform.
+ * SpeciesMemberBodies.java, in gaml.bytecode.compiler, is part of the source code of the GAMA modeling and simulation platform
+ * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
  *
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.core.agent;
+package gaml.bytecode.compiler;
 
 import java.lang.classfile.ClassBuilder;
 import java.lang.invoke.MethodHandles;
@@ -16,21 +17,20 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-import gama.api.compilation.bytecode.BytecodeRuntime;
-import gama.api.compilation.bytecode.GamlBytecodeCompiler;
-import gama.api.compilation.bytecode.GamlBytecodeCompiler.CompiledSequenceResult;
-import gama.api.compilation.bytecode.GamlBytecodeCompiler.InlineSequence;
+import gama.api.compilation.acceleration.CompiledSequence;
 import gama.api.gaml.statements.AbstractStatementSequence;
 import gama.api.gaml.statements.IStatement;
 import gama.api.kernel.object.IClass;
 import gama.api.kernel.species.IModelSpecies;
 import gama.api.kernel.species.ISpecies;
 import gama.gaml.statements.AspectStatement;
+import gaml.bytecode.compiler.GamlBytecodeCompiler.InlineSequence;
 
 /** Generation-time plan for members reached through their normal statement dispatch. Never cached globally. */
 record SpeciesMemberBodies(ISpecies species, IModelSpecies model, List<AbstractStatementSequence> members) {
 
-	record BoundBody(IStatement[] commands, CompiledSequenceResult result) {}
+	/** Generated body valid only while the member's live command array is still {@code commands}. */
+	record BoundBody(IStatement[] commands, CompiledSequence result) {}
 
 	static SpeciesMemberBodies collect(final ISpecies species, final IClass runtimeModel) {
 		ISpecies ancestor = species;
@@ -44,7 +44,7 @@ record SpeciesMemberBodies(ISpecies species, IModelSpecies model, List<AbstractS
 			add(members, member);
 			// Commands are extracted by the panel and executed individually by the UI, not as panel children.
 			if (member instanceof IStatement.UserPanel panel && member instanceof AbstractStatementSequence sequence
-					&& sequence.isSpeciesBodyCandidate()) {
+					&& LoweringRules.isSpeciesBodyCandidate(sequence)) {
 				for (final IStatement command : panel.getUserCommands()) { add(members, command); }
 			}
 		}
@@ -52,7 +52,7 @@ record SpeciesMemberBodies(ISpecies species, IModelSpecies model, List<AbstractS
 	}
 
 	private static void add(final List<AbstractStatementSequence> members, final Object member) {
-		if (member instanceof AbstractStatementSequence seq && seq.isSpeciesBodyCandidate()
+		if (member instanceof AbstractStatementSequence seq && LoweringRules.isSpeciesBodyCandidate(seq)
 				&& seq.getCommands() != null && seq.getCommands().length != 0) { members.add(seq); }
 	}
 

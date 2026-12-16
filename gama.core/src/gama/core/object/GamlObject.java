@@ -16,6 +16,7 @@ import gama.annotations.constants.IKeyword;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.object.AttributeLayout;
+import gama.api.kernel.object.AttributeStorageDiagnostics;
 import gama.api.kernel.object.IClass;
 import gama.api.kernel.object.IObject;
 import gama.api.kernel.object.SlottedAttributesMap;
@@ -36,7 +37,12 @@ public class GamlObject implements IObject {
 	/** Overflow map for undeclared/dynamic attributes (allocated lazily). */
 	private IMap<String, Object> attributes;
 
-	/** Compile-time typed attribute slot layout and backing arrays. */
+	/**
+	 * Slotted attribute storage (see {@link AttributeLayout}). The layout is the one of the species or class at
+	 * creation time. Each array holds the values of one slot kind and is {@code null} when the layout has no slot of
+	 * that kind, or when a generated subclass stores the slots as Java fields instead. {@code initMask} holds the
+	 * initialization bits of the first 64 slots and {@code extraInitMask} those of the following ones.
+	 */
 	private final AttributeLayout attributeLayout;
 	private final int[] intSlots;
 	private final double[] doubleSlots;
@@ -94,6 +100,7 @@ public class GamlObject implements IObject {
 			this.objSlots = null;
 		}
 		this.extraInitMask = layout.totalCount() > 64 ? new long[(layout.totalCount() - 1) >>> 6] : null;
+		if (AttributeStorageDiagnostics.ENABLED) { AttributeStorageDiagnostics.objectCreated(this); }
 	}
 
 	/**
@@ -149,6 +156,7 @@ public class GamlObject implements IObject {
 		return serializeToGaml(true);
 	}
 
+	/** Sets the initialization bit of a slot; used by the slot setters and by generated subclasses. */
 	protected final void markSlotInitialized(final int bitIndex) {
 		if (bitIndex < 64) {
 			final long bit = 1L << bitIndex;
@@ -160,6 +168,7 @@ public class GamlObject implements IObject {
 		}
 	}
 
+	/** Clears the initialization bit of a slot without touching its value. */
 	protected final void clearSlotBit(final int bitIndex) {
 		if (bitIndex < 64) {
 			initMask &= ~(1L << bitIndex);

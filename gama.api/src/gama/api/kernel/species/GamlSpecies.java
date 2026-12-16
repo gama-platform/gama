@@ -14,6 +14,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.google.common.base.Objects;
 
@@ -52,9 +53,7 @@ import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IGraphAgent;
 import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.object.IClass;
-import gama.api.compilation.bytecode.BytecodeRuntime;
-import gama.api.compilation.bytecode.CompiledExpression;
-import gama.api.compilation.bytecode.GamlBytecodeCompiler;
+import gama.api.compilation.acceleration.CompiledDelegate;
 import gama.api.kernel.skill.IArchitecture;
 import gama.api.kernel.skill.ISkill;
 import gama.api.kernel.species.GamlSpecies.SpeciesValidator;
@@ -454,36 +453,6 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	/** Expression defining how often this species should be scheduled (in cycles). */
 	private final IExpression frequency;
 
-	private record SchedulingProgram(IClass host, IClass model, IExpression parallelFacet,
-			CompiledExpression schedule, CompiledExpression frequency, CompiledExpression parallel) {}
-
-	private volatile SchedulingProgram schedulingProgram;
-
-	@Override
-	public Object evaluateSchedulingFacet(final IScope scope, final IExpression facet) {
-		final IClass host = getMacroSpecies();
-		final IClass model = scope.getModel();
-		if (host == null || model == null || facet.isConst() || !BytecodeRuntime.isEnabled(this, model)
-				|| host.isBytecodeCompilationDisabled() || GAMA.isBenchmarking() || scope.isTracing()
-				|| scope.getSimulation() == null || scope.getSimulation().getSpecies() != model) return facet.value(scope);
-		final var self = scope.getCurrentObjectOrAgent();
-		if (self == null || self.getSpecies() != host) return facet.value(scope);
-		final IExpression parallel = concurrency;
-		SchedulingProgram program = schedulingProgram;
-		if (program == null || program.host() != host || program.model() != model
-				|| program.parallelFacet() != parallel) {
-			// Publish only complete, immutable bindings. Concurrent first evaluations can compile independently.
-			program = new SchedulingProgram(host, model, parallel,
-					GamlBytecodeCompiler.compileExpression(schedule, host, model),
-					GamlBytecodeCompiler.compileExpression(frequency, host, model),
-					GamlBytecodeCompiler.compileExpression(parallel, host, model));
-			schedulingProgram = program;
-		}
-		final CompiledExpression code = facet == schedule ? program.schedule()
-				: facet == frequency ? program.frequency() : facet == program.parallelFacet() ? program.parallel() : null;
-		return code == null ? facet.value(scope) : code.eval(scope, self);
-	}
-
 	/** Indicates whether this species represents a grid (spatial lattice of agents). */
 	protected final boolean isGrid;
 
@@ -517,15 +486,18 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	/** The control architecture that governs how agents of this species execute their behaviors. */
 	final IArchitecture control;
 
+	/**
+	 * The skill instances owned by this species, created on first lookup from the skill descriptions of the species
+	 * and its parents. Like {@link #control}, they are never shared with another species, so per-species state in a
+	 * skill does not leak between species or models. Cleared on {@link #dispose()}.
+	 */
+	private final Map<ISkillDescription, ISkill> skillInstances = new ConcurrentHashMap<>();
+
 	/** Lazily computed typed attribute slot layout shared by all instances of this species. */
 	private volatile gama.api.kernel.object.AttributeLayout attributeLayout;
 
-	/** Lazily generated Stage 3 agent subclass factory (cleared on dispose for automatic hidden-class GC). */
-	private volatile Object generatedFactory;
-
-	/** Lazily compiled Stage 4B fused species step executor (cleared on dispose for automatic hidden-class GC). */
-	private static final gama.api.compilation.bytecode.CompiledSpeciesStep NO_COMPILED_STEP = (s, a, c) -> false;
-	private volatile gama.api.compilation.bytecode.CompiledSpeciesStep compiledStep;
+	/** Compiled forms owned by the execution accelerator; cleared when behaviors are rebuilt or disposed. */
+	private final CompiledDelegate<Object> accelerationCache = new CompiledDelegate<>();
 
 	/**
 	 * Constructs a new GAML species from its description.
@@ -879,7 +851,7 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	 */
 	@Override
 	public void setChildren(final Iterable<? extends ISymbol> children) {
-		schedulingProgram = null;
+		accelerationCache.clear();
 		// First we verify the control architecture
 		if (control == null)
 			throw GamaRuntimeException.error("The control of species " + description.getName() + " cannot be computed",
@@ -921,10 +893,7 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	}
 
 	@Override
-	public Object getGeneratedFactory() { return generatedFactory; }
-
-	@Override
-	public void setGeneratedFactory(final Object factory) { this.generatedFactory = factory; }
+	public CompiledDelegate<Object> getAccelerationCache() { return accelerationCache; }
 
 	@Override
 	public boolean isBytecodeCompilationDisabled() {
@@ -932,60 +901,11 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	}
 
 	@Override
-	public gama.api.compilation.bytecode.CompiledSpeciesStep getOrCompileStep(final IScope scope) {
-		final IClass model = scope == null ? null : scope.getModel();
-		if (!gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(this, model)) return null;
-		if (generatedFactory instanceof gama.api.compilation.bytecode.CompiledSpeciesStep.Provider provider) {
-			final var step = provider.getCompiledStep(scope, model);
-			if (step != null) return step;
-		}
-		gama.api.compilation.bytecode.CompiledSpeciesStep cs = compiledStep;
-		if (cs != null) return cs == NO_COMPILED_STEP ? null : cs;
-		if (this instanceof IModelSpecies || this instanceof IExperimentSpecies || hasMicroSpecies()) {
-			compiledStep = NO_COMPILED_STEP;
-			return null;
-		}
-		final IPopulation<? extends IAgent> pop = scope == null ? null : getPopulation(scope);
-		if (pop == null) return null;
-		synchronized (this) {
-			cs = compiledStep;
-			if (cs != null) return cs == NO_COMPILED_STEP ? null : cs;
-			if (pop.isStepOverriden()) {
-				compiledStep = NO_COMPILED_STEP;
-				return null;
-			}
-			final IStatement.WithArgs stepAction = getAction(ISpecies.stepActionName);
-			if (stepAction == null || stepAction.getDescription() == null
-					|| !stepAction.getDescription().isBuiltIn()) {
-				compiledStep = NO_COMPILED_STEP;
-				return null;
-			}
-			final IStatement[] reflexes = control == null ? null : control.getPlainReflexes();
-			final gama.api.compilation.bytecode.CompiledSpeciesStep built;
-			if (reflexes != null) {
-				built = gama.api.compilation.bytecode.GamlBytecodeCompiler.compileSpeciesStep(this, model,
-						pop.getUpdatableVars(), reflexes);
-			} else {
-				final gama.api.kernel.skill.IArchitecture.FsmSpec fsmSpec =
-						control == null ? null : control.getFsmSpec();
-				built = fsmSpec == null ? null
-						: gama.api.compilation.bytecode.GamlBytecodeCompiler.compileFsmSpeciesStep(this, model,
-								pop.getUpdatableVars(), fsmSpec);
-			}
-			cs = built == null ? NO_COMPILED_STEP : built;
-			compiledStep = cs;
-			return cs == NO_COMPILED_STEP ? null : cs;
-		}
-	}
-
-	@Override
 	public void dispose() {
 		if (isBuiltIn()) return;
 		super.dispose();
 		attributeLayout = null;
-		generatedFactory = null;
-		compiledStep = null;
-		schedulingProgram = null;
+		accelerationCache.clear();
 		for (final IVariable v : variables.values()) { v.dispose(); }
 		variables.clear();
 		for (final IStatement.Aspect ac : aspects.values()) { ac.dispose(); }
@@ -998,6 +918,7 @@ public class GamlSpecies extends Symbol implements ISpecies {
 		parentSpecies = null;
 		// TODO dispose micro_species first???
 		microSpecies.clear();
+		skillInstances.clear();
 	}
 
 	// TODO review this
@@ -1118,8 +1039,9 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	 * Gets the skill instance for a given skill class.
 	 *
 	 * <p>
-	 * Skills provide additional capabilities to agents. This method retrieves the singleton instance of a skill that is
-	 * either the control architecture or declared in the species (or its parents). The search proceeds as follows:
+	 * Skills provide additional capabilities to agents. This method retrieves the instance of a skill that is either the
+	 * control architecture or declared in the species (or its parents). Each species owns its instances, including
+	 * those of inherited skills: see {@link #skillInstances}. The search proceeds as follows:
 	 * </p>
 	 * <ol>
 	 * <li>Check if the control architecture is an instance of the requested skill class</li>
@@ -1149,10 +1071,22 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	 */
 	private ISkill getSkillInstanceFor(final ISpeciesDescription sd, final Class skillClass) {
 		for (final ISkillDescription sk : sd.getSkills()) {
-			if (skillClass.isAssignableFrom(sk.getJavaBase())) return sk.getInstance();
+			if (skillClass.isAssignableFrom(sk.getJavaBase())) return skillInstanceOf(sk);
 		}
 		if (sd.getParent() != null && sd.getParent() != sd) return getSkillInstanceFor(sd.getParent(), skillClass);
 		return null;
+	}
+
+	/**
+	 * Returns the instance of the skill owned by this species, creating it if needed. The control architecture is
+	 * matched first by {@link #getSkillInstanceFor(Class)}, so it is never instantiated twice here.
+	 *
+	 * @param sk
+	 *            the skill description
+	 * @return the instance, or null if the skill cannot be instantiated
+	 */
+	private ISkill skillInstanceOf(final ISkillDescription sk) {
+		return skillInstances.computeIfAbsent(sk, ISkillDescription::createInstance);
 	}
 
 	@Override

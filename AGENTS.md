@@ -14,6 +14,9 @@ guidance on runtime errors and warnings.
   existing non-UI checks where appropriate; leave UI testing to the user.
 - Write code, identifiers, comments and documentation in English. Reply in the
   user's language.
+- Top-level interfaces generally begin with `I`. Subinterfaces (interfaces
+  declared inside another interface) do not use the `I` prefix; follow the
+  existing parent-interface style.
 - When changing behavior, add or update a short comment near the change if the
   reason is not evident from the code. Explain the constraint, edge case, or
   compatibility rule the change addresses, not what the code already says.
@@ -25,7 +28,10 @@ guidance on runtime errors and warnings.
 - `gama.api` contains shared contracts and runtime services; `gama.core`
   implements the simulation engine and built-in GAML constructs.
 - `gaml.grammar` contains the Xtext grammar and generator; `gaml.compiler`
-  implements the compiler; `gama.ui.editor` provides editor features.
+  implements the compiler; `gama.ui.editor` provides editor features. The
+  optional `gaml.bytecode.compiler` compiles
+  GAML to JVM bytecode through the `gama.api.compilation.acceleration` SPI;
+  GAMA must keep working by interpretation without it.
 - `gama.ui.*` contains the RCP UI and display renderers; `gama.workspace`
   manages workspace models and projects.
 - `gama.extension.*` contains optional extensions, `gama.library` contains

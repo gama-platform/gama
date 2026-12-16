@@ -119,6 +119,10 @@
          version="0.0.0"/>
 
    <plugin
+         id="gaml.bytecode.compiler"
+         version="0.0.0"/>
+
+   <plugin
          id="gama.annotations"
          version="0.0.0"/>
 

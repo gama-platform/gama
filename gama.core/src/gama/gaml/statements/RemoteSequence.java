@@ -53,7 +53,7 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 			return;
 		final int len = agents.length;
 		// Hoist compilation and benchmarking/tracing checks outside the per-agent loop.
-		gama.api.compilation.bytecode.CompiledStatement cs = null;
+		gama.api.compilation.acceleration.ICompiledStatement cs = null;
 		if (!gama.api.GAMA.isBenchmarking() && !scope.isTracing()) {
 			IAgent firstLiving = null;
 			for (int i = 0; i < len; i++) {
@@ -66,7 +66,7 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 			cs = getOrCompileForOwner(firstLiving.getSpecies(), scope.getModel());
 		}
 
-		// Stage 3 fast path: compiled sequence needs neither an ExecutionContext frame nor 'myself', so skip
+		// Fast path: compiled sequence needs neither an ExecutionContext frame nor 'myself', so skip
 		// scope.push(this), per-agent resetLoopContext, and per-agent setCurrentSymbol churn entirely.
 		if (cs != null && !isCompiledNeedsFrame() && !isCompiledUsesMyself() && !isCreate) {
 			scope.setCurrentSymbol(this);
@@ -168,7 +168,7 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 		final Invocation invocation = scope.takeInvocation(this);
 		scope.addVarWithValue(IKeyword.MYSELF, invocation == null ? null : invocation.myself());
 		if (!gama.api.GAMA.isBenchmarking() && !scope.isTracing()) {
-			final gama.api.compilation.bytecode.CompiledStatement cs = getOrCompile(scope);
+			final gama.api.compilation.acceleration.ICompiledStatement cs = getOrCompile(scope);
 			if (cs != null) {
 				final Object res = cs.execute(scope, scope.getCurrentObjectOrAgent());
 				scope.getAndClearContinueStatus();

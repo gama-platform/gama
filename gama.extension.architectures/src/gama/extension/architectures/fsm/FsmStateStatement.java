@@ -445,7 +445,7 @@ public class FsmStateStatement extends AbstractStatementSequence {
 		if (exitActions != null) { scope.execute(exitActions); }
 	}
 
-	/** Builds a Stage 6B read-only specification of this FSM state for fused whole-species bytecode stepping. */
+	/** Builds a read-only specification of this FSM state for compiled whole-species stepping. */
 	public gama.api.kernel.skill.IArchitecture.FsmStateSpec toFsmStateSpec() {
 		final IStatement[] transArr = new IStatement[transitionsSize];
 		final String[] targets = new String[transitionsSize];

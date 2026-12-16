@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * CompiledAction.java, in gama.api, is part of the source code of the GAMA modeling and simulation platform
+ * CompiledAction.java, in gaml.bytecode.compiler, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.compilation.bytecode;
+package gaml.bytecode.compiler;
 
 import java.lang.invoke.MethodHandle;
 
@@ -58,7 +58,7 @@ public final class CompiledAction {
 
 	public ActionStatement action() { return action; }
 
-	public boolean isCurrent() { return action.isCurrentDirectAction(this); }
+	public boolean isCurrent() { return action.getDirectCallCache().holds(this); }
 
 	public IClass ownerClass() { return ownerClass; }
 

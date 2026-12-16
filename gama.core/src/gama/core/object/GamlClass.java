@@ -98,8 +98,9 @@ public class GamlClass extends Symbol implements IClass {
 	/** Lazily computed typed attribute slot layout shared by all instances of this class. */
 	private volatile gama.api.kernel.object.AttributeLayout attributeLayout;
 
-	/** Lazily generated Stage 3 GamlObject subclass factory (cleared on dispose for hidden-class GC). */
-	private volatile Object generatedFactory;
+	/** Compiled forms owned by the execution accelerator, such as a generated instance class. */
+	private final gama.api.compilation.acceleration.CompiledDelegate<Object> accelerationCache =
+			new gama.api.compilation.acceleration.CompiledDelegate<>();
 
 	/**
 	 * The Class ClassValidator.
@@ -246,10 +247,9 @@ public class GamlClass extends Symbol implements IClass {
 	/**
 	 */
 	@Override
-	public Object getGeneratedFactory() { return generatedFactory; }
-
-	@Override
-	public void setGeneratedFactory(final Object factory) { this.generatedFactory = factory; }
+	public gama.api.compilation.acceleration.CompiledDelegate<Object> getAccelerationCache() {
+		return accelerationCache;
+	}
 
 	@Override
 	public boolean isBytecodeCompilationDisabled() {
@@ -260,7 +260,7 @@ public class GamlClass extends Symbol implements IClass {
 	public void dispose() {
 		if (getDescription().isBuiltIn()) return;
 		attributeLayout = null;
-		generatedFactory = null;
+		accelerationCache.clear();
 		// Dispose of resources if necessary
 		for (IVariable variable : variables.values()) { variable.dispose(); }
 		for (IStatement.Action action : actions.values()) { action.dispose(); }
@@ -351,8 +351,9 @@ public class GamlClass extends Symbol implements IClass {
 			if (getDescription().getJavaBase() != IObject.class)
 				throw GamaRuntimeException.error(
 						"No Java instance constructor for class " + getName(), scope);
-			final ObjectClassGenerator.Factory genFactory = ObjectClassGenerator.getFactory(this);
-			if (genFactory != null) return genFactory.create(scope, this, args);
+			final IObject generated =
+					gama.api.compilation.acceleration.ExecutionAcceleration.get().createObject(scope, this, args);
+			if (generated != null) return generated;
 			return new GamlObject(scope, this, args);
 		}
 		if (!(constructor instanceof IObjectConstructor objectConstructor))

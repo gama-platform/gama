@@ -680,7 +680,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	default java.time.temporal.ChronoUnit getCalendarChronoUnit() { return null; }
 
 	/**
-	 * Evaluates this expression through its original AST implementation, bypassing any cached Stage 6A bytecode
+	 * Evaluates this expression through its original AST implementation, bypassing any cached compiled
 	 * wrapper. Used by fallback paths inside compiled bytecode to prevent re-entrancy.
 	 */
 	default Object evaluateInterpreted(final IScope scope) {
@@ -688,9 +688,10 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	}
 
 	/**
-	 * Pre-compiles this compound expression into JVM bytecode for the given owner species/class and model context,
-	 * caching it so subsequent {@link #value(IScope)} calls from any statement, output, or iterator execute directly in
-	 * bytecode. No-op for constants and plain leaf expressions.
+	 * Asks the installed execution accelerator to compile this expression in place for the given owner species/class
+	 * and model, so that subsequent {@link #value(IScope)} calls run the compiled code. The accelerator decides which
+	 * expressions are worth compiling; the default implementation, and the runtime without an accelerator, do
+	 * nothing.
 	 */
 	default void precompile(final gama.api.kernel.object.IClass ownerClass,
 			final gama.api.kernel.object.IClass modelSpecies) {}

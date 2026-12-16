@@ -299,17 +299,14 @@ public interface IClass extends ISymbol, ITyped, IJsonable {
 	default AttributeLayout getAttributeLayout() { return AttributeLayout.EMPTY; }
 
 	/**
-	 * Returns the cached bytecode-generated instance factory for this species/class, if any.
+	 * Returns the cache in which the installed execution accelerator keeps the compiled forms of this class or species
+	 * (for example a generated instance class), or {@code null} when this class does not support acceleration.
 	 */
-	default Object getGeneratedFactory() { return null; }
+	default gama.api.compilation.acceleration.CompiledDelegate<Object> getAccelerationCache() { return null; }
 
 	/**
-	 * Stores the cached bytecode-generated instance factory for this species/class.
-	 */
-	default void setGeneratedFactory(final Object factory) {}
-
-	/**
-	 * Returns true when the owning model declared {@code @no_compilation} to disable JVM bytecode compilation.
+	 * Returns true when the owning model declared the {@code @no_compilation} pragma, which excludes its code from
+	 * execution acceleration.
 	 */
 	default boolean isBytecodeCompilationDisabled() { return false; }
 

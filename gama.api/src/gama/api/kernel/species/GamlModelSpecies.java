@@ -30,18 +30,13 @@ import gama.annotations.symbol;
 import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
 import gama.annotations.support.ISymbolKind;
-import gama.api.compilation.bytecode.BytecodeRuntime;
-import gama.api.compilation.bytecode.CompiledWorldStep;
-import gama.api.compilation.bytecode.GamlBytecodeCompiler;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.compilation.descriptions.IModelDescription;
 import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.symbols.ISymbol;
-import gama.api.gaml.symbols.IVariable;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.GamaMetaModel;
 import gama.api.kernel.object.IClass;
-import gama.api.kernel.skill.IArchitecture;
 import gama.api.types.map.GamaMapFactory;
 import gama.api.ui.IOutputManager;
 
@@ -200,59 +195,6 @@ public class GamlModelSpecies extends GamlSpecies implements IModelSpecies {
 	/** Cached map of all species in the model (includes all micro-species recursively). */
 	protected Map<String, ISpecies> allSpecies;
 
-	private record WorldProgram(IArchitecture architecture, IStatement[] reflexes, IVariable[] updates,
-			CompiledWorldStep step) {
-		boolean matches(final IArchitecture arch, final IStatement[] ordered, final IVariable[] vars) {
-			if (arch != architecture || ordered != reflexes || vars.length != updates.length) return false;
-			for (int i = 0; i < vars.length; i++) { if (vars[i] != updates[i]) return false; }
-			return true;
-		}
-	}
-
-	private volatile WorldProgram worldProgram;
-	private final Object compilationLock = new Object();
-	private volatile boolean precompiled;
-
-	/**
-	 * Hidden class data references the resolved statements and operators of this exact model, including imports.
-	 * Reuse them across simulations, never across recompilations, bundle reloads or JVMs. The bytecode switch is
-	 * a runtime gate; disabling it must not cache a skipped preparation as a successful one.
-	 */
-	public void prepareBytecode() {
-		if (precompiled || !BytecodeRuntime.isEnabled(this)) return;
-		synchronized (compilationLock) {
-			if (precompiled || !BytecodeRuntime.isEnabled(this)) return;
-			GamlBytecodeCompiler.precompileModel(this);
-			precompiled = BytecodeRuntime.isEnabled(this);
-		}
-	}
-
-	private void invalidateBytecode() {
-		synchronized (compilationLock) {
-			precompiled = false;
-			worldProgram = null;
-		}
-	}
-
-	/** ReflexArchitecture replaces its ordered array when behaviors change. Never reuse a previous dispatch order. */
-	public CompiledWorldStep getCompiledWorldStep(final IVariable[] updates) {
-		final IArchitecture architecture = getArchitecture();
-		if (architecture == null || updates == null || !BytecodeRuntime.isEnabled(this)) return null;
-		final IStatement[] reflexes = architecture.getPlainReflexes();
-		if (reflexes == null) return null;
-		WorldProgram cached = worldProgram;
-		if (cached != null && cached.matches(architecture, reflexes, updates)) return cached.step();
-		synchronized (compilationLock) {
-			cached = worldProgram;
-			if (cached == null || !cached.matches(architecture, reflexes, updates)) {
-				final IVariable[] ordered = updates.clone();
-				worldProgram = cached = new WorldProgram(architecture, reflexes, ordered,
-						GamlBytecodeCompiler.compileWorldStep(this, reflexes, ordered));
-			}
-			return cached.step();
-		}
-	}
-
 	/**
 	 * Constructs a new model species from its description.
 	 *
@@ -352,7 +294,6 @@ public class GamlModelSpecies extends GamlSpecies implements IModelSpecies {
 	@Override
 	public void dispose() {
 		if (isBuiltIn()) return;
-		invalidateBytecode();
 		super.dispose();
 		for (final IExperimentSpecies exp : experiments.values()) { exp.dispose(); }
 		experiments.clear();
@@ -466,7 +407,8 @@ public class GamlModelSpecies extends GamlSpecies implements IModelSpecies {
 	 */
 	@Override
 	public void setChildren(final Iterable<? extends ISymbol> children) {
-		invalidateBytecode();
+		// Compiled forms reference the previous statements of this model, including imports.
+		getAccelerationCache().clear();
 		allSpecies = null;
 		final List forExperiment = new ArrayList<>();
 		final List<IExperimentSpecies> theExperiments = new ArrayList<>();

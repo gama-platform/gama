@@ -32,6 +32,9 @@ import gama.api.GAMA;
 import gama.api.additions.IGamaHelper;
 import gama.api.annotations.validator;
 import gama.api.compilation.IVarAndActionSupport;
+import gama.api.compilation.acceleration.CompiledDelegate;
+import gama.api.compilation.acceleration.ICompiledExpression;
+import gama.api.compilation.acceleration.IExecutionAccelerator;
 import gama.api.kernel.object.IClass;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.compilation.descriptions.IDescriptionValidator;
@@ -597,11 +600,10 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	public static final byte DIRECT_HOST = 5;
 	private byte directBuiltinKind;
 
-	/** Lazily compiled bytecode evaluators for {@link #initExpression}, {@link #updateExpression}, and {@link #functionExpression}. */
-	private static final gama.api.compilation.bytecode.CompiledExpression NO_COMPILED_EXPR = (s, o) -> null;
-	private volatile gama.api.compilation.bytecode.CompiledExpression compiledInit;
-	private volatile gama.api.compilation.bytecode.CompiledExpression compiledUpdate;
-	private volatile gama.api.compilation.bytecode.CompiledExpression compiledFunction;
+	/** Compiled forms of {@link #initExpression}, {@link #updateExpression} and {@link #functionExpression}. */
+	private final CompiledDelegate<ICompiledExpression> compiledInit = new CompiledDelegate<>();
+	private final CompiledDelegate<ICompiledExpression> compiledUpdate = new CompiledDelegate<>();
+	private final CompiledDelegate<ICompiledExpression> compiledFunction = new CompiledDelegate<>();
 
 	/** Typed slot coordinates assigned by {@link gama.api.kernel.object.AttributeLayout}. */
 	private byte slotKind = gama.api.kernel.object.AttributeLayout.SLOT_NONE;
@@ -795,32 +797,17 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		slotIndex = -1;
 		slotBitIndex = -1;
 		directSlotWritable = false;
-		compiledInit = null;
-		compiledUpdate = null;
-		compiledFunction = null;
+		compiledInit.clear();
+		compiledUpdate.clear();
+		compiledFunction.clear();
 	}
 
-	/** Eagerly compiles {@code init:}, {@code update:}, and {@code function:} expressions when bytecode compilation is enabled. */
+	/** Compiles the {@code init:}, {@code update:} and {@code function:} expressions ahead of their first use. */
 	public void precompileExpressions(final gama.api.kernel.object.IClass owner,
 			final gama.api.kernel.object.IClass model) {
-		if (!gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(owner, model)) return;
-		if (initExpression != null && compiledInit == null) {
-			final gama.api.compilation.bytecode.CompiledExpression built =
-					gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(initExpression, owner, model);
-			compiledInit = built == null ? NO_COMPILED_EXPR : built;
-		}
-		if (updateExpression != null && compiledUpdate == null) {
-			final gama.api.compilation.bytecode.CompiledExpression built =
-					gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(updateExpression, owner,
-							model);
-			compiledUpdate = built == null ? NO_COMPILED_EXPR : built;
-		}
-		if (functionExpression != null && compiledFunction == null) {
-			final gama.api.compilation.bytecode.CompiledExpression built =
-					gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(functionExpression, owner,
-							model);
-			compiledFunction = built == null ? NO_COMPILED_EXPR : built;
-		}
+		compiledInit.getForOwner(owner, model, initExpression, IExecutionAccelerator::compileExpression);
+		compiledUpdate.getForOwner(owner, model, updateExpression, IExecutionAccelerator::compileExpression);
+		compiledFunction.getForOwner(owner, model, functionExpression, IExecutionAccelerator::compileExpression);
 	}
 
 	@Override
@@ -907,34 +894,22 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 				_setVal(gamaObject, scope, v);
 			} else if (initExpression != null) {
 				final Object initVal;
-				if (gamaObject != null && gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(
-						gamaObject.getSpecies(), scope.getModel()) && !GAMA.isBenchmarking() && !scope.isTracing()) {
-					gama.api.compilation.bytecode.CompiledExpression ci = compiledInit;
-					if (ci == null) {
-						final gama.api.compilation.bytecode.CompiledExpression built =
-								gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(initExpression,
-										gamaObject.getSpecies(), scope.getModel());
-						ci = built == null ? NO_COMPILED_EXPR : built;
-						compiledInit = ci;
-					}
-					if (ci != NO_COMPILED_EXPR) {
-						if (gamaObject == scope.getCurrentObjectOrAgent()) {
-							initVal = ci.eval(scope, gamaObject);
-						} else if (gamaObject instanceof IAgent ag && ag.dead()) {
-							initVal = null;
-						} else {
-							final boolean pushed = scope.push(gamaObject);
-							try {
-								initVal = ci.eval(scope, gamaObject);
-							} finally {
-								if (pushed) { scope.pop(gamaObject); }
-							}
-						}
-					} else {
-						initVal = scope.evaluateValue(initExpression, gamaObject);
-					}
-				} else {
+				final ICompiledExpression ci = gamaObject == null ? null
+						: compiledInit.get(scope, gamaObject.getSpecies(), initExpression,
+								IExecutionAccelerator::compileExpression);
+				if (ci == null) {
 					initVal = scope.evaluateValue(initExpression, gamaObject);
+				} else if (gamaObject == scope.getCurrentObjectOrAgent()) {
+					initVal = ci.eval(scope, gamaObject);
+				} else if (gamaObject instanceof IAgent ag && ag.dead()) {
+					initVal = null;
+				} else {
+					final boolean pushed = scope.push(gamaObject);
+					try {
+						initVal = ci.eval(scope, gamaObject);
+					} finally {
+						if (pushed) { scope.pop(gamaObject); }
+					}
 				}
 				_setVal(gamaObject, scope, initVal);
 			} else if (initer != null) {
@@ -1211,25 +1186,17 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 			return getter.run(scope, object instanceof IAgent agent ? agent : scope.getAgent(),
 					gSkill == null ? object : gSkill);
 		if (functionExpression != null) {
-			if (object != null && gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(object.getSpecies(),
-					scope.getModel()) && !GAMA.isBenchmarking() && !scope.isTracing()) {
-				gama.api.compilation.bytecode.CompiledExpression cf = compiledFunction;
-				if (cf == null) {
-					final gama.api.compilation.bytecode.CompiledExpression built =
-							gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(functionExpression,
-									object.getSpecies(), scope.getModel());
-					cf = built == null ? NO_COMPILED_EXPR : built;
-					compiledFunction = cf;
-				}
-				if (cf != NO_COMPILED_EXPR) {
-					if (object == scope.getCurrentObjectOrAgent()) return cf.eval(scope, object);
-					if (object instanceof IAgent a && a.dead()) return null;
-					final boolean pushed = scope.push(object);
-					try {
-						return cf.eval(scope, object);
-					} finally {
-						if (pushed) { scope.pop(object); }
-					}
+			final ICompiledExpression cf = object == null ? null
+					: compiledFunction.get(scope, object.getSpecies(), functionExpression,
+							IExecutionAccelerator::compileExpression);
+			if (cf != null) {
+				if (object == scope.getCurrentObjectOrAgent()) return cf.eval(scope, object);
+				if (object instanceof IAgent a && a.dead()) return null;
+				final boolean pushed = scope.push(object);
+				try {
+					return cf.eval(scope, object);
+				} finally {
+					if (pushed) { scope.pop(object); }
 				}
 			}
 			return scope.evaluateValue(functionExpression, object);
@@ -1257,19 +1224,9 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	@Override
 	public Object getUpdatedValue(final IScope scope) {
 		final IObject self = scope.getCurrentObjectOrAgent();
-		if (gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(self == null ? null : self.getSpecies(),
-				scope.getModel()) && !GAMA.isBenchmarking() && !scope.isTracing()) {
-			gama.api.compilation.bytecode.CompiledExpression ce = compiledUpdate;
-			if (ce == null) {
-				final gama.api.compilation.bytecode.CompiledExpression built =
-						gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(updateExpression,
-								self == null ? null : self.getSpecies(), scope.getModel());
-				ce = built == null ? NO_COMPILED_EXPR : built;
-				compiledUpdate = ce;
-			}
-			if (ce != NO_COMPILED_EXPR) return ce.eval(scope, self);
-		}
-		return updateExpression.value(scope);
+		final ICompiledExpression ce = compiledUpdate.get(scope, self == null ? null : self.getSpecies(),
+				updateExpression, IExecutionAccelerator::compileExpression);
+		return ce == null ? updateExpression.value(scope) : ce.eval(scope, self);
 	}
 
 	@Override

@@ -22,6 +22,8 @@ import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.concurrent.TimeUnit;
 
 import gama.api.GAMA;
+import gama.api.compilation.acceleration.ICompiledSpeciesStep;
+import gama.api.compilation.acceleration.ExecutionAcceleration;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.types.IType;
@@ -261,7 +263,7 @@ public abstract class GamaExecutorService {
 		if (threads <= 1) return 0;
 		final int type = concurrency.getGamlType().id();
 		if (type != IType.BOOL && type != IType.INT) return 0;
-		final Object value = species == null ? concurrency.value(scope) : species.evaluateSchedulingFacet(scope, concurrency);
+		final Object value = ExecutionAcceleration.evaluateSchedulingFacet(scope, species, concurrency);
 		if (type == IType.INT) return value instanceof Integer i ? Math.abs(i) : 0;
 		return Boolean.TRUE.equals(value) ? Math.max(MIN_ADAPTIVE_THRESHOLD, size / (threads * 4)) : 0;
 	}
@@ -295,7 +297,8 @@ public abstract class GamaExecutorService {
 			throws GamaRuntimeException {
 		final IExpression schedule = species.getSchedule();
 		final IList<? extends IAgent> agents =
-				schedule == null ? pop : GamaListFactory.castToList(scope, species.evaluateSchedulingFacet(scope, schedule));
+				schedule == null ? pop
+						: GamaListFactory.castToList(scope, ExecutionAcceleration.evaluateSchedulingFacet(scope, species, schedule));
 		if (agents == null || agents.isEmpty()) return Boolean.TRUE;
 		final IAgent[] array = agents.toArray(new IAgent[0]);
 		final int threshold = resolveThreshold(scope, species.getConcurrency(), array.length, species);
@@ -316,7 +319,8 @@ public abstract class GamaExecutorService {
 			scheduledAgents = array;
 			count = length;
 		} else {
-			final List<IAgent> agents = GamaListFactory.castToList(scope, species.evaluateSchedulingFacet(scope, schedule));
+			final List<IAgent> agents =
+					GamaListFactory.castToList(scope, ExecutionAcceleration.evaluateSchedulingFacet(scope, species, schedule));
 			if (agents == null || agents.isEmpty()) return true;
 			scheduledAgents = agents.toArray(new IAgent[0]);
 			count = scheduledAgents.length;
@@ -357,9 +361,8 @@ public abstract class GamaExecutorService {
 			if (count <= threshold) { concurrency = 0; }
 			switch (concurrency) {
 				case 0:
-					if (species != null && !GAMA.isBenchmarking() && !scope.isTracing()) {
-						final gama.api.compilation.bytecode.CompiledSpeciesStep compiledStep =
-								species.getOrCompileStep(scope);
+					if (species != null && ExecutionAcceleration.isActive(scope, species)) {
+						final ICompiledSpeciesStep compiledStep = ExecutionAcceleration.get().speciesStep(scope, species);
 						if (compiledStep != null) return compiledStep.stepBatch(scope, array, count);
 					}
 					for (int i = 0; i < count; i++) {

@@ -1,0 +1,14 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: GAML Bytecode Compiler (optional execution accelerator)
+Bundle-SymbolicName: gaml.bytecode.compiler;singleton:=true
+Bundle-Version: 0.0.0.qualifier
+Bundle-Vendor: UMMISCO
+Require-Bundle: gama.core,
+ gama.dependencies,
+ org.eclipse.osgi;bundle-version="[3.25.0,4.0.0)"
+Bundle-ActivationPolicy: lazy
+Bundle-Activator: gaml.bytecode.compiler.BytecodeCompilerActivator
+Export-Package: gaml.bytecode.compiler;x-internal:=true
+Bundle-RequiredExecutionEnvironment: JavaSE-25
+Automatic-Module-Name: gaml.bytecode.compiler

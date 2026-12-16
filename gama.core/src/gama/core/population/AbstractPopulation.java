@@ -32,6 +32,7 @@ import com.google.common.collect.Iterators;
 
 import gama.annotations.constants.IKeyword;
 import gama.api.GAMA;
+import gama.api.compilation.acceleration.ExecutionAcceleration;
 import gama.api.compilation.descriptions.IActionDescription;
 import gama.api.compilation.descriptions.ITypeDescription;
 import gama.api.compilation.descriptions.IVariableDescription;
@@ -466,7 +467,7 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 		if (!needsAutomaticStep()) return true;
 		final IExpression frequencyExp = species.getFrequency();
 		if (frequencyExp != null) {
-			final int frequency = Cast.asInt(scope, species.evaluateSchedulingFacet(scope, frequencyExp));
+			final int frequency = Cast.asInt(scope, ExecutionAcceleration.evaluateSchedulingFacet(scope, species, frequencyExp));
 			final int step = scope.getClock().getCycle();
 			if (frequency == 0 || step % frequency != 0) return true;
 		}

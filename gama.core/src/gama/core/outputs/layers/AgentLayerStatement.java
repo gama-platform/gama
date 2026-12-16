@@ -24,6 +24,9 @@ import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
 import gama.annotations.support.ISymbolKind;
 import gama.api.annotations.validator;
+import gama.api.compilation.acceleration.CompiledDelegate;
+import gama.api.compilation.acceleration.ICompiledExpression;
+import gama.api.compilation.acceleration.IExecutionAccelerator;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.compilation.descriptions.IDescriptionValidator;
 import gama.api.compilation.descriptions.IStatementDescription;
@@ -38,6 +41,7 @@ import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.symbols.ISymbol;
 import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
+import gama.api.kernel.object.IObject;
 import gama.api.runtime.IExecutable;
 import gama.api.runtime.scope.IScope;
 import gama.api.ui.IOutput;
@@ -197,9 +201,8 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 	/** The agents expr. */
 	private IExpression agentsExpr;
 
-	/** Lazily compiled bytecode evaluator for {@link #agentsExpr}. */
-	private static final gama.api.compilation.bytecode.CompiledExpression NO_COMPILED_AGENTS = (s, o) -> null;
-	private volatile gama.api.compilation.bytecode.CompiledExpression compiledAgentsExpr;
+	/** Compiled form of {@link #agentsExpr}. */
+	private final CompiledDelegate<ICompiledExpression> compiledAgentsExpr = new CompiledDelegate<>();
 
 	/** The constant aspect name. */
 	protected String constantAspectName = null;
@@ -285,7 +288,7 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 	 */
 	public void setAgentsExpr(final IExpression setOfAgents) {
 		this.agentsExpr = setOfAgents;
-		this.compiledAgentsExpr = null;
+		compiledAgentsExpr.clear();
 	}
 
 	/**
@@ -295,30 +298,19 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 	 */
 	IExpression getAgentsExpr() { return agentsExpr; }
 
-	/** Evaluates {@link #agentsExpr}, using compiled bytecode when enabled. */
+	/** Evaluates {@link #agentsExpr}, compiled when possible. */
 	Object evaluateAgents(final IScope scope) throws GamaRuntimeException {
 		final IExpression expr = agentsExpr;
 		if (expr == null) return null;
-		final gama.api.kernel.object.IObject self = scope.getCurrentObjectOrAgent();
-		final gama.api.kernel.object.IClass owner = self == null ? null : self.getSpecies();
-		if (gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(owner, scope.getModel())
-				&& !gama.api.GAMA.isBenchmarking() && !scope.isTracing()) {
-			gama.api.compilation.bytecode.CompiledExpression ce = compiledAgentsExpr;
-			if (ce == null) {
-				final gama.api.compilation.bytecode.CompiledExpression built =
-						gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(expr, owner,
-								scope.getModel());
-				ce = built == null ? NO_COMPILED_AGENTS : built;
-				compiledAgentsExpr = ce;
-			}
-			if (ce != NO_COMPILED_AGENTS) return ce.eval(scope, self);
-		}
-		return expr.value(scope);
+		final IObject self = scope.getCurrentObjectOrAgent();
+		final ICompiledExpression ce = compiledAgentsExpr.get(scope, self == null ? null : self.getSpecies(), expr,
+				IExecutionAccelerator::compileExpression);
+		return ce == null ? expr.value(scope) : ce.eval(scope, self);
 	}
 
 	@Override
 	public void dispose() {
-		compiledAgentsExpr = null;
+		compiledAgentsExpr.clear();
 		super.dispose();
 	}
 

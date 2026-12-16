@@ -36,6 +36,7 @@ import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IMacroAgent;
 import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.object.AttributeLayout;
+import gama.api.kernel.object.AttributeStorageDiagnostics;
 import gama.api.kernel.object.IClass;
 import gama.api.kernel.object.SlottedAttributesMap;
 import gama.api.kernel.serialization.ISerialisedAgent;
@@ -97,7 +98,12 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	/** The attributes (volatile + VarHandle eliminates 16B AtomicReference wrapper and pointer chase per agent). */
 	protected volatile IMap<String, Object> attributes;
 
-	/** Compile-time typed attribute slot layout and backing arrays (null when count is 0). */
+	/**
+	 * Slotted attribute storage (see {@link AttributeLayout}). The layout is the one of the species or class at
+	 * creation time. Each array holds the values of one slot kind and is {@code null} when the layout has no slot of
+	 * that kind, or when a generated subclass stores the slots as Java fields instead. {@code initMask} holds the
+	 * initialization bits of the first 64 slots and {@code extraInitMask} those of the following ones.
+	 */
 	private final AttributeLayout attributeLayout;
 	private final int[] intSlots;
 	private final double[] doubleSlots;
@@ -805,13 +811,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		return getName();
 	}
 
-	/**
-	 * Gets the attributes of the agents. Avoids possible double initialisation
-	 *
-	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
-	 * @return the attributes
-	 * @date 17 sept. 2023
-	 */
+	/** Sets the initialization bit of a slot; used by the slot setters and by generated subclasses. */
 	protected final void markSlotInitialized(final int bitIndex) {
 		if (bitIndex < 64) {
 			final long bit = 1L << bitIndex;
@@ -823,6 +823,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		}
 	}
 
+	/** Clears the initialization bit of a slot without touching its value. */
 	protected final void clearSlotBit(final int bitIndex) {
 		if (bitIndex < 64) {
 			initMask &= ~(1L << bitIndex);
@@ -903,6 +904,13 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		return att;
 	}
 
+	/**
+	 * Gets the attributes of the agents. Avoids possible double initialisation
+	 *
+	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
+	 * @return the attributes
+	 * @date 17 sept. 2023
+	 */
 	@Override
 	public IMap<String, Object> getAttributes(final boolean createIfNeeded) {
 		if (attributeLayout.isEmpty()) return getOverflowAttributes(createIfNeeded);
@@ -1099,6 +1107,8 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	public void dispose() {
 		if (dead) return;
 		dead = true;
+		// Observed before its storage is cleared below; off unless -Dgama.attributes.debug=true.
+		if (AttributeStorageDiagnostics.ENABLED) { AttributeStorageDiagnostics.agentDisposed(this); }
 		CommandProcessManager.dispose(this);
 		final IPopulation<? extends IAgent> p = getPopulation();
 		// if (p != null) { p.removeValue(null, this); }

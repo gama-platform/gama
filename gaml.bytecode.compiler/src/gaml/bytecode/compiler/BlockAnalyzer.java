@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * BlockAnalyzer.java, in gama.api, is part of the source code of the GAMA modeling and simulation platform
+ * BlockAnalyzer.java, in gaml.bytecode.compiler, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.compilation.bytecode;
+package gaml.bytecode.compiler;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -114,7 +114,7 @@ final class BlockAnalyzer {
 		}
 		// Sequences whose locals can be observed externally (e.g. FSM state/enter/exit saving into state_memory)
 		// must keep every declared local in ExecutionContext.
-		if (!sequence.allowsJvmLocalVariables()) {
+		if (!LoweringRules.allowsJvmLocalVariables(sequence)) {
 			analyzer.escapedLocals.addAll(analyzer.declaredLocals.keySet());
 		}
 		// Fixed-point propagation: whenever an if/loop statement will fall back to interpreted execution in
@@ -219,7 +219,7 @@ final class BlockAnalyzer {
 			switch (kw) {
 				case IKeyword.LET, IKeyword.SET -> {}
 				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
-					if (!(s instanceof AbstractContainerStatement acs) || !acs.isBytecodeCompilable()) return true;
+					if (!(s instanceof AbstractContainerStatement acs) || !LoweringRules.isCompilableContainer(acs)) return true;
 				}
 				case IKeyword.DO, IKeyword.RETURN, IKeyword.BREAK, IKeyword.CONTINUE -> {
 					return true;
@@ -295,7 +295,7 @@ final class BlockAnalyzer {
 				}
 				case IKeyword.SET, IKeyword.BREAK, IKeyword.CONTINUE, IKeyword.RETURN -> {}
 				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
-					if (!(s instanceof AbstractContainerStatement acs) || !acs.isBytecodeCompilable()) return true;
+					if (!(s instanceof AbstractContainerStatement acs) || !LoweringRules.isCompilableContainer(acs)) return true;
 				}
 				case IKeyword.DO -> {
 					final IExpression fn = s.getFacet(IInternalFacets.INTERNAL_FUNCTION);
@@ -473,7 +473,7 @@ final class BlockAnalyzer {
 					}
 				}
 				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
-					if (stmt instanceof AbstractContainerStatement acs && acs.isBytecodeCompilable()) {
+					if (stmt instanceof AbstractContainerStatement acs && LoweringRules.isCompilableContainer(acs)) {
 						hasCompilableWork = true;
 						visitExpression(acs.getContainerExpr(), false);
 						if (acs.getIndexExpr() != null) { visitExpression(acs.getIndexExpr(), false); }

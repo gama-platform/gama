@@ -1,6 +1,6 @@
 /*******************************************************************************************************
  *
- * GamlBytecodeCompiler.java, in gama.api, is part of the source code of the GAMA modeling and simulation platform
+ * GamlBytecodeCompiler.java, in gaml.bytecode.compiler, is part of the source code of the GAMA modeling and simulation platform
  * (v.2025-03).
  *
  * (c) 2007-2026 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, ESPACE-DEV, CTU)
@@ -8,7 +8,7 @@
  * Visit https://github.com/gama-platform/gama for license information and contacts.
  *
  ********************************************************************************************************/
-package gama.api.compilation.bytecode;
+package gaml.bytecode.compiler;
 
 import static java.lang.constant.ConstantDescs.BSM_CLASS_DATA_AT;
 import static java.lang.constant.ConstantDescs.CD_Boolean;
@@ -51,9 +51,12 @@ import java.util.concurrent.atomic.AtomicLong;
 import gama.annotations.constants.IKeyword;
 import gama.api.additions.IGamaGetter;
 import gama.api.compilation.IInternalFacets;
+import gama.api.compilation.acceleration.ICompiledExpression;
+import gama.api.compilation.acceleration.CompiledSequence;
+import gama.api.compilation.acceleration.ICompiledSpeciesStep;
+import gama.api.compilation.acceleration.ICompiledStatement;
+import gama.api.compilation.acceleration.ICompiledWorldStep;
 import gama.api.compilation.artefacts.IArtefact;
-import gama.api.compilation.bytecode.BlockAnalyzer.Analysis;
-import gama.api.compilation.bytecode.BlockAnalyzer.JvmKind;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.compilation.descriptions.IStatementDescription;
 import gama.api.gaml.expressions.IExpression;
@@ -77,14 +80,16 @@ import gama.api.kernel.object.IObject;
 import gama.api.kernel.skill.IArchitecture;
 import gama.api.kernel.species.IModelSpecies;
 import gama.api.kernel.species.ISpecies;
-import gama.api.runtime.IStepable;
 import gama.api.runtime.IExecutable;
+import gama.api.runtime.IStepable;
 import gama.api.runtime.scope.FlowStatus;
 import gama.api.runtime.scope.IExecutionResult;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.IList;
 import gama.api.types.map.IMap;
 import gama.dev.DEBUG;
+import gaml.bytecode.compiler.BlockAnalyzer.Analysis;
+import gaml.bytecode.compiler.BlockAnalyzer.JvmKind;
 
 /**
  * On-demand GAML-to-JVM bytecode compiler built on JDK 25's {@link java.lang.classfile.ClassFile} API and hidden
@@ -109,9 +114,6 @@ public final class GamlBytecodeCompiler {
 	static {
 		DEBUG.OFF();
 	}
-
-	/** Result returned by {@link #compileSequence}. */
-	public record CompiledSequenceResult(CompiledStatement code, boolean needsLocalFrame, boolean usesMyself) {}
 
 	/** Maximum formal parameter count supported for Stage 3 direct action compilation. */
 	private static final int MAX_DIRECT_ACTION_ARGS = 8;
@@ -139,12 +141,12 @@ public final class GamlBytecodeCompiler {
 
 	private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 	private static final AtomicLong CLASS_COUNTER = new AtomicLong();
-	private static final String PKG_INTERNAL = "gama/api/compilation/bytecode/";
+	private static final String PKG_INTERNAL = "gaml/bytecode/compiler/";
 
 	// Class descriptors
-	private static final ClassDesc CD_COMPILED_STMT = ClassDesc.of(CompiledStatement.class.getName());
-	private static final ClassDesc CD_COMPILED_EXPR = ClassDesc.of(CompiledExpression.class.getName());
-	private static final ClassDesc CD_COMPILED_STEP = ClassDesc.of(CompiledSpeciesStep.class.getName());
+	private static final ClassDesc CD_COMPILED_STMT = ClassDesc.of(ICompiledStatement.class.getName());
+	private static final ClassDesc CD_COMPILED_EXPR = ClassDesc.of(ICompiledExpression.class.getName());
+	private static final ClassDesc CD_COMPILED_STEP = ClassDesc.of(ICompiledSpeciesStep.class.getName());
 	private static final ClassDesc CD_RUNTIME = ClassDesc.of(BytecodeRuntime.class.getName());
 	private static final ClassDesc CD_ISCOPE = ClassDesc.of(IScope.class.getName());
 	private static final ClassDesc CD_IOBJECT = ClassDesc.of(IObject.class.getName());
@@ -365,6 +367,30 @@ public final class GamlBytecodeCompiler {
 
 	private GamlBytecodeCompiler() {}
 
+	/**
+	 * Returns the declared GAML types of the formal parameters of {@code action}, in the order of
+	 * {@link ActionStatement#getFormalNames()}, falling back to the type of the default expression when the
+	 * description does not declare one. Returns {@code null} when the action has no parameter.
+	 */
+	static IType<?>[] formalTypesOf(final ActionStatement action) {
+		final String[] names = action.getFormalNames();
+		if (names == null) return null;
+		final IExpression[] defaults = action.getFormalDefaultExprs();
+		final Map<String, IType<?>> declared = new HashMap<>(names.length * 2);
+		if (action.getDescription() instanceof IStatementDescription sd) {
+			for (final IDescription arg : sd.getFormalArgs()) {
+				if (arg != null && arg.getName() != null) { declared.put(arg.getName(), arg.getGamlType()); }
+			}
+		}
+		final IType<?>[] types = new IType<?>[names.length];
+		for (int i = 0; i < names.length; i++) {
+			IType<?> t = declared.get(names[i]);
+			if (t == null && defaults != null && defaults[i] != null) { t = defaults[i].getGamlType(); }
+			types[i] = t;
+		}
+		return types;
+	}
+
 	/** Returns true when the current thread is actively compiling {@code action} (recursion cycle guard). */
 	public static boolean isCompilingAction(final ActionStatement action) {
 		return action != null && COMPILING_ACTIONS.get().contains(action);
@@ -571,7 +597,7 @@ public final class GamlBytecodeCompiler {
 		if (cmds == null || cmds.length == 0) return null;
 
 		final String[] formalNames = actionStmt.getFormalNames();
-		final IType<?>[] formalTypes = actionStmt.getFormalTypes();
+		final IType<?>[] formalTypes = formalTypesOf(actionStmt);
 		final IExpression[] formalDefaults = actionStmt.getFormalDefaultExprs();
 		final int formalCount = formalNames == null ? 0 : formalNames.length;
 		if (formalCount > MAX_DIRECT_ACTION_ARGS) return null;
@@ -647,6 +673,20 @@ public final class GamlBytecodeCompiler {
 	}
 
 	/**
+	 * Returns the direct-call binding of {@code action} for {@code ownerClass}, compiling it on first use. The binding
+	 * lives in the action's {@link ActionStatement#getDirectCallCache() cache}, which the runtime clears when the
+	 * action is reassembled; a binding compiled for another owner is never returned. A decline caused only by an
+	 * active recursive compilation is not cached.
+	 */
+	public static CompiledAction getOrCompileDirectAction(final ActionStatement action, final IClass ownerClass,
+			final IClass modelSpecies) {
+		if (action == null || action.isSimulationContext()) return null;
+		final Object cached = action.getDirectCallCache().getForOwner(ownerClass, modelSpecies, action,
+				(accelerator, a, owner, model) -> compileDirectAction(a, owner, model));
+		return cached instanceof CompiledAction ca && ca.ownerClass() == ownerClass ? ca : null;
+	}
+
+	/**
 	 * Compiles a user-defined {@link ActionStatement} into a Stage 3 {@link CompiledAction} whose static hidden-class
 	 * entry point accepts unboxed JVM parameters directly.
 	 */
@@ -665,7 +705,7 @@ public final class GamlBytecodeCompiler {
 			if (formalCount > MAX_DIRECT_ACTION_ARGS) return null;
 
 			final String[] formalNames = formalCount == 0 ? new String[0] : rawNames;
-			final IType<?>[] rawTypes = action.getFormalTypes();
+			final IType<?>[] rawTypes = formalTypesOf(action);
 			final IType<?>[] formalTypes = rawTypes != null && rawTypes.length == formalCount ? rawTypes
 					: new IType<?>[formalCount];
 			final IExpression[] rawDefaults = action.getFormalDefaultExprs();
@@ -771,10 +811,10 @@ public final class GamlBytecodeCompiler {
 	}
 
 	/**
-	 * Compiles a GAML statement sequence into a hidden class implementing {@link CompiledStatement}, or returns
+	 * Compiles a GAML statement sequence into a hidden class implementing {@link ICompiledStatement}, or returns
 	 * {@code null} if the sequence has no compilable statements or compilation fails.
 	 */
-	public static CompiledSequenceResult compileSequence(final AbstractStatementSequence sequence,
+	public static CompiledSequence compileSequence(final AbstractStatementSequence sequence,
 			final IClass ownerClass, final IClass modelSpecies) {
 		if (sequence == null || !BytecodeRuntime.isEnabled(ownerClass, modelSpecies)) return null;
 		final IStatement[] commands = sequence.getCommands();
@@ -815,9 +855,9 @@ public final class GamlBytecodeCompiler {
 
 			final MethodHandles.Lookup hidden =
 					LOOKUP.defineHiddenClassWithClassData(bytes, List.copyOf(emitter.classData), true);
-			final CompiledStatement instance =
-					(CompiledStatement) hidden.lookupClass().getDeclaredConstructor().newInstance();
-			return new CompiledSequenceResult(instance, analysis.needsLocalFrame(), analysis.usesMyself());
+			final ICompiledStatement instance =
+					(ICompiledStatement) hidden.lookupClass().getDeclaredConstructor().newInstance();
+			return new CompiledSequence(instance, analysis.needsLocalFrame(), analysis.usesMyself());
 		} catch (final Throwable t) {
 			DEBUG.ERR("Bytecode compilation skipped for " + sequence.getName() + ": " + t.getMessage());
 			return null;
@@ -826,10 +866,10 @@ public final class GamlBytecodeCompiler {
 
 	/** Metadata for linking a sequence only after its owning hidden agent class has been defined. */
 	public record InlineSequence(String method, IStatement[] commands, boolean needsLocalFrame, boolean usesMyself) {
-		public CompiledSequenceResult link(final MethodHandles.Lookup hidden) throws ReflectiveOperationException {
+		public CompiledSequence link(final MethodHandles.Lookup hidden) throws ReflectiveOperationException {
 			final MethodHandle handle = hidden.findStatic(hidden.lookupClass(), method,
 					MethodType.methodType(Object.class, IScope.class, IObject.class));
-			return new CompiledSequenceResult((scope, self) -> {
+			return new CompiledSequence((scope, self) -> {
 				try {
 					return (Object) handle.invokeExact(scope, self);
 				} catch (final RuntimeException | Error e) {
@@ -885,9 +925,9 @@ public final class GamlBytecodeCompiler {
 
 	/**
 	 * Compiles a standalone GAML expression (e.g. {@code update:} or {@code when:}) into a hidden class implementing
-	 * {@link CompiledExpression}, or returns {@code null} when compiling would not improve on direct evaluation.
+	 * {@link ICompiledExpression}, or returns {@code null} when compiling would not improve on direct evaluation.
 	 */
-	public static CompiledExpression compileExpression(final IExpression expr, final IClass ownerClass,
+	public static ICompiledExpression compileExpression(final IExpression expr, final IClass ownerClass,
 			final IClass modelSpecies) {
 		if (expr == null || isSafeCompileTimeConst(expr) || !BytecodeRuntime.isEnabled(ownerClass, modelSpecies))
 			return null;
@@ -920,7 +960,7 @@ public final class GamlBytecodeCompiler {
 				});
 			});
 			// If the root expression itself fell back to IExpression.value(scope), do not wrap it in a
-			// CompiledExpression (avoids useless indirection and prevents any re-entrancy with AbstractExpression).
+			// ICompiledExpression (avoids useless indirection and prevents any re-entrancy with AbstractExpression).
 			if (emitter.rootExprFellBack) return null;
 
 			if (BytecodeRuntime.isVerifyEnabled()) {
@@ -933,7 +973,7 @@ public final class GamlBytecodeCompiler {
 
 			final MethodHandles.Lookup hidden =
 					LOOKUP.defineHiddenClassWithClassData(bytes, List.copyOf(emitter.classData), true);
-			return (CompiledExpression) hidden.lookupClass().getDeclaredConstructor().newInstance();
+			return (ICompiledExpression) hidden.lookupClass().getDeclaredConstructor().newInstance();
 		} catch (final Throwable t) {
 			DEBUG.ERR("Bytecode expression compilation skipped: " + t.getMessage());
 			return null;
@@ -941,22 +981,22 @@ public final class GamlBytecodeCompiler {
 	}
 
 	/** Pre-compiled transition metadata for Stage 6B fused FSM batch stepping. */
-	private record CompiledFsmTransition(IStatement transStmt, CompiledStatement compiledBody, boolean needsFrame,
+	private record CompiledFsmTransition(IStatement transStmt, ICompiledStatement compiledBody, boolean needsFrame,
 			boolean hasCommands, String targetName, IExpression whenExpr, boolean validTarget) {}
 
 	/** Pre-compiled state metadata for Stage 6B fused FSM batch stepping. */
 	private record CompiledFsmState(String name, IStatement stateStmt, boolean fallbackWholeState,
-			IStatement enterStmt, CompiledStatement compiledEnter, boolean enterNeedsFrame, boolean enterHasCommands,
-			CompiledStatement compiledBody, boolean bodyNeedsFrame, boolean bodyHasCommands, IStatement exitStmt,
-			CompiledStatement compiledExit, boolean exitNeedsFrame, boolean exitHasCommands,
+			IStatement enterStmt, ICompiledStatement compiledEnter, boolean enterNeedsFrame, boolean enterHasCommands,
+			ICompiledStatement compiledBody, boolean bodyNeedsFrame, boolean bodyHasCommands, IStatement exitStmt,
+			ICompiledStatement compiledExit, boolean exitNeedsFrame, boolean exitHasCommands,
 			CompiledFsmTransition[] transitions) {}
 
 	/**
-	 * Compiles a Stage 4B fused whole-species batch step ({@link CompiledSpeciesStep}) that executes all
+	 * Compiles a Stage 4B fused whole-species batch step ({@link ICompiledSpeciesStep}) that executes all
 	 * {@code updatableVars} (with inline unboxed min/max clamping and direct slot writes) and plain
 	 * {@code ReflexArchitecture} reflexes (with unboxed {@code when:} guards) in a single compiled JVM loop.
 	 */
-	public static CompiledSpeciesStep compileSpeciesStep(final ISpecies species, final IClass modelSpecies,
+	public static ICompiledSpeciesStep compileSpeciesStep(final ISpecies species, final IClass modelSpecies,
 			final IVariable[] updatableVars, final IStatement[] reflexes) {
 		return compileSpeciesStepInternal(species, modelSpecies, updatableVars, reflexes, null);
 	}
@@ -973,7 +1013,7 @@ public final class GamlBytecodeCompiler {
 		final Emitter emitter = new Emitter(analysis, species, model, 0, 3, 4, 5);
 		emitter.inlineAgentClass = agentClass;
 		emitter.inlineAgentBase = agentBase;
-		final CompiledStatement[] compiledReflexes = compileReflexBodies(species, model, reflexes);
+		final ICompiledStatement[] compiledReflexes = compileReflexBodies(species, model, reflexes);
 		final CompiledFsmState[] states = fsmSpec == null ? null : compileStates(species, model, fsmSpec);
 		if (fsmSpec != null && states == null) throw new IllegalArgumentException("Invalid FSM state metadata");
 		builder.withMethodBody("stepBatch", MTD_STEP_BATCH, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
@@ -982,29 +1022,29 @@ public final class GamlBytecodeCompiler {
 		return List.copyOf(emitter.classData);
 	}
 
-	private static CompiledStatement[] compileReflexBodies(final ISpecies species, final IClass model,
+	private static ICompiledStatement[] compileReflexBodies(final ISpecies species, final IClass model,
 			final IStatement[] reflexes) {
-		final CompiledStatement[] compiled = new CompiledStatement[reflexes.length];
+		final ICompiledStatement[] compiled = new ICompiledStatement[reflexes.length];
 		for (int i = 0; i < reflexes.length; i++) {
 			final AbstractStatementSequence seq = (AbstractStatementSequence) reflexes[i];
-			final CompiledStatement body = seq.getOrCompileForOwner(species, model);
+			final ICompiledStatement body = seq.getOrCompileForOwner(species, model);
 			if (body != null && !seq.isCompiledNeedsFrame()) { compiled[i] = body; }
 		}
 		return compiled;
 	}
 
 	/**
-	 * Compiles a Stage 6B fused whole-species FSM batch step ({@link CompiledSpeciesStep}) that executes all
+	 * Compiles a Stage 6B fused whole-species FSM batch step ({@link ICompiledSpeciesStep}) that executes all
 	 * {@code updatableVars}, any plain reflexes, and the agent's current FSM state ({@code enter}, body, inline
 	 * {@code when:} transition guards, {@code exit}, and transition bodies) in a single compiled JVM loop.
 	 */
-	public static CompiledSpeciesStep compileFsmSpeciesStep(final ISpecies species, final IClass modelSpecies,
+	public static ICompiledSpeciesStep compileFsmSpeciesStep(final ISpecies species, final IClass modelSpecies,
 			final IVariable[] updatableVars, final IArchitecture.FsmSpec fsmSpec) {
 		if (fsmSpec == null || fsmSpec.states() == null || fsmSpec.states().length == 0) return null;
 		return compileSpeciesStepInternal(species, modelSpecies, updatableVars, fsmSpec.reflexes(), fsmSpec);
 	}
 
-	private static CompiledSpeciesStep compileSpeciesStepInternal(final ISpecies species, final IClass modelSpecies,
+	private static ICompiledSpeciesStep compileSpeciesStepInternal(final ISpecies species, final IClass modelSpecies,
 			final IVariable[] updatableVars, final IStatement[] reflexes, final IArchitecture.FsmSpec fsmSpec) {
 		if (species == null || !BytecodeRuntime.isEnabled(species, modelSpecies)) return null;
 		final IVariable[] vars = updatableVars == null ? new IVariable[0] : updatableVars;
@@ -1020,7 +1060,7 @@ public final class GamlBytecodeCompiler {
 			if (modelSpecies != null) { modelSpecies.getAttributeLayout(); }
 
 			// Pre-compile each reflex sequence so frameless reflexes can be dispatched directly via condy.
-			final CompiledStatement[] compiledReflexes = compileReflexBodies(species, modelSpecies, refs);
+			final ICompiledStatement[] compiledReflexes = compileReflexBodies(species, modelSpecies, refs);
 
 			final CompiledFsmState[] compiledStates = hasFsm ? compileStates(species, modelSpecies, fsmSpec) : null;
 			if (hasFsm && compiledStates == null) return null;
@@ -1055,7 +1095,7 @@ public final class GamlBytecodeCompiler {
 			}
 			final IStatement[] bodyCmds = stateSeq.getCommands();
 			final boolean bodyHasCmds = bodyCmds != null && bodyCmds.length > 0;
-			final CompiledStatement compiledBody =
+			final ICompiledStatement compiledBody =
 					bodyHasCmds ? stateSeq.getOrCompileForOwner(species, modelSpecies) : null;
 			if (bodyHasCmds && compiledBody == null) {
 				// Body has zero compilable statements: delegate whole state to FsmStateStatement.
@@ -1065,7 +1105,7 @@ public final class GamlBytecodeCompiler {
 			}
 			final boolean bodyNeedsFrame = bodyHasCmds && stateSeq.isCompiledNeedsFrame();
 
-			CompiledStatement compiledEnter = null;
+			ICompiledStatement compiledEnter = null;
 			boolean enterNeedsFrame = false;
 			boolean enterHasCmds = false;
 			if (st.enterStmt() instanceof AbstractStatementSequence enterSeq) {
@@ -1079,7 +1119,7 @@ public final class GamlBytecodeCompiler {
 				enterHasCmds = true;
 			}
 
-			CompiledStatement compiledExit = null;
+			ICompiledStatement compiledExit = null;
 			boolean exitNeedsFrame = false;
 			boolean exitHasCmds = false;
 			if (st.exitStmt() instanceof AbstractStatementSequence exitSeq) {
@@ -1098,7 +1138,7 @@ public final class GamlBytecodeCompiler {
 			final CompiledFsmTransition[] cTrans = new CompiledFsmTransition[tc];
 			for (int ti = 0; ti < tc; ti++) {
 				final IStatement ts = rawTrans[ti];
-				CompiledStatement ctBody = null;
+				ICompiledStatement ctBody = null;
 				boolean tNeedsFrame = false;
 				boolean tHasCmds = false;
 				if (ts instanceof AbstractStatementSequence tSeq) {
@@ -1123,8 +1163,8 @@ public final class GamlBytecodeCompiler {
 		return compiledStates;
 	}
 
-	private static CompiledSpeciesStep buildStandaloneStep(final ISpecies species, final IClass modelSpecies,
-			final IVariable[] vars, final IStatement[] refs, final CompiledStatement[] compiledReflexes,
+	private static ICompiledSpeciesStep buildStandaloneStep(final ISpecies species, final IClass modelSpecies,
+			final IVariable[] vars, final IStatement[] refs, final ICompiledStatement[] compiledReflexes,
 			final CompiledFsmState[] compiledStates, final boolean notifyStateListeners) throws ReflectiveOperationException {
 		final Analysis emptyAnalysis = new Analysis(Map.of(), java.util.Set.of(), false, true, false);
 		final Emitter emitter = new Emitter(emptyAnalysis, species, modelSpecies, 1, 4, 5, 6);
@@ -1158,11 +1198,11 @@ public final class GamlBytecodeCompiler {
 
 		final MethodHandles.Lookup hidden =
 				LOOKUP.defineHiddenClassWithClassData(bytes, List.copyOf(emitter.classData), true);
-		return (CompiledSpeciesStep) hidden.lookupClass().getDeclaredConstructor().newInstance();
+		return (ICompiledSpeciesStep) hidden.lookupClass().getDeclaredConstructor().newInstance();
 	}
 
 	/** Binds ordered global update descriptors and reflexes, never a simulation or its populations. */
-	public static CompiledWorldStep compileWorldStep(final IModelSpecies model, final IStatement[] reflexes,
+	public static ICompiledWorldStep compileWorldStep(final IModelSpecies model, final IStatement[] reflexes,
 			final IVariable[] updates) {
 		if (!BytecodeRuntime.isEnabled(model) || reflexes == null) return null;
 		for (final IStatement reflex : reflexes) {
@@ -1178,7 +1218,7 @@ public final class GamlBytecodeCompiler {
 			final byte[] bytes = classFile.build(name, clb -> {
 				clb.withVersion(ClassFile.JAVA_21_VERSION, 0);
 				clb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
-				clb.withInterfaceSymbols(ClassDesc.of(CompiledWorldStep.class.getName()));
+				clb.withInterfaceSymbols(ClassDesc.of(ICompiledWorldStep.class.getName()));
 				clb.withMethodBody(INIT_NAME, MTD_void, ClassFile.ACC_PUBLIC, cb -> {
 					cb.aload(0);
 					cb.invokespecial(CD_Object, INIT_NAME, MTD_void);
@@ -1220,7 +1260,7 @@ public final class GamlBytecodeCompiler {
 			}
 			final MethodHandles.Lookup hidden =
 					LOOKUP.defineHiddenClassWithClassData(bytes, List.copyOf(bindings), true);
-			return (CompiledWorldStep) hidden.lookupClass().getDeclaredConstructor().newInstance();
+			return (ICompiledWorldStep) hidden.lookupClass().getDeclaredConstructor().newInstance();
 		} catch (final ReflectiveOperationException | RuntimeException | LinkageError e) {
 			DEBUG.ERR("World step compilation skipped for " + model.getName() + ": " + e);
 			return null;
@@ -1356,7 +1396,7 @@ public final class GamlBytecodeCompiler {
 		for (final IStatement.Action act : owner.getActions()) {
 			if (act instanceof ActionStatement as && !as.isSimulationContext()) {
 				as.getOrCompileForOwner(owner, model);
-				as.getOrCompileDirectAction(owner, model);
+				getOrCompileDirectAction(as, owner, model);
 				precompileStatementTree(as, owner, model);
 			}
 		}
@@ -1419,7 +1459,7 @@ public final class GamlBytecodeCompiler {
 		desc.visitFacets((name, expDesc) -> {
 			if (expDesc != null) {
 				final IExpression exp = expDesc.getExpression();
-				if (exp != null) { exp.precompile(ownerClass, modelSpecies); }
+				if (exp != null) { LoweringRules.precompile(exp, ownerClass, modelSpecies); }
 			}
 			return true;
 		});
@@ -1429,7 +1469,7 @@ public final class GamlBytecodeCompiler {
 				passed.forEachFacet((name, expDesc) -> {
 					if (expDesc != null) {
 						final IExpression exp = expDesc.getExpression();
-						if (exp != null) { exp.precompile(ownerClass, modelSpecies); }
+						if (exp != null) { LoweringRules.precompile(exp, ownerClass, modelSpecies); }
 					}
 					return true;
 				});
@@ -1556,7 +1596,7 @@ public final class GamlBytecodeCompiler {
 		}
 
 		void emitSpeciesStepBatch(final CodeBuilder cb, final ISpecies species, final IVariable[] vars,
-				final IStatement[] reflexes, final CompiledStatement[] compiledReflexes,
+				final IStatement[] reflexes, final ICompiledStatement[] compiledReflexes,
 				final CompiledFsmState[] compiledStates, final boolean notifyStateListeners) {
 			final int AGENTS_SLOT = SCOPE_SLOT + 1;
 			final int COUNT_SLOT = SCOPE_SLOT + 2;
@@ -1665,7 +1705,7 @@ public final class GamlBytecodeCompiler {
 				for (int ri = 0; ri < reflexes.length; ri++) {
 					stepIdx++;
 					final IStatement reflex = reflexes[ri];
-					final CompiledStatement compiledReflex = compiledReflexes[ri];
+					final ICompiledStatement compiledReflex = compiledReflexes[ri];
 					// A full ReflexStatement fallback evaluates its own guard, which may advance the RNG.
 					final IExpression whenExpr = compiledReflex == null ? null : reflex.getFacet(IKeyword.WHEN);
 					final Label nextReflex = tryCb.newLabel();
@@ -1805,7 +1845,7 @@ public final class GamlBytecodeCompiler {
 			}
 		}
 
-		private void emitStepSubSequence(final CodeBuilder cb, final IStatement stmt, final CompiledStatement cs,
+		private void emitStepSubSequence(final CodeBuilder cb, final IStatement stmt, final ICompiledStatement cs,
 				final boolean needsFrame, final Label afterBody) {
 			if (cs != null) {
 				cb.aload(SCOPE_SLOT);
@@ -2622,7 +2662,7 @@ public final class GamlBytecodeCompiler {
 					}
 					case IKeyword.SET, IKeyword.BREAK, IKeyword.CONTINUE, IKeyword.RETURN -> {}
 					case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
-						if (!(s instanceof AbstractContainerStatement acs) || !acs.isBytecodeCompilable()) return true;
+						if (!(s instanceof AbstractContainerStatement acs) || !LoweringRules.isCompilableContainer(acs)) return true;
 					}
 					case IKeyword.DO -> {
 						final IExpression fn = s.getFacet(IInternalFacets.INTERNAL_FUNCTION);
@@ -3270,7 +3310,7 @@ public final class GamlBytecodeCompiler {
 		}
 
 		private void emitContainerMutation(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
-			if (!(stmt instanceof AbstractContainerStatement acs) || !acs.isBytecodeCompilable()) {
+			if (!(stmt instanceof AbstractContainerStatement acs) || !LoweringRules.isCompilableContainer(acs)) {
 				emitFallbackStatement(cb, stmt);
 				return;
 			}
@@ -4343,7 +4383,7 @@ public final class GamlBytecodeCompiler {
 			final ResolvedActionCall rac = resolveDirectActionCall(ac, ownerClass, modelSpecies);
 			if (rac == null) return null;
 
-			final CompiledAction ca = rac.action().getOrCompileDirectAction(rac.targetSpecies(), modelSpecies);
+			final CompiledAction ca = getOrCompileDirectAction(rac.action(), rac.targetSpecies(), modelSpecies);
 			final boolean isSelfCall = ac.isTargetCurrent();
 			final int targetSlot;
 			if (isSelfCall) {
@@ -5181,7 +5221,7 @@ public final class GamlBytecodeCompiler {
 			for (int i = 0; i < arity; i++) {
 				final IExpression child = op.arg(i);
 				if (lazy != null && i < lazy.length && lazy[i]) {
-					if (child != null) { child.precompile(ownerClass, modelSpecies); }
+					if (child != null) { LoweringRules.precompile(child, ownerClass, modelSpecies); }
 					emitLoadConst(cb, child, CD_Object);
 				} else {
 					emitExprAs(cb, child, JvmKind.REF);
@@ -5247,13 +5287,13 @@ public final class GamlBytecodeCompiler {
 			if (bodyExpr instanceof IOperator pairOp && "::".equals(pairOp.getName())) {
 				// Operators like as_map inspect (body instanceof IOperator && "::".equals(name)) directly, so preserve
 				// the pair AST node and pre-compile its key and value sub-expressions in place.
-				if (pairOp.arg(0) != null) { pairOp.arg(0).precompile(ownerClass, modelSpecies); }
-				if (pairOp.arg(1) != null) { pairOp.arg(1).precompile(ownerClass, modelSpecies); }
+				LoweringRules.precompile(pairOp.arg(0), ownerClass, modelSpecies);
+				LoweringRules.precompile(pairOp.arg(1), ownerClass, modelSpecies);
 			} else if (bodyExpr.getClass().getName().startsWith("gaml.compiler.expressions.")) {
-				// AbstractExpression caches CompiledExpression in place, preserving exact AST class/interface identity.
-				bodyExpr.precompile(ownerClass, modelSpecies);
+				// AbstractExpression caches ICompiledExpression in place, preserving exact AST class/interface identity.
+				LoweringRules.precompile(bodyExpr, ownerClass, modelSpecies);
 			} else {
-				final CompiledExpression ce = compileExpression(bodyExpr, ownerClass, modelSpecies);
+				final ICompiledExpression ce = compileExpression(bodyExpr, ownerClass, modelSpecies);
 				if (ce != null) { compiledBodyArg = new BytecodeRuntime.CompiledBodyExpression(bodyExpr, ce); }
 			}
 

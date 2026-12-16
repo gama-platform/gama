@@ -11,6 +11,9 @@
 package gama.gaml.architecture.reflex;
 
 import gama.api.annotations.validator;
+import gama.api.compilation.acceleration.CompiledDelegate;
+import gama.api.compilation.acceleration.ICompiledExpression;
+import gama.api.compilation.acceleration.IExecutionAccelerator;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.compilation.validation.ValidNameValidator;
 import gama.api.exceptions.GamaRuntimeException;
@@ -18,6 +21,7 @@ import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.statements.AbstractStatementSequence;
 import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
+import gama.api.kernel.object.IObject;
 import gama.api.runtime.scope.IScope;
 import gama.annotations.doc;
 import gama.annotations.example;
@@ -82,9 +86,8 @@ public class ReflexStatement extends AbstractStatementSequence {
 	/** The when. */
 	private final IExpression when;
 
-	/** Lazily compiled bytecode evaluator for {@link #when}. */
-	private static final gama.api.compilation.bytecode.CompiledExpression NO_COMPILED_WHEN = (s, o) -> null;
-	private volatile gama.api.compilation.bytecode.CompiledExpression compiledWhen;
+	/** Compiled form of {@link #when}. */
+	private final CompiledDelegate<ICompiledExpression> compiledWhen = new CompiledDelegate<>();
 
 	/**
 	 * Instantiates a new reflex statement.
@@ -102,32 +105,15 @@ public class ReflexStatement extends AbstractStatementSequence {
 	protected boolean supportsCompiledExecuteOn() { return true; }
 
 	@Override
-	public boolean isSpeciesBodyCandidate() {
-		return getClass() == ReflexStatement.class && IKeyword.INIT.equals(getKeyword());
-	}
-
-	@Override
 	public Object executeOn(final IScope scope) throws GamaRuntimeException {
 		// Evaluate 'when:' before pushing an ExecutionContext frame so non-firing reflexes incur zero frame allocation.
 		if (when != null) {
 			try {
 				scope.setCurrentSymbol(this);
-				final Object cond;
-				final gama.api.kernel.object.IObject self = scope.getCurrentObjectOrAgent();
-				if (gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(self == null ? null : self.getSpecies(),
-						scope.getModel()) && !gama.api.GAMA.isBenchmarking() && !scope.isTracing()) {
-					gama.api.compilation.bytecode.CompiledExpression cw = compiledWhen;
-					if (cw == null) {
-						final gama.api.compilation.bytecode.CompiledExpression built =
-								gama.api.compilation.bytecode.GamlBytecodeCompiler.compileExpression(when,
-										self == null ? null : self.getSpecies(), scope.getModel());
-						cw = built == null ? NO_COMPILED_WHEN : built;
-						compiledWhen = cw;
-					}
-					cond = cw != NO_COMPILED_WHEN ? cw.eval(scope, self) : when.value(scope);
-				} else {
-					cond = when.value(scope);
-				}
+				final IObject self = scope.getCurrentObjectOrAgent();
+				final ICompiledExpression cw = compiledWhen.get(scope, self == null ? null : self.getSpecies(), when,
+						IExecutionAccelerator::compileExpression);
+				final Object cond = cw != null ? cw.eval(scope, self) : when.value(scope);
 				final boolean active = cond instanceof Boolean b ? b : Cast.asBool(scope, cond);
 				if (!active) return null;
 			} catch (final GamaRuntimeException e) {
@@ -143,7 +129,7 @@ public class ReflexStatement extends AbstractStatementSequence {
 
 	@Override
 	public void dispose() {
-		compiledWhen = null;
+		compiledWhen.clear();
 		super.dispose();
 	}
 
