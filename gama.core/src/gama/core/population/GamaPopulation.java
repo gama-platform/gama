@@ -600,8 +600,18 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	public T remove(final int index) {
 		synchronized (agentsContainer) {
 			if (tombstoneCount > 0) { compactTombstones(); }
-			final T removed = agentsContainer.remove(index);
-			rebuildAgentSlots();
+			final T removed = agentsContainer.get(index);
+			if (removed == null) return null;
+			agentSlots.remove(removed);
+			final int last = agentsContainer.size() - 1;
+			if (index == last) {
+				agentsContainer.remove(last);
+			} else {
+				// Tombstones avoid shifting every later agent and rebuilding the identity index.
+				agentsContainer.set(index, null);
+				tombstoneCount++;
+				if (tombstoneCount > 64 && tombstoneCount * 2 >= agentsContainer.size()) { compactTombstones(); }
+			}
 			return removed;
 		}
 	}
@@ -632,7 +642,15 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 
 	@Override
 	public T set(final int index, final T element) {
-		synchronized (agentsContainer) { return agentsContainer.set(index, element); }
+		synchronized (agentsContainer) {
+			if (tombstoneCount > 0) { compactTombstones(); }
+			final T previous = agentsContainer.set(index, element);
+			if (previous != element) {
+				if (previous != null) { agentSlots.remove(previous); }
+				if (element != null) { agentSlots.put(element, index); }
+			}
+			return previous;
+		}
 	}
 
 	@Override
