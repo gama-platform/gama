@@ -126,6 +126,7 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 
 	/** The helper. */
 	private final IGamaGetter helper;
+	private Method directJavaTarget;
 
 	/** The signature. */
 	public final Signature signature;
@@ -268,6 +269,7 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 		this(op.name, op.support, null, op.getHelper(), op.canBeConst, op.isIterator, op.isVarOrField, op.returnType,
 				new Signature(gamaType), op.typeProvider, op.contentTypeProvider, op.keyTypeProvider,
 				op.contentTypeContentTypeProvider, op.expectedContentType, op.plugin);
+		directJavaTarget = op.getJavaTarget(helper);
 	}
 
 	@Override
@@ -519,6 +521,16 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 	 */
 	@Override
 	public IGamaGetter getHelper() { return helper; }
+
+	@Override
+	public void confirmJavaTarget(final Method method, final IGamaGetter<?> original) {
+		if (support == method && helper == original) { directJavaTarget = method; }
+	}
+
+	@Override
+	public Method getJavaTarget(final IGamaGetter<?> selected) {
+		return helper == selected ? directJavaTarget : null;
+	}
 
 	/**
 	 * Gets the validator.

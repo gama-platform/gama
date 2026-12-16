@@ -254,22 +254,16 @@ public abstract class GamaExecutorService {
 	 * semantics.
 	 * </p>
 	 */
-	private static int resolveThreshold(final IScope scope, final IExpression concurrency, final int size) {
+	private static int resolveThreshold(final IScope scope, final IExpression concurrency, final int size,
+			final ISpecies species) {
 		if (concurrency == null || size <= 1) return 0;
 		final int threads = THREADS_NUMBER.getValue();
 		if (threads <= 1) return 0;
-		return switch (concurrency.getGamlType().id()) {
-			case IType.BOOL -> {
-				final Object val = concurrency.value(scope);
-				if (!Boolean.TRUE.equals(val)) { yield 0; }
-				yield Math.max(MIN_ADAPTIVE_THRESHOLD, size / (threads * 4));
-			}
-			case IType.INT -> {
-				final Object val = concurrency.value(scope);
-				yield val instanceof Integer i ? Math.abs(i) : 0;
-			}
-			default -> 0;
-		};
+		final int type = concurrency.getGamlType().id();
+		if (type != IType.BOOL && type != IType.INT) return 0;
+		final Object value = species == null ? concurrency.value(scope) : species.evaluateSchedulingFacet(scope, concurrency);
+		if (type == IType.INT) return value instanceof Integer i ? Math.abs(i) : 0;
+		return Boolean.TRUE.equals(value) ? Math.max(MIN_ADAPTIVE_THRESHOLD, size / (threads * 4)) : 0;
 	}
 
 	/**
@@ -301,10 +295,10 @@ public abstract class GamaExecutorService {
 			throws GamaRuntimeException {
 		final IExpression schedule = species.getSchedule();
 		final IList<? extends IAgent> agents =
-				schedule == null ? pop : GamaListFactory.castToList(scope, schedule.value(scope));
+				schedule == null ? pop : GamaListFactory.castToList(scope, species.evaluateSchedulingFacet(scope, schedule));
 		if (agents == null || agents.isEmpty()) return Boolean.TRUE;
 		final IAgent[] array = agents.toArray(new IAgent[0]);
-		final int threshold = resolveThreshold(scope, species.getConcurrency(), array.length);
+		final int threshold = resolveThreshold(scope, species.getConcurrency(), array.length, species);
 		return doStep(scope, array, array.length, threshold, species);
 	}
 
@@ -322,12 +316,12 @@ public abstract class GamaExecutorService {
 			scheduledAgents = array;
 			count = length;
 		} else {
-			final List<IAgent> agents = GamaListFactory.castToList(scope, schedule.value(scope));
+			final List<IAgent> agents = GamaListFactory.castToList(scope, species.evaluateSchedulingFacet(scope, schedule));
 			if (agents == null || agents.isEmpty()) return true;
 			scheduledAgents = agents.toArray(new IAgent[0]);
 			count = scheduledAgents.length;
 		}
-		final int threshold = resolveThreshold(scope, species.getConcurrency(), count);
+		final int threshold = resolveThreshold(scope, species.getConcurrency(), count, species);
 		return doStep(scope, scheduledAgents, count, threshold, species);
 	}
 
@@ -420,7 +414,7 @@ public abstract class GamaExecutorService {
 	public static <A extends IShape> void execute(final IScope scope, final IExecutable executable, final A[] array,
 			final IExpression parallel) throws GamaRuntimeException {
 		if (array == null || array.length == 0) return;
-		int threshold = parallel == null ? 0 : resolveThreshold(scope, parallel, array.length);
+		int threshold = parallel == null ? 0 : resolveThreshold(scope, parallel, array.length, null);
 		if (array.length <= threshold) { threshold = 0; }
 		switch (threshold) {
 			case 0:

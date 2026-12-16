@@ -68,6 +68,9 @@ import gama.api.runtime.scope.IScope;
 @doc ("As reflex, a task is a sequence of statements that can be executed, at each time step, by the agent. If an agent owns several tasks, the scheduler chooses a task to execute based on its current priority weight value.")
 public class WeightedTaskStatement extends AbstractStatementSequence {
 
+	@Override
+	public boolean isSpeciesBodyCandidate() { return getClass() == WeightedTaskStatement.class; }
+
 	/** The Allowed architectures. */
 	final static List<String> ALLOWED_ARCHITECTURES =
 			Arrays.asList(SortedTasksArchitecture.ST, WeightedTasksArchitecture.WT, ProbabilisticTasksArchitecture.PT);

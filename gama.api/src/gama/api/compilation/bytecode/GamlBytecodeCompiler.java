@@ -23,6 +23,7 @@ import static java.lang.constant.ConstantDescs.CD_void;
 import static java.lang.constant.ConstantDescs.INIT_NAME;
 import static java.lang.constant.ConstantDescs.MTD_void;
 
+import java.lang.classfile.ClassBuilder;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.Label;
@@ -32,11 +33,14 @@ import java.lang.constant.MethodTypeDesc;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,13 +70,17 @@ import gama.api.gaml.symbols.IVariable;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.variables.AttributeDeclaration;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.object.AttributeLayout;
 import gama.api.kernel.object.IClass;
 import gama.api.kernel.object.IObject;
 import gama.api.kernel.skill.IArchitecture;
 import gama.api.kernel.species.IModelSpecies;
 import gama.api.kernel.species.ISpecies;
+import gama.api.runtime.IStepable;
+import gama.api.runtime.IExecutable;
 import gama.api.runtime.scope.FlowStatus;
+import gama.api.runtime.scope.IExecutionResult;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.IList;
 import gama.api.types.map.IMap;
@@ -88,6 +96,12 @@ import gama.dev.DEBUG;
  * arithmetic, JVM local variable slots, native loops/branches, and direct typed attribute slot accesses, while falling
  * back seamlessly via {@code condy} class-data constants to existing AST statements and {@link IGamaGetter} helpers for
  * unsupported or extension constructs.
+ * </p>
+ * <p>
+ * Species member bodies, world phases and scheduling expressions are bound to a resolved model. Architecture policy
+ * (including weighted choice, BDI deliberation and user interaction) and parallel worker lifecycle remain runtime
+ * operations. Generated classes can contain references to statement objects, attribute declarations and bundle-specific
+ * method handles. Class bytes alone cannot be persisted and executed in another model or JVM.
  * </p>
  */
 public final class GamlBytecodeCompiler {
@@ -810,6 +824,56 @@ public final class GamlBytecodeCompiler {
 		}
 	}
 
+	/** Metadata for linking a sequence only after its owning hidden agent class has been defined. */
+	public record InlineSequence(String method, IStatement[] commands, boolean needsLocalFrame, boolean usesMyself) {
+		public CompiledSequenceResult link(final MethodHandles.Lookup hidden) throws ReflectiveOperationException {
+			final MethodHandle handle = hidden.findStatic(hidden.lookupClass(), method,
+					MethodType.methodType(Object.class, IScope.class, IObject.class));
+			return new CompiledSequenceResult((scope, self) -> {
+				try {
+					return (Object) handle.invokeExact(scope, self);
+				} catch (final RuntimeException | Error e) {
+					throw e;
+				} catch (final Throwable t) {
+					throw gama.api.exceptions.GamaRuntimeException.create(t, scope);
+				}
+			}, needsLocalFrame, usesMyself);
+		}
+	}
+
+	/** Emits only the executable body: its existing caller still owns arguments, guards, frames and cleanup. */
+	public static InlineSequence emitInlineSequence(final ClassBuilder builder, final List<Object> classData,
+			final String method, final AbstractStatementSequence sequence, final ISpecies owner, final IClass model,
+			final boolean drawsOnly) {
+		final IStatement[] commands = sequence.getCommands();
+		if (commands == null || commands.length == 0) return null;
+		if (drawsOnly) {
+			final ClassDesc draw = ClassDesc.of(IStatement.Draw.class.getName());
+			builder.withMethodBody(method, MTD_EXEC, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, cb -> {
+				final Label end = cb.newLabel();
+				for (final IStatement command : commands) {
+					cb.aload(0);
+					final int index = classData.size();
+					classData.add(command);
+					cb.ldc(DynamicConstantDesc.ofNamed(BSM_CLASS_DATA_AT, "_", draw, index));
+					cb.invokeinterface(CD_ISCOPE, "executeDraw", MethodTypeDesc.of(CD_boolean, draw));
+					cb.ifeq(end);
+				}
+				cb.labelBinding(end);
+				cb.aconst_null();
+				cb.areturn();
+			});
+			return new InlineSequence(method, commands, true, true);
+		}
+		final Analysis analysis = BlockAnalyzer.analyze(sequence, null, owner, model);
+		if (!analysis.hasCompilableWork()) return null;
+		final Emitter emitter = new Emitter(analysis, owner, model, 0, 1, 2, 3, classData);
+		emitter.allocateSequenceLocals();
+		builder.withMethodBody(method, MTD_EXEC, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+				cb -> emitter.emitSequenceBody(cb, commands));
+		return new InlineSequence(method, commands, analysis.needsLocalFrame(), analysis.usesMyself());
+	}
+
 	/**
 	 * Returns true only for true literal/unit constants that can be folded safely without skipping operator error
 	 * checks (e.g. {@code 1/0}, {@code sqrt(-1)}, {@code ln(0)}) or evaluating scope-dependent {@code const: true}
@@ -898,6 +962,38 @@ public final class GamlBytecodeCompiler {
 	}
 
 	/**
+	 * Emits the reflex or FSM batch entry point into the same hidden class that owns the agent fields.
+	 * The caller must pass the returned constants as that class's hidden class data.
+	 */
+	public static List<Object> emitInlineSpeciesStep(final ClassBuilder builder, final ClassDesc agentClass,
+			final ClassDesc agentBase, final ISpecies species, final IClass model, final IVariable[] vars,
+			final IStatement[] reflexes, final IArchitecture.FsmSpec fsmSpec) {
+		model.getAttributeLayout();
+		final Analysis analysis = new Analysis(Map.of(), Set.of(), false, true, false);
+		final Emitter emitter = new Emitter(analysis, species, model, 0, 3, 4, 5);
+		emitter.inlineAgentClass = agentClass;
+		emitter.inlineAgentBase = agentBase;
+		final CompiledStatement[] compiledReflexes = compileReflexBodies(species, model, reflexes);
+		final CompiledFsmState[] states = fsmSpec == null ? null : compileStates(species, model, fsmSpec);
+		if (fsmSpec != null && states == null) throw new IllegalArgumentException("Invalid FSM state metadata");
+		builder.withMethodBody("stepBatch", MTD_STEP_BATCH, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+				cb -> emitter.emitSpeciesStepBatch(cb, species, vars, reflexes, compiledReflexes, states,
+						states != null && hasStateListeners(species)));
+		return List.copyOf(emitter.classData);
+	}
+
+	private static CompiledStatement[] compileReflexBodies(final ISpecies species, final IClass model,
+			final IStatement[] reflexes) {
+		final CompiledStatement[] compiled = new CompiledStatement[reflexes.length];
+		for (int i = 0; i < reflexes.length; i++) {
+			final AbstractStatementSequence seq = (AbstractStatementSequence) reflexes[i];
+			final CompiledStatement body = seq.getOrCompileForOwner(species, model);
+			if (body != null && !seq.isCompiledNeedsFrame()) { compiled[i] = body; }
+		}
+		return compiled;
+	}
+
+	/**
 	 * Compiles a Stage 6B fused whole-species FSM batch step ({@link CompiledSpeciesStep}) that executes all
 	 * {@code updatableVars}, any plain reflexes, and the agent's current FSM state ({@code enter}, body, inline
 	 * {@code when:} transition guards, {@code exit}, and transition bodies) in a single compiled JVM loop.
@@ -924,142 +1020,294 @@ public final class GamlBytecodeCompiler {
 			if (modelSpecies != null) { modelSpecies.getAttributeLayout(); }
 
 			// Pre-compile each reflex sequence so frameless reflexes can be dispatched directly via condy.
-			final CompiledStatement[] compiledReflexes = new CompiledStatement[refs.length];
-			for (int i = 0; i < refs.length; i++) {
-				final AbstractStatementSequence seq = (AbstractStatementSequence) refs[i];
-				final CompiledStatement cs = seq.getOrCompileForOwner(species, modelSpecies);
-				if (cs != null && !seq.isCompiledNeedsFrame()) { compiledReflexes[i] = cs; }
+			final CompiledStatement[] compiledReflexes = compileReflexBodies(species, modelSpecies, refs);
+
+			final CompiledFsmState[] compiledStates = hasFsm ? compileStates(species, modelSpecies, fsmSpec) : null;
+			if (hasFsm && compiledStates == null) return null;
+			final boolean notifyStateListeners = hasFsm && hasStateListeners(species);
+			return buildStandaloneStep(species, modelSpecies, vars, refs, compiledReflexes, compiledStates,
+					notifyStateListeners);
+		} catch (final Throwable t) {
+			DEBUG.ERR("Species step compilation skipped for " + species.getName() + ": " + t.getMessage());
+			return null;
+		}
+	}
+
+	private static boolean hasStateListeners(final ISpecies species) {
+		return species.getVar(IKeyword.STATE) instanceof AttributeDeclaration ad && ad.hasChangeListeners();
+	}
+
+	private static CompiledFsmState[] compileStates(final ISpecies species, final IClass modelSpecies,
+			final IArchitecture.FsmSpec fsmSpec) {
+		final IArchitecture.FsmStateSpec[] rawStates = fsmSpec.states();
+		final Set<String> knownStates = new HashSet<>(rawStates.length * 2);
+		for (final IArchitecture.FsmStateSpec st : rawStates) {
+			if (st != null && st.name() != null) { knownStates.add(st.name()); }
+		}
+		final CompiledFsmState[] compiledStates = new CompiledFsmState[rawStates.length];
+		for (int si = 0; si < rawStates.length; si++) {
+			final IArchitecture.FsmStateSpec st = rawStates[si];
+			if (st == null || st.name() == null || st.stateStmt() == null) return null;
+			if (st.hasLocals() || !(st.stateStmt() instanceof AbstractStatementSequence stateSeq)) {
+				compiledStates[si] = new CompiledFsmState(st.name(), st.stateStmt(), true, null, null, false,
+						false, null, false, false, null, null, false, false, new CompiledFsmTransition[0]);
+				continue;
+			}
+			final IStatement[] bodyCmds = stateSeq.getCommands();
+			final boolean bodyHasCmds = bodyCmds != null && bodyCmds.length > 0;
+			final CompiledStatement compiledBody =
+					bodyHasCmds ? stateSeq.getOrCompileForOwner(species, modelSpecies) : null;
+			if (bodyHasCmds && compiledBody == null) {
+				// Body has zero compilable statements: delegate whole state to FsmStateStatement.
+				compiledStates[si] = new CompiledFsmState(st.name(), st.stateStmt(), true, null, null, false,
+						false, null, false, false, null, null, false, false, new CompiledFsmTransition[0]);
+				continue;
+			}
+			final boolean bodyNeedsFrame = bodyHasCmds && stateSeq.isCompiledNeedsFrame();
+
+			CompiledStatement compiledEnter = null;
+			boolean enterNeedsFrame = false;
+			boolean enterHasCmds = false;
+			if (st.enterStmt() instanceof AbstractStatementSequence enterSeq) {
+				final IStatement[] ec = enterSeq.getCommands();
+				enterHasCmds = ec != null && ec.length > 0;
+				if (enterHasCmds) {
+					compiledEnter = enterSeq.getOrCompileForOwner(species, modelSpecies);
+					enterNeedsFrame = enterSeq.isCompiledNeedsFrame();
+				}
+			} else if (st.enterStmt() != null) {
+				enterHasCmds = true;
 			}
 
-			// Pre-compile FSM states when compiling an FsmArchitecture species.
-			final CompiledFsmState[] compiledStates;
-			final boolean notifyStateListeners;
-			if (hasFsm) {
-				final IArchitecture.FsmStateSpec[] rawStates = fsmSpec.states();
-				final Set<String> knownStates = new HashSet<>(rawStates.length * 2);
-				for (final IArchitecture.FsmStateSpec st : rawStates) {
-					if (st != null && st.name() != null) { knownStates.add(st.name()); }
+			CompiledStatement compiledExit = null;
+			boolean exitNeedsFrame = false;
+			boolean exitHasCmds = false;
+			if (st.exitStmt() instanceof AbstractStatementSequence exitSeq) {
+				final IStatement[] xc = exitSeq.getCommands();
+				exitHasCmds = xc != null && xc.length > 0;
+				if (exitHasCmds) {
+					compiledExit = exitSeq.getOrCompileForOwner(species, modelSpecies);
+					exitNeedsFrame = exitSeq.isCompiledNeedsFrame();
 				}
-				compiledStates = new CompiledFsmState[rawStates.length];
-				for (int si = 0; si < rawStates.length; si++) {
-					final IArchitecture.FsmStateSpec st = rawStates[si];
-					if (st == null || st.name() == null || st.stateStmt() == null) return null;
-					if (st.hasLocals() || !(st.stateStmt() instanceof AbstractStatementSequence stateSeq)) {
-						compiledStates[si] = new CompiledFsmState(st.name(), st.stateStmt(), true, null, null, false,
-								false, null, false, false, null, null, false, false, new CompiledFsmTransition[0]);
-						continue;
-					}
-					final IStatement[] bodyCmds = stateSeq.getCommands();
-					final boolean bodyHasCmds = bodyCmds != null && bodyCmds.length > 0;
-					final CompiledStatement compiledBody =
-							bodyHasCmds ? stateSeq.getOrCompileForOwner(species, modelSpecies) : null;
-					if (bodyHasCmds && compiledBody == null) {
-						// Body has zero compilable statements: delegate whole state to FsmStateStatement.
-						compiledStates[si] = new CompiledFsmState(st.name(), st.stateStmt(), true, null, null, false,
-								false, null, false, false, null, null, false, false, new CompiledFsmTransition[0]);
-						continue;
-					}
-					final boolean bodyNeedsFrame = bodyHasCmds && stateSeq.isCompiledNeedsFrame();
-
-					CompiledStatement compiledEnter = null;
-					boolean enterNeedsFrame = false;
-					boolean enterHasCmds = false;
-					if (st.enterStmt() instanceof AbstractStatementSequence enterSeq) {
-						final IStatement[] ec = enterSeq.getCommands();
-						enterHasCmds = ec != null && ec.length > 0;
-						if (enterHasCmds) {
-							compiledEnter = enterSeq.getOrCompileForOwner(species, modelSpecies);
-							enterNeedsFrame = enterSeq.isCompiledNeedsFrame();
-						}
-					} else if (st.enterStmt() != null) {
-						enterHasCmds = true;
-					}
-
-					CompiledStatement compiledExit = null;
-					boolean exitNeedsFrame = false;
-					boolean exitHasCmds = false;
-					if (st.exitStmt() instanceof AbstractStatementSequence exitSeq) {
-						final IStatement[] xc = exitSeq.getCommands();
-						exitHasCmds = xc != null && xc.length > 0;
-						if (exitHasCmds) {
-							compiledExit = exitSeq.getOrCompileForOwner(species, modelSpecies);
-							exitNeedsFrame = exitSeq.isCompiledNeedsFrame();
-						}
-					} else if (st.exitStmt() != null) {
-						exitHasCmds = true;
-					}
-
-					final IStatement[] rawTrans = st.transitions();
-					final int tc = rawTrans == null ? 0 : rawTrans.length;
-					final CompiledFsmTransition[] cTrans = new CompiledFsmTransition[tc];
-					for (int ti = 0; ti < tc; ti++) {
-						final IStatement ts = rawTrans[ti];
-						CompiledStatement ctBody = null;
-						boolean tNeedsFrame = false;
-						boolean tHasCmds = false;
-						if (ts instanceof AbstractStatementSequence tSeq) {
-							final IStatement[] cmds = tSeq.getCommands();
-							tHasCmds = cmds != null && cmds.length > 0;
-							if (tHasCmds) {
-								ctBody = tSeq.getOrCompileForOwner(species, modelSpecies);
-								tNeedsFrame = tSeq.isCompiledNeedsFrame();
-							}
-						} else if (ts != null) {
-							tHasCmds = true;
-						}
-						final String targetName = st.transitionTargets()[ti];
-						final IExpression whenExpr = st.transitionWhens()[ti];
-						cTrans[ti] = new CompiledFsmTransition(ts, ctBody, tNeedsFrame, tHasCmds, targetName, whenExpr,
-								targetName != null && knownStates.contains(targetName));
-					}
-					compiledStates[si] = new CompiledFsmState(st.name(), st.stateStmt(), false, st.enterStmt(),
-							compiledEnter, enterNeedsFrame, enterHasCmds, compiledBody, bodyNeedsFrame, bodyHasCmds,
-							st.exitStmt(), compiledExit, exitNeedsFrame, exitHasCmds, cTrans);
-				}
-				final IVariable stateVar = species.getVar(IKeyword.STATE);
-				notifyStateListeners = stateVar instanceof AttributeDeclaration ad && ad.hasChangeListeners();
-			} else {
-				compiledStates = null;
-				notifyStateListeners = false;
+			} else if (st.exitStmt() != null) {
+				exitHasCmds = true;
 			}
 
-			final Analysis emptyAnalysis = new Analysis(Map.of(), java.util.Set.of(), false, true, false);
-			final Emitter emitter = new Emitter(emptyAnalysis, species, modelSpecies, 1, 4, 5, 6);
-			final String internalName = PKG_INTERNAL + "GamlStep$" + CLASS_COUNTER.incrementAndGet();
-			final ClassDesc classDesc = ClassDesc.ofInternalName(internalName);
-			final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, classDesc, CD_Object);
+			final IStatement[] rawTrans = st.transitions();
+			final int tc = rawTrans == null ? 0 : rawTrans.length;
+			final CompiledFsmTransition[] cTrans = new CompiledFsmTransition[tc];
+			for (int ti = 0; ti < tc; ti++) {
+				final IStatement ts = rawTrans[ti];
+				CompiledStatement ctBody = null;
+				boolean tNeedsFrame = false;
+				boolean tHasCmds = false;
+				if (ts instanceof AbstractStatementSequence tSeq) {
+					final IStatement[] cmds = tSeq.getCommands();
+					tHasCmds = cmds != null && cmds.length > 0;
+					if (tHasCmds) {
+						ctBody = tSeq.getOrCompileForOwner(species, modelSpecies);
+						tNeedsFrame = tSeq.isCompiledNeedsFrame();
+					}
+				} else if (ts != null) {
+					tHasCmds = true;
+				}
+				final String targetName = st.transitionTargets()[ti];
+				final IExpression whenExpr = st.transitionWhens()[ti];
+				cTrans[ti] = new CompiledFsmTransition(ts, ctBody, tNeedsFrame, tHasCmds, targetName, whenExpr,
+						targetName != null && knownStates.contains(targetName));
+			}
+			compiledStates[si] = new CompiledFsmState(st.name(), st.stateStmt(), false, st.enterStmt(),
+					compiledEnter, enterNeedsFrame, enterHasCmds, compiledBody, bodyNeedsFrame, bodyHasCmds,
+					st.exitStmt(), compiledExit, exitNeedsFrame, exitHasCmds, cTrans);
+		}
+		return compiledStates;
+	}
 
-			final byte[] bytes = classFile.build(classDesc, clb -> {
+	private static CompiledSpeciesStep buildStandaloneStep(final ISpecies species, final IClass modelSpecies,
+			final IVariable[] vars, final IStatement[] refs, final CompiledStatement[] compiledReflexes,
+			final CompiledFsmState[] compiledStates, final boolean notifyStateListeners) throws ReflectiveOperationException {
+		final Analysis emptyAnalysis = new Analysis(Map.of(), java.util.Set.of(), false, true, false);
+		final Emitter emitter = new Emitter(emptyAnalysis, species, modelSpecies, 1, 4, 5, 6);
+		final String internalName = PKG_INTERNAL + "GamlStep$" + CLASS_COUNTER.incrementAndGet();
+		final ClassDesc classDesc = ClassDesc.ofInternalName(internalName);
+		final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, classDesc, CD_Object);
+
+		final byte[] bytes = classFile.build(classDesc, clb -> {
+			clb.withVersion(ClassFile.JAVA_21_VERSION, 0);
+			clb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
+			clb.withInterfaceSymbols(CD_COMPILED_STEP);
+			clb.withMethodBody(INIT_NAME, MTD_void, ClassFile.ACC_PUBLIC, cb -> {
+				cb.aload(0);
+				cb.invokespecial(CD_Object, INIT_NAME, MTD_void);
+				cb.return_();
+			});
+			clb.withMethodBody("stepBatch", MTD_STEP_BATCH, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cb -> {
+				emitter.emitSpeciesStepBatch(cb, species, vars, refs, compiledReflexes, compiledStates,
+						notifyStateListeners);
+			});
+		});
+
+		if (BytecodeRuntime.isVerifyEnabled()) {
+			final List<VerifyError> errors = classFile.verify(bytes);
+			if (!errors.isEmpty()) {
+				DEBUG.ERR("Species step bytecode verification failed for " + species.getName() + ": "
+						+ errors.get(0));
+				return null;
+			}
+		}
+
+		final MethodHandles.Lookup hidden =
+				LOOKUP.defineHiddenClassWithClassData(bytes, List.copyOf(emitter.classData), true);
+		return (CompiledSpeciesStep) hidden.lookupClass().getDeclaredConstructor().newInstance();
+	}
+
+	/** Binds ordered global update descriptors and reflexes, never a simulation or its populations. */
+	public static CompiledWorldStep compileWorldStep(final IModelSpecies model, final IStatement[] reflexes,
+			final IVariable[] updates) {
+		if (!BytecodeRuntime.isEnabled(model) || reflexes == null) return null;
+		for (final IStatement reflex : reflexes) {
+			if (reflex == null || !IKeyword.REFLEX.equals(reflex.getKeyword())) return null;
+		}
+		try {
+			final ClassDesc name = ClassDesc.ofInternalName(PKG_INTERNAL + "GamlWorld$" + CLASS_COUNTER.incrementAndGet());
+			final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, name, CD_Object);
+			final ClassDesc population = ClassDesc.of(IPopulation.class.getName());
+			final List<Object> bindings = new ArrayList<>();
+			bindings.addAll(List.of(reflexes));
+			bindings.addAll(List.of(updates));
+			final byte[] bytes = classFile.build(name, clb -> {
 				clb.withVersion(ClassFile.JAVA_21_VERSION, 0);
 				clb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
-				clb.withInterfaceSymbols(CD_COMPILED_STEP);
+				clb.withInterfaceSymbols(ClassDesc.of(CompiledWorldStep.class.getName()));
 				clb.withMethodBody(INIT_NAME, MTD_void, ClassFile.ACC_PUBLIC, cb -> {
 					cb.aload(0);
 					cb.invokespecial(CD_Object, INIT_NAME, MTD_void);
 					cb.return_();
 				});
-				clb.withMethodBody("stepBatch", MTD_STEP_BATCH, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cb -> {
-					emitter.emitSpeciesStepBatch(cb, species, vars, refs, compiledReflexes, compiledStates,
-							notifyStateListeners);
-				});
+				clb.withMethodBody("executeOn", MTD_EXPR_VALUE, ClassFile.ACC_PUBLIC,
+						cb -> emitReflexDispatch(cb, reflexes.length));
+				clb.withMethodBody("updateGlobals", MethodTypeDesc.of(CD_void, CD_ISCOPE, CD_IAGENT),
+						ClassFile.ACC_PUBLIC, cb -> {
+							final Label done = cb.newLabel();
+							for (int i = 0; i < updates.length; i++) {
+								cb.aload(1);
+								cb.aload(2);
+								cb.ldc(DynamicConstantDesc.ofNamed(BSM_CLASS_DATA_AT, "_", CD_IVARIABLE, reflexes.length + i));
+								cb.invokestatic(CD_RUNTIME, "updateGlobal", MethodTypeDesc.of(CD_void, CD_ISCOPE,
+										CD_IAGENT, CD_IVARIABLE));
+								cb.aload(2);
+								cb.invokeinterface(CD_IAGENT, "dead", MTD_AGENT_DEAD);
+								cb.ifne(done);
+								cb.aload(1);
+								cb.invokeinterface(CD_ISCOPE, "interrupted", MTD_SCOPE_BOOL);
+								cb.ifne(done);
+							}
+							cb.labelBinding(done);
+							cb.aload(1);
+							cb.aconst_null();
+							cb.invokeinterface(CD_ISCOPE, "setCurrentSymbol", MethodTypeDesc.of(CD_void, CD_ISYM));
+							cb.return_();
+						});
+				clb.withMethodBody("stepPopulations", MethodTypeDesc.of(CD_boolean, CD_ISCOPE, population.arrayType()),
+						ClassFile.ACC_PUBLIC, cb -> emitPopulationDispatch(cb, population));
 			});
-
 			if (BytecodeRuntime.isVerifyEnabled()) {
 				final List<VerifyError> errors = classFile.verify(bytes);
 				if (!errors.isEmpty()) {
-					DEBUG.ERR("Species step bytecode verification failed for " + species.getName() + ": "
-							+ errors.get(0));
+					DEBUG.ERR("World step verification failed for " + model.getName() + ": " + errors.getFirst());
 					return null;
 				}
 			}
-
 			final MethodHandles.Lookup hidden =
-					LOOKUP.defineHiddenClassWithClassData(bytes, List.copyOf(emitter.classData), true);
-			return (CompiledSpeciesStep) hidden.lookupClass().getDeclaredConstructor().newInstance();
-		} catch (final Throwable t) {
-			DEBUG.ERR("Species step compilation skipped for " + species.getName() + ": " + t.getMessage());
+					LOOKUP.defineHiddenClassWithClassData(bytes, List.copyOf(bindings), true);
+			return (CompiledWorldStep) hidden.lookupClass().getDeclaredConstructor().newInstance();
+		} catch (final ReflectiveOperationException | RuntimeException | LinkageError e) {
+			DEBUG.ERR("World step compilation skipped for " + model.getName() + ": " + e);
 			return null;
 		}
+	}
+
+	private static void emitPopulationDispatch(final CodeBuilder cb, final ClassDesc population) {
+		final ClassDesc result = ClassDesc.of(IExecutionResult.class.getName());
+		final Label loop = cb.newLabel(), next = cb.newLabel(), done = cb.newLabel();
+		cb.iconst_0();
+		cb.istore(3);
+		cb.labelBinding(loop);
+		cb.iload(3);
+		cb.aload(2);
+		cb.arraylength();
+		cb.if_icmpge(done);
+		cb.aload(2);
+		cb.iload(3);
+		cb.aaload();
+		cb.astore(4);
+		cb.aload(4);
+		cb.invokeinterface(population, "needsAutomaticStep", MTD_SCOPE_BOOL);
+		cb.ifeq(next);
+		// scope.step retains interruption handling, population hooks and the live parallel/schedule policy.
+		cb.aload(1);
+		cb.aload(4);
+		cb.invokeinterface(CD_ISCOPE, "step", MethodTypeDesc.of(result, ClassDesc.of(IStepable.class.getName())));
+		cb.invokeinterface(result, "passed", MTD_SCOPE_BOOL);
+		cb.ifne(next);
+		cb.iconst_0();
+		cb.ireturn();
+		cb.labelBinding(next);
+		cb.iinc(3, 1);
+		cb.goto_(loop);
+		cb.labelBinding(done);
+		cb.iconst_1();
+		cb.ireturn();
+	}
+
+	/** Compile only the common reflex phase; callers retain task selection, plans, UI and worker ownership. */
+	public static IExecutable compileReflexDispatch(final IStatement[] reflexes) {
+		try {
+			final ClassDesc name = ClassDesc.ofInternalName(PKG_INTERNAL + "GamlReflexes$" + CLASS_COUNTER.incrementAndGet());
+			final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, name, CD_Object);
+			final byte[] bytes = classFile.build(name, clb -> {
+				clb.withVersion(ClassFile.JAVA_21_VERSION, 0);
+				clb.withFlags(ClassFile.ACC_FINAL);
+				clb.withInterfaceSymbols(ClassDesc.of(IExecutable.class.getName()));
+				clb.withMethodBody(INIT_NAME, MTD_void, ClassFile.ACC_PUBLIC, cb -> {
+					cb.aload(0);
+					cb.invokespecial(CD_Object, INIT_NAME, MTD_void);
+					cb.return_();
+				});
+				clb.withMethodBody("executeOn", MTD_EXPR_VALUE, ClassFile.ACC_PUBLIC,
+						cb -> emitReflexDispatch(cb, reflexes.length));
+			});
+			if (BytecodeRuntime.isVerifyEnabled()) {
+				final var errors = classFile.verify(bytes);
+				if (!errors.isEmpty()) throw errors.getFirst();
+			}
+			final var lookup = LOOKUP.defineHiddenClassWithClassData(bytes, List.of(reflexes), true);
+			return (IExecutable) lookup.lookupClass().getDeclaredConstructor().newInstance();
+		} catch (final ReflectiveOperationException | LinkageError | RuntimeException failure) {
+			DEBUG.ERR("Reflex dispatch compilation skipped: " + failure);
+			return null;
+		}
+	}
+
+	private static void emitReflexDispatch(final CodeBuilder cb, final int count) {
+		final int scopeSlot = 1, previous = 2, current = 3;
+		final Label done = cb.newLabel();
+		cb.aconst_null();
+		cb.astore(previous);
+		for (int i = 0; i < count; i++) {
+			cb.aload(scopeSlot);
+			cb.ldc(DynamicConstantDesc.ofNamed(BSM_CLASS_DATA_AT, "_", CD_ISTMT, i));
+			cb.invokestatic(CD_RUNTIME, "execFallback", MTD_EXEC_FALLBACK);
+			cb.astore(current);
+			cb.aload(current);
+			cb.invokestatic(CD_RUNTIME, "isExecutionFailed", MTD_IS_EXEC_FAILED);
+			cb.ifne(done);
+			cb.aload(current);
+			cb.astore(previous);
+		}
+		cb.labelBinding(done);
+		cb.aload(previous);
+		cb.areturn();
 	}
 
 	/**
@@ -1070,17 +1318,18 @@ public final class GamlBytecodeCompiler {
 	 */
 	public static void precompileModel(final IModelSpecies model) {
 		if (model == null || !BytecodeRuntime.isEnabled(model)) return;
-		precompileSpeciesTree(model, model);
+		// Nested and inherited species can be reached both from the tree and the model's flat index.
+		final Set<ISpecies> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+		precompileSpeciesTree(model, model, visited);
 		for (final ISpecies sp : model.getAllSpecies().values()) {
-			if (sp != null && sp != model) { precompileSpeciesTree(sp, model); }
+			precompileSpeciesTree(sp, model, visited);
 		}
 	}
 
-	private static void precompileSpeciesTree(final ISpecies species, final IModelSpecies model) {
-		if (species == null || !BytecodeRuntime.isEnabled(species, model)) return;
+	private static void precompileSpeciesTree(final ISpecies species, final IModelSpecies model,
+			final Set<ISpecies> visited) {
+		if (species == null || !visited.add(species) || !BytecodeRuntime.isEnabled(species, model)) return;
 		precompileClassMembers(species, model);
-		final IExpression scheduleExpr = species.getSchedule();
-		if (scheduleExpr != null) { scheduleExpr.precompile(species, model); }
 		for (final IStatement behavior : species.getBehaviors()) {
 			if (behavior instanceof AbstractStatementSequence seq) {
 				seq.getOrCompileForOwner(species, model);
@@ -1094,7 +1343,7 @@ public final class GamlBytecodeCompiler {
 			if (aspect instanceof IStatement stmt) { precompileStatementTree(stmt, species, model); }
 		}
 		for (final ISpecies micro : species.getMicroSpecies()) {
-			if (micro != null && micro != species) { precompileSpeciesTree(micro, model); }
+			precompileSpeciesTree(micro, model, visited);
 		}
 	}
 
@@ -1207,7 +1456,7 @@ public final class GamlBytecodeCompiler {
 		private final JvmKind actionReturnKind;
 		private final boolean actionNeedsFrame;
 		private final Set<String> paramLocalNames = new HashSet<>();
-		private final List<Object> classData = new ArrayList<>();
+		private final List<Object> classData;
 		private final Map<String, LocalSlot> jvmLocals = new HashMap<>();
 		private final Deque<LoopContext> loopStack = new ArrayDeque<>();
 		private final Deque<EachBinding> eachStack = new ArrayDeque<>();
@@ -1216,9 +1465,17 @@ public final class GamlBytecodeCompiler {
 		private int actionRetSlot = -1;
 		private IExpression rootCompiledExpr;
 		private boolean rootExprFellBack;
+		private ClassDesc inlineAgentClass;
+		private ClassDesc inlineAgentBase;
 
 		Emitter(final Analysis analysis, final IClass ownerClass, final IClass modelSpecies, final int scopeSlot,
 				final int selfSlot, final int lastResultSlot, final int firstFreeSlot) {
+			this(analysis, ownerClass, modelSpecies, scopeSlot, selfSlot, lastResultSlot, firstFreeSlot, new ArrayList<>());
+		}
+
+		Emitter(final Analysis analysis, final IClass ownerClass, final IClass modelSpecies, final int scopeSlot,
+				final int selfSlot, final int lastResultSlot, final int firstFreeSlot, final List<Object> classData) {
+			this.classData = classData;
 			this.analysis = analysis;
 			this.ownerClass = ownerClass;
 			this.modelSpecies = modelSpecies;
@@ -1233,6 +1490,10 @@ public final class GamlBytecodeCompiler {
 
 		Emitter(final Analysis analysis, final IClass ownerClass, final IClass modelSpecies) {
 			this(analysis, ownerClass, modelSpecies, 1, 2, 3, 4);
+			allocateSequenceLocals();
+		}
+
+		private void allocateSequenceLocals() {
 			for (final Map.Entry<String, JvmKind> entry : analysis.localKinds().entrySet()) {
 				final String name = entry.getKey();
 				if (analysis.isJvmLocal(name)) {
@@ -1245,6 +1506,7 @@ public final class GamlBytecodeCompiler {
 		Emitter(final Analysis analysis, final IClass ownerClass, final IClass modelSpecies,
 				final ActionStatement directAction, final String[] formalNames, final JvmKind[] formalKinds,
 				final int[] paramSlots, final int paramEndSlot, final JvmKind actionReturnKind) {
+			this.classData = new ArrayList<>();
 			this.analysis = analysis;
 			this.ownerClass = ownerClass;
 			this.modelSpecies = modelSpecies;
@@ -1296,8 +1558,8 @@ public final class GamlBytecodeCompiler {
 		void emitSpeciesStepBatch(final CodeBuilder cb, final ISpecies species, final IVariable[] vars,
 				final IStatement[] reflexes, final CompiledStatement[] compiledReflexes,
 				final CompiledFsmState[] compiledStates, final boolean notifyStateListeners) {
-			final int AGENTS_SLOT = 2;
-			final int COUNT_SLOT = 3;
+			final int AGENTS_SLOT = SCOPE_SLOT + 1;
+			final int COUNT_SLOT = SCOPE_SLOT + 2;
 			final int idxSlot = allocLocal(JvmKind.INT);
 			final int agentSlot = allocLocal(JvmKind.REF);
 			final int pushedSlot = allocLocal(JvmKind.BOOL);
@@ -1353,10 +1615,17 @@ public final class GamlBytecodeCompiler {
 			cb.labelBinding(notInterrupted);
 
 			// Species + standard-agent guard; delegate heterogeneous or custom-subclass agents to scope.step(agent).
+			final Label fallbackStep = inlineAgentClass == null ? null : cb.newLabel();
+			if (inlineAgentClass != null) {
+				cb.aload(agentSlot);
+				cb.instanceOf(inlineAgentClass);
+				cb.ifeq(fallbackStep);
+			}
 			cb.aload(agentSlot);
 			emitLoadConst(cb, species, CD_ISPECIES);
 			cb.invokestatic(CD_RUNTIME, "canDirectStep", MTD_CAN_DIRECT_STEP);
 			cb.ifne(directStep);
+			if (fallbackStep != null) { cb.labelBinding(fallbackStep); }
 			cb.aload(SCOPE_SLOT);
 			cb.aload(agentSlot);
 			cb.invokestatic(CD_RUNTIME, "stepFallbackAgent", MTD_STEP_FALLBACK);
@@ -1396,13 +1665,14 @@ public final class GamlBytecodeCompiler {
 				for (int ri = 0; ri < reflexes.length; ri++) {
 					stepIdx++;
 					final IStatement reflex = reflexes[ri];
-					final IExpression whenExpr = reflex.getFacet(IKeyword.WHEN);
+					final CompiledStatement compiledReflex = compiledReflexes[ri];
+					// A full ReflexStatement fallback evaluates its own guard, which may advance the RNG.
+					final IExpression whenExpr = compiledReflex == null ? null : reflex.getFacet(IKeyword.WHEN);
 					final Label nextReflex = tryCb.newLabel();
 					if (whenExpr != null) {
 						emitExprAs(tryCb, whenExpr, JvmKind.BOOL);
 						tryCb.ifeq(nextReflex);
 					}
-					final CompiledStatement compiledReflex = compiledReflexes[ri];
 					if (compiledReflex != null) {
 						tryCb.aload(SCOPE_SLOT);
 						tryCb.aload(SELF_SLOT);
@@ -1567,6 +1837,7 @@ public final class GamlBytecodeCompiler {
 			if (v.isDirectSlotWritable() && sk != AttributeLayout.SLOT_NONE) {
 				final int idx = v.getSlotIndex();
 				final int bit = v.getSlotBitIndex();
+				if (emitInlinePrimitiveUpdate(cb, v, updateExpr)) return;
 				switch (sk) {
 					case AttributeLayout.SLOT_INT -> {
 						final int tmp = allocLocal(JvmKind.INT);
@@ -1690,6 +1961,35 @@ public final class GamlBytecodeCompiler {
 			cb.aload(tmp);
 			emitLoadConst(cb, v, CD_IVARIABLE);
 			cb.invokestatic(CD_RUNTIME, "writeVarFallback", MTD_WRITE_VAR_FB);
+		}
+
+		private boolean emitInlinePrimitiveUpdate(final CodeBuilder cb, final IVariable variable,
+				final IExpression updateExpr) {
+			if (inlineAgentClass == null) return false;
+			final AttributeLayout.Slot slot = ownerClass.getAttributeLayout().get(variable.getName());
+			if (slot == null || slot.kind() != variable.getSlotKind() || slot.typedIndex() != variable.getSlotIndex()
+					|| slot.bitIndex() != variable.getSlotBitIndex()) return false;
+			final ClassDesc fieldType;
+			final String prefix;
+			final JvmKind kind;
+			switch (slot.kind()) {
+				case AttributeLayout.SLOT_INT -> { fieldType = CD_int; prefix = "_i"; kind = JvmKind.INT; }
+				case AttributeLayout.SLOT_DOUBLE -> { fieldType = CD_double; prefix = "_d"; kind = JvmKind.DOUBLE; }
+				case AttributeLayout.SLOT_BOOL -> { fieldType = CD_boolean; prefix = "_b"; kind = JvmKind.BOOL; }
+				default -> { return false; }
+			}
+			final LocalSlot value = new LocalSlot(allocLocal(kind), kind);
+			emitExprAs(cb, updateExpr, kind);
+			storeLocal(cb, value);
+			cb.aload(SELF_SLOT);
+			cb.checkcast(inlineAgentClass);
+			cb.dup();
+			loadLocal(cb, value);
+			cb.putfield(inlineAgentClass, prefix + slot.typedIndex(), fieldType);
+			// The slot bit is still authoritative for reads, introspection and serialization.
+			cb.loadConstant(slot.bitIndex());
+			cb.invokevirtual(inlineAgentBase, "markSlotInitialized", MethodTypeDesc.of(CD_void, CD_int));
+			return true;
 		}
 
 		void emitSequenceBody(final CodeBuilder cb, final IStatement[] commands) {
@@ -4092,6 +4392,12 @@ public final class GamlBytecodeCompiler {
 			final Label fallbackLabel = cb.newLabel();
 			final Label doneLabel = cb.newLabel();
 
+			// A caller may outlive the action body it captured as hidden class data.
+			final ClassDesc binding = ClassDesc.of(CompiledAction.class.getName());
+			emitLoadConst(cb, ca, binding);
+			cb.invokevirtual(binding, "isCurrent", MethodTypeDesc.of(CD_boolean));
+			cb.ifeq(fallbackLabel);
+
 			// Monomorphic species guard
 			if (isSelfCall) {
 				cb.aload(SELF_SLOT);
@@ -4853,8 +5159,8 @@ public final class GamlBytecodeCompiler {
 		}
 
 		/**
-		 * Calls a non-inlined operator's {@link IGamaGetter} directly via {@code condy}, allowing HotSpot C2 to
-		 * constant-fold the helper lambda while still compiling its non-lazy sub-expressions in bytecode.
+		 * Prefer the selected Java overload only for certified eager registrations. All other calls retain their
+		 * registered helper, including any lazy operands it evaluates itself.
 		 */
 		private JvmKind tryEmitDirectGetterOperator(final CodeBuilder cb, final IOperator op,
 				final IArtefact.Operator proto) {
@@ -4864,6 +5170,11 @@ public final class GamlBytecodeCompiler {
 			if (arity < 1 || arity > 4) return null;
 			final boolean[] lazy = proto.getLazyness();
 
+			final var method = proto.getJavaTarget(helper);
+			if (method != null && method.equals(proto.getJavaBase())) {
+				final JvmKind linked = tryEmitJavaOperator(cb, op, method, arity, lazy);
+				if (linked != null) return linked;
+			}
 			cb.aload(SCOPE_SLOT);
 			emitLoadConst(cb, helper, CD_IGAMA_GETTER);
 			cb.loadConstant(op.literalValue());
@@ -4884,6 +5195,37 @@ public final class GamlBytecodeCompiler {
 				default -> throw new IllegalStateException();
 			}
 			return JvmKind.REF;
+		}
+
+		private JvmKind tryEmitJavaOperator(final CodeBuilder cb, final IOperator op, final Method method,
+				final int arity, final boolean[] lazy) {
+			final Class<?>[] inputs = new Class<?>[arity];
+			final LocalSlot[] slots = new LocalSlot[arity];
+			for (int i = 0; i < arity; i++) {
+				if (lazy != null && i < lazy.length && lazy[i]) return null;
+				// Only the physical JVM slot proves an exact primitive; the expression's GAML type may allow nil.
+				if (op.arg(i) instanceof IVarExpression v && !v.isEach() && !isDotVarAccess(v)
+						&& v.getCategory() == IVarExpression.Category.TEMP) {
+					slots[i] = jvmLocals.get(v.getName());
+				}
+				inputs[i] = switch (slots[i] == null ? JvmKind.REF : slots[i].kind) {
+					case INT -> int.class;
+					case DOUBLE -> double.class;
+					case BOOL -> boolean.class;
+					case REF -> Object.class;
+				};
+			}
+			final MethodHandle target = JavaOperatorLinker.link(method, op.literalValue(), inputs);
+			if (target == null) return null;
+			emitLoadConst(cb, target, CD_METHOD_HANDLE);
+			cb.aload(SCOPE_SLOT);
+			for (int i = 0; i < arity; i++) {
+				emitExprAs(cb, op.arg(i), slots[i] == null ? JvmKind.REF : slots[i].kind);
+			}
+			cb.invokevirtual(CD_METHOD_HANDLE, "invokeExact", target.type().describeConstable().orElseThrow());
+			final Class<?> result = target.type().returnType();
+			return result == int.class ? JvmKind.INT : result == double.class ? JvmKind.DOUBLE
+					: result == boolean.class ? JvmKind.BOOL : JvmKind.REF;
 		}
 
 		/**

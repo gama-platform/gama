@@ -28,17 +28,33 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
+import gama.annotations.constants.IKeyword;
 import gama.api.compilation.bytecode.BytecodeRuntime;
+import gama.api.compilation.bytecode.CompiledSpeciesStep;
+import gama.api.compilation.bytecode.CompiledStatement;
+import gama.api.compilation.bytecode.GamlBytecodeCompiler;
+import gama.api.compilation.bytecode.GamlBytecodeCompiler.CompiledSequenceResult;
+import gama.api.compilation.bytecode.GamlBytecodeCompiler.InlineSequence;
 import gama.api.exceptions.GamaRuntimeException;
+import gama.api.gaml.statements.AbstractStatementSequence;
+import gama.api.gaml.statements.IStatement;
+import gama.api.gaml.symbols.IVariable;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IAgentConstructor;
 import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.object.AttributeLayout;
+import gama.api.kernel.object.IClass;
+import gama.api.kernel.object.IObject;
+import gama.api.kernel.skill.IArchitecture;
 import gama.api.kernel.species.ISpecies;
+import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.IShape;
+import gama.core.agent.SpeciesMemberBodies.BoundBody;
 import gama.dev.DEBUG;
 
 /**
@@ -50,7 +66,8 @@ import gama.dev.DEBUG;
  * ({@code _i0.._iN}, {@code _d0.._dN}, {@code _b0.._bN}, {@code _o0.._oN}), eliminating per-agent backing slot array
  * allocations ({@code int[]}, {@code double[]}, {@code boolean[]}, {@code Object[]}) and keeping every declared
  * attribute inline in the agent object itself. Because the generated class is a hidden class referenced only from its
- * owning {@link ISpecies}, it is automatically garbage-collected when the model is disposed.
+ * owning {@link ISpecies}, it is automatically garbage-collected when the model is disposed. Eligible reflex and FSM
+ * species also get a batch method on the same class; other behaviors use the existing stepping pipeline.
  * </p>
  */
 public final class SpeciesClassGenerator {
@@ -92,25 +109,69 @@ public final class SpeciesClassGenerator {
 	private static final MethodTypeDesc MTD_SLOT_INT = MethodTypeDesc.of(CD_int);
 	private static final MethodTypeDesc MTD_SLOT_BYTE = MethodTypeDesc.of(CD_byte);
 	private static final MethodTypeDesc MTD_AIOOBE_INIT = MethodTypeDesc.of(CD_void, CD_int);
+	private static final MethodType MT_STEP =
+			MethodType.methodType(boolean.class, IScope.class, IShape[].class, int.class);
 
 	private static final Object NO_FACTORY = new Object();
 
 	private SpeciesClassGenerator() {}
 
+	private record InlineStep(ISpecies species, IClass model, IVariable[] updates, IStatement[] reflexes,
+			IArchitecture.FsmSpec fsm) {}
+
 	/**
 	 * Instantiation factory backed by the generated hidden subclass's constructors.
 	 */
-	public static final class Factory implements IAgentConstructor {
+	public static final class Factory implements IAgentConstructor, CompiledSpeciesStep.Provider, CompiledStatement.Provider {
 
 		private final Class<? extends MinimalAgent> generatedClass;
 		private final MethodHandle ctor2;
 		private final MethodHandle ctor3;
+		private final InlineStep inlineStep;
+		private final CompiledSpeciesStep compiledStep;
+		private final IClass bodyModel;
+		private final Map<AbstractStatementSequence, BoundBody> bodies;
 
 		Factory(final Class<? extends MinimalAgent> generatedClass, final MethodHandle ctor2,
-				final MethodHandle ctor3) {
+				final MethodHandle ctor3, final InlineStep inlineStep, final MethodHandle step, final IClass bodyModel,
+				final Map<AbstractStatementSequence, BoundBody> bodies) {
 			this.generatedClass = generatedClass;
 			this.ctor2 = ctor2;
 			this.ctor3 = ctor3;
+			this.inlineStep = inlineStep;
+			this.bodyModel = bodyModel;
+			this.bodies = bodies;
+			this.compiledStep = step == null ? null : (scope, agents, count) -> {
+				try {
+					return (boolean) step.invokeExact(scope, agents, count);
+				} catch (final RuntimeException | Error e) {
+					throw e;
+				} catch (final Throwable t) {
+					throw GamaRuntimeException.create(t, scope);
+				}
+			};
+		}
+
+		@Override
+		public CompiledSequenceResult bodyFor(final AbstractStatementSequence sequence, final IObject self,
+				final IClass model) {
+			if (model != bodyModel || !generatedClass.isInstance(self)) return null;
+			final BoundBody body = bodies.get(sequence);
+			return body != null && body.commands() == sequence.getCommands() ? body.result() : null;
+		}
+
+		@Override
+		public CompiledSpeciesStep getCompiledStep(final IScope scope, final IClass model) {
+			if (inlineStep == null || scope == null || inlineStep.model() != model) return null;
+			final IPopulation<?> population = inlineStep.species().getPopulation(scope);
+			if (population == null || population.isStepOverriden()) return null;
+			final IVariable[] actual = population.getUpdatableVars();
+			final IVariable[] expected = inlineStep.updates();
+			if (actual == null || actual.length != expected.length) return null;
+			for (int i = 0; i < actual.length; i++) {
+				if (actual[i] != expected[i]) return null;
+			}
+			return compiledStep;
 		}
 
 		/** Returns the generated hidden agent subclass. */
@@ -150,18 +211,32 @@ public final class SpeciesClassGenerator {
 		return factory != null ? factory : species.getDescription().getConstructor();
 	}
 
+	public static IAgentConstructor getConstructor(final IPopulation<?> population, final IScope scope) {
+		final ISpecies species = population.getSpecies();
+		final Factory factory = getFactory(population, scope);
+		return factory != null ? factory : species.getDescription().getConstructor();
+	}
+
 	/**
 	 * Returns the lazily generated {@link Factory} for {@code species}, or {@code null} when bytecode compilation is
 	 * disabled, the species has no slotted attributes, or its Java base is a custom subclass.
 	 */
 	public static Factory getFactory(final ISpecies species) {
+		return getFactory(species, null, null);
+	}
+
+	public static Factory getFactory(final IPopulation<?> population, final IScope scope) {
+		return getFactory(population.getSpecies(), population, scope == null ? null : scope.getModel());
+	}
+
+	private static Factory getFactory(final ISpecies species, final IPopulation<?> population, final IClass model) {
 		if (species == null || !BytecodeRuntime.isEnabled(species)) return null;
 		final Object cached = species.getGeneratedFactory();
 		if (cached != null) return cached == NO_FACTORY ? null : (Factory) cached;
 		synchronized (species) {
 			final Object again = species.getGeneratedFactory();
 			if (again != null) return again == NO_FACTORY ? null : (Factory) again;
-			final Factory built = tryGenerate(species);
+			final Factory built = tryGenerate(species, population, model);
 			species.setGeneratedFactory(built == null ? NO_FACTORY : built);
 			return built;
 		}
@@ -170,8 +245,13 @@ public final class SpeciesClassGenerator {
 	/**
 	 * Generates an inline-field subclass directly for a given base class and layout (also used by standalone tests).
 	 */
-	@SuppressWarnings ("unchecked")
 	public static Factory generateForLayout(final Class<?> javaBase, final AttributeLayout layout) {
+		return generateForLayout(javaBase, layout, null, null);
+	}
+
+	@SuppressWarnings ("unchecked")
+	private static Factory generateForLayout(final Class<?> javaBase, final AttributeLayout layout,
+			final InlineStep inlineStep, final SpeciesMemberBodies members) {
 		if (layout == null || layout.isEmpty() || layout.totalCount() > MAX_INLINE_SLOTS) return null;
 		final ClassDesc superDesc;
 		if (javaBase == MinimalAgent.class) {
@@ -190,6 +270,8 @@ public final class SpeciesClassGenerator {
 			final int boolCount = layout.boolCount();
 			final int objCount = layout.objCount();
 
+			final List<Object> classData = new ArrayList<>();
+			final Map<AbstractStatementSequence, InlineSequence> emitted = new IdentityHashMap<>();
 			final byte[] bytes = classFile.build(thisDesc, clb -> {
 				clb.withVersion(ClassFile.JAVA_21_VERSION, 0);
 				clb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
@@ -248,6 +330,13 @@ public final class SpeciesClassGenerator {
 
 				clb.withMethodBody("clearSlot", MTD_CLEAR_SLOT, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL,
 						cb -> emitClearSlot(cb, thisDesc, superDesc, objCount));
+				if (inlineStep != null) {
+					// The batch emitter numbers its constants starting at zero; all member bodies append after it.
+					classData.addAll(GamlBytecodeCompiler.emitInlineSpeciesStep(clb, thisDesc, superDesc,
+							inlineStep.species(), inlineStep.model(), inlineStep.updates(), inlineStep.reflexes(),
+							inlineStep.fsm()));
+				}
+				if (members != null) { members.emit(clb, classData, emitted); }
 			});
 
 			if (BytecodeRuntime.isVerifyEnabled()) {
@@ -258,7 +347,8 @@ public final class SpeciesClassGenerator {
 				}
 			}
 
-			final MethodHandles.Lookup hidden = LOOKUP.defineHiddenClass(bytes, true);
+			final MethodHandles.Lookup hidden = classData.isEmpty() ? LOOKUP.defineHiddenClass(bytes, true)
+					: LOOKUP.defineHiddenClassWithClassData(bytes, List.copyOf(classData), true);
 			final Class<? extends MinimalAgent> cls = (Class<? extends MinimalAgent>) hidden.lookupClass();
 			final MethodHandle ctor2 = hidden
 					.findConstructor(cls, MethodType.methodType(void.class, IPopulation.class, int.class))
@@ -266,18 +356,59 @@ public final class SpeciesClassGenerator {
 			final MethodHandle ctor3 = hidden
 					.findConstructor(cls, MethodType.methodType(void.class, IPopulation.class, int.class, IShape.class))
 					.asType(MethodType.methodType(IAgent.class, IPopulation.class, int.class, IShape.class));
-			return new Factory(cls, ctor2, ctor3);
+			final MethodHandle step = inlineStep == null ? null : hidden.findStatic(cls, "stepBatch", MT_STEP);
+			return new Factory(cls, ctor2, ctor3, inlineStep, step, members == null ? null : members.model(),
+					SpeciesMemberBodies.link(hidden, emitted));
 		} catch (final Throwable t) {
 			DEBUG.ERR("SpeciesClassGenerator skipped: " + t.getMessage());
 			return null;
 		}
 	}
 
-	private static Factory tryGenerate(final ISpecies species) {
+	private static Factory tryGenerate(final ISpecies species, final IPopulation<?> population, final IClass model) {
 		if (species.getDescription() == null) return null;
 		final Class<?> javaBase = species.getDescription().getJavaBase();
 		if (javaBase != MinimalAgent.class && javaBase != GamlAgent.class) return null;
-		return generateForLayout(javaBase, species.getAttributeLayout());
+		final AttributeLayout layout = species.getAttributeLayout();
+		if (layout == null || layout.isEmpty() || layout.totalCount() > MAX_INLINE_SLOTS) return null;
+		final InlineStep inlineStep = inlineStepFor(species, population, model);
+		final SpeciesMemberBodies members = SpeciesMemberBodies.collect(species, model);
+		if (members != null) {
+			final Factory factory = generateForLayout(javaBase, layout, inlineStep, members);
+			if (factory != null) return factory;
+		}
+		if (inlineStep != null) {
+			final Factory factory = generateForLayout(javaBase, layout, inlineStep, null);
+			if (factory != null) return factory;
+			if (members != null) {
+				final Factory bodiesOnly = generateForLayout(javaBase, layout, null, members);
+				if (bodiesOnly != null) return bodiesOnly;
+			}
+		}
+		return generateForLayout(javaBase, layout);
+	}
+
+	private static InlineStep inlineStepFor(final ISpecies species, final IPopulation<?> population,
+			final IClass model) {
+		// A custom schedule may supply agents from a different population with its own step contract.
+		if (population == null || model == null || !BytecodeRuntime.isEnabled(species, model)
+				|| species.hasMicroSpecies() || species.getSchedule() != null || population.isStepOverriden()) return null;
+		final IStatement.WithArgs step = species.getAction(ISpecies.stepActionName);
+		if (step == null || step.getDescription() == null || !step.getDescription().isBuiltIn()) return null;
+		final IArchitecture architecture = species.getArchitecture();
+		if (architecture == null) return null;
+		final IStatement[] plain = architecture.getPlainReflexes();
+		final IArchitecture.FsmSpec fsm = plain == null ? architecture.getFsmSpec() : null;
+		if (fsm != null && (fsm.states() == null || fsm.states().length == 0)) return null;
+		final IStatement[] reflexes = fsm == null ? plain : fsm.reflexes();
+		final IVariable[] updates = population.getUpdatableVars();
+		if (reflexes == null || updates == null || fsm == null && updates.length == 0 && reflexes.length == 0)
+			return null;
+		for (final IStatement reflex : reflexes) {
+			if (!(reflex instanceof AbstractStatementSequence)
+					|| !IKeyword.REFLEX.equals(reflex.getKeyword())) return null;
+		}
+		return new InlineStep(species, model, updates.clone(), reflexes.clone(), fsm);
 	}
 
 	static void emitGetterSwitch(final CodeBuilder cb, final ClassDesc thisDesc, final String prefix,

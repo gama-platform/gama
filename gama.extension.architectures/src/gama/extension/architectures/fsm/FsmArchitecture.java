@@ -138,7 +138,11 @@ public class FsmArchitecture extends ReflexArchitecture {
 		if (getClass() != FsmArchitecture.class || states.isEmpty()) return null;
 		final FsmStateSpec[] specs = new FsmStateSpec[states.size()];
 		int idx = 0;
-		for (final FsmStateStatement s : states.values()) { specs[idx++] = s.toFsmStateSpec(); }
+		for (final FsmStateStatement s : states.values()) {
+			// A user panel is also legal in a plain FSM. Its UI/hold protocol is not part of FsmStateSpec.
+			if (s.getClass() != FsmStateStatement.class) return null;
+			specs[idx++] = s.toFsmStateSpec();
+		}
 		return new FsmSpec(getReflexesArray(), specs);
 	}
 

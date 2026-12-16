@@ -157,6 +157,16 @@ public final class PackageCommands {
 			error("Run gama-headless -help for the usage of the archive commands.");
 			return USAGE;
 		}
+		if (command.kind() == PackageCommand.Kind.LAUNCHER) {
+			try {
+				HeadlessLauncherArchive.write(Path.of(command.positional().getFirst()),
+						Path.of(command.positional().getLast()).toAbsolutePath().normalize());
+				return OK;
+			} catch (final IOException | IllegalArgumentException e) {
+				error(message(e));
+				return FAILED;
+			}
+		}
 		TemporaryPlugins.removeLeftovers();
 		try (var plugins = new TemporaryPlugins()) {
 			activePlugins = plugins;
@@ -164,7 +174,9 @@ public final class PackageCommands {
 			return switch (command.kind()) {
 				case GENERATE -> commands.generate();
 				case VALIDATE -> commands.validate();
-				case RUN -> commands.run();
+				case RUN -> commands.run(commands.existingArchive());
+				case RUN_LAUNCHER -> commands.runLauncher();
+				case LAUNCHER -> throw new IllegalStateException("Launcher export does not initialize plugins");
 			};
 		} catch (final IOException | CoreException | OperationCanceledException | IllegalArgumentException e) {
 			error(message(e));
@@ -421,9 +433,17 @@ public final class PackageCommands {
 	// Execution
 	// =====================================================================================================
 
+	private int runLauncher() throws IOException {
+		final Path staging = temporary(Files.createTempDirectory("gama-launcher-run-"));
+		try {
+			return run(HeadlessLauncherArchive.read(existingArchive(), staging));
+		} finally {
+			delete(staging);
+		}
+	}
+
 	/** Runs one experiment of an archive. */
-	private int run() throws IOException {
-		final Path archive = existingArchive();
+	private int run(final Path archive) throws IOException {
 		final Format format = format(archive);
 		final boolean keep = command.has(OUTPUT);
 		final Path output = keep ? outputDirectory(Path.of(command.value(OUTPUT)))
@@ -671,6 +691,11 @@ public final class PackageCommands {
 	 */
 	private void installGampPlugins(final ProjectArchive.Info info, final Path content, final List<String> problems) {
 		for (final BundleRequirement required : info.plugins()) {
+			// A launcher may require installed plugins, but must never supply executable plugin bytes.
+			if (command.kind() == PackageCommand.Kind.RUN_LAUNCHER && !required.artifact().isEmpty()) {
+				problems.add("Embedded plugins are not allowed in launcher JARs: " + required.symbolicName());
+				continue;
+			}
 			final var installed = Platform.getBundle(required.symbolicName());
 			if (installed != null) {
 				if (new org.osgi.framework.Version(required.version()).compareTo(installed.getVersion()) > 0) {

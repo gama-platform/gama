@@ -466,7 +466,7 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 		if (!needsAutomaticStep()) return true;
 		final IExpression frequencyExp = species.getFrequency();
 		if (frequencyExp != null) {
-			final int frequency = Cast.asInt(scope, frequencyExp.value(scope));
+			final int frequency = Cast.asInt(scope, species.evaluateSchedulingFacet(scope, frequencyExp));
 			final int step = scope.getClock().getCycle();
 			if (frequency == 0 || step % frequency != 0) return true;
 		}

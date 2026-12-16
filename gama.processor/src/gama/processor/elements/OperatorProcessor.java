@@ -16,6 +16,7 @@ import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.TypeKind;
 
 import gama.annotations.operator;
 
@@ -108,7 +109,12 @@ public class OperatorProcessor extends ElementProcessor<operator> {
 
 		// Generate method call
 		final String methodCall = isStatic ? declClass + "." + methodName : methodName;
-		generateOperatorCode(sb, names, classes, methodCall, returnType, isStatic, paramInfo.hasScope, op);
+		// param() produces boxed values for primitive operands; Java overload resolution may then
+		// choose a different overload than getMethod(). Only certify exact reference parameters.
+		final boolean exact = isStatic && !op.iterator() && classes.length <= 4 && !executableMethod.isVarArgs()
+				&& executableMethod.getTypeParameters().isEmpty()
+				&& executableMethod.getParameters().stream().allMatch(p -> p.asType().getKind() == TypeKind.DECLARED);
+		generateOperatorCode(sb, names, classes, methodCall, returnType, isStatic, paramInfo.hasScope, op, exact);
 	}
 
 	/**
@@ -430,7 +436,7 @@ public class OperatorProcessor extends ElementProcessor<operator> {
 	 */
 	private void generateOperatorCode(final StringBuilder sb, final String[] names, final String[] classes,
 			final String methodCall, final String returnType, final boolean isStatic, final boolean hasScope,
-			final operator op) {
+			final operator op, final boolean exact) {
 		sb.append(in).append("_operator(");
 		toArrayOfStrings(names, sb).append(',');
 		buildMethodCall(sb, classes, methodCall, isStatic, hasScope).append(",null,"); /* doc */
@@ -441,6 +447,18 @@ public class OperatorProcessor extends ElementProcessor<operator> {
 
 		buildHelperCall(sb, hasScope, isStatic, classes, methodCall);
 		sb.append(',').append(toBoolean(op.iterator()));
+		if (exact) {
+			// Class shortcuts in the reflected registration are not proof: e.g. GS denotes IShape, not GamaShape.
+			sb.append(',').append(extractClass(methodCall, classes[0], true)).append(".class");
+			if (hasScope) { sb.append(",gama.api.runtime.scope.IScope.class"); }
+			for (final String c : classes) {
+				final String javaArg = switch (c) {
+					case INTEGER, DOUBLE, BOOLEAN, OBJECT -> "java.lang." + c;
+					default -> c;
+				};
+				sb.append(',').append(javaArg).append(".class");
+			}
+		}
 		sb.append(");");
 	}
 }

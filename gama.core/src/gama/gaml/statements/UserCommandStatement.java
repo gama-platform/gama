@@ -132,6 +132,11 @@ import gama.gaml.statements.UserCommandStatement.UserCommandValidator;
 
 public class UserCommandStatement extends AbstractStatementSequence implements IStatement.UserCommand {
 
+	@Override
+	public boolean isSpeciesBodyCandidate() {
+		return getClass() == UserCommandStatement.class && !declaredInExperiment && actionName == null;
+	}
+
 	/**
 	 * The Class UserCommandValidator.
 	 */

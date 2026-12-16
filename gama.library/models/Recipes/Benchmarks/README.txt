@@ -296,6 +296,14 @@ Comparing results without fooling yourself
    preferences fixed, or record differences in environment_label. Set
    revision_label explicitly; gama.version alone does not identify a dirty build.
    No CPU/OS/Java metadata is fabricated or inferred by these models.
+   For JVM backend comparisons, record the experimental bytecode setting in
+   environment_label and use separate launches. A model or species can opt out
+   with @no_compilation. Backend-on is not "all Java": the standard world can
+   dispatch global updates and reflexes, but still uses runtime attribute
+   setters. Dynamic population scheduling and worker scopes stay live.
+   Eligible species can specialize GAML bodies while task selection, BDI
+   deliberation and interactive panels remain the architecture's job. A
+   profile is not a timing of the normal uninstrumented fast paths.
 6. Rerun complete launches to assess process/JIT variance. Reload between visual
    repeats. Fixed warm-up does not prove steady state; inspect window drift.
    Do not compare protocol 3 directly with protocol 2: defaults, focused cases,

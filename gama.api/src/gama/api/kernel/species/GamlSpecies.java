@@ -52,6 +52,9 @@ import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IGraphAgent;
 import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.object.IClass;
+import gama.api.compilation.bytecode.BytecodeRuntime;
+import gama.api.compilation.bytecode.CompiledExpression;
+import gama.api.compilation.bytecode.GamlBytecodeCompiler;
 import gama.api.kernel.skill.IArchitecture;
 import gama.api.kernel.skill.ISkill;
 import gama.api.kernel.species.GamlSpecies.SpeciesValidator;
@@ -451,6 +454,36 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	/** Expression defining how often this species should be scheduled (in cycles). */
 	private final IExpression frequency;
 
+	private record SchedulingProgram(IClass host, IClass model, IExpression parallelFacet,
+			CompiledExpression schedule, CompiledExpression frequency, CompiledExpression parallel) {}
+
+	private volatile SchedulingProgram schedulingProgram;
+
+	@Override
+	public Object evaluateSchedulingFacet(final IScope scope, final IExpression facet) {
+		final IClass host = getMacroSpecies();
+		final IClass model = scope.getModel();
+		if (host == null || model == null || facet.isConst() || !BytecodeRuntime.isEnabled(this, model)
+				|| host.isBytecodeCompilationDisabled() || GAMA.isBenchmarking() || scope.isTracing()
+				|| scope.getSimulation() == null || scope.getSimulation().getSpecies() != model) return facet.value(scope);
+		final var self = scope.getCurrentObjectOrAgent();
+		if (self == null || self.getSpecies() != host) return facet.value(scope);
+		final IExpression parallel = concurrency;
+		SchedulingProgram program = schedulingProgram;
+		if (program == null || program.host() != host || program.model() != model
+				|| program.parallelFacet() != parallel) {
+			// Publish only complete, immutable bindings. Concurrent first evaluations can compile independently.
+			program = new SchedulingProgram(host, model, parallel,
+					GamlBytecodeCompiler.compileExpression(schedule, host, model),
+					GamlBytecodeCompiler.compileExpression(frequency, host, model),
+					GamlBytecodeCompiler.compileExpression(parallel, host, model));
+			schedulingProgram = program;
+		}
+		final CompiledExpression code = facet == schedule ? program.schedule()
+				: facet == frequency ? program.frequency() : facet == program.parallelFacet() ? program.parallel() : null;
+		return code == null ? facet.value(scope) : code.eval(scope, self);
+	}
+
 	/** Indicates whether this species represents a grid (spatial lattice of agents). */
 	protected final boolean isGrid;
 
@@ -846,6 +879,7 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	 */
 	@Override
 	public void setChildren(final Iterable<? extends ISymbol> children) {
+		schedulingProgram = null;
 		// First we verify the control architecture
 		if (control == null)
 			throw GamaRuntimeException.error("The control of species " + description.getName() + " cannot be computed",
@@ -901,6 +935,10 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	public gama.api.compilation.bytecode.CompiledSpeciesStep getOrCompileStep(final IScope scope) {
 		final IClass model = scope == null ? null : scope.getModel();
 		if (!gama.api.compilation.bytecode.BytecodeRuntime.isEnabled(this, model)) return null;
+		if (generatedFactory instanceof gama.api.compilation.bytecode.CompiledSpeciesStep.Provider provider) {
+			final var step = provider.getCompiledStep(scope, model);
+			if (step != null) return step;
+		}
 		gama.api.compilation.bytecode.CompiledSpeciesStep cs = compiledStep;
 		if (cs != null) return cs == NO_COMPILED_STEP ? null : cs;
 		if (this instanceof IModelSpecies || this instanceof IExperimentSpecies || hasMicroSpecies()) {
@@ -947,6 +985,7 @@ public class GamlSpecies extends Symbol implements ISpecies {
 		attributeLayout = null;
 		generatedFactory = null;
 		compiledStep = null;
+		schedulingProgram = null;
 		for (final IVariable v : variables.values()) { v.dispose(); }
 		variables.clear();
 		for (final IStatement.Aspect ac : aspects.values()) { ac.dispose(); }

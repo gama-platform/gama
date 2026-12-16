@@ -10,6 +10,7 @@
 package gama.api.compilation.artefacts;
 
 import java.lang.reflect.AnnotatedElement;
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
@@ -575,6 +576,12 @@ public interface IArtefact extends IGamlDescription {
 		 */
 
 		IGamaGetter getHelper();
+
+		/** Record a processor-certified method/helper pair before publishing this prototype. */
+		default void confirmJavaTarget(final Method method, final IGamaGetter<?> helper) {}
+
+		/** Returns null for legacy registrations, custom helpers, and factories without direct dispatch support. */
+		default Method getJavaTarget(final IGamaGetter<?> helper) { return null; }
 
 		/**
 		 * @return

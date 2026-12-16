@@ -82,6 +82,9 @@ import gama.extension.bdi.SimpleBdiPlanStatement.SimpleBdiPlanValidator;
 @doc ("define an action plan performed by an agent using the BDI engine")
 public class SimpleBdiPlanStatement extends AbstractStatementSequence {
 
+	@Override
+	public boolean isSpeciesBodyCandidate() { return getClass() == SimpleBdiPlanStatement.class; }
+
 	/**
 	 * The Class SimpleBdiPlanValidator.
 	 */

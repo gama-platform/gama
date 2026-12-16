@@ -409,6 +409,11 @@ public interface ISpecies
 	 */
 	IExpression getFrequency();
 
+	/** Scheduling facets run in the calling host's scope, not with a scheduled individual as self. */
+	default Object evaluateSchedulingFacet(final IScope scope, final IExpression facet) {
+		return facet.value(scope);
+	}
+
 	/**
 	 * Gets the schedule.
 	 *

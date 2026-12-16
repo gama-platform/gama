@@ -282,8 +282,8 @@ public class HeadlessApplication implements IApplication {
 				+ "\n\t=== GAMA Headless Runner ===" + "\n\t\t" + BATCH_PARAMETER
 				+ " [experimentName] [modelFile.gaml]"
 				+ "\n\t\t                              -- Run batch experiment in headless mode"
-				// + "\n\t\t" + GAML_PARAMETER + " [experimentName] [modelFile.gaml]"
-				// + "\n\t\t -- Run single gaml experiment in headless mode"
+				+ "\n\t\t" + GAML_PARAMETER + " [experimentName] [modelFile.gaml] [outputDirectory]"
+				+ "\n\t\t                              -- Run a non-batch experiment from GAML source"
 				+ "\n\t\t" + BUILD_XML_PARAMETER + " [experimentName] [modelFile.gaml] [xmlOutputFile.xml]"
 				+ "\n\t\t                              -- build an xml parameter file from a model"
 				+ "\n\t\t[xmlHeadlessFile.xml] [outputDirectory]"

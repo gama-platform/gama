@@ -21,6 +21,7 @@ import java.util.function.Supplier;
 
 import gama.annotations.constants.IKeyword;
 import gama.api.GAMA;
+import gama.api.compilation.bytecode.GamlBytecodeCompiler;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.symbols.IVariable;
@@ -29,6 +30,8 @@ import gama.api.kernel.agent.IAgentConstructor;
 import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.serialization.ISerialisedAgent;
 import gama.api.kernel.simulation.ISimulationAgent;
+import gama.api.kernel.species.GamlModelSpecies;
+import gama.api.kernel.species.IModelSpecies;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.GamaExecutorService;
 import gama.api.runtime.GamaExecutorService.Caller;
@@ -53,6 +56,21 @@ public class SimulationPopulation extends GamaPopulation<ISimulationAgent> imple
 
 	/** The current simulation. */
 	private ISimulationAgent currentSimulation;
+
+	@Override
+	public void updateVariables(final IScope scope, final IAgent agent) {
+		if (agent != null && agent.getClass() == SimulationAgent.class && agent.getScope() == scope
+				&& scope.getCurrentObjectOrAgent() == agent && agent.getSpecies() instanceof GamlModelSpecies model
+				&& scope.getModel() == model && scope.getSimulation() == agent
+				&& !GAMA.isBenchmarking() && !scope.isTracing()) {
+			final var program = model.getCompiledWorldStep(updatableVars);
+			if (program != null) {
+				program.updateGlobals(scope, agent);
+				return;
+			}
+		}
+		super.updateVariables(scope, agent);
+	}
 
 	/** The runner. */
 	private final ISimulationRunner runner;
@@ -225,7 +243,12 @@ public class SimulationPopulation extends GamaPopulation<ISimulationAgent> imple
 	private void initSimulation(final IScope scope, final ISimulationAgent sim,
 			final List<? extends Map<String, Object>> initialValues, final int index, final boolean isRestored,
 			final boolean toBeScheduled, final IStatement sequence, final boolean isBatch) {
-		gama.api.compilation.bytecode.GamlBytecodeCompiler.precompileModel(scope.getModel());
+		final IModelSpecies model = scope.getModel();
+		if (model instanceof GamlModelSpecies gaml) {
+			gaml.prepareBytecode();
+		} else {
+			GamlBytecodeCompiler.precompileModel(model);
+		}
 		final Runnable initBody = () -> {
 			final Map<String, Object> firstInitValues =
 					initialValues.isEmpty() ? ParametersSet.EMPTY : initialValues.get(index);

@@ -58,6 +58,8 @@ public final class CompiledAction {
 
 	public ActionStatement action() { return action; }
 
+	public boolean isCurrent() { return action.isCurrentDirectAction(this); }
+
 	public IClass ownerClass() { return ownerClass; }
 
 	public MethodHandle handle() { return handle; }

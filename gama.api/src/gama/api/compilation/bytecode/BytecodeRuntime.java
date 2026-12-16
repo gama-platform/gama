@@ -403,15 +403,25 @@ public final class BytecodeRuntime {
 	// Operator fallback invokers (exact error-context wrapping)
 	// -------------------------------------------------------------------------
 
+	/** Cold path shared by linked Java targets and the registered helper fallback. */
+	static Object throwOperatorFailure(final String opName, final Throwable ex, final IScope scope,
+			final Object... operands) {
+		if (ex instanceof GamaRuntimeException ge) throw ge;
+		final GamaRuntimeException error = GamaRuntimeException.create(ex, scope);
+		final String suffix = switch (operands.length) {
+			case 1 -> " on " + StringUtils.toGaml(operands[0], false);
+			case 2 -> " on " + StringUtils.toGaml(operands[0], false) + " and " + StringUtils.toGaml(operands[1], false);
+			default -> "";
+		};
+		error.addContext("when applying the " + opName + " operator" + suffix);
+		throw error;
+	}
+
 	public static Object callUnary(final IScope scope, final IGamaGetter helper, final String opName, final Object a) {
 		try {
 			return helper.getUnary(scope, a);
-		} catch (final GamaRuntimeException ge) {
-			throw ge;
 		} catch (final Throwable ex) {
-			final GamaRuntimeException e1 = GamaRuntimeException.create(ex, scope);
-			e1.addContext("when applying the " + opName + " operator on " + StringUtils.toGaml(a, false));
-			throw e1;
+			return throwOperatorFailure(opName, ex, scope, a);
 		}
 	}
 
@@ -419,13 +429,8 @@ public final class BytecodeRuntime {
 			final Object b) {
 		try {
 			return helper.getBinary(scope, a, b);
-		} catch (final GamaRuntimeException ge) {
-			throw ge;
 		} catch (final Throwable ex) {
-			final GamaRuntimeException e1 = GamaRuntimeException.create(ex, scope);
-			e1.addContext("when applying the " + opName + " operator on " + StringUtils.toGaml(a, false) + " and "
-					+ StringUtils.toGaml(b, false));
-			throw e1;
+			return throwOperatorFailure(opName, ex, scope, a, b);
 		}
 	}
 
@@ -433,12 +438,8 @@ public final class BytecodeRuntime {
 			final Object b, final Object c) {
 		try {
 			return helper.getTernary(scope, a, b, c);
-		} catch (final GamaRuntimeException ge) {
-			throw ge;
 		} catch (final Throwable ex) {
-			final GamaRuntimeException e1 = GamaRuntimeException.create(ex, scope);
-			e1.addContext("when applying the " + opName + " operator");
-			throw e1;
+			return throwOperatorFailure(opName, ex, scope, a, b, c);
 		}
 	}
 
@@ -446,12 +447,8 @@ public final class BytecodeRuntime {
 			final Object a, final Object b, final Object c, final Object d) {
 		try {
 			return helper.getQuaternary(scope, a, b, c, d);
-		} catch (final GamaRuntimeException ge) {
-			throw ge;
 		} catch (final Throwable ex) {
-			final GamaRuntimeException e1 = GamaRuntimeException.create(ex, scope);
-			e1.addContext("when applying the " + opName + " operator");
-			throw e1;
+			return throwOperatorFailure(opName, ex, scope, a, b, c, d);
 		}
 	}
 
@@ -787,6 +784,13 @@ public final class BytecodeRuntime {
 
 	public static boolean stepFallbackAgent(final IScope scope, final IAgent agent) {
 		return scope.step(agent).passed();
+	}
+
+	/** World updates retain named setter dispatch, including plugin hooks and the scope's interruption check. */
+	public static void updateGlobal(final IScope scope, final IAgent world, final IVariable variable) {
+		scope.setCurrentSymbol(variable);
+		final Object value = variable.getUpdatedValue(scope);
+		scope.setAgentVarValue(world, variable.getName(), value);
 	}
 
 	public static boolean handleStepException(final IScope scope, final Throwable ex) {

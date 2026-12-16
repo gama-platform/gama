@@ -11,6 +11,8 @@
 package gama.api.compilation.bytecode;
 
 import gama.api.exceptions.GamaRuntimeException;
+import gama.api.gaml.statements.AbstractStatementSequence;
+import gama.api.kernel.object.IClass;
 import gama.api.kernel.object.IObject;
 import gama.api.runtime.scope.IScope;
 
@@ -20,6 +22,12 @@ import gama.api.runtime.scope.IScope;
  */
 @FunctionalInterface
 public interface CompiledStatement {
+
+	/** Model-owned species factory. Statement identity, not its name, selects the dispatched body. */
+	interface Provider {
+		GamlBytecodeCompiler.CompiledSequenceResult bodyFor(AbstractStatementSequence sequence, IObject self,
+				IClass model);
+	}
 
 	/**
 	 * Executes the compiled statement sequence in {@code scope} on {@code self}.

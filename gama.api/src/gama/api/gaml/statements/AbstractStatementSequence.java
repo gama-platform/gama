@@ -19,6 +19,7 @@ import gama.api.GAMA;
 import gama.api.compilation.bytecode.BytecodeRuntime;
 import gama.api.compilation.bytecode.CompiledStatement;
 import gama.api.compilation.bytecode.GamlBytecodeCompiler;
+import gama.api.compilation.bytecode.GamlBytecodeCompiler.CompiledSequenceResult;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.symbols.ISymbol;
@@ -99,6 +100,24 @@ public class AbstractStatementSequence extends AbstractStatement {
 	/** Whether {@link #compiled} references {@code myself} (used to skip per-agent resetLoopContext in ask loops). */
 	private volatile boolean compiledUsesMyself = true;
 
+	// A shared/inherited statement must not retain a generated class (or another model's factory).
+	private volatile boolean hasSpeciesBody;
+
+	/** Opt-in for species members whose ordinary execution reaches this sequence's child-body dispatch. */
+	public boolean isSpeciesBodyCandidate() { return false; }
+
+	public final void markSpeciesBody() { hasSpeciesBody = true; }
+
+	protected final CompiledSequenceResult speciesBody(final IScope scope) {
+		if (!hasSpeciesBody) return null;
+		final IObject self = scope.getCurrentObjectOrAgent();
+		final IClass owner = self == null ? null : self.getSpecies();
+		final IClass model = scope.getModel();
+		return owner != null && BytecodeRuntime.isEnabled(owner, model)
+				&& owner.getGeneratedFactory() instanceof CompiledStatement.Provider p ? p.bodyFor(this, self, model)
+						: null;
+	}
+
 	/**
 	 * Constructs a new statement sequence.
 	 *
@@ -166,7 +185,7 @@ public class AbstractStatementSequence extends AbstractStatement {
 	}
 
 	@Override
-	public void setChildren(final Iterable<? extends ISymbol> commands) {
+	public synchronized void setChildren(final Iterable<? extends ISymbol> commands) {
 		this.commands = FluentIterable.from(commands).filter(IStatement.class).toArray(IStatement.class);
 		if (alwaysNeedsLocalScope()) {
 			needsLocalScope = true;
@@ -180,6 +199,10 @@ public class AbstractStatementSequence extends AbstractStatement {
 			}
 			needsLocalScope = needs;
 		}
+		compiledNeedsFrame = true;
+		compiledUsesMyself = true;
+		compiled = null;
+		hasSpeciesBody = false;
 	}
 
 	/**
@@ -237,10 +260,6 @@ public class AbstractStatementSequence extends AbstractStatement {
 		if (!BytecodeRuntime.isEnabled(owner, model)) return null;
 		CompiledStatement cs = compiled;
 		if (cs != null) return cs == NO_COMPILED ? null : cs;
-		if (commands == null || commands.length == 0) {
-			compiled = NO_COMPILED;
-			return null;
-		}
 		synchronized (this) {
 			cs = compiled;
 			if (cs != null) return cs == NO_COMPILED ? null : cs;
@@ -260,9 +279,10 @@ public class AbstractStatementSequence extends AbstractStatement {
 	@Override
 	public Object executeOn(final IScope scope) throws GamaRuntimeException {
 		if (supportsCompiledExecuteOn() && !GAMA.isBenchmarking() && !scope.isTracing()) {
-			final CompiledStatement cs = getOrCompile(scope);
+			final CompiledSequenceResult body = speciesBody(scope);
+			final CompiledStatement cs = body == null ? getOrCompile(scope) : body.code();
 			if (cs != null) {
-				final boolean pushFrame = compiledNeedsFrame && needsLocalScope;
+				final boolean pushFrame = needsLocalScope && (body == null ? compiledNeedsFrame : body.needsLocalFrame());
 				if (pushFrame) { scope.push(this); }
 				try {
 					scope.setCurrentSymbol(this);
@@ -303,7 +323,8 @@ public class AbstractStatementSequence extends AbstractStatement {
 	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
 		if (!GAMA.isBenchmarking() && !scope.isTracing()) {
-			final CompiledStatement cs = getOrCompile(scope);
+			final CompiledSequenceResult body = speciesBody(scope);
+			final CompiledStatement cs = body == null ? getOrCompile(scope) : body.code();
 			if (cs != null) return cs.execute(scope, scope.getCurrentObjectOrAgent());
 		}
 		Object lastResult = null;
@@ -357,6 +378,7 @@ public class AbstractStatementSequence extends AbstractStatement {
 
 	@Override
 	public void dispose() {
+		hasSpeciesBody = false;
 		compiled = null;
 		if (commands != null) {
 			for (IStatement statement : commands) { statement.dispose(); }

@@ -10,6 +10,7 @@
  ********************************************************************************************************/
 package gama.api.compilation.bytecode;
 
+import gama.api.kernel.object.IClass;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.IShape;
 
@@ -20,6 +21,11 @@ import gama.api.types.geometry.IShape;
  */
 @FunctionalInterface
 public interface CompiledSpeciesStep {
+
+	/** Optional executable entry point supplied by the generated agent factory. */
+	interface Provider {
+		CompiledSpeciesStep getCompiledStep(IScope scope, IClass model);
+	}
 
 	/**
 	 * Steps the first {@code count} living agents in {@code agents}, returning {@code false} if execution failed or was

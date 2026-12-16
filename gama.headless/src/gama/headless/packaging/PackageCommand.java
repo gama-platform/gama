@@ -26,7 +26,7 @@ import java.util.Set;
  */
 public record PackageCommand(Kind kind, List<String> positional, Map<String, List<String>> values, Set<String> flags) {
 
-	/** The three package commands, with the number of positional arguments they take. */
+	/** The package commands, with the number of positional arguments they take. */
 	public enum Kind {
 
 		/** Writes a .gamx playable model or a .gamp project archive from a project or a model. */
@@ -36,7 +36,11 @@ public record PackageCommand(Kind kind, List<String> positional, Map<String, Lis
 		VALIDATE("-validate-package", 1, "<archive.gamx|archive.gamp>"),
 
 		/** Runs one experiment of an archive, forever or for a number of steps. */
-		RUN("-run-package", 1, "<archive.gamx|archive.gamp>");
+		RUN("-run-package", 1, "<archive.gamx|archive.gamp>"),
+
+		LAUNCHER("-package-launcher", 2, "<project.gamp> <output.jar>"),
+
+		RUN_LAUNCHER("-run-launcher-package", 1, "<launcher.jar>");
 
 		/** The option that selects the command. */
 		public final String option;
@@ -110,17 +114,19 @@ public record PackageCommand(Kind kind, List<String> positional, Map<String, Lis
 
 	/** Options that can be given several times, per command. */
 	private static final Map<Kind, Set<String>> REPEATABLE = Map.of(Kind.GENERATE, Set.of(PLUGIN, PROJECT, EXPERIMENT),
-			Kind.VALIDATE, Set.of(PLUGIN), Kind.RUN, Set.of(PLUGIN));
+			Kind.VALIDATE, Set.of(PLUGIN), Kind.RUN, Set.of(PLUGIN), Kind.LAUNCHER, Set.of(), Kind.RUN_LAUNCHER, Set.of());
 
 	/** Options followed by a value, per command. */
 	private static final Map<Kind, Set<String>> VALUE_OPTIONS = Map.of(Kind.GENERATE,
 			Set.of(PLUGIN, PROJECT, EXPERIMENT, DEFAULT_EXPERIMENT, TITLE, DESCRIPTION, IMAGE, ID, VERSION),
-			Kind.VALIDATE, Set.of(PLUGIN), Kind.RUN, Set.of(PLUGIN, EXPERIMENT, MODEL, UNTIL_CYCLE, OUTPUT, THREADS));
+			Kind.VALIDATE, Set.of(PLUGIN), Kind.RUN, Set.of(PLUGIN, EXPERIMENT, MODEL, UNTIL_CYCLE, OUTPUT, THREADS),
+			Kind.LAUNCHER, Set.of(), Kind.RUN_LAUNCHER, Set.of(EXPERIMENT, MODEL, UNTIL_CYCLE, OUTPUT));
 
 	/** Options without value, per command. */
 	private static final Map<Kind, Set<String>> FLAG_OPTIONS =
 			Map.of(Kind.GENERATE, Set.of(ALLOW_MISSING_DATA, SHOW_HOME, RESOLVE_LINKS, INCLUDE_PLUGINS, VERBOSE),
-					Kind.VALIDATE, Set.of(VERBOSE), Kind.RUN, Set.of(VERBOSE));
+					Kind.VALIDATE, Set.of(VERBOSE), Kind.RUN, Set.of(VERBOSE), Kind.LAUNCHER, Set.of(VERBOSE),
+					Kind.RUN_LAUNCHER, Set.of(VERBOSE));
 
 	/** Options only meaningful when generating a .gamx. */
 	static final Set<String> GAMX_ONLY = Set.of(PROJECT, EXPERIMENT, DEFAULT_EXPERIMENT, TITLE, DESCRIPTION, IMAGE,
@@ -192,7 +198,7 @@ public record PackageCommand(Kind kind, List<String> positional, Map<String, Lis
 					+ (positional.isEmpty() ? "nothing" : String.join(" ", positional)));
 		final PackageCommand command = new PackageCommand(kind, positional, values, flags);
 		if (kind == Kind.GENERATE) { command.checkGenerateOptions(); }
-		if (kind == Kind.RUN) {
+		if (kind == Kind.RUN || kind == Kind.RUN_LAUNCHER) {
 			command.nonNegative(UNTIL_CYCLE);
 			command.nonNegative(THREADS);
 			if (command.has(THREADS) && command.integer(THREADS) == 0)
@@ -274,7 +280,7 @@ public record PackageCommand(Kind kind, List<String> positional, Map<String, Lis
 		return "\n\t=== GAMA archives (.gamx playable models, .gamp project archives) ===" //
 				+ o + Kind.GENERATE.option + " [source] [output.gamx|output.gamp] [options]" //
 				+ d + "generate an archive from a project directory or from a model file in a project;" //
-				+ d + "the format follows the extension of the output" //
+				+ d + "both formats contain GAML source that GAMA compiles at run time, not a standalone Java JAR" //
 				+ o + "    " + PLUGIN + " [file.jar]        -- install a plugin for this command, declare/embed it (repeatable)" //
 				+ o + "    .gamx: " + EXPERIMENT + " [name|name@Project/model.gaml] (repeatable; default: all)" //
 				+ o + "           " + DEFAULT_EXPERIMENT + " [name|name@Project/model.gaml]  " + SHOW_HOME //
@@ -291,6 +297,14 @@ public record PackageCommand(Kind kind, List<String> positional, Map<String, Lis
 				+ o + "    " + EXPERIMENT + " [name|name@Project/model.gaml]  " + MODEL + " [Project/model.gaml]" //
 				+ o + "    " + UNTIL_CYCLE + " [N]          -- stop when the simulation reaches cycle N; default: until it stops" //
 				+ o + "    " + OUTPUT + " [dir]             -- keep the extracted archive and outputs in this new or empty directory" //
-				+ o + "    " + THREADS + " [threads]  " + PLUGIN + " [file.jar]";
+				+ o + "    " + THREADS + " [threads]  " + PLUGIN + " [file.jar]"
+				+ o + Kind.LAUNCHER.option + " <project.gamp> <new.jar>"
+				+ d + "wrap a project archive (up to 64 MiB) in a Java 25 launcher; no compiled model or runtime is included"
+				+ d + "use a project without embedded plugins, unresolved links or dependency warnings; bundle model data in the project"
+				+ d + "external paths in GAML are not rewritten; the installed runtime compiles the extracted project"
+				+ d + "run only trusted JARs and models: java -jar <jar> /path/to/installed/gama-headless.sh <new-run-directory>"
+				+ d + "optional: -model Project/path/model.gaml -experiment name -until-cycle N; workspace and results are kept"
+				+ d + "Java launcher: Unix/macOS only. Or invoke matching GAMA directly on any platform:"
+				+ o + Kind.RUN_LAUNCHER.option + " <launcher.jar> [-output directory] [-model path] [-experiment name] [-until-cycle N]";
 	}
 }

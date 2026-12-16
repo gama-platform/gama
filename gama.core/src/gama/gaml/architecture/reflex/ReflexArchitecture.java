@@ -19,12 +19,16 @@ import gama.annotations.doc;
 import gama.annotations.skill;
 import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
+import gama.api.GAMA;
+import gama.api.compilation.bytecode.BytecodeRuntime;
+import gama.api.compilation.bytecode.GamlBytecodeCompiler;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.symbols.ISymbol;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.skill.AbstractArchitecture;
+import gama.api.runtime.IExecutable;
 import gama.api.runtime.scope.IExecutionResult;
 import gama.api.runtime.scope.IScope;
 
@@ -40,6 +44,8 @@ import gama.api.runtime.scope.IScope;
 @doc ("Represents the default behavioral architecture attached to species of agents if none is specified")
 public class ReflexArchitecture extends AbstractArchitecture {
 
+	private static final IStatement[] NO_REFLEXES = new IStatement[0];
+
 	/** The inits. */
 	protected List<IStatement> _inits;
 
@@ -52,6 +58,8 @@ public class ReflexArchitecture extends AbstractArchitecture {
 	/** Array caches built once from the behavior lists to avoid Iterator allocation on every agent step. */
 	private IStatement[] initsArray;
 	private IStatement[] reflexesArray;
+	private record Dispatch(IStatement[] order, IExecutable code) {}
+	private volatile Dispatch dispatch;
 	private IStatement[] abortsArray;
 
 	/**
@@ -63,7 +71,7 @@ public class ReflexArchitecture extends AbstractArchitecture {
 	public boolean hasInits() { return initsArray != null && initsArray.length > 0; }
 
 	/** Returns the cached array of reflex statements for subclass architectures (e.g. FSM). */
-	protected IStatement[] getReflexesArray() { return reflexesArray == null ? new IStatement[0] : reflexesArray; }
+	protected IStatement[] getReflexesArray() { return reflexesArray == null ? NO_REFLEXES : reflexesArray; }
 
 	@Override
 	public IStatement[] getPlainReflexes() {
@@ -95,6 +103,7 @@ public class ReflexArchitecture extends AbstractArchitecture {
 		if (_reflexes != null) { _reflexes.clear(); }
 		_reflexes = null;
 		reflexesArray = null;
+		dispatch = null;
 	}
 
 	/**
@@ -145,6 +154,20 @@ public class ReflexArchitecture extends AbstractArchitecture {
 	protected final Object executeReflexes(final IScope scope) throws GamaRuntimeException {
 		final IStatement[] reflexes = reflexesArray;
 		if (reflexes == null) return null;
+		// Subclasses call this phase before or after their own policy. Never replace executeOn itself.
+		if (reflexes.length > 1 && !GAMA.isBenchmarking() && !scope.isTracing() && scope.getAgent() != null
+				&& BytecodeRuntime.isEnabled(scope.getAgent().getSpecies(), scope.getModel())) {
+			Dispatch current = dispatch;
+			if (current == null || current.order() != reflexes) {
+				synchronized (this) {
+					current = dispatch;
+					if (current == null || current.order() != reflexes) {
+						dispatch = current = new Dispatch(reflexes, GamlBytecodeCompiler.compileReflexDispatch(reflexes));
+					}
+				}
+			}
+			if (current.code() != null) return current.code().executeOn(scope);
+		}
 		Object result = null;
 		for (int i = 0, n = reflexes.length; i < n; i++) {
 			final Object r = scope.executeInCurrentContext(reflexes[i]);

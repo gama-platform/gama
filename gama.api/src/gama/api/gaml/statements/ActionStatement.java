@@ -27,12 +27,14 @@ import gama.api.annotations.validator;
 import gama.api.compilation.descriptions.IDescription;
 import gama.api.compilation.descriptions.IExperimentDescription;
 import gama.api.compilation.serialization.StatementSerializer;
+import gama.api.compilation.bytecode.CompiledAction;
 import gama.api.compilation.validation.ActionValidator;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.expressions.IExpressionDescription;
 import gama.api.gaml.statements.ActionStatement.ActionSerializer;
 import gama.api.gaml.symbols.Arguments;
+import gama.api.gaml.symbols.ISymbol;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.object.IObject;
 import gama.api.kernel.simulation.IExperimentAgent;
@@ -283,6 +285,18 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 	/** Lazily compiled Stage 3 direct-call action descriptor (keyed to the owning species/class). */
 	private volatile Object compiledDirectAction;
 
+	/** Precompiled callers may still hold the old handle after the action is reassembled. */
+	public boolean isCurrentDirectAction(final CompiledAction binding) { return binding == compiledDirectAction; }
+
+	@Override
+	public boolean isSpeciesBodyCandidate() { return getClass() == ActionStatement.class && !simulationContext; }
+
+	@Override
+	public synchronized void setChildren(final Iterable<? extends ISymbol> children) {
+		super.setChildren(children);
+		compiledDirectAction = null;
+	}
+
 	/** The simulation context. */
 	private final boolean simulationContext;
 
@@ -431,10 +445,6 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 					(gama.api.compilation.bytecode.CompiledAction) cached;
 			return ca.ownerClass() == ownerClass ? ca : null;
 		}
-		if (commands == null || commands.length == 0) {
-			compiledDirectAction = NO_COMPILED_ACTION;
-			return null;
-		}
 		synchronized (this) {
 			final Object again = compiledDirectAction;
 			if (again != null) {
@@ -459,7 +469,8 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 	}
 
 	@Override
-	public void setFormalArgs(final Arguments args) {
+	public synchronized void setFormalArgs(final Arguments args) {
+		compiledDirectAction = null;
 		formalArgs.putAll(args);
 		if (formalArgs.isEmpty()) {
 			formalNames = null;

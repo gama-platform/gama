@@ -6,7 +6,7 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
     pluginPath="${headlessPath}/../Eclipse/plugins"
 else
     # Assuming Linux
-    headlessPath=$( dirname $( realpath "${BASH_SOURCE[0]}" ) )
+    headlessPath=$( dirname "$(realpath "${BASH_SOURCE[0]}")" )
     gamaIniPath="${headlessPath}/../Gama.ini"
     pluginPath="${headlessPath}/../plugins"
 fi
@@ -115,7 +115,7 @@ mkdir -p "$pathWorkspace"
 
 ini_arguments=$(read_from_ini)
 
-if ! $java -cp "${pluginPath}"/org.eclipse.equinox.launcher*.jar \
+if ! "$java" -cp "${pluginPath}"/org.eclipse.equinox.launcher*.jar \
         -Xms512m \
         $memory \
         ${ini_arguments[@]} \

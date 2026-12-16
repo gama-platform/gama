@@ -384,6 +384,15 @@ public abstract class AbstractGamlAdditions extends UtilsForGamlAdditions implem
 			final int[] expectedContentTypes, final Object returnType, final boolean canBeConst, final int t,
 			final int content, final int index, final int contentContentType, final IGamaGetter helper,
 			final boolean isIterator) {
+		_operator(keywords, method, doc, expectedContentTypes, returnType, canBeConst, t, content, index,
+				contentContentType, helper, isIterator, null, (Class<?>[]) null);
+	}
+
+	/** Processor opt-in: the helper forwards to this exact static overload using standard operand conversions. */
+	public void _operator(final String[] keywords, final Executable method, final String doc,
+			final int[] expectedContentTypes, final Object returnType, final boolean canBeConst, final int t,
+			final int content, final int index, final int contentContentType, final IGamaGetter helper,
+			final boolean isIterator, final Class<?> javaOwner, final Class<?>... javaParams) {
 		final Signature signature = method == null ? new Signature(Types.NO_TYPE) : new Signature(method);
 		int nbParam = signature.size();
 		final String plugin = GamaBundleLoader.CURRENT_PLUGIN_NAME;
@@ -393,9 +402,14 @@ public abstract class AbstractGamlAdditions extends UtilsForGamlAdditions implem
 				IType left = signature.get(0);
 				boolean isField = nbParam == 2 && (OF.equals(kw) || _DOT.equals(kw))
 						&& (left.isObjectType() || left.isAgentType());
-				GAML.registerOperator(GAML.getArtefactFactory().createOperatorArtefact(kw, method, isField ? null : doc,
-						helper, canBeConst, isIterator, isField, rt, signature, t, content, index, contentContentType,
-						expectedContentTypes, plugin));
+				final IArtefact.Operator proto = GAML.getArtefactFactory().createOperatorArtefact(kw, method,
+						isField ? null : doc, helper, canBeConst, isIterator, isField, rt, signature, t, content, index,
+						contentContentType, expectedContentTypes, plugin);
+				if (javaOwner != null && !isIterator && !isField && method instanceof Method m
+						&& m.getDeclaringClass() == javaOwner && Arrays.equals(m.getParameterTypes(), javaParams)) {
+					proto.confirmJavaTarget(m, helper);
+				}
+				GAML.registerOperator(proto);
 			}
 		}
 	}

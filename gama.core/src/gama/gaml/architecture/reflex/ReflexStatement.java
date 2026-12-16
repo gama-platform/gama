@@ -102,6 +102,11 @@ public class ReflexStatement extends AbstractStatementSequence {
 	protected boolean supportsCompiledExecuteOn() { return true; }
 
 	@Override
+	public boolean isSpeciesBodyCandidate() {
+		return getClass() == ReflexStatement.class && IKeyword.INIT.equals(getKeyword());
+	}
+
+	@Override
 	public Object executeOn(final IScope scope) throws GamaRuntimeException {
 		// Evaluate 'when:' before pushing an ExecutionContext frame so non-firing reflexes incur zero frame allocation.
 		if (when != null) {

@@ -140,7 +140,7 @@ public class GridPopulation extends AbstractPopulation<IAgent> implements IPopul
 		final int step = Math.max(1, n / 100);
 		final boolean usesRegularAgents = GamlAgent.class.isAssignableFrom(species.getDescription().getJavaBase());
 		final gama.core.agent.SpeciesClassGenerator.Factory genFactory =
-				gama.core.agent.SpeciesClassGenerator.getFactory(species);
+				gama.core.agent.SpeciesClassGenerator.getFactory(this, scope);
 		try (TaskProgress progress = TaskProgress.begin(scope, "Creating the agents of " + getName())) {
 			for (int i = 0; i < n; i++) {
 				if (i % step == 0) { progress.report(i, n); }
