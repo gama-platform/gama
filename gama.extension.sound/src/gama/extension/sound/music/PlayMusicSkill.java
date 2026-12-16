@@ -33,11 +33,11 @@ public class PlayMusicSkill extends Skill implements IPlayMusic {
 	/** The volume. */
 	public int volume = 200;
 
-	/** The synthetiseur. */
-	private Synthesizer synthetiseur;
+	/** The synthetiseur opened by this instance; {@code null} once disposed. */
+	private volatile Synthesizer synthetiseur;
 
-	/** The canal. */
-	private final MidiChannel canal;
+	/** The canal; {@code null} if no synthesizer could be opened, or once disposed. */
+	private volatile MidiChannel canal;
 
 	/**
 	 * Instantiates a new play music skill.
@@ -65,7 +65,8 @@ public class PlayMusicSkill extends Skill implements IPlayMusic {
 	 */
 	// Joue la note dont le numéro est en paramètre
 	public void note_on(final int note) {
-		canal.noteOn(note, volume);
+		final MidiChannel c = canal;
+		if (c != null) { c.noteOn(note, volume); }
 	}
 
 	/**
@@ -76,7 +77,8 @@ public class PlayMusicSkill extends Skill implements IPlayMusic {
 	 */
 	// Arrête de jouer la note dont le numéro est en paramètre
 	public void note_off(final int note) {
-		canal.noteOff(note);
+		final MidiChannel c = canal;
+		if (c != null) { c.noteOff(note); }
 	}
 
 	/**
@@ -87,7 +89,38 @@ public class PlayMusicSkill extends Skill implements IPlayMusic {
 	 */
 	// Set le type d'instrument dont le numéro MIDI est précisé en paramètre
 	public void set_instrument(final int instru) {
-		canal.programChange(instru);
+		final MidiChannel c = canal;
+		if (c != null) { c.programChange(instru); }
+	}
+
+	/**
+	 * Silences the channel and closes the synthesizer opened by this instance. Called when the owning species is
+	 * disposed; repeated calls do nothing. Failures are logged, so they never interrupt the species' teardown.
+	 */
+	@Override
+	public void dispose() {
+		final MidiChannel c;
+		final Synthesizer s;
+		synchronized (this) {
+			c = canal;
+			s = synthetiseur;
+			canal = null;
+			synthetiseur = null;
+		}
+		if (c != null) {
+			try {
+				c.allNotesOff();
+			} catch (final RuntimeException ex) {
+				DEBUG.OUT(ex);
+			}
+		}
+		if (s != null) {
+			try {
+				s.close();
+			} catch (final RuntimeException ex) {
+				DEBUG.OUT(ex);
+			}
+		}
 	}
 
 }

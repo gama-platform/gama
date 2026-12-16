@@ -38,6 +38,7 @@ import gama.extension.physics.common.IBody;
 import gama.extension.physics.common.IJointDefinition;
 import gama.extension.physics.common.IShapeConverter;
 import gama.extension.physics.gaml.PhysicalSimulationAgent;
+import gama.extension.physics.gaml.StaticBodySkill;
 
 /**
  * The Class NativeBulletPhysicalWorld.
@@ -193,7 +194,7 @@ public class NativeBulletPhysicalWorld extends AbstractPhysicalWorld<PhysicsSpac
 
 	@Override
 	public void unregisterAgent(final IAgent agent) {
-		Object body = agent.getAttribute(BODY);
+		Object body = agent.getAttribute(StaticBodySkill.BODY_KEY);
 		PhysicsSpace world = getWorld();
 		if (world != null && body instanceof NativeBulletBodyWrapper wrapper) {
 			world.remove(wrapper.getBody());
@@ -253,7 +254,7 @@ public class NativeBulletPhysicalWorld extends AbstractPhysicalWorld<PhysicsSpac
 	protected void updateAgentsShape() {
 		// We update the agents
 		for (IAgent a : updatableAgents) {
-			NativeBulletBodyWrapper body = (NativeBulletBodyWrapper) a.getAttribute(BODY);
+			NativeBulletBodyWrapper body = (NativeBulletBodyWrapper) a.getAttribute(StaticBodySkill.BODY_KEY);
 			if (body == null) return;
 			body.updateShape(getShapeConverter());
 		}
@@ -291,8 +292,8 @@ public class NativeBulletPhysicalWorld extends AbstractPhysicalWorld<PhysicsSpac
 		if (!(jointDefinition.getBodyA() instanceof IAgent agentA)
 				|| !(jointDefinition.getBodyB() instanceof IAgent agentB))
 			throw new IllegalArgumentException("Joint bodies must be agents with physical body skills");
-		Object bodyA = agentA.getAttribute(BODY);
-		Object bodyB = agentB.getAttribute(BODY);
+		Object bodyA = agentA.getAttribute(StaticBodySkill.BODY_KEY);
+		Object bodyB = agentB.getAttribute(StaticBodySkill.BODY_KEY);
 		if (!(bodyA instanceof NativeBulletBodyWrapper wrapperA)
 				|| !(bodyB instanceof NativeBulletBodyWrapper wrapperB))
 			throw new IllegalArgumentException("Both joint bodies must be registered in the physical world");

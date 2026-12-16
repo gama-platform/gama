@@ -2056,7 +2056,7 @@ public class BdiOperators {
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (!isBdiAgent(scope, ag)) return predicates;
 		if (predicateName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("belief_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.BELIEF_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predicateName.equals(mental.getPredicate().getName())) {
 					predicates.add(mental);
@@ -2096,7 +2096,7 @@ public class BdiOperators {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
 		if (predicateName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("belief_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.BELIEF_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predicateName.equals(mental.getPredicate().getName()))
 					return mental;
@@ -2135,7 +2135,7 @@ public class BdiOperators {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("belief_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.BELIEF_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) return mental;
 			}
@@ -2174,7 +2174,7 @@ public class BdiOperators {
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (!isBdiAgent(scope, ag)) return predicates;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("belief_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.BELIEF_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) { predicates.add(mental); }
 			}
@@ -2213,7 +2213,7 @@ public class BdiOperators {
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (!isBdiAgent(scope, ag)) return predicates;
 		if (predicateName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("desire_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.DESIRE_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predicateName.equals(mental.getPredicate().getName())) {
 					predicates.add(mental);
@@ -2253,7 +2253,7 @@ public class BdiOperators {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
 		if (predicateName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("desire_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.DESIRE_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predicateName.equals(mental.getPredicate().getName()))
 					return mental;
@@ -2292,7 +2292,7 @@ public class BdiOperators {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("desire_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.DESIRE_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) return mental;
 			}
@@ -2331,7 +2331,7 @@ public class BdiOperators {
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (!isBdiAgent(scope, ag)) return predicates;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("desire_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.DESIRE_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) { predicates.add(mental); }
 			}
@@ -2370,7 +2370,7 @@ public class BdiOperators {
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (!isBdiAgent(scope, ag)) return predicates;
 		if (predicateName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("uncertainty_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.UNCERTAINTY_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predicateName.equals(mental.getPredicate().getName())) {
 					predicates.add(mental);
@@ -2410,7 +2410,7 @@ public class BdiOperators {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
 		if (predicateName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("uncertainty_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.UNCERTAINTY_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predicateName.equals(mental.getPredicate().getName()))
 					return mental;
@@ -2449,7 +2449,7 @@ public class BdiOperators {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("uncertainty_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.UNCERTAINTY_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) return mental;
 			}
@@ -2488,7 +2488,7 @@ public class BdiOperators {
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (!isBdiAgent(scope, ag)) return predicates;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("uncertainty_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.UNCERTAINTY_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) { predicates.add(mental); }
 			}
@@ -2527,7 +2527,7 @@ public class BdiOperators {
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (!isBdiAgent(scope, ag)) return predicates;
 		if (predicateName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("ideal_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.IDEAL_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predicateName.equals(mental.getPredicate().getName())) {
 					predicates.add(mental);
@@ -2567,7 +2567,7 @@ public class BdiOperators {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
 		if (predicateName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("ideal_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.IDEAL_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predicateName.equals(mental.getPredicate().getName()))
 					return mental;
@@ -2606,7 +2606,7 @@ public class BdiOperators {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("ideal_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.IDEAL_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) return mental;
 			}
@@ -2645,7 +2645,7 @@ public class BdiOperators {
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (!isBdiAgent(scope, ag)) return predicates;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("ideal_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.IDEAL_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) { predicates.add(mental); }
 			}
@@ -2684,7 +2684,7 @@ public class BdiOperators {
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (!isBdiAgent(scope, ag)) return predicates;
 		if (predicateName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("obligation_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.OBLIGATION_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predicateName.equals(mental.getPredicate().getName())) {
 					predicates.add(mental);
@@ -2724,7 +2724,7 @@ public class BdiOperators {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
 		if (predicateName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("obligation_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.OBLIGATION_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predicateName.equals(mental.getPredicate().getName()))
 					return mental;
@@ -2763,7 +2763,7 @@ public class BdiOperators {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("obligation_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.OBLIGATION_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) return mental;
 			}
@@ -2802,7 +2802,7 @@ public class BdiOperators {
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (!isBdiAgent(scope, ag)) return predicates;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("obligation_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.OBLIGATION_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) { predicates.add(mental); }
 			}
@@ -2841,7 +2841,7 @@ public class BdiOperators {
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (!isBdiAgent(scope, ag)) return predicates;
 		if (predicateName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("intention_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.INTENTION_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predicateName.equals(mental.getPredicate().getName())) {
 					predicates.add(mental);
@@ -2882,7 +2882,7 @@ public class BdiOperators {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
 		if (predicateName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("intention_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.INTENTION_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predicateName.equals(mental.getPredicate().getName()))
 					return mental;
@@ -2922,7 +2922,7 @@ public class BdiOperators {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("intention_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.INTENTION_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) return mental;
 			}
@@ -2961,7 +2961,7 @@ public class BdiOperators {
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (!isBdiAgent(scope, ag)) return predicates;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("intention_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.INTENTION_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) { predicates.add(mental); }
 			}
@@ -2995,7 +2995,7 @@ public class BdiOperators {
 	public static MentalState getCurrentIntention(final IScope scope, final IAgent ag) throws GamaRuntimeException {
 		// final MentalState predicate = new MentalState("Belief");
 		if (!isBdiAgent(scope, ag)) return null;
-		final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("intention_base");
+		final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.INTENTION_BASE_KEY);
 		// if (beliefs == null) { return null; }
 		if (!beliefs.isEmpty()) return beliefs.lastValue(scope);
 		return null;
@@ -3031,7 +3031,7 @@ public class BdiOperators {
 		boolean result = false;
 		if (!isBdiAgent(scope, ag)) return result;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("belief_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.BELIEF_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) { result = true; }
 			}
@@ -3069,7 +3069,7 @@ public class BdiOperators {
 		boolean result = false;
 		if (!isBdiAgent(scope, ag)) return result;
 		if (predName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("belief_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.BELIEF_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predName.equals(mental.getPredicate().getName())) {
 					result = true;
@@ -3109,7 +3109,7 @@ public class BdiOperators {
 		boolean result = false;
 		if (!isBdiAgent(scope, ag)) return result;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("desire_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.DESIRE_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) { result = true; }
 			}
@@ -3147,7 +3147,7 @@ public class BdiOperators {
 		boolean result = false;
 		if (!isBdiAgent(scope, ag)) return result;
 		if (predName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("desire_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.DESIRE_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predName.equals(mental.getPredicate().getName())) {
 					result = true;
@@ -3187,7 +3187,7 @@ public class BdiOperators {
 		boolean result = false;
 		if (!isBdiAgent(scope, ag)) return result;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("uncertainty_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.UNCERTAINTY_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) { result = true; }
 			}
@@ -3225,7 +3225,7 @@ public class BdiOperators {
 		boolean result = false;
 		if (!isBdiAgent(scope, ag)) return result;
 		if (predName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("uncertainty_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.UNCERTAINTY_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predName.equals(mental.getPredicate().getName())) {
 					result = true;
@@ -3265,7 +3265,7 @@ public class BdiOperators {
 		boolean result = false;
 		if (!isBdiAgent(scope, ag)) return result;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("ideal_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.IDEAL_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) { result = true; }
 			}
@@ -3303,7 +3303,7 @@ public class BdiOperators {
 		boolean result = false;
 		if (!isBdiAgent(scope, ag)) return result;
 		if (predName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("ideal_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.IDEAL_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predName.equals(mental.getPredicate().getName())) {
 					result = true;
@@ -3343,7 +3343,7 @@ public class BdiOperators {
 		boolean result = false;
 		if (!isBdiAgent(scope, ag)) return result;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("intention_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.INTENTION_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) { result = true; }
 			}
@@ -3381,7 +3381,7 @@ public class BdiOperators {
 		boolean result = false;
 		if (!isBdiAgent(scope, ag)) return result;
 		if (predName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("intention_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.INTENTION_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predName.equals(mental.getPredicate().getName())) {
 					result = true;
@@ -3421,7 +3421,7 @@ public class BdiOperators {
 		boolean result = false;
 		if (!isBdiAgent(scope, ag)) return result;
 		if (pred != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("obligation_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.OBLIGATION_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && pred.equals(mental.getPredicate())) { result = true; }
 			}
@@ -3459,7 +3459,7 @@ public class BdiOperators {
 		boolean result = false;
 		if (!isBdiAgent(scope, ag)) return result;
 		if (predName != null) {
-			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute("obligation_base");
+			final IList<MentalState> beliefs = (IList<MentalState>) ag.getAttribute(SimpleBdiArchitecture.OBLIGATION_BASE_KEY);
 			for (final MentalState mental : beliefs) {
 				if (mental.getPredicate() != null && predName.equals(mental.getPredicate().getName())) {
 					result = true;

@@ -27,6 +27,7 @@ import gama.api.types.topology.ITopology;
 import gama.api.utils.json.IJson;
 import gama.api.utils.json.IJsonValue;
 import gama.core.topology.graph.GamaSpatialGraph;
+import gama.gaml.skills.MovingSkill;
 
 // If build from a list of points, creates the corresponding geometry
 // If build from a spatial graph, creates a geometry from the edges
@@ -252,43 +253,43 @@ public class GamaPath<V, E, G extends IGraph<V, E>> implements Comparable, Graph
 	@Override
 	// FIXME
 	public void acceptVisitor(final IAgent agent) {
-		agent.setAttribute("current_path", this); // ???
+		agent.setAttribute(MovingSkill.CURRENT_PATH_KEY, this); // ???
 	}
 
 	@Override
 	// FIXME
 	public void forgetVisitor(final IAgent agent) {
-		agent.setAttribute("current_path", null); // ???
+		agent.setAttribute(MovingSkill.CURRENT_PATH_KEY, null); // ???
 	}
 
 	@Override
 	// FIXME
 	public int indexOf(final IAgent a) {
-		return Cast.asInt(null, a.getAttribute("index_on_path")); // ???
+		return Cast.asInt(null, a.getAttribute(MovingSkill.INDEX_ON_PATH_KEY)); // ???
 	}
 
 	@Override
 	// FIXME
 	public int indexSegmentOf(final IAgent a) {
-		return Cast.asInt(null, a.getAttribute("index_on_path_segment")); // ???
+		return Cast.asInt(null, a.getAttribute(MovingSkill.INDEX_ON_PATH_SEGMENT_KEY)); // ???
 	}
 
 	@Override
 	// FIXME
 	public boolean isVisitor(final IAgent a) {
-		return a.getAttribute("current_path") == this;
+		return a.getAttribute(MovingSkill.CURRENT_PATH_KEY) == this;
 	}
 
 	@Override
 	// FIXME
 	public void setIndexOf(final IAgent a, final int index) {
-		a.setAttribute("index_on_path", index);
+		a.setInt(MovingSkill.INDEX_ON_PATH_KEY, index);
 	}
 
 	@Override
 	// FIXME
 	public void setIndexSegementOf(final IAgent a, final int indexSegement) {
-		a.setAttribute("index_on_path_segment", indexSegement);
+		a.setInt(MovingSkill.INDEX_ON_PATH_SEGMENT_KEY, indexSegement);
 	}
 
 	@Override

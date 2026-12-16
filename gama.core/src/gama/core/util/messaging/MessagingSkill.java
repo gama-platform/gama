@@ -11,6 +11,7 @@ package gama.core.util.messaging;
 
 import gama.annotations.action;
 import gama.annotations.arg;
+import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
@@ -23,6 +24,8 @@ import gama.annotations.support.IConcept;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeSlot;
 import gama.api.kernel.skill.Skill;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.IList;
@@ -53,6 +56,14 @@ public class MessagingSkill extends Skill {
 	/** The Constant MAILBOX_ATTRIBUTE. */
 	public static final String MAILBOX_ATTRIBUTE = "messaging_skill_mailbox";
 
+	/** Hidden key of the internal attribute {@code messaging_skill_mailbox}. */
+	@attribute_key (
+			value = MAILBOX_ATTRIBUTE,
+			hidden = true) public static final AttributeKey<GamaMailbox> MAILBOX_ATTRIBUTE_KEY =
+					new AttributeKey<>(MAILBOX_ATTRIBUTE, true);
+
+	protected final AttributeSlot<GamaMailbox> mailboxSlot = attributeSlot(MAILBOX_ATTRIBUTE_KEY);
+
 	/**
 	 * Gets the mailbox.
 	 *
@@ -66,10 +77,10 @@ public class MessagingSkill extends Skill {
 			value = MAILBOX,
 			initializer = true)
 	public GamaMailbox getMailbox(final IScope scope, final IAgent agent) {
-		GamaMailbox mailbox = (GamaMailbox) agent.getAttribute(MAILBOX_ATTRIBUTE);
+		GamaMailbox mailbox = mailboxSlot.get(agent);
 		if (mailbox == null) {
 			mailbox = createNewMailbox();
-			agent.setAttribute(MAILBOX_ATTRIBUTE, mailbox);
+			mailboxSlot.set(agent, mailbox);
 		}
 		return mailbox;
 	}
@@ -159,7 +170,7 @@ public class MessagingSkill extends Skill {
 	protected void effectiveSend(final IScope scope, final IMessage message, final Object receiver) {
 		if (receiver instanceof IAgent agent) {
 			if (agent.isInstanceOf(SKILL_NAME, false)) {
-				final GamaMailbox<IMessage> mailbox = (GamaMailbox<IMessage>) agent.getAttribute(MAILBOX_ATTRIBUTE);
+				final GamaMailbox<IMessage> mailbox = (GamaMailbox<IMessage>) mailboxSlot.get(agent);
 				mailbox.addMessage(scope, message);
 			}
 		} else if (receiver instanceof IList) {

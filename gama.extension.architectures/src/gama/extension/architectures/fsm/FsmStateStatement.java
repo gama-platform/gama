@@ -13,7 +13,6 @@ package gama.extension.architectures.fsm;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 
 import com.google.common.collect.FluentIterable;
 
@@ -366,22 +365,39 @@ public class FsmStateStatement extends AbstractStatementSequence {
 	protected boolean beginExecution(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = scope.getAgent();
 		if (scope.interrupted()) return false;
-		final Boolean enter = (Boolean) agent.getAttribute(ENTER);
+		final FsmArchitecture architecture = architectureOf(agent);
+		final boolean enter = architecture == null ? agent.getBool(FsmArchitecture.ENTER_KEY)
+				: architecture.getEnter(agent);
 		if (hasStateLocals) {
-			IMap<String, Object> memory = (IMap) agent.getAttribute(STATE_MEMORY);
-			if (Boolean.TRUE.equals(enter) || memory == null) {
+			IMap<String, Object> memory = architecture == null ? agent.getAttribute(FsmArchitecture.STATE_MEMORY_KEY)
+					: architecture.getStateMemory(agent);
+			if (enter || memory == null) {
 				memory = GamaMapFactory.create();
-				agent.setAttribute(STATE_MEMORY, memory);
+				if (architecture == null) {
+					agent.setAttribute(FsmArchitecture.STATE_MEMORY_KEY, memory);
+				} else {
+					architecture.setStateMemory(agent, memory);
+				}
 			} else if (!memory.isEmpty()) {
 				memory.forEach((k, v) -> scope.addVarWithValue(k, v));
 			}
 		}
-		if (Boolean.TRUE.equals(enter)) {
+		if (enter) {
 			if (enterActions != null) { scope.execute(enterActions); }
 			if (agent.dead()) return false;
-			agent.setAttribute(ENTER, false);
+			if (architecture == null) {
+				agent.setBool(FsmArchitecture.ENTER_KEY, false);
+			} else {
+				architecture.setEnter(agent, false);
+			}
 		}
+
 		return true;
+	}
+
+	private FsmArchitecture architectureOf(final IAgent agent) {
+		return agent != null && agent.getSpecies().getArchitecture() instanceof final FsmArchitecture architecture
+				? architecture : null;
 	}
 
 	/**
@@ -408,6 +424,7 @@ public class FsmStateStatement extends AbstractStatementSequence {
 	 */
 	protected String evaluateTransitions(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = scope.getAgent();
+		final FsmArchitecture architecture = architectureOf(agent);
 		for (int i = 0; i < transitionsSize; i++) {
 			final FsmTransitionStatement transition = transitions.get(i);
 
@@ -420,7 +437,8 @@ public class FsmStateStatement extends AbstractStatementSequence {
 			}
 		}
 		if (hasStateLocals && agent != null && !agent.dead()) {
-			scope.saveAllVarValuesIn((Map) agent.getAttribute(STATE_MEMORY));
+			scope.saveAllVarValuesIn(architecture == null ? agent.getAttribute(FsmArchitecture.STATE_MEMORY_KEY)
+					: architecture.getStateMemory(agent));
 		}
 		return name;
 

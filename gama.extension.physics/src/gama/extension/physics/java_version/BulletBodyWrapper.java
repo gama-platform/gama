@@ -35,6 +35,7 @@ import gama.api.types.geometry.IShape;
 import gama.api.types.pair.GamaPairFactory;
 import gama.extension.physics.common.AbstractBodyWrapper;
 import gama.extension.physics.common.IBody;
+import gama.extension.physics.gaml.StaticBodySkill;
 
 /**
  * The Class BulletBodyWrapper.
@@ -81,7 +82,7 @@ public class BulletBodyWrapper extends AbstractBodyWrapper<DiscreteDynamicsWorld
 		startTransform.origin.set((float) p.getX(), (float) p.getY(), (float) p.getZ() + aabbTranslation.getZ());
 		final MotionState state = new DefaultMotionState(startTransform);
 		final RigidBodyConstructionInfo info = new RigidBodyConstructionInfo(0f, state, shape);
-		IBody previous = (IBody) agent.getAttribute(BODY);
+		IBody previous = agent.getAttribute(StaticBodySkill.BODY_KEY);
 		if (previous != null) {
 			final float mass = previous.getMass();
 			info.mass = mass;
@@ -244,7 +245,7 @@ public class BulletBodyWrapper extends AbstractBodyWrapper<DiscreteDynamicsWorld
 				GamaPointFactory.create(vectorTransfer.x, vectorTransfer.y, vectorTransfer.z - aabbTranslation.z));
 		temp.getRotation(quatTransfer);
 		axisAngleTransfer.set(quatTransfer);
-		agent.setAttribute(ROTATION,
+		agent.setAttribute(StaticBodySkill.ROTATION_KEY,
 				GamaPairFactory.createWith(axisAngleTransfer.angle,
 						GamaPointFactory.create(axisAngleTransfer.x, axisAngleTransfer.y, axisAngleTransfer.z),
 						Types.FLOAT, Types.POINT));

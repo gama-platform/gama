@@ -30,6 +30,7 @@ import gama.extension.physics.common.IBody;
 import gama.extension.physics.common.IJointDefinition;
 import gama.extension.physics.common.IShapeConverter;
 import gama.extension.physics.gaml.PhysicalSimulationAgent;
+import gama.extension.physics.gaml.StaticBodySkill;
 
 /**
  * The Class Box2DPhysicalWorld.
@@ -67,7 +68,7 @@ public class Box2DPhysicalWorld extends AbstractPhysicalWorld<World, Shape, Vec2
 
 	@Override
 	public void unregisterAgent(final IAgent agent) {
-		Body body = ((Box2DBodyWrapper) agent.getAttribute(BODY)).body;
+		Body body = ((Box2DBodyWrapper) agent.getAttribute(StaticBodySkill.BODY_KEY)).body;
 		getWorld().destroyBody(body);
 
 	}
@@ -178,8 +179,8 @@ public class Box2DPhysicalWorld extends AbstractPhysicalWorld<World, Shape, Vec2
 				|| !(jointDefinition.getBodyB() instanceof IAgent agentB)) {
 			throw new IllegalArgumentException("Joint bodies must be agents with physical body skills");
 		}
-		Object bodyA = agentA.getAttribute(BODY);
-		Object bodyB = agentB.getAttribute(BODY);
+		Object bodyA = agentA.getAttribute(StaticBodySkill.BODY_KEY);
+		Object bodyB = agentB.getAttribute(StaticBodySkill.BODY_KEY);
 		if (!(bodyA instanceof Box2DBodyWrapper wrapperA) || !(bodyB instanceof Box2DBodyWrapper wrapperB)) {
 			throw new IllegalArgumentException("Both joint bodies must be registered in the physical world");
 		}

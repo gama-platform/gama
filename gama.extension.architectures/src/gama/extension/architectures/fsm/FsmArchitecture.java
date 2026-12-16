@@ -12,6 +12,7 @@ package gama.extension.architectures.fsm;
 
 import java.util.Map;
 
+import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.getter;
 import gama.annotations.setter;
@@ -25,11 +26,15 @@ import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeSlot;
+import gama.api.kernel.object.BoolAttributeKey;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
 import gama.api.types.map.GamaMapFactory;
+import gama.api.types.map.IMap;
 import gama.gaml.architecture.reflex.ReflexArchitecture;
 
 /**
@@ -52,6 +57,27 @@ import gama.gaml.architecture.reflex.ReflexArchitecture;
 		concept = { IConcept.BEHAVIOR, IConcept.ARCHITECTURE },
 		doc = @doc ("The Finite State Machine architecture allows to program agents using a finite set of states and conditional transitions between them"))
 public class FsmArchitecture extends ReflexArchitecture {
+
+	/** Hidden key of the name of the current state, exposed to GAML through the {@code state} accessors. */
+	@attribute_key (
+			value = IKeyword.CURRENT_STATE,
+			hidden = true) public static final AttributeKey<String> CURRENT_STATE_KEY =
+					new AttributeKey<>(IKeyword.CURRENT_STATE, true);
+
+	/** Hidden key telling that the current state has just been entered, so that its enter block runs. */
+	@attribute_key (
+			value = IKeyword.ENTER,
+			hidden = true) public static final BoolAttributeKey ENTER_KEY = new BoolAttributeKey(IKeyword.ENTER, true);
+
+	/** Hidden key of the locals of the current state, kept across cycles while the agent stays in it. */
+	@attribute_key (
+			value = FsmStateStatement.STATE_MEMORY,
+			hidden = true) public static final AttributeKey<IMap<String, Object>> STATE_MEMORY_KEY =
+					new AttributeKey<>(FsmStateStatement.STATE_MEMORY, true);
+
+	private final AttributeSlot<String> currentStateSlot = attributeSlot(CURRENT_STATE_KEY);
+	private final AttributeSlot<Boolean> enterSlot = attributeSlot(ENTER_KEY);
+	private final AttributeSlot<IMap<String, Object>> stateMemorySlot = attributeSlot(STATE_MEMORY_KEY);
 
 	/** The states. */
 	protected final Map<String, FsmStateStatement> states = GamaMapFactory.createUnordered();
@@ -106,8 +132,16 @@ public class FsmArchitecture extends ReflexArchitecture {
 	 */
 	@getter (IKeyword.STATE)
 	public String getStateName(final IAgent agent) {
-		return (String) agent.getAttribute(IKeyword.CURRENT_STATE);
+		return currentStateSlot.get(agent);
 	}
+
+	boolean getEnter(final IAgent agent) { return enterSlot.getBool(agent); }
+
+	void setEnter(final IAgent agent, final boolean value) { enterSlot.setBool(agent, value); }
+
+	IMap<String, Object> getStateMemory(final IAgent agent) { return stateMemorySlot.get(agent); }
+
+	void setStateMemory(final IAgent agent, final IMap<String, Object> value) { stateMemorySlot.set(agent, value); }
 
 	/**
 	 * Gets the state.
@@ -173,7 +207,7 @@ public class FsmArchitecture extends ReflexArchitecture {
 	protected Object executeCurrentState(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		if (scope.interrupted()) return null;
-		final FsmStateStatement currentState = getState((String) agent.getAttribute(IKeyword.CURRENT_STATE));
+		final FsmStateStatement currentState = getState(currentStateSlot.get(agent));
 		if (currentState == null) return null;
 		return scope.execute(currentState).getValue();
 	}
@@ -187,13 +221,13 @@ public class FsmArchitecture extends ReflexArchitecture {
 	 *            the state
 	 */
 	public void setCurrentState(final IAgent agent, final FsmStateStatement state) {
-		final FsmStateStatement currentState = getState((String) agent.getAttribute(IKeyword.CURRENT_STATE));
+		final FsmStateStatement currentState = getState(currentStateSlot.get(agent));
 		if (currentState == state) return;
 		// if ( currentState != null && currentState.hasExitActions() ) {
 		// agent.setAttribute(IKeyword.STATE_TO_EXIT, currentState);
 		// }
-		agent.setAttribute(IKeyword.ENTER, true);
-		agent.setAttribute(IKeyword.CURRENT_STATE, state.getName());
+		enterSlot.setBool(agent, true);
+		currentStateSlot.set(agent, state.getName());
 	}
 
 	/***
@@ -203,7 +237,7 @@ public class FsmArchitecture extends ReflexArchitecture {
 	public boolean abort(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		if (scope.interrupted() || agent == null) return true;
-		final FsmStateStatement currentState = getState((String) agent.getAttribute(IKeyword.CURRENT_STATE));
+		final FsmStateStatement currentState = getState(currentStateSlot.get(agent));
 		if (currentState == null) return true;
 		currentState.haltOn(scope);
 		// and we return the regular abort behavior

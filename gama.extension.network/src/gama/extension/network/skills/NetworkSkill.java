@@ -19,6 +19,7 @@ import java.util.Map;
 
 import gama.annotations.action;
 import gama.annotations.arg;
+import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.skill;
@@ -31,6 +32,8 @@ import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.agent.IPopulation.Listener;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeSlot;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
@@ -70,6 +73,22 @@ import gama.extension.network.websocket.WebSocketConnector;
 		+ " skill provides new features to let agents exchange message through network. "
 		+ "Sending and receiving data is done with the " + MessagingSkill.SKILL_NAME + " skill's actions.")
 public class NetworkSkill extends MessagingSkill {
+
+	/** Typed key of {@code network_name}. */
+	@attribute_key (INetworkSkill.NET_AGENT_NAME) public static final AttributeKey<String> NET_AGENT_NAME_KEY =
+			new AttributeKey<>(INetworkSkill.NET_AGENT_NAME);
+
+	/** Typed key of {@code network_groups}. */
+	@attribute_key (INetworkSkill.NET_AGENT_GROUPS) public static final AttributeKey<List> NET_AGENT_GROUPS_KEY =
+			new AttributeKey<>(INetworkSkill.NET_AGENT_GROUPS);
+
+	/** Typed key of {@code network_server}. */
+	@attribute_key (INetworkSkill.NET_AGENT_SERVER) public static final AttributeKey<List> NET_AGENT_SERVER_KEY =
+			new AttributeKey<>(INetworkSkill.NET_AGENT_SERVER);
+
+	private final AttributeSlot<String> netAgentNameSlot = attributeSlot(NET_AGENT_NAME_KEY);
+	private final AttributeSlot<List> netAgentGroupsSlot = attributeSlot(NET_AGENT_GROUPS_KEY);
+	private final AttributeSlot<List> netAgentServerSlot = attributeSlot(NET_AGENT_SERVER_KEY);
 
 	static {
 		DEBUG.OFF();
@@ -330,14 +349,14 @@ public class NetworkSkill extends MessagingSkill {
 
 		}
 
-		if (agt.getAttribute(INetworkSkill.NET_AGENT_NAME) == null) {
-			agt.setAttribute(INetworkSkill.NET_AGENT_NAME, networkName);
+		if (netAgentNameSlot.get(agt) == null) {
+			netAgentNameSlot.set(agt, networkName);
 		}
 
-		List<String> serverList = (List<String>) agt.getAttribute(INetworkSkill.NET_AGENT_SERVER);
+		List<String> serverList = (List<String>) netAgentServerSlot.get(agt);
 		if (serverList == null) {
 			serverList = new ArrayList<>();
-			agt.setAttribute(INetworkSkill.NET_AGENT_SERVER, serverList);
+			netAgentServerSlot.set(agt, serverList);
 		}
 		DEBUG.OUT("connector " + connector);
 		try {
@@ -372,7 +391,7 @@ public class NetworkSkill extends MessagingSkill {
 	public Boolean disconnect(final IScope scope) {
 		final Map<String, IConnector> connectors = getRegisteredServers(scope);
 		final IAgent agent = scope.getAgent();
-		List<String> serverList = (List<String>) agent.getAttribute(INetworkSkill.NET_AGENT_SERVER);
+		List<String> serverList = (List<String>) netAgentServerSlot.get(agent);
 
 		boolean no_problem = true;
 		var connector_to_remove = new ArrayList<String>();
@@ -392,7 +411,7 @@ public class NetworkSkill extends MessagingSkill {
 			connectors.remove(serverKey);
 			serverList.remove(serverKey);
 		}
-		agent.setAttribute(INetworkSkill.NET_AGENT_SERVER, serverList);
+		netAgentServerSlot.set(agent, serverList);
 
 		return no_problem;
 
@@ -504,10 +523,10 @@ public class NetworkSkill extends MessagingSkill {
 	 */
 	@SuppressWarnings ("unchecked")
 	private IList<String> getGroups(final IScope scope, final IAgent agent) {
-		IList<String> groups = GamaListFactory.castToList(scope, agent.getAttribute(INetworkSkill.NET_AGENT_GROUPS));
+		IList<String> groups = GamaListFactory.castToList(scope, netAgentGroupsSlot.get(agent));
 		if (groups == null) {
 			groups = GamaListFactory.create();
-			agent.setAttribute(INetworkSkill.NET_AGENT_GROUPS, groups);
+			netAgentGroupsSlot.set(agent, groups);
 		}
 		return groups;
 
@@ -568,11 +587,14 @@ public class NetworkSkill extends MessagingSkill {
 		}
 		String destName = receiver.toString();
 		if (receiver instanceof final IAgent mReceiver && getRegisteredAgents(scope).contains(receiver)) {
-			destName = (String) mReceiver.getAttribute(INetworkSkill.NET_AGENT_SERVER);
+			// Connectors address agents by their network name (see Connector.connect); the former read of the
+			// network_server list cast to String threw a ClassCastException for every registered receiver.
+			final String networkName = netAgentNameSlot.get(mReceiver);
+			if (networkName != null) { destName = networkName; }
 		}
 
 		final IAgent agent = scope.getAgent();
-		final List<String> serverNames = (List<String>) agent.getAttribute(INetworkSkill.NET_AGENT_SERVER);
+		final List<String> serverNames = (List<String>) netAgentServerSlot.get(agent);
 		final Map<String, IConnector> connections = getRegisteredServers(scope);
 		for (final String servName : serverNames) { connections.get(servName).send(agent, destName, message); }
 	}
@@ -600,7 +622,7 @@ public class NetworkSkill extends MessagingSkill {
 			final Map<IAgent, LinkedList<ConnectorMessage>> messages = connection.fetchAllMessages();
 			for (final IAgent agt : messages.keySet()) {
 				@SuppressWarnings ("unchecked") final GamaMailbox<IMessage> mailbox =
-						(GamaMailbox<IMessage>) agt.getAttribute(MAILBOX_ATTRIBUTE);
+						(GamaMailbox<IMessage>) mailboxSlot.get(agt);
 
 				// to be check....
 				/*

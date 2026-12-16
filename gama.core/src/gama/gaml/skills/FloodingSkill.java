@@ -20,6 +20,7 @@ import org.locationtech.jts.geom.Geometry;
 
 import gama.annotations.action;
 import gama.annotations.arg;
+import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
@@ -31,6 +32,10 @@ import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeSlot;
+import gama.api.kernel.object.BoolAttributeKey;
+import gama.api.kernel.object.FloatAttributeKey;
 import gama.api.kernel.skill.Skill;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.date.IDate;
@@ -41,20 +46,21 @@ import gama.api.types.matrix.IField;
 import gama.api.types.misc.IContainer;
 
 /**
- * The flooding skill: a "fast bathtub" river flood engine (see {@link FloodingEngine}). The river stage is either
- * set by the model or derived from a discharge hydrograph through a power-law (Manning) rating curve. Water spreads
- * from the river bank and from the breaches opened in dykes, limited by hydraulic connectivity and by a flood front
+ * The flooding skill: a "fast bathtub" river flood engine (see {@link FloodingEngine}). The river stage is either set
+ * by the model or derived from a discharge hydrograph through a power-law (Manning) rating curve. Water spreads from
+ * the river bank and from the breaches opened in dykes, limited by hydraulic connectivity and by a flood front
  * travelling at a finite celerity.
  *
  * @author Thành Đô Nguyễn
  */
-@doc ("The flooding skill turns an agent (typically the world) into a fast river flood engine working on a DEM field. "
-		+ "The flood is a spread-limited, connectivity-constrained, hysteretic level-pool: the water level L = river_stage + "
-		+ "datum_offset wets every cell that is hydraulically connected to the river at L and that the flood front (travelling "
-		+ "at front_celerity) has reached; cells that get disconnected when the level falls keep their water. Dykes are hard "
-		+ "barriers that only let water through the breaches opened with open_breach; buildings are hard barriers that "
-		+ "no breach can cut. The stage can be set directly or "
-		+ "computed from a discharge hydrograph (set_hydrograph) through a power-law rating curve.")
+@doc ("""
+		The flooding skill turns an agent (typically the world) into a fast river flood engine working on a DEM field. \
+		The flood is a spread-limited, connectivity-constrained, hysteretic level-pool: the water level L = river_stage + \
+		datum_offset wets every cell that is hydraulically connected to the river at L and that the flood front (travelling \
+		at front_celerity) has reached; cells that get disconnected when the level falls keep their water. Dykes are hard \
+		barriers that only let water through the breaches opened with open_breach; buildings are hard barriers that \
+		no breach can cut. The stage can be set directly or \
+		computed from a discharge hydrograph (set_hydrograph) through a power-law rating curve.""")
 @vars ({ @variable (
 		name = FloodingSkill.RIVER_STAGE,
 		type = IType.FLOAT,
@@ -220,6 +226,78 @@ public class FloodingSkill extends Skill {
 	private static final String STATE = "%%flooding_state%%";
 	private static final String HYDROGRAPH = "%%flooding_hydrograph%%";
 
+	/** Typed key of {@code river_stage}. */
+	@attribute_key (RIVER_STAGE) public static final FloatAttributeKey RIVER_STAGE_KEY =
+			new FloatAttributeKey(RIVER_STAGE);
+
+	/** Typed key of {@code discharge}. */
+	@attribute_key (DISCHARGE) public static final FloatAttributeKey DISCHARGE_KEY = new FloatAttributeKey(DISCHARGE);
+
+	/** Typed key of {@code datum_offset}. */
+	@attribute_key (DATUM_OFFSET) public static final FloatAttributeKey DATUM_OFFSET_KEY =
+			new FloatAttributeKey(DATUM_OFFSET);
+
+	/** Typed key of {@code river_baseflow}. */
+	@attribute_key (RIVER_BASEFLOW) public static final FloatAttributeKey RIVER_BASEFLOW_KEY =
+			new FloatAttributeKey(RIVER_BASEFLOW);
+
+	/** Typed key of {@code front_celerity}. */
+	@attribute_key (FRONT_CELERITY) public static final FloatAttributeKey FRONT_CELERITY_KEY =
+			new FloatAttributeKey(FRONT_CELERITY);
+
+	/** Typed key of {@code flood_threshold}. */
+	@attribute_key (FLOOD_THRESHOLD) public static final FloatAttributeKey FLOOD_THRESHOLD_KEY =
+			new FloatAttributeKey(FLOOD_THRESHOLD);
+
+	/** Typed key of {@code rating_exponent}. */
+	@attribute_key (RATING_EXPONENT) public static final FloatAttributeKey RATING_EXPONENT_KEY =
+			new FloatAttributeKey(RATING_EXPONENT);
+
+	/** Typed key of {@code base_stage}. */
+	@attribute_key (BASE_STAGE) public static final FloatAttributeKey BASE_STAGE_KEY =
+			new FloatAttributeKey(BASE_STAGE);
+
+	/** Typed key of {@code peak_stage}. */
+	@attribute_key (PEAK_STAGE) public static final FloatAttributeKey PEAK_STAGE_KEY =
+			new FloatAttributeKey(PEAK_STAGE);
+
+	/** Typed key of {@code stage_cap}. */
+	@attribute_key (STAGE_CAP) public static final FloatAttributeKey STAGE_CAP_KEY = new FloatAttributeKey(STAGE_CAP);
+
+	/** Typed key of {@code front_limit}. */
+	@attribute_key (FRONT_LIMIT) public static final BoolAttributeKey FRONT_LIMIT_KEY =
+			new BoolAttributeKey(FRONT_LIMIT);
+
+	/** Typed key of {@code clamp_rating}. */
+	@attribute_key (CLAMP_RATING) public static final BoolAttributeKey CLAMP_RATING_KEY =
+			new BoolAttributeKey(CLAMP_RATING);
+
+	/** Hidden key of the internal attribute {@code %%flooding_state%%}. */
+	@attribute_key (
+			value = STATE,
+			hidden = true) public static final AttributeKey<State> STATE_KEY = new AttributeKey<>(STATE, true);
+
+	/** Hidden key of the internal attribute {@code %%flooding_hydrograph%%}. */
+	@attribute_key (
+			value = HYDROGRAPH,
+			hidden = true) public static final AttributeKey<Hydrograph> HYDROGRAPH_KEY =
+					new AttributeKey<>(HYDROGRAPH, true);
+
+	private final AttributeSlot<Double> riverStageSlot = attributeSlot(RIVER_STAGE_KEY);
+	private final AttributeSlot<Double> dischargeSlot = attributeSlot(DISCHARGE_KEY);
+	private final AttributeSlot<Double> datumOffsetSlot = attributeSlot(DATUM_OFFSET_KEY);
+	private final AttributeSlot<Double> riverBaseflowSlot = attributeSlot(RIVER_BASEFLOW_KEY);
+	private final AttributeSlot<Double> frontCeleritySlot = attributeSlot(FRONT_CELERITY_KEY);
+	private final AttributeSlot<Double> floodThresholdSlot = attributeSlot(FLOOD_THRESHOLD_KEY);
+	private final AttributeSlot<Double> ratingExponentSlot = attributeSlot(RATING_EXPONENT_KEY);
+	private final AttributeSlot<Double> baseStageSlot = attributeSlot(BASE_STAGE_KEY);
+	private final AttributeSlot<Double> peakStageSlot = attributeSlot(PEAK_STAGE_KEY);
+	private final AttributeSlot<Double> stageCapSlot = attributeSlot(STAGE_CAP_KEY);
+	private final AttributeSlot<Boolean> frontLimitSlot = attributeSlot(FRONT_LIMIT_KEY);
+	private final AttributeSlot<Boolean> clampRatingSlot = attributeSlot(CLAMP_RATING_KEY);
+	private final AttributeSlot<State> stateSlot = attributeSlot(STATE_KEY);
+	private final AttributeSlot<Hydrograph> hydrographSlot = attributeSlot(HYDROGRAPH_KEY);
+
 	/**
 	 * The engine of an agent and the fields wrapping its arrays (no copy: they always show the current values).
 	 */
@@ -358,11 +436,11 @@ public class FloodingSkill extends Skill {
 		final double lakeDepth = scope.hasArg("lake_depth") ? scope.getFloatArg("lake_depth") : 0.5;
 		for (final Geometry g : geometries(scope, scope.getArg("lakes", IType.NONE))) { engine.addLake(g, lakeDepth); }
 		engine.finishSetup();
-		engine.computeFields(num(scope, agent, FRONT_CELERITY));
+		engine.computeFields(frontCeleritySlot.getFloat(agent));
 		final State state = new State(scope, engine, scope.getClock().getTimeElapsedInSeconds());
-		agent.setAttribute(STATE, state);
-		engine.applyRiverLevel(updateStage(scope, agent) + num(scope, agent, DATUM_OFFSET),
-				num(scope, agent, RIVER_BASEFLOW));
+		stateSlot.set(agent, state);
+		engine.applyRiverLevel(updateStage(scope, agent) + datumOffsetSlot.getFloat(agent),
+				riverBaseflowSlot.getFloat(agent));
 		return true;
 	}
 
@@ -399,8 +477,8 @@ public class FloodingSkill extends Skill {
 		if (size != (discharges == null ? 0 : discharges.size())) throw GamaRuntimeException
 				.error("set_hydrograph: 'dates' and 'discharges' must have the same length", scope);
 		if (size == 0) {
-			agent.setAttribute(HYDROGRAPH, null);
-			agent.setAttribute(DISCHARGE, 0d);
+			hydrographSlot.set(agent, null);
+			dischargeSlot.setFloat(agent, 0d);
 			return true;
 		}
 		final IDate start = scope.getClock().getStartingDate();
@@ -408,8 +486,8 @@ public class FloodingSkill extends Skill {
 		for (int i = 0; i < size; i++) {
 			if (!(dates.get(i) instanceof IDate d)) throw GamaRuntimeException
 					.error("set_hydrograph: 'dates' must only contain dates, found " + dates.get(i), scope);
-			records[i] = new double[] { start.until(d, ChronoUnit.MILLIS) / 1000d,
-					Cast.asFloat(scope, discharges.get(i)) };
+			records[i] =
+					new double[] { start.until(d, ChronoUnit.MILLIS) / 1000d, Cast.asFloat(scope, discharges.get(i)) };
 		}
 		Arrays.sort(records, (a, b) -> Double.compare(a[0], b[0]));
 		final double[] times = new double[size], values = new double[size];
@@ -417,11 +495,11 @@ public class FloodingSkill extends Skill {
 			times[i] = records[i][0];
 			values[i] = records[i][1];
 		}
-		agent.setAttribute(HYDROGRAPH, new Hydrograph(times, values));
+		hydrographSlot.set(agent, new Hydrograph(times, values));
 		final double stage = updateStage(scope, agent);
-		final State state = (State) agent.getAttribute(STATE);
+		final State state = stateSlot.get(agent);
 		if (state != null) {
-			state.engine.applyRiverLevel(stage + num(scope, agent, DATUM_OFFSET), num(scope, agent, RIVER_BASEFLOW));
+			state.engine.applyRiverLevel(stage + datumOffsetSlot.getFloat(agent), riverBaseflowSlot.getFloat(agent));
 		}
 		return true;
 	}
@@ -494,9 +572,9 @@ public class FloodingSkill extends Skill {
 		final IAgent agent = getCurrentAgent(scope);
 		final State state = state(scope);
 		final double stage = updateStage(scope, agent);
-		state.engine.step(stage + num(scope, agent, DATUM_OFFSET), elapsed(scope, state),
-				Cast.asBool(scope, agent.getAttribute(FRONT_LIMIT)), num(scope, agent, FRONT_CELERITY),
-				num(scope, agent, RIVER_BASEFLOW), num(scope, agent, FLOOD_THRESHOLD));
+		state.engine.step(stage + datumOffsetSlot.getFloat(agent), elapsed(scope, state),
+				frontLimitSlot.getBool(agent), frontCeleritySlot.getFloat(agent), riverBaseflowSlot.getFloat(agent),
+				floodThresholdSlot.getFloat(agent));
 		return true;
 	}
 
@@ -616,8 +694,8 @@ public class FloodingSkill extends Skill {
 	/**
 	 * Returns the state of the agent, or null if the engine has not been initialized.
 	 */
-	private static State state(final IAgent agent) {
-		return agent == null ? null : (State) agent.getAttribute(STATE);
+	private State state(final IAgent agent) {
+		return agent == null ? null : stateSlot.get(agent);
 	}
 
 	/**
@@ -640,28 +718,21 @@ public class FloodingSkill extends Skill {
 	/**
 	 * Updates the discharge and the stage from the hydrograph, if any, and returns the stage.
 	 */
-	private static double updateStage(final IScope scope, final IAgent agent) {
-		final Hydrograph hydrograph = (Hydrograph) agent.getAttribute(HYDROGRAPH);
-		if (hydrograph == null) return num(scope, agent, RIVER_STAGE);
+	private double updateStage(final IScope scope, final IAgent agent) {
+		final Hydrograph hydrograph = hydrographSlot.get(agent);
+		if (hydrograph == null) return riverStageSlot.getFloat(agent);
 		final double q = hydrograph.at(scope.getClock().getTimeElapsedInSeconds());
-		final double e = num(scope, agent, RATING_EXPONENT);
+		final double e = ratingExponentSlot.getFloat(agent);
 		final double qMin = Math.pow(hydrograph.min, e);
 		double f = (Math.pow(q, e) - qMin) / Math.max(1e-6, Math.pow(hydrograph.max, e) - qMin);
 		f = Math.max(0, f);
-		if (Cast.asBool(scope, agent.getAttribute(CLAMP_RATING))) { f = Math.min(1, f); }
-		final double base = num(scope, agent, BASE_STAGE);
+		if (clampRatingSlot.getBool(agent)) { f = Math.min(1, f); }
+		final double base = baseStageSlot.getFloat(agent);
 		final double stage =
-				Math.min(num(scope, agent, STAGE_CAP), base + (num(scope, agent, PEAK_STAGE) - base) * f);
-		agent.setAttribute(DISCHARGE, q);
-		agent.setAttribute(RIVER_STAGE, stage);
+				Math.min(stageCapSlot.getFloat(agent), base + (peakStageSlot.getFloat(agent) - base) * f);
+		dischargeSlot.setFloat(agent, q);
+		riverStageSlot.setFloat(agent, stage);
 		return stage;
-	}
-
-	/**
-	 * Reads a numeric attribute of the agent.
-	 */
-	private static double num(final IScope scope, final IAgent agent, final String name) {
-		return Cast.asFloat(scope, agent.getAttribute(name));
 	}
 
 	/**

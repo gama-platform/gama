@@ -96,26 +96,82 @@ Slotted storage is a runtime feature of `gama.api` and `gama.core`; it works wit
 - **Inheritance.** Layouts are prefix-preserving: sub-species keep the coordinates of inherited attributes of the same kind, so slot accesses compiled for a parent remain valid.
 - **Migration, serialization and inspectors.** Slot coordinates never cross layouts. `migrate`, capture and release, serialization, JSON export, inspectors and `forEachAttribute` access attributes by name through the live `SlottedAttributesMap` view, and every new instance is allocated with the layout of its own species.
 - **Compiled code.** Generated agent and object subclasses store slots as Java fields. Compiled expressions and statements read and write slots directly when the receiver's species is known, and go through the named accessors otherwise.
+- **Typed keys.** Skills and architectures can reserve slots for the attributes they manage, including internal ones (see below).
+
+### Typed attribute keys for skills and architectures
+
+Attributes managed by Java accessors are not slottable, so skills and architectures used to keep them, and their internal state, in the overflow map. A skill or architecture can instead declare a typed key for each of them: `FloatAttributeKey`, `IntAttributeKey`, `BoolAttributeKey` or `AttributeKey<T>` for any other value (package `gama.api.kernel.object`).
+
+- **Declaration.** A key is a `public static final` field of the skill or architecture class, annotated with `@attribute_key` repeating its name as a compile-time constant. Internal state with no GAML declaration uses a *hidden* key: `new IntAttributeKey("index_on_path", true)` with `@attribute_key(value = "index_on_path", hidden = true)`. Keys are inherited by subclasses (public fields). A key field is named after the constant of its attribute name with a `_KEY` suffix (`MAX_SPEED_KEY` for `MAX_SPEED = "max_speed"`, `SPEED_KEY` for `IKeyword.SPEED`), so that it never clashes with, or is hidden by, the `String` constants used in annotations and by plugins. Code outside the skill (helpers, statements, operators, other skills) uses the qualified key, e.g. `SimpleBdiArchitecture.BELIEF_BASE_KEY`. A subclass must not redeclare the `String` constant of an inherited attribute (as `DrivingSkill` and `PedestrianSkill` did with `CURRENT_PATH`): it uses the inherited constant or key instead.
+- **Reservation.** When a species builds its layout, it reserves a slot for every key declared by its control architecture and its skills, including those of parent species. Each key has a global id, and the layout maps it to its slot through a plain array: no hashing and, with `getFloat`/`setFloat`, `getInt`/`setInt`, `getBool`/`setBool`, no boxing. `getAttribute(key)`, `setAttribute(key, value)` and `hasAttribute(key)` handle any kind, boxed.
+- **Per-instance handles.** Declare a `final` field with `attributeSlot(KEY)` in a `Skill` subclass. `Skill` registers the handle and resolves it when the owning species binds the layout, including for inherited skills or skills created after the layout. No binding override is needed. The handle uses cached coordinates only when `agent.getAttributeLayout() == layout`; shared, unbound and cross-layout calls use the stable key instead. Species teardown releases the bindings. The opt-in diagnostic reports observed binding events without instantiating skills.
+- **One value, two paths.** A key slot keeps the key's name, so name-based accesses (other skills, the attribute map, serialization, migration, inspectors and the bytecode compiler's helpers) see the same value. If an instance's layout has no slot for a key (its species does not use the skill), or the name is already a declared slot of another kind, the key access falls back to the name. A key whose name is a declared slot of the same kind shares it.
+- **Semantics.** Keys change storage only. The declared variable keeps its Java getter and setter, so setters with side effects (the change check and notification of `speed`, the normalization of `heading`), lazy initializations, computed values (`location`, stored in the shape and not in a key), listeners, `min:`/`max:` and `on_change:` behave as before. A pure storage attribute can simply read and write its key in its accessors.
+- **Checks.** The GAML processor reports an error when a key field is not `public static final`, when a key that is not hidden has no `@variable` of the same name in its class or superclasses, or when the kinds disagree (a float key needs a `float` variable, an int key an `int`, a bool key a `bool`, an object key any other type). It reads only `javax.lang.model`, so it also runs under ECJ. At runtime, a key whose annotation does not repeat its name and hidden flag, or a visible key without a matching variable in a species, is reported once to the error log.
+
+Migrated skills and architectures:
+
+- `moving` (`MovingSkill`, `MovingSkill3D`, `PathMovementHelper`, and the visitor methods of `GamaPath`, `GamaSpatialPath` and `GraphTopology`): `speed`, `heading`, `real_speed`, `current_path`, `current_edge`; hidden `index_on_path`, `index_on_path_segment`, `reverse`.
+- `fsm` (`FsmArchitecture`, `FsmStateStatement`): hidden `currentState`, `enter`, `state_memory`. `user_first`, `user_last`, `user_only` (`UserControlArchitecture`): `user_controlled`.
+- `simple_bdi` and `parallel_bdi` (`SimpleBdiArchitecture` and the BDI operators and statements): the personality, emotion, persistence and choice parameters, `thinking_capacity`, every mental-state base, `thinking`, `current_plan` and `current_norm`.
+- `driving`, `road_skill` and `intersection_skill` (traffic): every stored vehicle, road and node attribute, including those reached by vehicles on road nodes.
+- `pedestrian` and `pedestrian_road`: every stored attribute, the road's hidden `distance`, and `current_edge` when a pedestrian is registered on a road.
+- `flooding`: the hydrological inputs (`river_stage`, `discharge`, `datum_offset`, ...) and the hidden engine state and hydrograph.
+- `static_body` and `dynamic_body` (physics, all engines): `rotation` and the hidden rigid body.
+- `messaging` and `network` (including the network `Connector`): the hidden mailbox, `network_name`, `network_groups` and `network_server`. A network message sent to a registered agent is now addressed to its `network_name`; the former code cast its `network_server` list to `String`, which always failed. `thread`: the hidden thread state. `grid`: the stored `color` of hexagonal cells.
+
+Instance accessors and actions in these skills and architectures use bound handles where they own the access. Public static Java APIs and external consumers keep using keys: for example, path/topology helpers, BDI operators and generic base utilities, network connectors, cross-skill traffic and pedestrian operations, and physics backends (including rotation writes). Some static and instance entry points share an implementation; the static entry point uses an unbound handle, which always takes the key path. Declared variables managed directly by the runtime do not need a skill-side handle.
+
+Deliberately left by name:
+
+- computed attributes with no storage (for instance `location`, the road's `all_agents` and `num_segments`, the vehicle's `using_linked_road`, the flooding outputs, the body's `mass`, `friction`, `restitution` and `aabb`), and values kept in Java fields (the skill states of `sql`, `fipa` and `play_music`, the architectures `reflex`, `rules` and `*_tasks`);
+- accesses to attributes of geometries rather than agents (`IShape` receivers, such as roads passed as shapes to the pedestrian operators, or the road status set on geometries by `PedestrianNetwork`), which have no layout;
+- names computed at run time (the BDI base selected by `basename`, the network's per-agent UDP message lists) and attributes of the experiment agent, whose species doesn't use the skill (the network's registered agents and servers);
+- statement-level storage that is not owned by a skill (the `__integrated_values` of `solve`).
+
+To migrate a skill:
+
+1. Declare a key for each attribute it stores, with `@attribute_key`, and hidden keys for its undeclared internal attributes. `location`-like attributes computed from other state need no key.
+2. Use a registered handle in instance methods, preserving side effects. Use `slot.get(agent)` when a missing value must remain `null`; primitive accessors return 0, 0.0 or false instead.
+3. Use the qualified key in other code that can depend on the skill's bundle. Code that cannot (for instance the bytecode compiler's helpers, which cannot depend on the architectures bundle) keeps the name: it reaches the same slot.
+4. If a GAML accessor also serves as a public static Java API, keep that signature and put the GAML annotation on a separate instance accessor. For example:
+
+   ```java
+   private final AttributeSlot<Double> energySlot = attributeSlot(ENERGY_KEY);
+
+   public static double getEnergy(final IAgent agent) {
+       return agent.getFloat(ENERGY_KEY);
+   }
+
+   @getter ("energy")
+   public double getEnergyForSpecies(final IAgent agent) {
+       return energySlot.getFloat(agent);
+   }
+   ```
+
+5. Rebuild the annotation processor JAR if needed (see `AGENTS.md`), so that the checks run in Eclipse.
 
 ### Diagnosing attribute storage
 
 Launch GAMA (GUI or headless) with `-Dgama.attributes.debug=true`. In Eclipse, add it to the VM arguments of the launch configuration; with an installed GAMA, add it to `Gama.ini` after `-vmargs`, or to the `java` command of the headless script. It is off by default, and works with or without this bundle.
 
-The report goes to standard output (the Eclipse console, or the headless terminal) when an experiment is closed or reloaded. Any data left is printed when the JVM exits. Each report covers what was observed since the previous one. For each species of the agents observed, and each class whose objects were created, it lists:
+The report goes to standard output (the Eclipse console, or the headless terminal) when an experiment is closed or reloaded. Any data left is printed when the JVM exits. Each report covers what was observed since the previous one. For each species with observed agents or a resolved skill binding, and each class whose objects were created, it lists:
 
-- every declared attribute with its type and storage: typed slot (kind, index and bit), Java getter/setter (with its skill), `function:` (not stored) or other. It notes the declaring species when inherited and whether the attribute is built-in;
+- every declared attribute with its type and storage: typed slot (kind, index and bit), Java getter/setter (with its skill, and the key slot holding its value when a key backs it), `function:` (not stored) or other. It notes the declaring species when inherited and whether the attribute is built-in. Hidden keys are listed after the declared attributes, with their slots, and the layout line gives the number of slots reserved by keys;
+- instantiated owned skill instances recorded during that report window and whether each is currently bound or was released when its species was disposed; uncreated skills are not listed;
 - the slots that were not initialized in every observed instance;
-- how many instances had overflow entries, the mean and maximum number of entries, and for the 25 most frequent keys the number of instances holding each key, out of all observed instances. Each key is labelled *undeclared (dynamic)*, *declared, not slotted*, or *declared slot, value held in overflow* (a value that didn't fit the slot's type).
+- how many instances had overflow entries, the mean and maximum number of entries, and for the 25 most frequent keys the number of instances holding each key, out of all observed instances. Each key is labelled *undeclared (dynamic)*, *declared, not slotted*, *declared slot, value held in overflow* or *key slot, value held in overflow* (a value that didn't fit the slot's type).
 
 Illustrative shape (not real output):
 
 ```
 Agents of species 'prey' - 1000 instances observed at disposal
-  Layout: 14 declared attributes; slots: 1 int, 3 float, 1 bool, 2 object
+  Layout: 14 declared attributes; slots: 4 int, 6 float, 1 bool, 4 object (8 reserved by keys)
     energy                   float        slot float[0] bit 0
     location                 point        Java accessors, built-in
-    speed                    float        Java accessors of MovingSkill (values the Java code keeps outside GAML storage are not visible here), built-in
+    speed                    float        Java accessors of MovingSkill, value in key slot float[3] bit 9, built-in
     ...
+    index_on_path            -            hidden key, slot int[1] bit 13
   Overflow map: 400/1000 instances (40.0%) had entries; 0.52 entries per instance, max 3
     key                      category                                 instances holding it
     target                   undeclared (dynamic)                     400/1000 (40.0%)

@@ -42,6 +42,7 @@ import gama.api.utils.geometry.IEnvelope;
 import gama.api.utils.interfaces.IAgentFilter;
 import gama.core.topology.AbstractTopology;
 import gama.core.topology.filter.In;
+import gama.gaml.skills.MovingSkill;
 
 /**
  * The class GraphTopology.
@@ -271,11 +272,11 @@ public class GraphTopology extends AbstractTopology {
 	 */
 	public IShape getPathEdge(final IScope scope, final IShape ref) {
 		if (ref.getAgent() != null) {
-			final IShape edge = (IShape) ref.getAgent().getAttribute("current_edge");
+			final IShape edge = ref.getAgent().getAttribute(MovingSkill.CURRENT_EDGE_KEY);
 			if (edge != null && this.getPlaces().containsEdge(edge)
 					&& ref.getLocation().euclidianDistanceTo(edge) < 0.1)
 				return edge;
-			final IPath path = (IPath) ref.getAgent().getAttribute("current_path");
+			final IPath path = ref.getAgent().getAttribute(MovingSkill.CURRENT_PATH_KEY);
 			if (path != null && path.getTopology(scope) != null && this.equals(path.getTopology(scope))
 					&& ((IShape) path.getStartVertex()).getLocation().equals(ref.getLocation())) {
 				final int index = path.indexOf(ref.getAgent());

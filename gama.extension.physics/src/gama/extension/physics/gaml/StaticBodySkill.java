@@ -15,6 +15,7 @@ import java.util.Map;
 
 import gama.annotations.action;
 import gama.annotations.arg;
+import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.getter;
 import gama.annotations.listener;
@@ -26,12 +27,15 @@ import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeSlot;
 import gama.api.kernel.simulation.ISimulationAgent;
 import gama.api.kernel.skill.Skill;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.GamaPointFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
+import gama.api.types.pair.IPair;
 import gama.extension.physics.common.IBody;
 import gama.extension.physics.common.IPhysicalConstants;
 
@@ -92,6 +96,17 @@ import gama.extension.physics.common.IPhysicalConstants;
  */
 public class StaticBodySkill extends Skill implements IPhysicalConstants {
 
+	/** Hidden key of the internal attribute {@code %%rigid_body%%}. */
+	@attribute_key (
+			value = BODY,
+			hidden = true) public static final AttributeKey<IBody> BODY_KEY =
+					new AttributeKey<>(BODY, true);
+
+	/** Typed key of {@code rotation}. */
+	@attribute_key (ROTATION) public static final AttributeKey<IPair> ROTATION_KEY = new AttributeKey<>(ROTATION);
+
+	private final AttributeSlot<IBody> bodySlot = attributeSlot(BODY_KEY);
+
 	/**
 	 * Gets the body.
 	 *
@@ -100,14 +115,14 @@ public class StaticBodySkill extends Skill implements IPhysicalConstants {
 	 * @return the body
 	 */
 	protected IBody getBody(final IAgent agent) {
-		IBody result = (IBody) agent.getAttribute(BODY);
+		IBody result = bodySlot.get(agent);
 		// if it is null, the agent is not yet registered in the physical world
 		// we create a temporary fake body, that can hold the initialisation of
 		// variables, and that will be replaced as
 		// soon as the agent is registered
 		if (result == null) {
 			result = new FakeBody();
-			agent.setAttribute(BODY, result);
+			bodySlot.set(agent, result);
 		}
 		return result;
 	}

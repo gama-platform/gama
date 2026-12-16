@@ -184,6 +184,173 @@ public interface IObject extends IAttributed, IContainer.ToGet<String, Object>, 
 	/** Clears an initialized slot (used by map view removals/clear). */
 	default void clearSlot(final AttributeLayout.Slot slot) { throw new UnsupportedOperationException(); }
 
+	// -------------------------------------------------------------------------
+	// Typed attribute keys (see AttributeKey). Each access is an array lookup in the layout; when the layout has no
+	// slot for the key, or the slot holds no value, it behaves exactly like the access by name.
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Returns whether the attribute stored by {@code key} has a value, like {@link #hasAttribute(String)}.
+	 *
+	 * @param key
+	 *            the key
+	 * @return true if it has a value
+	 */
+	default boolean hasAttribute(final AttributeKey<?> key) {
+		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
+		if (s != null && isSlotInitialized(s.bitIndex())) return true;
+		return hasAttribute(key.getName());
+	}
+
+	/**
+	 * Returns the value stored by {@code key}, like {@link #getAttribute(String)}: null when it has none. Primitive
+	 * values are boxed; prefer the typed getters on hot paths.
+	 *
+	 * @param <T>
+	 *            the type of the values
+	 * @param key
+	 *            the key
+	 * @return the value or null
+	 */
+	@SuppressWarnings ("unchecked")
+	default <T> T getAttribute(final AttributeKey<T> key) {
+		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
+		if (s != null && isSlotInitialized(s.bitIndex())) return (T) getSlotBoxed(s);
+		return (T) getAttribute(key.getName());
+	}
+
+	/**
+	 * Stores {@code value} for {@code key}, like {@link #setAttribute(String, Object)}: a value of the slot's exact type
+	 * is written to the slot, anything else (including null for a primitive key) takes the name path.
+	 *
+	 * @param <T>
+	 *            the type of the values
+	 * @param key
+	 *            the key
+	 * @param value
+	 *            the value
+	 */
+	default <T> void setAttribute(final AttributeKey<T> key, final T value) {
+		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
+		if (s != null) {
+			switch (s.kind()) {
+				case AttributeLayout.SLOT_DOUBLE -> {
+					if (value instanceof Double d) {
+						setDoubleSlot(s.typedIndex(), s.bitIndex(), d);
+						return;
+					}
+				}
+				case AttributeLayout.SLOT_INT -> {
+					if (value instanceof Integer i) {
+						setIntSlot(s.typedIndex(), s.bitIndex(), i);
+						return;
+					}
+				}
+				case AttributeLayout.SLOT_BOOL -> {
+					if (value instanceof Boolean b) {
+						setBoolSlot(s.typedIndex(), s.bitIndex(), b);
+						return;
+					}
+				}
+				default -> {
+					setObjSlot(s.typedIndex(), s.bitIndex(), value);
+					return;
+				}
+			}
+		}
+		setAttribute(key.getName(), value);
+	}
+
+	/**
+	 * Returns the {@code float} stored by {@code key}, or 0.0 when it has no numeric value.
+	 *
+	 * @param key
+	 *            the key
+	 * @return the value
+	 */
+	default double getFloat(final FloatAttributeKey key) {
+		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
+		if (s != null && isSlotInitialized(s.bitIndex())) return getDoubleSlot(s.typedIndex());
+		return getAttribute(key.getName()) instanceof Number n ? n.doubleValue() : 0d;
+	}
+
+	/**
+	 * Stores a {@code float} for {@code key}, without boxing when the layout has a slot for it.
+	 *
+	 * @param key
+	 *            the key
+	 * @param value
+	 *            the value
+	 */
+	default void setFloat(final FloatAttributeKey key, final double value) {
+		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
+		if (s != null) {
+			setDoubleSlot(s.typedIndex(), s.bitIndex(), value);
+		} else {
+			setAttribute(key.getName(), value);
+		}
+	}
+
+	/**
+	 * Returns the {@code int} stored by {@code key}, or 0 when it has no numeric value.
+	 *
+	 * @param key
+	 *            the key
+	 * @return the value
+	 */
+	default int getInt(final IntAttributeKey key) {
+		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
+		if (s != null && isSlotInitialized(s.bitIndex())) return getIntSlot(s.typedIndex());
+		return getAttribute(key.getName()) instanceof Number n ? n.intValue() : 0;
+	}
+
+	/**
+	 * Stores an {@code int} for {@code key}, without boxing when the layout has a slot for it.
+	 *
+	 * @param key
+	 *            the key
+	 * @param value
+	 *            the value
+	 */
+	default void setInt(final IntAttributeKey key, final int value) {
+		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
+		if (s != null) {
+			setIntSlot(s.typedIndex(), s.bitIndex(), value);
+		} else {
+			setAttribute(key.getName(), value);
+		}
+	}
+
+	/**
+	 * Returns the {@code bool} stored by {@code key}, or false when it has no boolean value.
+	 *
+	 * @param key
+	 *            the key
+	 * @return the value
+	 */
+	default boolean getBool(final BoolAttributeKey key) {
+		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
+		if (s != null && isSlotInitialized(s.bitIndex())) return getBoolSlot(s.typedIndex());
+		return Boolean.TRUE.equals(getAttribute(key.getName()));
+	}
+
+	/**
+	 * Stores a {@code bool} for {@code key}, without boxing when the layout has a slot for it.
+	 *
+	 * @param key
+	 *            the key
+	 * @param value
+	 *            the value
+	 */
+	default void setBool(final BoolAttributeKey key, final boolean value) {
+		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
+		if (s != null) {
+			setBoolSlot(s.typedIndex(), s.bitIndex(), value);
+		} else {
+			setAttribute(key.getName(), value);
+		}
+	}
+
 	/** Returns the overflow attribute map backing undeclared/dynamic attributes on slotted objects. */
 	default IMap<String, Object> getOverflowAttributes(final boolean createIfNeeded) {
 		return getAttributes(createIfNeeded);

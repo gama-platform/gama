@@ -46,6 +46,7 @@ import gama.api.utils.geometry.ICoordinates;
 import gama.core.topology.graph.GamaSpatialGraph;
 import gama.gaml.operators.spatial.SpatialCreation;
 import gama.gaml.operators.spatial.SpatialPunctal;
+import gama.gaml.skills.MovingSkill;
 
 /**
  * The Class GamaSpatialPath.
@@ -485,37 +486,37 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 
 	@Override
 	public void acceptVisitor(final IAgent agent) {
-		agent.setAttribute("current_path", this); // ???
+		agent.setAttribute(MovingSkill.CURRENT_PATH_KEY, this); // ???
 	}
 
 	@Override
 	public void forgetVisitor(final IAgent agent) {
-		agent.setAttribute("current_path", null); // ???
+		agent.setAttribute(MovingSkill.CURRENT_PATH_KEY, null); // ???
 	}
 
 	@Override
 	public int indexOf(final IAgent a) {
-		return Cast.asInt(null, a.getAttribute("index_on_path")); // ???
+		return Cast.asInt(null, a.getAttribute(MovingSkill.INDEX_ON_PATH_KEY)); // ???
 	}
 
 	@Override
 	public int indexSegmentOf(final IAgent a) {
-		return Cast.asInt(null, a.getAttribute("index_on_path_segment")); // ???
+		return Cast.asInt(null, a.getAttribute(MovingSkill.INDEX_ON_PATH_SEGMENT_KEY)); // ???
 	}
 
 	@Override
 	public boolean isVisitor(final IAgent a) {
-		return a.getAttribute("current_path") == this;
+		return a.getAttribute(MovingSkill.CURRENT_PATH_KEY) == this;
 	}
 
 	@Override
 	public void setIndexOf(final IAgent a, final int index) {
-		a.setAttribute("index_on_path", index);
+		a.setInt(MovingSkill.INDEX_ON_PATH_KEY, index);
 	}
 
 	@Override
 	public void setIndexSegementOf(final IAgent a, final int indexSegement) {
-		a.setAttribute("index_on_path_segment", indexSegement);
+		a.setInt(MovingSkill.INDEX_ON_PATH_SEGMENT_KEY, indexSegement);
 	}
 
 	@Override

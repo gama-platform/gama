@@ -246,12 +246,11 @@ public class MovingSkill3D extends MovingSkill {
 				PathMovementHelper.MovementResult result =
 						PathMovementHelper.moveAlongGraph(scope, agent, graph, dist, probaDeplacement);
 				if (result != null) {
-					agent.setAttribute(IKeyword.REAL_SPEED,
-							result.travelledDistance / scope.getClock().getStepInSeconds());
-					agent.setAttribute(MovementAttributes.INDEX_ON_PATH, result.finalIndex);
-					agent.setAttribute(MovementAttributes.CURRENT_EDGE, result.finalEdge);
-					agent.setAttribute(MovementAttributes.INDEX_ON_PATH_SEGMENT, result.finalIndexSegment);
-					agent.setAttribute(MovementAttributes.REVERSE, result.finalReverse);
+					realSpeedSlot.setFloat(agent, result.travelledDistance / scope.getClock().getStepInSeconds());
+					indexOnPathSlot.setInt(agent, result.finalIndex);
+					currentEdgeSlot.set(agent, result.finalEdge);
+					indexOnPathSegmentSlot.setInt(agent, result.finalIndexSegment);
+					reverseSlot.setInt(agent, result.finalReverse);
 					setLocation(agent, result.finalLocation);
 					setHeading(agent, result.computedHeading);
 				}

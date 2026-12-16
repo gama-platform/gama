@@ -13,6 +13,7 @@ package gama.extension.traffic.driving;
 import java.util.List;
 import java.util.Map;
 
+import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.getter;
 import gama.annotations.setter;
@@ -22,6 +23,8 @@ import gama.annotations.vars;
 import gama.annotations.support.IConcept;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeSlot;
 import gama.api.kernel.skill.Skill;
 
 /**
@@ -79,6 +82,28 @@ public class RoadNodeSkill extends Skill {
 	/** The Constant BLOCK. */
 	public static final String BLOCK = "block";
 
+	/** Typed key of {@code roads_in}. */
+	@attribute_key (ROADS_IN) public static final AttributeKey<List> ROADS_IN_KEY = new AttributeKey<>(ROADS_IN);
+
+	/** Typed key of {@code priority_roads}. */
+	@attribute_key (PRIORITY_ROADS) public static final AttributeKey<List> PRIORITY_ROADS_KEY =
+			new AttributeKey<>(PRIORITY_ROADS);
+
+	/** Typed key of {@code roads_out}. */
+	@attribute_key (ROADS_OUT) public static final AttributeKey<List> ROADS_OUT_KEY = new AttributeKey<>(ROADS_OUT);
+
+	/** Typed key of {@code stop}. */
+	@attribute_key (STOP) public static final AttributeKey<List> STOP_KEY = new AttributeKey<>(STOP);
+
+	/** Typed key of {@code block}. */
+	@attribute_key (BLOCK) public static final AttributeKey<Map> BLOCK_KEY = new AttributeKey<>(BLOCK);
+
+	private final AttributeSlot<List> roadsInSlot = attributeSlot(ROADS_IN_KEY);
+	private final AttributeSlot<List> priorityRoadsSlot = attributeSlot(PRIORITY_ROADS_KEY);
+	private final AttributeSlot<List> roadsOutSlot = attributeSlot(ROADS_OUT_KEY);
+	private final AttributeSlot<List> stopSlot = attributeSlot(STOP_KEY);
+	private final AttributeSlot<Map> blockSlot = attributeSlot(BLOCK_KEY);
+
 	/**
 	 * Gets the roads in.
 	 *
@@ -86,9 +111,14 @@ public class RoadNodeSkill extends Skill {
 	 *            the agent
 	 * @return the roads in
 	 */
-	@getter (ROADS_IN)
 	public static List<IAgent> getRoadsIn(final IAgent agent) {
-		return (List<IAgent>) agent.getAttribute(ROADS_IN);
+		return (List<IAgent>) agent.getAttribute(ROADS_IN_KEY);
+	}
+
+	/** Uses the slot bound to this species. */
+	@getter (ROADS_IN)
+	public List<IAgent> getRoadsInForSpecies(final IAgent agent) {
+		return (List<IAgent>) roadsInSlot.get(agent);
 	}
 
 	/**
@@ -98,9 +128,14 @@ public class RoadNodeSkill extends Skill {
 	 *            the agent
 	 * @return the roads out
 	 */
-	@getter (ROADS_OUT)
 	public static List<IAgent> getRoadsOut(final IAgent agent) {
-		return (List<IAgent>) agent.getAttribute(ROADS_OUT);
+		return (List<IAgent>) agent.getAttribute(ROADS_OUT_KEY);
+	}
+
+	/** Uses the slot bound to this species. */
+	@getter (ROADS_OUT)
+	public List<IAgent> getRoadsOutForSpecies(final IAgent agent) {
+		return (List<IAgent>) roadsOutSlot.get(agent);
 	}
 
 	/**
@@ -111,9 +146,14 @@ public class RoadNodeSkill extends Skill {
 	 * @param rds
 	 *            the rds
 	 */
-	@setter (ROADS_IN)
 	public static void setRoadsIn(final IAgent agent, final List<IAgent> rds) {
-		agent.setAttribute(ROADS_IN, rds);
+		agent.setAttribute(ROADS_IN_KEY, rds);
+	}
+
+	/** Uses the slot bound to this species. */
+	@setter (ROADS_IN)
+	public void setRoadsInForSpecies(final IAgent agent, final List<IAgent> rds) {
+		roadsInSlot.set(agent, rds);
 	}
 
 	/**
@@ -124,9 +164,14 @@ public class RoadNodeSkill extends Skill {
 	 * @param rds
 	 *            the rds
 	 */
-	@setter (ROADS_OUT)
 	public static void setRoadsOut(final IAgent agent, final List<IAgent> rds) {
-		agent.setAttribute(ROADS_OUT, rds);
+		agent.setAttribute(ROADS_OUT_KEY, rds);
+	}
+
+	/** Uses the slot bound to this species. */
+	@setter (ROADS_OUT)
+	public void setRoadsOutForSpecies(final IAgent agent, final List<IAgent> rds) {
+		roadsOutSlot.set(agent, rds);
 	}
 
 	/**
@@ -136,9 +181,14 @@ public class RoadNodeSkill extends Skill {
 	 *            the agent
 	 * @return the stop
 	 */
-	@getter (STOP)
 	public static List<List> getStop(final IAgent agent) {
-		return (List<List>) agent.getAttribute(STOP);
+		return (List<List>) agent.getAttribute(STOP_KEY);
+	}
+
+	/** Uses the slot bound to this species. */
+	@getter (STOP)
+	public List<List> getStopForSpecies(final IAgent agent) {
+		return (List<List>) stopSlot.get(agent);
 	}
 
 	/**
@@ -149,9 +199,14 @@ public class RoadNodeSkill extends Skill {
 	 * @param stop
 	 *            the stop
 	 */
-	@setter (STOP)
 	public static void setStop(final IAgent agent, final List<List> stop) {
-		agent.setAttribute(STOP, stop);
+		agent.setAttribute(STOP_KEY, stop);
+	}
+
+	/** Uses the slot bound to this species. */
+	@setter (STOP)
+	public void setStopForSpecies(final IAgent agent, final List<List> stop) {
+		stopSlot.set(agent, stop);
 	}
 
 	/**
@@ -161,9 +216,14 @@ public class RoadNodeSkill extends Skill {
 	 *            the agent
 	 * @return the block
 	 */
-	@getter (BLOCK)
 	public static Map<IAgent, List> getBlock(final IAgent agent) {
-		return (Map<IAgent, List>) agent.getAttribute(BLOCK);
+		return (Map<IAgent, List>) agent.getAttribute(BLOCK_KEY);
+	}
+
+	/** Uses the slot bound to this species. */
+	@getter (BLOCK)
+	public Map<IAgent, List> getBlockForSpecies(final IAgent agent) {
+		return (Map<IAgent, List>) blockSlot.get(agent);
 	}
 
 	/**
@@ -174,9 +234,14 @@ public class RoadNodeSkill extends Skill {
 	 * @param block
 	 *            the block
 	 */
-	@setter (BLOCK)
 	public static void setBlock(final IAgent agent, final Map<IAgent, List> block) {
-		agent.setAttribute(BLOCK, block);
+		agent.setAttribute(BLOCK_KEY, block);
+	}
+
+	/** Uses the slot bound to this species. */
+	@setter (BLOCK)
+	public void setBlockForSpecies(final IAgent agent, final Map<IAgent, List> block) {
+		blockSlot.set(agent, block);
 	}
 
 	/**
@@ -186,9 +251,14 @@ public class RoadNodeSkill extends Skill {
 	 *            the agent
 	 * @return the priority roads
 	 */
-	@getter (PRIORITY_ROADS)
 	public static List getPriorityRoads(final IAgent agent) {
-		return (List) agent.getAttribute(PRIORITY_ROADS);
+		return agent.getAttribute(PRIORITY_ROADS_KEY);
+	}
+
+	/** Uses the slot bound to this species. */
+	@getter (PRIORITY_ROADS)
+	public List getPriorityRoadsForSpecies(final IAgent agent) {
+		return priorityRoadsSlot.get(agent);
 	}
 
 	/**
@@ -199,8 +269,13 @@ public class RoadNodeSkill extends Skill {
 	 * @param rds
 	 *            the rds
 	 */
-	@setter (PRIORITY_ROADS)
 	public static void setPriorityRoads(final IAgent agent, final List rds) {
-		agent.setAttribute(PRIORITY_ROADS, rds);
+		agent.setAttribute(PRIORITY_ROADS_KEY, rds);
+	}
+
+	/** Uses the slot bound to this species. */
+	@setter (PRIORITY_ROADS)
+	public void setPriorityRoadsForSpecies(final IAgent agent, final List rds) {
+		priorityRoadsSlot.set(agent, rds);
 	}
 }

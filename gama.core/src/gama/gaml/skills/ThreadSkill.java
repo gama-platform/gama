@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 
 import gama.annotations.action;
 import gama.annotations.arg;
+import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.skill;
@@ -23,6 +24,8 @@ import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeSlot;
 import gama.api.kernel.simulation.ISimulationAgent;
 import gama.api.kernel.skill.Skill;
 import gama.api.runtime.SimulationContext;
@@ -61,6 +64,14 @@ public class ThreadSkill extends Skill {
 	/** The Constant THREAD_MEMORY. */
 	private static final String THREAD_MEMORY = "%%thread_memory%%";
 
+	/** Hidden key of the internal attribute {@code %%thread_memory%%}. */
+	@attribute_key (
+			value = THREAD_MEMORY,
+			hidden = true) public static final AttributeKey<ControlSubThread> THREAD_MEMORY_KEY =
+					new AttributeKey<>(THREAD_MEMORY, true);
+
+	private final AttributeSlot<ControlSubThread> threadMemorySlot = attributeSlot(THREAD_MEMORY_KEY);
+
 	/**
 	 * primStartThread
 	 *
@@ -93,7 +104,7 @@ public class ThreadSkill extends Skill {
 		double rate = scope.hasArg(EVERY) ? scope.getFloatArg(EVERY) : -1d;
 		ControlSubThread currentThread =
 				new ControlSubThread(scope.getAgent(), (int) (interval * 1000), (int) (rate * 1000));
-		scope.getAgent().setAttribute(THREAD_MEMORY, currentThread);
+		threadMemorySlot.set(scope.getAgent(), currentThread);
 		currentThread.start();
 
 		return true;
@@ -115,10 +126,10 @@ public class ThreadSkill extends Skill {
 					returns = "true if the thread was well stopped, false otherwise",
 					value = "End the current thread."))
 	public Boolean primEndThread(final IScope scope) throws GamaRuntimeException {
-		ControlSubThread currentThread = (ControlSubThread) scope.getAgent().getAttribute(THREAD_MEMORY);
+		ControlSubThread currentThread = threadMemorySlot.get(scope.getAgent());
 		if (currentThread != null) {
 			currentThread.stop();
-			scope.getAgent().setAttribute(THREAD_MEMORY, null);
+			threadMemorySlot.set(scope.getAgent(), null);
 			return true;
 		}
 		return false;

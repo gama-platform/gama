@@ -20,10 +20,16 @@ import java.util.Map;
 import java.util.Set;
 
 import javax.lang.model.element.Element;
+import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Modifier;
+import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 
+import gama.annotations.attribute_key;
 import gama.annotations.getter;
 import gama.annotations.setter;
 import gama.annotations.variable;
@@ -134,7 +140,85 @@ public class VarsProcessor extends ElementProcessor<vars> {
 	@Override
 	public void process(final ProcessorContext context) {
 		buildSettersAndGetters(context);
+		checkAttributeKeys(context);
 		super.process(context);
+	}
+
+	/** The GAML type ids of {@code gama.api.gaml.types.IType}, which the processor cannot reference. */
+	private static final int INT_TYPE = 1, FLOAT_TYPE = 2, BOOL_TYPE = 3, OBJECT_KEY = 0, NOT_A_KEY = -1;
+
+	/** The package of the typed attribute keys. */
+	private static final String KEY_PACKAGE = "gama.api.kernel.object.";
+
+	/**
+	 * Checks the fields annotated with {@link attribute_key}: they must be public static final typed keys and, unless
+	 * hidden, correspond to a {@link variable} of the same name declared by their class or one of its superclasses,
+	 * with a type matching the kind of the key. Uses only {@code javax.lang.model}, so that it runs under ECJ too.
+	 *
+	 * @param context
+	 *            the context
+	 */
+	private void checkAttributeKeys(final ProcessorContext context) {
+		for (final Element e : context.getElementsAnnotatedWith(attribute_key.class)) {
+			if (e.getKind() != ElementKind.FIELD) { continue; }
+			final attribute_key key = e.getAnnotation(attribute_key.class);
+			final Set<Modifier> modifiers = e.getModifiers();
+			if (!modifiers.contains(Modifier.PUBLIC) || !modifiers.contains(Modifier.STATIC)
+					|| !modifiers.contains(Modifier.FINAL)) {
+				context.emitError("Attribute key '" + key.value() + "' must be public static final", e);
+			}
+			final int kind = keyKind(e.asType());
+			if (kind == NOT_A_KEY) {
+				context.emitError("@attribute_key must annotate an AttributeKey, FloatAttributeKey, IntAttributeKey "
+						+ "or BoolAttributeKey field", e);
+				continue;
+			}
+			if (key.hidden()) { continue; }
+			final variable declared = findVariable(e.getEnclosingElement(), key.value());
+			if (declared == null) {
+				context.emitError("Attribute key '" + key.value() + "' has no @variable of the same name in "
+						+ e.getEnclosingElement() + " or its superclasses. Declare one, or mark the key hidden", e);
+			} else if (!kindMatches(kind, declared.type())) {
+				context.emitError("Attribute key '" + key.value() + "' does not match the type of its @variable "
+						+ "(a float key needs a float variable, an int key an int, a bool key a bool, an object key "
+						+ "any other type)", e);
+			}
+		}
+	}
+
+	/** Returns the GAML type id stored by a key type, {@link #OBJECT_KEY} for an object key or {@link #NOT_A_KEY}. */
+	private int keyKind(final TypeMirror type) {
+		TypeMirror t = type;
+		while (t != null && t.getKind() == TypeKind.DECLARED) {
+			final TypeElement te = (TypeElement) ((DeclaredType) t).asElement();
+			final String name = te.getQualifiedName().toString();
+			if ((KEY_PACKAGE + "FloatAttributeKey").equals(name)) return FLOAT_TYPE;
+			if ((KEY_PACKAGE + "IntAttributeKey").equals(name)) return INT_TYPE;
+			if ((KEY_PACKAGE + "BoolAttributeKey").equals(name)) return BOOL_TYPE;
+			if ((KEY_PACKAGE + "AttributeKey").equals(name)) return OBJECT_KEY;
+			t = te.getSuperclass();
+		}
+		return NOT_A_KEY;
+	}
+
+	/** Finds the {@link variable} named {@code name} in the {@link vars} of {@code owner} or its superclasses. */
+	private variable findVariable(final Element owner, final String name) {
+		Element current = owner;
+		while (current instanceof final TypeElement te) {
+			final vars declared = te.getAnnotation(vars.class);
+			if (declared != null) {
+				for (final variable v : declared.value()) { if (name.equals(v.name())) return v; }
+			}
+			final TypeMirror parent = te.getSuperclass();
+			current = parent.getKind() == TypeKind.DECLARED ? ((DeclaredType) parent).asElement() : null;
+		}
+		return null;
+	}
+
+	/** Whether a key of {@code kind} can store a variable of GAML type {@code type}. */
+	private static boolean kindMatches(final int kind, final int type) {
+		if (kind == OBJECT_KEY) return type != INT_TYPE && type != FLOAT_TYPE && type != BOOL_TYPE;
+		return kind == type;
 	}
 
 	/**

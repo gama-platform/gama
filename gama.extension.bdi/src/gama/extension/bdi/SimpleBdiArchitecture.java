@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 
+import gama.annotations.attribute_key;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.symbols.ISymbol;
@@ -22,6 +23,11 @@ import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeSlot;
+import gama.api.kernel.object.BoolAttributeKey;
+import gama.api.kernel.object.FloatAttributeKey;
+import gama.api.kernel.object.IntAttributeKey;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.GamaListFactory;
@@ -394,6 +400,148 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 
 	public static final String OWNER = "owner";
 
+	/** Typed key of {@code plan_persistence}. */
+	@attribute_key (PERSISTENCE_COEFFICIENT_PLANS) public static final FloatAttributeKey PERSISTENCE_COEFFICIENT_PLANS_KEY =
+			new FloatAttributeKey(PERSISTENCE_COEFFICIENT_PLANS);
+
+	/** Typed key of {@code intention_persistence}. */
+	@attribute_key (PERSISTENCE_COEFFICIENT_INTENTIONS) public static final FloatAttributeKey PERSISTENCE_COEFFICIENT_INTENTIONS_KEY =
+			new FloatAttributeKey(PERSISTENCE_COEFFICIENT_INTENTIONS);
+
+	/** Typed key of {@code obedience}. */
+	@attribute_key (OBEDIENCE) public static final FloatAttributeKey OBEDIENCE_KEY = new FloatAttributeKey(OBEDIENCE);
+
+	/** Typed key of {@code charisma}. */
+	@attribute_key (CHARISMA) public static final FloatAttributeKey CHARISMA_KEY = new FloatAttributeKey(CHARISMA);
+
+	/** Typed key of {@code receptivity}. */
+	@attribute_key (RECEPTIVITY) public static final FloatAttributeKey RECEPTIVITY_KEY =
+			new FloatAttributeKey(RECEPTIVITY);
+
+	/** Typed key of {@code openness}. */
+	@attribute_key (OPENNESS) public static final FloatAttributeKey OPENNESS_KEY = new FloatAttributeKey(OPENNESS);
+
+	/** Typed key of {@code conscientiousness}. */
+	@attribute_key (CONSCIENTIOUSNESS) public static final FloatAttributeKey CONSCIENTIOUSNESS_KEY =
+			new FloatAttributeKey(CONSCIENTIOUSNESS);
+
+	/** Typed key of {@code extroversion}. */
+	@attribute_key (EXTRAVERSION) public static final FloatAttributeKey EXTRAVERSION_KEY =
+			new FloatAttributeKey(EXTRAVERSION);
+
+	/** Typed key of {@code agreeableness}. */
+	@attribute_key (AGREEABLENESS) public static final FloatAttributeKey AGREEABLENESS_KEY =
+			new FloatAttributeKey(AGREEABLENESS);
+
+	/** Typed key of {@code neurotism}. */
+	@attribute_key (NEUROTISM) public static final FloatAttributeKey NEUROTISM_KEY = new FloatAttributeKey(NEUROTISM);
+
+	/** Typed key of {@code probabilistic_choice}. */
+	@attribute_key (PROBABILISTIC_CHOICE) public static final BoolAttributeKey PROBABILISTIC_CHOICE_KEY =
+			new BoolAttributeKey(PROBABILISTIC_CHOICE);
+
+	/** Typed key of {@code use_emotions_architecture}. */
+	@attribute_key (USE_EMOTIONS_ARCHITECTURE) public static final BoolAttributeKey USE_EMOTIONS_ARCHITECTURE_KEY =
+			new BoolAttributeKey(USE_EMOTIONS_ARCHITECTURE);
+
+	/** Typed key of {@code use_social_architecture}. */
+	@attribute_key (USE_SOCIAL_ARCHITECTURE) public static final BoolAttributeKey USE_SOCIAL_ARCHITECTURE_KEY =
+			new BoolAttributeKey(USE_SOCIAL_ARCHITECTURE);
+
+	/** Typed key of {@code use_personality}. */
+	@attribute_key (USE_PERSONALITY) public static final BoolAttributeKey USE_PERSONALITY_KEY =
+			new BoolAttributeKey(USE_PERSONALITY);
+
+	/** Typed key of {@code use_persistence}. */
+	@attribute_key (USE_PERSISTENCE) public static final BoolAttributeKey USE_PERSISTENCE_KEY =
+			new BoolAttributeKey(USE_PERSISTENCE);
+
+	/** Typed key of {@code thinking_capacity}. */
+	@attribute_key (THINKING_CAPACITY) public static final IntAttributeKey THINKING_CAPACITY_KEY =
+			new IntAttributeKey(THINKING_CAPACITY);
+
+	/** Typed key of {@code belief_base}. */
+	@attribute_key (BELIEF_BASE) public static final AttributeKey<List> BELIEF_BASE_KEY =
+			new AttributeKey<>(BELIEF_BASE);
+
+	/** Typed key of {@code thinking}. */
+	@attribute_key (LAST_THOUGHTS) public static final AttributeKey<List> LAST_THOUGHTS_KEY =
+			new AttributeKey<>(LAST_THOUGHTS);
+
+	/** Typed key of {@code intention_base}. */
+	@attribute_key (INTENTION_BASE) public static final AttributeKey<List> INTENTION_BASE_KEY =
+			new AttributeKey<>(INTENTION_BASE);
+
+	/** Typed key of {@code emotion_base}. */
+	@attribute_key (EMOTION_BASE) public static final AttributeKey<List> EMOTION_BASE_KEY =
+			new AttributeKey<>(EMOTION_BASE);
+
+	/** Typed key of {@code desire_base}. */
+	@attribute_key (DESIRE_BASE) public static final AttributeKey<List> DESIRE_BASE_KEY =
+			new AttributeKey<>(DESIRE_BASE);
+
+	/** Typed key of {@code obligation_base}. */
+	@attribute_key (OBLIGATION_BASE) public static final AttributeKey<List> OBLIGATION_BASE_KEY =
+			new AttributeKey<>(OBLIGATION_BASE);
+
+	/** Typed key of {@code uncertainty_base}. */
+	@attribute_key (UNCERTAINTY_BASE) public static final AttributeKey<List> UNCERTAINTY_BASE_KEY =
+			new AttributeKey<>(UNCERTAINTY_BASE);
+
+	/** Typed key of {@code ideal_base}. */
+	@attribute_key (IDEAL_BASE) public static final AttributeKey<List> IDEAL_BASE_KEY = new AttributeKey<>(IDEAL_BASE);
+
+	/** Typed key of {@code law_base}. */
+	@attribute_key (LAW_BASE) public static final AttributeKey<List> LAW_BASE_KEY = new AttributeKey<>(LAW_BASE);
+
+	/** Typed key of {@code plan_base}. */
+	@attribute_key (PLAN_BASE) public static final AttributeKey<List> PLAN_BASE_KEY = new AttributeKey<>(PLAN_BASE);
+
+	/** Typed key of {@code norm_base}. */
+	@attribute_key (NORM_BASE) public static final AttributeKey<List> NORM_BASE_KEY = new AttributeKey<>(NORM_BASE);
+
+	/** Typed key of {@code sanction_base}. */
+	@attribute_key (SANCTION_BASE) public static final AttributeKey<List> SANCTION_BASE_KEY =
+			new AttributeKey<>(SANCTION_BASE);
+
+	/** Typed key of {@code social_link_base}. */
+	@attribute_key (SOCIALLINK_BASE) public static final AttributeKey<List> SOCIALLINK_BASE_KEY =
+			new AttributeKey<>(SOCIALLINK_BASE);
+
+	/** Typed key of {@code current_plan}. */
+	@attribute_key (CURRENT_PLAN) public static final AttributeKey<BDIPlan> CURRENT_PLAN_KEY =
+			new AttributeKey<>(CURRENT_PLAN);
+
+	/** Typed key of {@code current_norm}. */
+	@attribute_key (CURRENT_NORM) public static final AttributeKey<Norm> CURRENT_NORM_KEY =
+			new AttributeKey<>(CURRENT_NORM);
+
+	protected final AttributeSlot<Double> persistenceCoefficientPlansSlot =
+			attributeSlot(PERSISTENCE_COEFFICIENT_PLANS_KEY);
+	protected final AttributeSlot<Double> persistenceCoefficientIntentionsSlot =
+			attributeSlot(PERSISTENCE_COEFFICIENT_INTENTIONS_KEY);
+	protected final AttributeSlot<Double> obedienceSlot = attributeSlot(OBEDIENCE_KEY);
+	protected final AttributeSlot<Double> charismaSlot = attributeSlot(CHARISMA_KEY);
+	protected final AttributeSlot<Double> receptivitySlot = attributeSlot(RECEPTIVITY_KEY);
+	protected final AttributeSlot<Double> conscientiousnessSlot = attributeSlot(CONSCIENTIOUSNESS_KEY);
+	protected final AttributeSlot<Double> extraversionSlot = attributeSlot(EXTRAVERSION_KEY);
+	protected final AttributeSlot<Double> agreeablenessSlot = attributeSlot(AGREEABLENESS_KEY);
+	protected final AttributeSlot<Double> neurotismSlot = attributeSlot(NEUROTISM_KEY);
+	private final AttributeSlot<Boolean> probabilisticChoiceSlot = attributeSlot(PROBABILISTIC_CHOICE_KEY);
+	private final AttributeSlot<Boolean> useEmotionsArchitectureSlot = attributeSlot(USE_EMOTIONS_ARCHITECTURE_KEY);
+	private final AttributeSlot<Boolean> useSocialArchitectureSlot = attributeSlot(USE_SOCIAL_ARCHITECTURE_KEY);
+	protected final AttributeSlot<Boolean> usePersonalitySlot = attributeSlot(USE_PERSONALITY_KEY);
+	private final AttributeSlot<Boolean> usePersistenceSlot = attributeSlot(USE_PERSISTENCE_KEY);
+	private final AttributeSlot<Integer> thinkingCapacitySlot = attributeSlot(THINKING_CAPACITY_KEY);
+	private final AttributeSlot<List> lastThoughtsSlot = attributeSlot(LAST_THOUGHTS_KEY);
+	private final AttributeSlot<List> intentionBaseSlot = attributeSlot(INTENTION_BASE_KEY);
+	private final AttributeSlot<List> lawBaseSlot = attributeSlot(LAW_BASE_KEY);
+	private final AttributeSlot<List> planBaseSlot = attributeSlot(PLAN_BASE_KEY);
+	private final AttributeSlot<List> normBaseSlot = attributeSlot(NORM_BASE_KEY);
+	private final AttributeSlot<List> sanctionBaseSlot = attributeSlot(SANCTION_BASE_KEY);
+	private final AttributeSlot<BDIPlan> currentPlanSlot = attributeSlot(CURRENT_PLAN_KEY);
+	private final AttributeSlot<Norm> currentNormSlot = attributeSlot(CURRENT_NORM_KEY);
+
 	// WARNING
 	// AD: These values depend on the scope (i.e. the agent)
 	// An architecture should be stateless and stock the scope dependent values
@@ -502,19 +650,19 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 		final IAgent agent = scope.getAgent();
 		if (agent.dead()) { return null; }
 		final Boolean use_personality = scope.hasArg(USE_PERSONALITY) ? scope.getBoolArg(USE_PERSONALITY)
-				: (Boolean) scope.getAgent().getAttribute(USE_PERSONALITY);
+				: usePersonalitySlot.get(scope.getAgent());
 		if (use_personality) {
-			final Double expressivity = (Double) scope.getAgent().getAttribute(EXTRAVERSION);
-			final Double neurotisme = (Double) scope.getAgent().getAttribute(NEUROTISM);
-			final Double conscience = (Double) scope.getAgent().getAttribute(CONSCIENTIOUSNESS);
-			final Double agreeableness = (Double) scope.getAgent().getAttribute(AGREEABLENESS);
-			scope.getAgent().setAttribute(CHARISMA, expressivity);
-			scope.getAgent().setAttribute(RECEPTIVITY, 1 - neurotisme);
-			scope.getAgent().setAttribute(PERSISTENCE_COEFFICIENT_PLANS, Maths.sqrt(scope, conscience));
-			scope.getAgent().setAttribute(PERSISTENCE_COEFFICIENT_INTENTIONS, Maths.sqrt(scope, conscience));
-			scope.getAgent().setAttribute(OBEDIENCE, Maths.sqrt(scope, (conscience + agreeableness) * 0.5));
+			final Double expressivity = extraversionSlot.get(scope.getAgent());
+			final Double neurotisme = neurotismSlot.get(scope.getAgent());
+			final Double conscience = conscientiousnessSlot.get(scope.getAgent());
+			final Double agreeableness = agreeablenessSlot.get(scope.getAgent());
+			charismaSlot.set(scope.getAgent(), expressivity);
+			receptivitySlot.setFloat(scope.getAgent(), 1 - neurotisme);
+			persistenceCoefficientPlansSlot.set(scope.getAgent(), Maths.sqrt(scope, conscience));
+			persistenceCoefficientIntentionsSlot.set(scope.getAgent(), Maths.sqrt(scope, conscience));
+			obedienceSlot.set(scope.getAgent(), Maths.sqrt(scope, (conscience + agreeableness) * 0.5));
 		}
-		if (_sanctionNumber > 0) { scope.getAgent().setAttribute(SANCTION_BASE, _sanctions); }
+		if (_sanctionNumber > 0) { sanctionBaseSlot.set(scope.getAgent(), _sanctions); }
 		if (_perceptionNumber > 0) {
 			for (int i = 0; i < _perceptionNumber; i++) {
 				_perceptions.get(i).executeOn(scope);
@@ -574,26 +722,26 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 			loop_instantaneous_plans = false;
 			final IAgent agent = getCurrentAgent(scope);
 			if (agent.dead()) { return null; }
-			agent.setAttribute(LAW_BASE, _laws);
-			agent.setAttribute(PLAN_BASE, _plans);
-			agent.setAttribute(NORM_BASE, _norms);
-			agent.setAttribute(SANCTION_BASE, _sanctions);
-			final Boolean usingPersistence = (Boolean) agent.getAttribute(USE_PERSISTENCE);
+			lawBaseSlot.set(agent, _laws);
+			planBaseSlot.set(agent, _plans);
+			normBaseSlot.set(agent, _norms);
+			sanctionBaseSlot.set(agent, _sanctions);
+			final Boolean usingPersistence = usePersistenceSlot.get(agent);
 			final IList<MentalState> intentionBase = scope.hasArg(INTENTION_BASE) ? scope.getListArg(INTENTION_BASE)
-					: (IList<MentalState>) agent.getAttribute(INTENTION_BASE);
+					: (IList<MentalState>) intentionBaseSlot.get(agent);
 			Double persistenceCoefficientPlans = 1.0;
 			Double persistenceCoefficientintention = 1.0;
 			if (usingPersistence) {
 				persistenceCoefficientPlans =
 						scope.hasArg(PERSISTENCE_COEFFICIENT_PLANS) ? scope.getFloatArg(PERSISTENCE_COEFFICIENT_PLANS)
-								: (Double) agent.getAttribute(PERSISTENCE_COEFFICIENT_PLANS);
+								: persistenceCoefficientPlansSlot.get(agent);
 				persistenceCoefficientintention = scope.hasArg(PERSISTENCE_COEFFICIENT_INTENTIONS)
 						? scope.getFloatArg(PERSISTENCE_COEFFICIENT_INTENTIONS)
-						: (Double) agent.getAttribute(PERSISTENCE_COEFFICIENT_INTENTIONS);
+						: persistenceCoefficientIntentionsSlot.get(agent);
 
 			}
-			BDIPlan _persistentTask = (BDIPlan) agent.getAttribute(CURRENT_PLAN);
-			Norm _persistentNorm = (Norm) agent.getAttribute(CURRENT_NORM);
+			BDIPlan _persistentTask = currentPlanSlot.get(agent);
+			Norm _persistentNorm = currentNormSlot.get(agent);
 			// RANDOMLY REMOVE (last)INTENTION
 			Boolean flipResultintention = gama.gaml.operators.Random.opFlip(scope, persistenceCoefficientintention);
 			while (!flipResultintention && intentionBase.size() > 0) {
@@ -605,9 +753,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					final String think = "check what happens if I remove: " + previousint;
 					addThoughts(scope, think);
 					_persistentTask = null;
-					agent.setAttribute(CURRENT_PLAN, _persistentTask);
+					currentPlanSlot.set(agent, _persistentTask);
 					_persistentNorm = null;
-					agent.setAttribute(CURRENT_NORM, _persistentNorm);
+					currentNormSlot.set(agent, _persistentNorm);
 				}
 			}
 			// If current intention has no plan/norm or is on hold, choose a new
@@ -623,13 +771,13 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					|| listExecutablePlans(scope).isEmpty() && listExecutableNorms(scope).isEmpty()) {
 				if (!selectObligationWithHighestPriority(scope)) { selectDesireWithHighestPriority(scope); }
 				_persistentTask = null;
-				agent.setAttribute(CURRENT_PLAN, _persistentTask);
+				currentPlanSlot.set(agent, _persistentTask);
 				_persistentNorm = null;
-				agent.setAttribute(CURRENT_NORM, _persistentNorm);
+				currentNormSlot.set(agent, _persistentNorm);
 			}
 
-			_persistentTask = (BDIPlan) agent.getAttribute(CURRENT_PLAN);
-			_persistentNorm = (Norm) agent.getAttribute(CURRENT_NORM);
+			_persistentTask = currentPlanSlot.get(agent);
+			_persistentNorm = currentNormSlot.get(agent);
 			final Boolean flipResult = gama.gaml.operators.Random.opFlip(scope, persistenceCoefficientPlans);
 
 			if (!flipResult) {
@@ -637,7 +785,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					addThoughts(scope, "check what happens if I stop: " + _persistentTask.getName());
 				}
 				_persistentTask = selectExecutablePlanWithHighestPriority(scope);
-				agent.setAttribute(CURRENT_PLAN, _persistentTask);
+				currentPlanSlot.set(agent, _persistentTask);
 
 				if (_persistentTask != null) { addThoughts(scope, "lets do instead " + _persistentTask.getName()); }
 
@@ -661,7 +809,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					return null;
 				}
 				_persistentNorm = selectExecutableNormWithHighestPriority(scope);
-				agent.setAttribute(CURRENT_NORM, _persistentNorm);
+				currentNormSlot.set(agent, _persistentNorm);
 				if (currentIntention(scope) != null && _persistentTask != null) {
 					addThoughts(scope, "ok, new intention: " + currentIntention(scope).getPredicate() + " with norm "
 							+ _persistentNorm.getName());
@@ -679,7 +827,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					return null;
 				}
 				_persistentTask = selectExecutablePlanWithHighestPriority(scope);
-				agent.setAttribute(CURRENT_PLAN, _persistentTask);
+				currentPlanSlot.set(agent, _persistentTask);
 				if (currentIntention(scope) != null && _persistentTask != null) {
 					addThoughts(scope, "ok, new intention: " + currentIntention(scope).getPredicate() + " with plan "
 							+ _persistentTask.getName());
@@ -688,12 +836,12 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 			if (currentIntention(scope) != null && _persistentTask == null
 					&& currentIntention(scope).getPredicate() != null) {
 				_persistentNorm = selectExecutableNormWithHighestPriority(scope);
-				agent.setAttribute(CURRENT_NORM, _persistentNorm);
+				currentNormSlot.set(agent, _persistentNorm);
 				if (_persistentNorm == null) {
 					_persistentTask = selectExecutablePlanWithHighestPriority(scope);
-					agent.setAttribute(CURRENT_PLAN, _persistentTask);
+					currentPlanSlot.set(agent, _persistentTask);
 				} else {
-					agent.setAttribute(CURRENT_PLAN, _persistentTask);
+					currentPlanSlot.set(agent, _persistentTask);
 				}
 				if (_persistentNorm != null) { addThoughts(scope, "use norm : " + _persistentNorm.getName()); }
 				if (_persistentTask != null) { addThoughts(scope, "use plan : " + _persistentTask.getName()); }
@@ -709,7 +857,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					if (this.iscurrentplaninstantaneous) { loop_instantaneous_plans = true; }
 					if (isExecuted) {
 						_persistentNorm = null;
-						agent.setAttribute(CURRENT_NORM, _persistentNorm);
+						currentNormSlot.set(agent, _persistentNorm);
 
 					}
 				}
@@ -725,7 +873,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					if (this.iscurrentplaninstantaneous) { loop_instantaneous_plans = true; }
 					if (isExecuted) {
 						_persistentTask = null;
-						agent.setAttribute(CURRENT_PLAN, _persistentTask);
+						currentPlanSlot.set(agent, _persistentTask);
 
 					}
 				}
@@ -746,7 +894,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 			boolean testListPlans, Function<NormStatement, Predicate> getExpression) {
 		final IAgent agent = getCurrentAgent(scope);
 		final Boolean is_probabilistic_choice =
-				scope.getBoolArgIfExists(PROBABILISTIC_CHOICE, (Boolean) agent.getAttribute(PROBABILISTIC_CHOICE));
+				scope.getBoolArgIfExists(PROBABILISTIC_CHOICE, probabilisticChoiceSlot.get(agent));
 
 		final List<BDIPlan> listPlans = getPlans(scope) == null ? Collections.emptyList() : getPlans(scope);
 		final List<Norm> listNorm = BdiUtils.getNorms(scope);
@@ -912,7 +1060,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 	protected final BDIPlan selectExecutablePlanWithHighestPriority(final IScope scope) {
 		final IAgent agent = getCurrentAgent(scope);
 		final Boolean is_probabilistic_choice = scope.hasArg(PROBABILISTIC_CHOICE)
-				? scope.getBoolArg(PROBABILISTIC_CHOICE) : (Boolean) agent.getAttribute(PROBABILISTIC_CHOICE);
+				? scope.getBoolArg(PROBABILISTIC_CHOICE) : probabilisticChoiceSlot.get(agent);
 
 		BDIPlan resultStatement = null;
 
@@ -985,9 +1133,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 	protected final Norm selectExecutableNormWithHighestPriority(final IScope scope) {
 		// Doit sélectionner une norme sociale ou une norme obligatoire
 		final IAgent agent = getCurrentAgent(scope);
-		final Double obedienceValue = (Double) scope.getAgent().getAttribute("obedience");
+		final Double obedienceValue = obedienceSlot.get(scope.getAgent());
 		final Boolean is_probabilistic_choice = scope.getTypedArgIfExists(PROBABILISTIC_CHOICE, IType.BOOL,
-				(Boolean) agent.getAttribute(PROBABILISTIC_CHOICE));
+				probabilisticChoiceSlot.get(agent));
 
 		Norm resultStatement = null;
 
@@ -1248,20 +1396,20 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 	 */
 	public IList<String> getThoughts(final IScope scope) {
 		final IAgent agent = getCurrentAgent(scope);
-		final IList<String> thoughts = (IList<String>) agent.getAttribute(LAST_THOUGHTS);
+		final IList<String> thoughts = (IList<String>) lastThoughtsSlot.get(agent);
 		return thoughts;
 	}
 
 	@setter (THINKING_CAPACITY)
 	public void setThinkingCapacity(final IScope scope, final IAgent agent, final Integer capacity) {
 		validateThinkingCapacity(scope, capacity);
-		final IList<String> thoughts = (IList<String>) agent.getAttribute(LAST_THOUGHTS);
+		final IList<String> thoughts = (IList<String>) lastThoughtsSlot.get(agent);
 		if (capacity == 0 || thoughts != null && thoughts.size() > capacity) {
 			final IList<String> retained = GamaListFactory.create(Types.STRING);
 			if (capacity > 0) retained.addAll(thoughts.subList(0, capacity));
-			agent.setAttribute(LAST_THOUGHTS, retained);
+			lastThoughtsSlot.set(agent, retained);
 		}
-		agent.setAttribute(THINKING_CAPACITY, capacity);
+		thinkingCapacitySlot.set(agent, capacity);
 	}
 
 	private static void validateThinkingCapacity(final IScope scope, final Integer capacity) {
@@ -1281,9 +1429,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 	 */
 	public IList<String> addThoughts(final IScope scope, final String think) {
 		final IAgent agent = getCurrentAgent(scope);
-		final Integer capacity = (Integer) agent.getAttribute(THINKING_CAPACITY);
+		final Integer capacity = thinkingCapacitySlot.get(agent);
 		validateThinkingCapacity(scope, capacity);
-		final IList<String> thoughts = (IList<String>) agent.getAttribute(LAST_THOUGHTS);
+		final IList<String> thoughts = (IList<String>) lastThoughtsSlot.get(agent);
 		final IList<String> newthoughts = GamaListFactory.create(Types.STRING);
 		if (capacity > 0) {
 			newthoughts.add(think);
@@ -1291,7 +1439,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 				newthoughts.addAll(thoughts.subList(0, Math.min(capacity - 1, thoughts.size())));
 			}
 		}
-		agent.setAttribute(LAST_THOUGHTS, newthoughts);
+		lastThoughtsSlot.set(agent, newthoughts);
 		return newthoughts;
 	}
 
@@ -1358,9 +1506,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 		addThoughts(scope, "no more subintention for" + intention);
 		/* Must remove the current plan to change for a new one */
 		final IAgent agent = getCurrentAgent(scope);
-		BDIPlan _persistentTask = (BDIPlan) agent.getAttribute(CURRENT_PLAN);
+		BDIPlan _persistentTask = currentPlanSlot.get(agent);
 		_persistentTask = null;
-		agent.setAttribute(CURRENT_PLAN, _persistentTask);
+		currentPlanSlot.set(agent, _persistentTask);
 		return false;
 
 	}
@@ -1449,7 +1597,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					examples = { @example ("get_current_plan()") }))
 	public BDIPlan getCurrentPlans(final IScope scope) {
 		final IAgent agent = getCurrentAgent(scope);
-		final BDIPlan result = (BDIPlan) agent.getAttribute(CURRENT_PLAN);
+		final BDIPlan result = currentPlanSlot.get(agent);
 		return result;
 	}
 
@@ -3123,8 +3271,8 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 			BdiUtils.getBase(scope, MentalStateKind.OBLIGATION).remove(temp);
 		}
 		if (currentIntention(scope) != null && predicateDirect.equals(currentIntention(scope).getPredicate())) {
-			scope.getAgent().setAttribute(CURRENT_PLAN, null);
-			scope.getAgent().setAttribute(CURRENT_NORM, null);
+			currentPlanSlot.set(scope.getAgent(), null);
+			currentNormSlot.set(scope.getAgent(), null);
 		}
 		for (final MentalState statement : BdiUtils.getBase(scope, MentalStateKind.INTENTION)) {
 			if (statement.getPredicate() != null) {
@@ -3236,7 +3384,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					examples = { @example ("") }))
 	public Boolean primClearIntention(final IScope scope) {
 		BdiUtils.getBase(scope, MentalStateKind.INTENTION).clear();
-		scope.getAgent().setAttribute(CURRENT_PLAN, null);
+		currentPlanSlot.set(scope.getAgent(), null);
 		return true;
 	}
 
@@ -3317,7 +3465,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 		// de Carole). Cette étape va être dissociée d'ici.
 		final IAgent agent = getCurrentAgent(scope);
 		final Boolean use_emotion_architecture = scope.hasArg(USE_EMOTIONS_ARCHITECTURE)
-				? scope.getBoolArg(USE_EMOTIONS_ARCHITECTURE) : (Boolean) agent.getAttribute(USE_EMOTIONS_ARCHITECTURE);
+				? scope.getBoolArg(USE_EMOTIONS_ARCHITECTURE) : useEmotionsArchitectureSlot.get(agent);
 		if (use_emotion_architecture) { BdiUtils.createEmotionsRelatedToOthers(scope); }
 	}
 
@@ -4858,7 +5006,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 	protected void updateSocialLinks(final IScope scope) {
 		final IAgent agent = getCurrentAgent(scope);
 		final Boolean use_social_architecture = scope.hasArg(USE_SOCIAL_ARCHITECTURE)
-				? scope.getBoolArg(USE_SOCIAL_ARCHITECTURE) : (Boolean) agent.getAttribute(USE_SOCIAL_ARCHITECTURE);
+				? scope.getBoolArg(USE_SOCIAL_ARCHITECTURE) : useSocialArchitectureSlot.get(agent);
 		if (use_social_architecture) {
 			for (final SocialLink tempLink : listSocialAgentDead(scope)) {
 				BdiUtils.removeFromBase(scope, tempLink, SimpleBdiArchitecture.SOCIALLINK_BASE);
@@ -4874,7 +5022,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 	 */
 	public void updateNormViolation(final IScope scope) {
 		final IAgent agent = getCurrentAgent(scope);
-		final Norm _persistentNorm = (Norm) agent.getAttribute(CURRENT_NORM);
+		final Norm _persistentNorm = currentNormSlot.get(agent);
 		// Double obedienceValue = (Double) scope.getAgent().getAttribute("obedience");
 
 		for (final Norm tempNorm : BdiUtils.getNorms(scope)) {

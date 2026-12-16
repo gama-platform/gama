@@ -12,6 +12,7 @@ package gama.extension.architectures.user;
 
 import java.util.ArrayList;
 
+import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.getter;
 import gama.annotations.setter;
@@ -21,6 +22,8 @@ import gama.annotations.constants.IKeyword;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.BoolAttributeKey;
+import gama.api.kernel.object.AttributeSlot;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
 import gama.extension.architectures.fsm.FsmArchitecture;
@@ -35,6 +38,12 @@ import gama.extension.architectures.fsm.FsmStateStatement;
 		type = IType.BOOL,
 		doc = @doc ("Setting this attribute to false allows to deactivate the user control temporarily")))
 public abstract class UserControlArchitecture extends FsmArchitecture {
+
+	/** Typed key of {@code user_controlled}. */
+	@attribute_key (IKeyword.USER_CONTROLLED) public static final BoolAttributeKey USER_CONTROLLED_KEY =
+			new BoolAttributeKey(IKeyword.USER_CONTROLLED);
+
+	private final AttributeSlot<Boolean> userControlledSlot = attributeSlot(USER_CONTROLLED_KEY);
 
 	/** The init panel. */
 	UserInitPanelStatement initPanel;
@@ -61,7 +70,7 @@ public abstract class UserControlArchitecture extends FsmArchitecture {
 	 */
 	@getter (IKeyword.USER_CONTROLLED)
 	public Boolean isUserControlled(final IAgent agent) {
-		return (Boolean) agent.getAttribute(IKeyword.USER_CONTROLLED);
+		return userControlledSlot.get(agent);
 	}
 
 	/**
@@ -72,7 +81,7 @@ public abstract class UserControlArchitecture extends FsmArchitecture {
 	 */
 	@setter (IKeyword.USER_CONTROLLED)
 	public void setUserControlled(final IAgent agent, final Boolean b) {
-		agent.setAttribute(IKeyword.USER_CONTROLLED, b);
+		userControlledSlot.set(agent, b);
 	}
 
 	@Override

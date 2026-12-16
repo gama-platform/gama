@@ -9,9 +9,15 @@
  ********************************************************************************************************/
 package gama.api.kernel.skill;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import gama.api.compilation.descriptions.ISkillDescription;
 import gama.api.compilation.documentation.IGamlDocumentation;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeLayout;
+import gama.api.kernel.object.AttributeSlot;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.topology.ITopology;
 
@@ -225,10 +231,44 @@ public abstract class Skill implements ISkill {
 	/** The description. */
 	protected ISkillDescription description;
 
+	/** The species layout this owned instance is bound to; registry instances remain unbound. */
+	private volatile AttributeLayout attributeLayout;
+
+	private List<AttributeSlot<?>> attributeSlots;
+
 	/**
 	 * Instantiates a new skill.
 	 */
 	protected Skill() {}
+
+	@Override
+	public void bindAttributeLayout(final AttributeLayout layout) {
+		if (attributeLayout == layout) return;
+		if (attributeSlots != null) {
+			for (final AttributeSlot<?> slot : attributeSlots) { slot.rebind(layout); }
+		}
+		onAttributeLayoutBound(layout);
+		attributeLayout = layout;
+	}
+
+	/** Registers an initially unbound handle. Use in instance field initializers, not in actions or accessors. */
+	protected final <T> AttributeSlot<T> attributeSlot(final AttributeKey<T> key) {
+		if (attributeSlots == null) { attributeSlots = new ArrayList<>(); }
+		final AttributeSlot<T> slot = AttributeSlot.bind(null, key);
+		attributeSlots.add(slot);
+		return slot;
+	}
+
+	@Override
+	public boolean isAttributeLayoutBound() { return attributeLayout != null; }
+
+	@Override
+	public boolean isAttributeLayoutBoundTo(final AttributeLayout layout) {
+		return layout != null && attributeLayout == layout;
+	}
+
+	/** Resolves per-instance slot handles when this skill is bound to a species. */
+	protected void onAttributeLayoutBound(final AttributeLayout layout) {}
 
 	@Override
 	public void setName(final String newName) {}

@@ -11,6 +11,7 @@
 package gama.extension.physics.common;
 
 import gama.api.kernel.agent.IAgent;
+import gama.extension.physics.gaml.StaticBodySkill;
 
 /**
  * The Class AbstractBodyWrapper.
@@ -57,7 +58,7 @@ public abstract class AbstractBodyWrapper<WorldType, BodyType, ShapeType, Vector
 		isStatic = agent.getSpecies().implementsSkill(STATIC_BODY);
 		ShapeType shape = world.getShapeConverter().convertAndTranslate(agent, aabbTranslation, visualTranslation);
 		body = createAndInitializeBody(shape, world.getWorld());
-		agent.setAttribute(BODY, this);
+		agent.setAttribute(StaticBodySkill.BODY_KEY, this);
 	}
 
 	@Override

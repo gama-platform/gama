@@ -13,6 +13,7 @@ import java.util.Map;
 
 import gama.annotations.action;
 import gama.annotations.arg;
+import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
@@ -26,6 +27,10 @@ import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeSlot;
+import gama.api.kernel.object.FloatAttributeKey;
+import gama.api.kernel.object.IntAttributeKey;
 import gama.api.kernel.skill.Skill;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
@@ -143,6 +148,53 @@ import gama.gaml.operators.spatial.SpatialPunctal;
 @SuppressWarnings ({ "unchecked", "rawtypes" })
 public class MovingSkill extends Skill {
 
+	/** Typed key of {@code speed}; its setter keeps the change check and notification. */
+	@attribute_key (IKeyword.SPEED) public static final FloatAttributeKey SPEED_KEY =
+			new FloatAttributeKey(IKeyword.SPEED);
+
+	/** Typed key of {@code heading}; its getter initializes it lazily, its setter normalizes it. */
+	@attribute_key (IKeyword.HEADING) public static final FloatAttributeKey HEADING_KEY =
+			new FloatAttributeKey(IKeyword.HEADING);
+
+	/** Typed key of {@code real_speed}, pure storage. */
+	@attribute_key (IKeyword.REAL_SPEED) public static final FloatAttributeKey REAL_SPEED_KEY =
+			new FloatAttributeKey(IKeyword.REAL_SPEED);
+
+	/** Typed key of {@code current_path}, read-only from GAML. */
+	@attribute_key (MovementAttributes.CURRENT_PATH) public static final AttributeKey<IPath> CURRENT_PATH_KEY =
+			new AttributeKey<>(MovementAttributes.CURRENT_PATH);
+
+	/** Typed key of {@code current_edge}, read-only from GAML. */
+	@attribute_key (MovementAttributes.CURRENT_EDGE) public static final AttributeKey<IShape> CURRENT_EDGE_KEY =
+			new AttributeKey<>(MovementAttributes.CURRENT_EDGE);
+
+	/** Hidden key of the index of the current edge on the path or graph. */
+	@attribute_key (
+			value = MovementAttributes.INDEX_ON_PATH,
+			hidden = true) public static final IntAttributeKey INDEX_ON_PATH_KEY =
+					new IntAttributeKey(MovementAttributes.INDEX_ON_PATH, true);
+
+	/** Hidden key of the index of the current segment on the current edge. */
+	@attribute_key (
+			value = MovementAttributes.INDEX_ON_PATH_SEGMENT,
+			hidden = true) public static final IntAttributeKey INDEX_ON_PATH_SEGMENT_KEY =
+					new IntAttributeKey(MovementAttributes.INDEX_ON_PATH_SEGMENT, true);
+
+	/** Hidden key of the direction followed on the current edge. */
+	@attribute_key (
+			value = MovementAttributes.REVERSE,
+			hidden = true) public static final IntAttributeKey REVERSE_KEY =
+					new IntAttributeKey(MovementAttributes.REVERSE, true);
+
+	protected final AttributeSlot<Double> speedSlot = attributeSlot(SPEED_KEY);
+	private final AttributeSlot<Double> headingSlot = attributeSlot(HEADING_KEY);
+	protected final AttributeSlot<Double> realSpeedSlot = attributeSlot(REAL_SPEED_KEY);
+	protected final AttributeSlot<IPath> currentPathSlot = attributeSlot(CURRENT_PATH_KEY);
+	protected final AttributeSlot<IShape> currentEdgeSlot = attributeSlot(CURRENT_EDGE_KEY);
+	protected final AttributeSlot<Integer> indexOnPathSlot = attributeSlot(INDEX_ON_PATH_KEY);
+	protected final AttributeSlot<Integer> indexOnPathSegmentSlot = attributeSlot(INDEX_ON_PATH_SEGMENT_KEY);
+	protected final AttributeSlot<Integer> reverseSlot = attributeSlot(REVERSE_KEY);
+
 	/**
 	 * Inner class to centralize movement-related attribute names and management. This provides a single source of truth
 	 * for all attribute keys used in movement.
@@ -173,12 +225,12 @@ public class MovingSkill extends Skill {
 	 */
 	@getter (IKeyword.HEADING)
 	public Double getHeading(final IAgent agent) {
-		Double h = (Double) agent.getAttribute(IKeyword.HEADING);
-		if (h == null) {
-			h = agent.getScope().getRandom().next() * 360;
+		if (!headingSlot.has(agent)) {
+			final double h = agent.getScope().getRandom().next() * 360;
 			setHeading(agent, h);
+			return Maths.checkHeading(h);
 		}
-		return Maths.checkHeading(h);
+		return Maths.checkHeading(headingSlot.getFloat(agent));
 	}
 
 	/**
@@ -193,9 +245,8 @@ public class MovingSkill extends Skill {
 	public void setHeading(final IAgent agent, final double heading) {
 		if (agent == null) return;
 		final double headingValue = heading % 360;
-		final Double oldValue = (Double) agent.getAttribute(IKeyword.HEADING);
-		if (oldValue == null || oldValue.doubleValue() != headingValue) {
-			agent.setAttribute(IKeyword.HEADING, headingValue);
+		if (!headingSlot.has(agent) || headingSlot.getFloat(agent) != headingValue) {
+			headingSlot.setFloat(agent, headingValue);
 			agent.notifyVarValueChange(IKeyword.HEADING, headingValue);
 		}
 	}
@@ -207,10 +258,16 @@ public class MovingSkill extends Skill {
 	 *            the agent
 	 * @return the speed
 	 */
-	@getter (IKeyword.SPEED)
 	public static Double getSpeed(final IAgent agent) {
 		if (agent == null) return 0.0;
-		return (Double) agent.getAttribute(IKeyword.SPEED);
+		return agent.getAttribute(SPEED_KEY);
+	}
+
+	/** Returns speed through this species instance's cached slot handle. */
+	@getter (IKeyword.SPEED)
+	public Double getSpeedForSpecies(final IAgent agent) {
+		if (agent == null) return 0.0;
+		return speedSlot.get(agent);
 	}
 
 	/**
@@ -220,10 +277,16 @@ public class MovingSkill extends Skill {
 	 *            the agent
 	 * @return the real speed
 	 */
-	@getter (IKeyword.REAL_SPEED)
 	public static Double getRealSpeed(final IAgent agent) {
 		if (agent == null) return 0.0;
-		return (Double) agent.getAttribute(IKeyword.REAL_SPEED);
+		return agent.getAttribute(REAL_SPEED_KEY);
+	}
+
+	/** Returns real speed through this species instance's cached slot handle. */
+	@getter (IKeyword.REAL_SPEED)
+	public Double getRealSpeedForSpecies(final IAgent agent) {
+		if (agent == null) return 0.0;
+		return realSpeedSlot.get(agent);
 	}
 
 	/**
@@ -234,12 +297,22 @@ public class MovingSkill extends Skill {
 	 * @param s
 	 *            the s
 	 */
-	@setter (IKeyword.SPEED)
 	public static void setSpeed(final IAgent agent, final Double s) {
 		if (agent == null) return;
-		final Double oldValue = (Double) agent.getAttribute(IKeyword.SPEED);
+		final Double oldValue = agent.getAttribute(SPEED_KEY);
 		if (oldValue == null || oldValue.doubleValue() != s) {
-			agent.setAttribute(IKeyword.SPEED, s);
+			agent.setAttribute(SPEED_KEY, s);
+			agent.notifyVarValueChange(IKeyword.SPEED, s);
+		}
+	}
+
+	/** Updates speed while preserving its change notification. */
+	@setter (IKeyword.SPEED)
+	public void setSpeedForSpecies(final IAgent agent, final Double s) {
+		if (agent == null) return;
+		final Double oldValue = speedSlot.get(agent);
+		if (oldValue == null || oldValue.doubleValue() != s) {
+			speedSlot.set(agent, s);
 			agent.notifyVarValueChange(IKeyword.SPEED, s);
 		}
 	}
@@ -252,10 +325,16 @@ public class MovingSkill extends Skill {
 	 * @param s
 	 *            the s
 	 */
-	@setter (IKeyword.REAL_SPEED)
 	public static void setRealSpeed(final IAgent agent, final Double s) {
 		if (agent == null) return;
-		agent.setAttribute(IKeyword.REAL_SPEED, s);
+		agent.setAttribute(REAL_SPEED_KEY, s);
+	}
+
+	/** Stores real speed through this species instance's cached slot handle. */
+	@setter (IKeyword.REAL_SPEED)
+	public void setRealSpeedForSpecies(final IAgent agent, final Double s) {
+		if (agent == null) return;
+		realSpeedSlot.set(agent, s);
 	}
 
 	/**
@@ -302,8 +381,13 @@ public class MovingSkill extends Skill {
 	 * @param p
 	 *            the p
 	 */
-	@setter ("current_path")
 	public static void setCurrentPath(final IAgent agent, final IPath p) {
+		// READ_ONLY
+	}
+
+	/** Keeps the current path read-only from GAML. */
+	@setter ("current_path")
+	public void setCurrentPathForSpecies(final IAgent agent, final IPath p) {
 		// READ_ONLY
 	}
 
@@ -314,11 +398,15 @@ public class MovingSkill extends Skill {
 	 *            the agent
 	 * @return the current path
 	 */
-	@getter (
-			value = "current_path")
+	@getter (value = "current_path")
+	public IPath getCurrentPathForSpecies(final IAgent agent) {
+		if (agent == null) return null;
+		return currentPathSlot.get(agent);
+	}
+
 	public static IPath getCurrentPath(final IAgent agent) {
 		if (agent == null) return null;
-		return (IPath) agent.getAttribute(MovementAttributes.CURRENT_PATH);
+		return agent.getAttribute(CURRENT_PATH_KEY);
 	}
 
 	/**
@@ -345,7 +433,7 @@ public class MovingSkill extends Skill {
 			value = "current_edge")
 	public IShape getCurrentEdge(final IAgent agent) {
 		if (agent == null) return null;
-		return (IShape) agent.getAttribute(MovementAttributes.CURRENT_EDGE);
+		return currentEdgeSlot.get(agent);
 	}
 
 	/**
@@ -358,9 +446,9 @@ public class MovingSkill extends Skill {
 	 */
 	public void setCurrentEdge(final IAgent agent, final IPath path) {
 		if (path != null) {
-			final Integer index = (Integer) agent.getAttribute(MovementAttributes.INDEX_ON_PATH);
+			final Integer index = indexOnPathSlot.get(agent);
 			if (index < path.getEdgeList().size()) {
-				agent.setAttribute(MovementAttributes.CURRENT_EDGE, path.getEdgeList().get(index));
+				storeCurrentEdge(agent, path.getEdgeList().get(index));
 			}
 		}
 	}
@@ -375,11 +463,20 @@ public class MovingSkill extends Skill {
 	 */
 	public void setCurrentEdge(final IAgent agent, final IGraph graph) {
 		if (graph != null) {
-			final Integer index = (Integer) agent.getAttribute(MovementAttributes.INDEX_ON_PATH);
+			final Integer index = indexOnPathSlot.get(agent);
 			if (index < graph.getEdges().size()) {
-				agent.setAttribute(MovementAttributes.CURRENT_EDGE, graph instanceof GamaSpatialGraph spatial
-						? spatial.getEdgeAt(index) : graph.getEdges().get(index));
+				storeCurrentEdge(agent, graph instanceof GamaSpatialGraph spatial ? spatial.getEdgeAt(index)
+						: graph.getEdges().get(index));
 			}
+		}
+	}
+
+	private void storeCurrentEdge(final IAgent agent, final Object edge) {
+		if (edge instanceof IShape shape) {
+			currentEdgeSlot.set(agent, shape);
+		} else {
+			// Raw paths and graphs can supply non-spatial edges; retain the existing untyped write.
+			agent.setAttribute(MovementAttributes.CURRENT_EDGE, edge);
 		}
 	}
 
@@ -436,7 +533,7 @@ public class MovingSkill extends Skill {
 	protected Double computeDistance(final IScope scope, final IAgent agent) throws GamaRuntimeException {
 		// We do not change the speed of the agent anymore. Only the current
 		// primitive is affected
-		Double s = scope.hasArg(IKeyword.SPEED) ? scope.getFloatArg(IKeyword.SPEED) : getSpeed(agent);
+		Double s = scope.hasArg(IKeyword.SPEED) ? scope.getFloatArg(IKeyword.SPEED) : getSpeedForSpecies(agent);
 		// 20/1/2012 Change : The speed of the agent is multiplied by the
 		// timestep in order to
 		// obtain the maximal distance it can cover in one step.
@@ -582,12 +679,11 @@ public class MovingSkill extends Skill {
 				PathMovementHelper.MovementResult result =
 						PathMovementHelper.moveAlongGraph(scope, agent, graph, dist, probaDeplacement);
 				if (result != null) {
-					agent.setAttribute(IKeyword.REAL_SPEED,
-							result.travelledDistance / scope.getClock().getStepInSeconds());
-					agent.setAttribute(MovementAttributes.INDEX_ON_PATH, result.finalIndex);
-					agent.setAttribute(MovementAttributes.CURRENT_EDGE, result.finalEdge);
-					agent.setAttribute(MovementAttributes.INDEX_ON_PATH_SEGMENT, result.finalIndexSegment);
-					agent.setAttribute(MovementAttributes.REVERSE, result.finalReverse);
+					realSpeedSlot.setFloat(agent, result.travelledDistance / scope.getClock().getStepInSeconds());
+					indexOnPathSlot.setInt(agent, result.finalIndex);
+					currentEdgeSlot.set(agent, result.finalEdge);
+					indexOnPathSegmentSlot.setInt(agent, result.finalIndexSegment);
+					reverseSlot.setInt(agent, result.finalReverse);
 					setLocation(agent, result.finalLocation);
 					setHeading(agent, result.computedHeading);
 				}
@@ -617,8 +713,7 @@ public class MovingSkill extends Skill {
 			// Enable to use wander in 3D space. An agent will wander in the
 			// plan define by its z value.
 			loc.setZ(agent.getLocation().getZ());
-			agent.setAttribute(IKeyword.REAL_SPEED,
-					loc.euclidianDistanceTo(location) / scope.getClock().getStepInSeconds());
+			realSpeedSlot.setFloat(agent, loc.euclidianDistanceTo(location) / scope.getClock().getStepInSeconds());
 
 			setLocation(agent, loc);
 			if (newHeading != null) {
@@ -704,10 +799,9 @@ public class MovingSkill extends Skill {
 			setLocation(agent, loc);
 		}
 		if (loc != null) {
-			agent.setAttribute(IKeyword.REAL_SPEED,
-					loc.euclidianDistanceTo(location) / scope.getClock().getStepInSeconds());
+			realSpeedSlot.setFloat(agent, loc.euclidianDistanceTo(location) / scope.getClock().getStepInSeconds());
 		} else {
-			agent.setAttribute(IKeyword.REAL_SPEED, 0.0);
+			realSpeedSlot.setFloat(agent, 0.0);
 		}
 		return null;
 	}
@@ -791,7 +885,7 @@ public class MovingSkill extends Skill {
 			// Update agent attributes
 			path.setIndexSegementOf(agent, result.finalIndexSegment);
 			path.setIndexOf(agent, result.finalIndex);
-			agent.setAttribute(IKeyword.REAL_SPEED, result.travelledDistance / scope.getClock().getStepInSeconds());
+			realSpeedSlot.setFloat(agent, result.travelledDistance / scope.getClock().getStepInSeconds());
 			setCurrentEdge(agent, path);
 			setLocation(agent, result.finalLocation);
 			setHeading(agent, result.computedHeading);
@@ -949,9 +1043,9 @@ public class MovingSkill extends Skill {
 
 		Boolean recomputePath = (Boolean) scope.getArg("recompute_path", IType.NONE);
 		if (recomputePath == null) { recomputePath = true; }
-		IPath path = (GamaPath) agent.getAttribute(MovementAttributes.CURRENT_PATH);
+		IPath path = (GamaPath) currentPathSlot.get(agent);
 		if (recomputePath && topo instanceof GridTopology) {
-			agent.setAttribute(MovementAttributes.CURRENT_PATH, null);
+			currentPathSlot.set(agent, null);
 			path = null;
 		}
 		if (path == null || path.getTopology(scope) != null && !path.getTopology(scope).equals(topo)
@@ -997,7 +1091,7 @@ public class MovingSkill extends Skill {
 			setCurrentEdge(agent, path);
 			setLocation(agent, result.finalLocation);
 			path.setSource(result.finalLocation.copy(scope));
-			agent.setAttribute(IKeyword.REAL_SPEED, result.travelledDistance / scope.getClock().getStepInSeconds());
+			realSpeedSlot.setFloat(agent, result.travelledDistance / scope.getClock().getStepInSeconds());
 			setHeading(agent, result.computedHeading);
 
 			return result.pathFollowed;
@@ -1009,7 +1103,7 @@ public class MovingSkill extends Skill {
 			// Update agent attributes
 			path.setIndexSegementOf(agent, result.finalIndexSegment);
 			path.setIndexOf(agent, result.finalIndex);
-			agent.setAttribute(IKeyword.REAL_SPEED, result.travelledDistance / scope.getClock().getStepInSeconds());
+			realSpeedSlot.setFloat(agent, result.travelledDistance / scope.getClock().getStepInSeconds());
 			setCurrentEdge(agent, path);
 			setLocation(agent, result.finalLocation);
 			setHeading(agent, result.computedHeading);
@@ -1026,9 +1120,9 @@ public class MovingSkill extends Skill {
 	 *            the agent that is not moving
 	 */
 	private void notMoving(final IAgent agent) {
-		setRealSpeed(agent, 0.0);
-		agent.setAttribute(MovementAttributes.CURRENT_EDGE, null);
-		agent.setAttribute(MovementAttributes.CURRENT_PATH, null);
+		realSpeedSlot.set(agent, 0.0);
+		currentEdgeSlot.set(agent, null);
+		currentPathSlot.set(agent, null);
 	}
 
 	/**

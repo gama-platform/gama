@@ -9,6 +9,7 @@
  ********************************************************************************************************/
 package gama.gaml.skills;
 
+import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.getter;
 import gama.annotations.setter;
@@ -21,6 +22,8 @@ import gama.annotations.support.ITypeProvider;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeSlot;
 import gama.api.kernel.skill.Skill;
 import gama.api.kernel.topology.IGrid;
 import gama.api.runtime.scope.IScope;
@@ -79,6 +82,12 @@ public class GridSkill extends Skill {
 
 	/** The Constant SKILL_NAME. */
 	public static final String SKILL_NAME = "grid";
+
+	/** Typed key of {@code color}, the storage of the color of hexagonal cells. */
+	@attribute_key (IKeyword.COLOR) public static final AttributeKey<IColor> COLOR_KEY =
+			new AttributeKey<>(IKeyword.COLOR);
+
+	private final AttributeSlot<IColor> colorSlot = attributeSlot(COLOR_KEY);
 
 	/**
 	 * Gets the grid.
@@ -205,7 +214,7 @@ public class GridSkill extends Skill {
 			value = "color",
 			initializer = true)
 	public IColor getColor(final IAgent agent) {
-		if (getGrid(agent).isHexagon()) return (IColor) agent.getAttribute(IKeyword.COLOR);
+		if (getGrid(agent).isHexagon()) return colorSlot.get(agent);
 		return GamaColorFactory.get(getGrid(agent).supportImagePixels()[agent.getIndex()]);
 	}
 
@@ -220,7 +229,7 @@ public class GridSkill extends Skill {
 	@setter ("color")
 	public void setColor(final IAgent agent, final IColor color) {
 		if (getGrid(agent).isHexagon()) {
-			agent.setAttribute(IKeyword.COLOR, color);
+			colorSlot.set(agent, color);
 		} else {
 			getGrid(agent).supportImagePixels()[agent.getIndex()] = color.getRGB();
 		}

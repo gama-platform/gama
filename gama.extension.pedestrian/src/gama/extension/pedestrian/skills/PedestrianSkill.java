@@ -12,6 +12,7 @@ package gama.extension.pedestrian.skills;
 
 import gama.annotations.action;
 import gama.annotations.arg;
+import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
@@ -28,6 +29,11 @@ import gama.api.gaml.symbols.Arguments;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeSlot;
+import gama.api.kernel.object.BoolAttributeKey;
+import gama.api.kernel.object.FloatAttributeKey;
+import gama.api.kernel.object.IntAttributeKey;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.GamaPointFactory;
@@ -307,9 +313,6 @@ public class PedestrianSkill extends MovingSkill {
 	/** The Constant FINAL_TARGET. */
 	public final static String FINAL_TARGET = "final_waypoint";
 
-	/** The Constant CURRENT_PATH. */
-	public final static String CURRENT_PATH = "current_path";
-
 	/** The Constant PEDESTRIAN_GRAPH. */
 	public final static String PEDESTRIAN_GRAPH = "pedestrian_graph";
 
@@ -343,6 +346,156 @@ public class PedestrianSkill extends MovingSkill {
 	/** The Constant ROADS_TARGET. */
 	public final static String ROADS_TARGET = "roads_waypoints";
 
+	/** Typed key of {@code shoulder_length}. */
+	@attribute_key (SHOULDER_LENGTH) public static final FloatAttributeKey SHOULDER_LENGTH_KEY =
+			new FloatAttributeKey(SHOULDER_LENGTH);
+
+	/** Typed key of {@code minimal_distance}. */
+	@attribute_key (MINIMAL_DISTANCE) public static final FloatAttributeKey MINIMAL_DISTANCE_KEY =
+			new FloatAttributeKey(MINIMAL_DISTANCE);
+
+	/** Typed key of {@code k_SFM}. */
+	@attribute_key (K_SFM) public static final FloatAttributeKey K_SFM_KEY = new FloatAttributeKey(K_SFM);
+
+	/** Typed key of {@code kappa_SFM}. */
+	@attribute_key (KAPPA_SFM) public static final FloatAttributeKey KAPPA_SFM_KEY = new FloatAttributeKey(KAPPA_SFM);
+
+	/** Typed key of {@code n_prime_SFM}. */
+	@attribute_key (N_PRIME_SFM) public static final FloatAttributeKey N_PRIME_SFM_KEY =
+			new FloatAttributeKey(N_PRIME_SFM);
+
+	/** Typed key of {@code n_SFM}. */
+	@attribute_key (N_SFM) public static final FloatAttributeKey N_SFM_KEY = new FloatAttributeKey(N_SFM);
+
+	/** Typed key of {@code obstacle_consideration_distance}. */
+	@attribute_key (OBSTACLE_CONSIDERATION_DISTANCE) public static final FloatAttributeKey OBSTACLE_CONSIDERATION_DISTANCE_KEY =
+			new FloatAttributeKey(OBSTACLE_CONSIDERATION_DISTANCE);
+
+	/** Typed key of {@code pedestrian_consideration_distance}. */
+	@attribute_key (PEDESTRIAN_CONSIDERATION_DISTANCE) public static final FloatAttributeKey PEDESTRIAN_CONSIDERATION_DISTANCE_KEY =
+			new FloatAttributeKey(PEDESTRIAN_CONSIDERATION_DISTANCE);
+
+	/** Typed key of {@code proba_detour}. */
+	@attribute_key (PROBA_DETOUR) public static final FloatAttributeKey PROBA_DETOUR_KEY =
+			new FloatAttributeKey(PROBA_DETOUR);
+
+	/** Typed key of {@code lambda_SFM}. */
+	@attribute_key (lAMBDA_SFM) public static final FloatAttributeKey lAMBDA_SFM_KEY =
+			new FloatAttributeKey(lAMBDA_SFM);
+
+	/** Typed key of {@code gama_SFM}. */
+	@attribute_key (GAMA_SFM) public static final FloatAttributeKey GAMA_SFM_KEY = new FloatAttributeKey(GAMA_SFM);
+
+	/** Typed key of {@code relaxion_SFM}. */
+	@attribute_key (RELAXION_SFM) public static final FloatAttributeKey RELAXION_SFM_KEY =
+			new FloatAttributeKey(RELAXION_SFM);
+
+	/** Typed key of {@code A_pedestrians_SFM}. */
+	@attribute_key (A_PEDESTRIAN_SFM) public static final FloatAttributeKey A_PEDESTRIAN_SFM_KEY =
+			new FloatAttributeKey(A_PEDESTRIAN_SFM);
+
+	/** Typed key of {@code A_obstacles_SFM}. */
+	@attribute_key (A_OBSTACLES_SFM) public static final FloatAttributeKey A_OBSTACLES_SFM_KEY =
+			new FloatAttributeKey(A_OBSTACLES_SFM);
+
+	/** Typed key of {@code B_pedestrians_SFM}. */
+	@attribute_key (B_PEDESTRIAN_SFM) public static final FloatAttributeKey B_PEDESTRIAN_SFM_KEY =
+			new FloatAttributeKey(B_PEDESTRIAN_SFM);
+
+	/** Typed key of {@code B_obstacles_SFM}. */
+	@attribute_key (B_OBSTACLES_SFM) public static final FloatAttributeKey B_OBSTACLES_SFM_KEY =
+			new FloatAttributeKey(B_OBSTACLES_SFM);
+
+	/** Typed key of {@code tolerance_waypoint}. */
+	@attribute_key (TOLERANCE_TARGET) public static final FloatAttributeKey TOLERANCE_TARGET_KEY =
+			new FloatAttributeKey(TOLERANCE_TARGET);
+
+	/** Typed key of {@code path_deviation}. */
+	@attribute_key (PATH_DEVIATION) public static final FloatAttributeKey PATH_DEVIATION_KEY =
+			new FloatAttributeKey(PATH_DEVIATION);
+
+	/** Typed key of {@code path_deviation_radius}. */
+	@attribute_key (PATH_DEVIATION_RADIUS) public static final FloatAttributeKey PATH_DEVIATION_RADIUS_KEY =
+			new FloatAttributeKey(PATH_DEVIATION_RADIUS);
+
+	/** Typed key of {@code avoid_other}. */
+	@attribute_key (AVOID_OTHER) public static final BoolAttributeKey AVOID_OTHER_KEY =
+			new BoolAttributeKey(AVOID_OTHER);
+
+	/** Typed key of {@code use_geometry_waypoint}. */
+	@attribute_key (USE_GEOMETRY_TARGET) public static final BoolAttributeKey USE_GEOMETRY_TARGET_KEY =
+			new BoolAttributeKey(USE_GEOMETRY_TARGET);
+
+	/** Typed key of {@code current_index}. */
+	@attribute_key (CURRENT_INDEX) public static final IntAttributeKey CURRENT_INDEX_KEY =
+			new IntAttributeKey(CURRENT_INDEX);
+
+	/** Typed key of {@code forces}. */
+	@attribute_key (FORCES) public static final AttributeKey<IMap> FORCES_KEY = new AttributeKey<>(FORCES);
+
+	/** Typed key of {@code obstacle_species}. */
+	@attribute_key (OBSTACLE_SPECIES) public static final AttributeKey<IList> OBSTACLE_SPECIES_KEY =
+			new AttributeKey<>(OBSTACLE_SPECIES);
+
+	/** Typed key of {@code pedestrian_species}. */
+	@attribute_key (PEDESTRIAN_SPECIES) public static final AttributeKey<IList> PEDESTRIAN_SPECIES_KEY =
+			new AttributeKey<>(PEDESTRIAN_SPECIES);
+
+	/** Typed key of {@code current_waypoint}. */
+	@attribute_key (CURRENT_TARGET) public static final AttributeKey<IShape> CURRENT_TARGET_KEY =
+			new AttributeKey<>(CURRENT_TARGET);
+
+	/** Typed key of {@code velocity}. */
+	@attribute_key (VELOCITY) public static final AttributeKey<IPoint> VELOCITY_KEY = new AttributeKey<>(VELOCITY);
+
+	/** Typed key of {@code waypoints}. */
+	@attribute_key (TARGETS) public static final AttributeKey<IList> TARGETS_KEY = new AttributeKey<>(TARGETS);
+
+	/** Typed key of {@code roads_waypoints}. */
+	@attribute_key (ROADS_TARGET) public static final AttributeKey<IMap> ROADS_TARGET_KEY =
+			new AttributeKey<>(ROADS_TARGET);
+
+	/** Typed key of {@code final_waypoint}. */
+	@attribute_key (FINAL_TARGET) public static final AttributeKey<IShape> FINAL_TARGET_KEY =
+			new AttributeKey<>(FINAL_TARGET);
+
+	/** Typed key of {@code pedestrian_model}. */
+	@attribute_key (PEDESTRIAN_MODEL) public static final AttributeKey<String> PEDESTRIAN_MODEL_KEY =
+			new AttributeKey<>(PEDESTRIAN_MODEL);
+
+	private final AttributeSlot<Double> shoulderLengthSlot = attributeSlot(SHOULDER_LENGTH_KEY);
+	private final AttributeSlot<Double> minimalDistanceSlot = attributeSlot(MINIMAL_DISTANCE_KEY);
+	private final AttributeSlot<Double> kSfmSlot = attributeSlot(K_SFM_KEY);
+	private final AttributeSlot<Double> kappaSfmSlot = attributeSlot(KAPPA_SFM_KEY);
+	private final AttributeSlot<Double> nPrimeSfmSlot = attributeSlot(N_PRIME_SFM_KEY);
+	private final AttributeSlot<Double> nSfmSlot = attributeSlot(N_SFM_KEY);
+	private final AttributeSlot<Double> obstacleConsiderationDistanceSlot = attributeSlot(OBSTACLE_CONSIDERATION_DISTANCE_KEY);
+	private final AttributeSlot<Double> pedestrianConsiderationDistanceSlot =
+			attributeSlot(PEDESTRIAN_CONSIDERATION_DISTANCE_KEY);
+	private final AttributeSlot<Double> probaDetourSlot = attributeSlot(PROBA_DETOUR_KEY);
+	private final AttributeSlot<Double> lambdaSfmSlot = attributeSlot(lAMBDA_SFM_KEY);
+	private final AttributeSlot<Double> gamaSfmSlot = attributeSlot(GAMA_SFM_KEY);
+	private final AttributeSlot<Double> relaxionSfmSlot = attributeSlot(RELAXION_SFM_KEY);
+	private final AttributeSlot<Double> aPedestrianSfmSlot = attributeSlot(A_PEDESTRIAN_SFM_KEY);
+	private final AttributeSlot<Double> aObstaclesSfmSlot = attributeSlot(A_OBSTACLES_SFM_KEY);
+	private final AttributeSlot<Double> bPedestrianSfmSlot = attributeSlot(B_PEDESTRIAN_SFM_KEY);
+	private final AttributeSlot<Double> bObstaclesSfmSlot = attributeSlot(B_OBSTACLES_SFM_KEY);
+	private final AttributeSlot<Double> toleranceTargetSlot = attributeSlot(TOLERANCE_TARGET_KEY);
+	private final AttributeSlot<Double> pathDeviationSlot = attributeSlot(PATH_DEVIATION_KEY);
+	private final AttributeSlot<Double> pathDeviationRadiusSlot = attributeSlot(PATH_DEVIATION_RADIUS_KEY);
+	private final AttributeSlot<Boolean> avoidOtherSlot = attributeSlot(AVOID_OTHER_KEY);
+	private final AttributeSlot<Boolean> useGeometryTargetSlot = attributeSlot(USE_GEOMETRY_TARGET_KEY);
+	private final AttributeSlot<Integer> currentIndexSlot = attributeSlot(CURRENT_INDEX_KEY);
+	private final AttributeSlot<IMap> forcesSlot = attributeSlot(FORCES_KEY);
+	private final AttributeSlot<IList> obstacleSpeciesSlot = attributeSlot(OBSTACLE_SPECIES_KEY);
+	private final AttributeSlot<IList> pedestrianSpeciesSlot = attributeSlot(PEDESTRIAN_SPECIES_KEY);
+	private final AttributeSlot<IShape> currentTargetSlot = attributeSlot(CURRENT_TARGET_KEY);
+	private final AttributeSlot<IPoint> velocitySlot = attributeSlot(VELOCITY_KEY);
+	private final AttributeSlot<IList> targetsSlot = attributeSlot(TARGETS_KEY);
+	private final AttributeSlot<IMap> roadsTargetSlot = attributeSlot(ROADS_TARGET_KEY);
+	private final AttributeSlot<IShape> finalTargetSlot = attributeSlot(FINAL_TARGET_KEY);
+	private final AttributeSlot<String> pedestrianModelSlot = attributeSlot(PEDESTRIAN_MODEL_KEY);
+
 	/**
 	 * Gets the shoulder length.
 	 *
@@ -352,7 +505,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (SHOULDER_LENGTH)
 	public double getShoulderLength(final IAgent agent) {
-		return (Double) agent.getAttribute(SHOULDER_LENGTH);
+		return shoulderLengthSlot.getFloat(agent);
 	}
 
 	/**
@@ -365,7 +518,7 @@ public class PedestrianSkill extends MovingSkill {
 	@SuppressWarnings ("unchecked")
 	@getter (FORCES)
 	public IMap<IShape, IPoint> getForces(final IAgent agent) {
-		return (IMap<IShape, IPoint>) agent.getAttribute(FORCES);
+		return (IMap<IShape, IPoint>) forcesSlot.get(agent);
 	}
 
 	/**
@@ -378,7 +531,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (SHOULDER_LENGTH)
 	public void setShoulderLength(final IAgent agent, final double s) {
-		agent.setAttribute(SHOULDER_LENGTH, s);
+		shoulderLengthSlot.setFloat(agent, s);
 	}
 
 	/**
@@ -390,7 +543,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (MINIMAL_DISTANCE)
 	public double getMinDist(final IAgent agent) {
-		return (Double) agent.getAttribute(MINIMAL_DISTANCE);
+		return minimalDistanceSlot.getFloat(agent);
 	}
 
 	/**
@@ -403,7 +556,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (MINIMAL_DISTANCE)
 	public void setMinDist(final IAgent agent, final double s) {
-		agent.setAttribute(MINIMAL_DISTANCE, s);
+		minimalDistanceSlot.setFloat(agent, s);
 	}
 
 	/**
@@ -415,7 +568,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (K_SFM)
 	public double getKSFM(final IAgent agent) {
-		return (Double) agent.getAttribute(K_SFM);
+		return kSfmSlot.getFloat(agent);
 	}
 
 	/**
@@ -428,7 +581,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (K_SFM)
 	public void setKSFM(final IAgent agent, final double s) {
-		agent.setAttribute(K_SFM, s);
+		kSfmSlot.setFloat(agent, s);
 	}
 
 	/**
@@ -440,7 +593,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (KAPPA_SFM)
 	public double getKappaSFM(final IAgent agent) {
-		return (Double) agent.getAttribute(KAPPA_SFM);
+		return kappaSfmSlot.getFloat(agent);
 	}
 
 	/**
@@ -453,7 +606,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (KAPPA_SFM)
 	public void setKappaSFM(final IAgent agent, final double s) {
-		agent.setAttribute(KAPPA_SFM, s);
+		kappaSfmSlot.setFloat(agent, s);
 	}
 
 	/**
@@ -466,7 +619,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (N_PRIME_SFM)
 	public void setN_PRIME_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(N_PRIME_SFM, val);
+		nPrimeSfmSlot.set(agent, val);
 	}
 
 	/**
@@ -478,7 +631,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (N_PRIME_SFM)
 	public Double getN_PRIME_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(N_PRIME_SFM);
+		return nPrimeSfmSlot.get(agent);
 	}
 
 	/**
@@ -491,7 +644,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (N_SFM)
 	public void setN_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(N_SFM, val);
+		nSfmSlot.set(agent, val);
 	}
 
 	/**
@@ -503,7 +656,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (N_SFM)
 	public Double getN_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(N_SFM);
+		return nSfmSlot.get(agent);
 	}
 
 	/**
@@ -516,7 +669,7 @@ public class PedestrianSkill extends MovingSkill {
 	@SuppressWarnings ("unchecked")
 	@getter (OBSTACLE_SPECIES)
 	public IList<ISpecies> getObstacleSpecies(final IAgent agent) {
-		return (IList<ISpecies>) agent.getAttribute(OBSTACLE_SPECIES);
+		return (IList<ISpecies>) obstacleSpeciesSlot.get(agent);
 	}
 
 	/**
@@ -529,7 +682,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (OBSTACLE_SPECIES)
 	public void setObstacleSpecies(final IAgent agent, final IList<ISpecies> os) {
-		agent.setAttribute(OBSTACLE_SPECIES, os);
+		obstacleSpeciesSlot.set(agent, os);
 	}
 
 	/**
@@ -542,7 +695,7 @@ public class PedestrianSkill extends MovingSkill {
 	@SuppressWarnings ("unchecked")
 	@getter (PEDESTRIAN_SPECIES)
 	public IList<ISpecies> getPedestrianSpecies(final IAgent agent) {
-		return (IList<ISpecies>) agent.getAttribute(PEDESTRIAN_SPECIES);
+		return (IList<ISpecies>) pedestrianSpeciesSlot.get(agent);
 	}
 
 	/**
@@ -555,7 +708,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (PEDESTRIAN_SPECIES)
 	public void setPedestrianSpecies(final IAgent agent, final IList<ISpecies> os) {
-		agent.setAttribute(PEDESTRIAN_SPECIES, os);
+		pedestrianSpeciesSlot.set(agent, os);
 	}
 
 	/**
@@ -567,7 +720,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (CURRENT_TARGET)
 	public IShape getCurrentTarget(final IAgent agent) {
-		return (IShape) agent.getAttribute(CURRENT_TARGET);
+		return currentTargetSlot.get(agent);
 	}
 
 	/**
@@ -580,7 +733,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (CURRENT_TARGET)
 	public void setCurrentTarget(final IAgent agent, final IShape point) {
-		agent.setAttribute(CURRENT_TARGET, point);
+		currentTargetSlot.set(agent, point);
 	}
 
 	/**
@@ -592,7 +745,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (OBSTACLE_CONSIDERATION_DISTANCE)
 	public Double getObstacleConsiderationDistance(final IAgent agent) {
-		return (Double) agent.getAttribute(OBSTACLE_CONSIDERATION_DISTANCE);
+		return obstacleConsiderationDistanceSlot.get(agent);
 	}
 
 	/**
@@ -605,7 +758,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (OBSTACLE_CONSIDERATION_DISTANCE)
 	public void setObstacleConsiderationDistance(final IAgent agent, final Double val) {
-		agent.setAttribute(OBSTACLE_CONSIDERATION_DISTANCE, val);
+		obstacleConsiderationDistanceSlot.set(agent, val);
 	}
 
 	/**
@@ -617,7 +770,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (PEDESTRIAN_CONSIDERATION_DISTANCE)
 	public Double getPedestrianConsiderationDistance(final IAgent agent) {
-		return (Double) agent.getAttribute(PEDESTRIAN_CONSIDERATION_DISTANCE);
+		return pedestrianConsiderationDistanceSlot.get(agent);
 	}
 
 	/**
@@ -630,7 +783,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (PEDESTRIAN_CONSIDERATION_DISTANCE)
 	public void setPedestrianConsiderationDistance(final IAgent agent, final Double val) {
-		agent.setAttribute(PEDESTRIAN_CONSIDERATION_DISTANCE, val);
+		pedestrianConsiderationDistanceSlot.set(agent, val);
 	}
 
 	/**
@@ -642,7 +795,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (PROBA_DETOUR)
 	public Double getProbaDetour(final IAgent agent) {
-		return (Double) agent.getAttribute(PROBA_DETOUR);
+		return probaDetourSlot.get(agent);
 	}
 
 	/**
@@ -655,7 +808,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (lAMBDA_SFM)
 	public void setlAMBDA_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(lAMBDA_SFM, val);
+		lambdaSfmSlot.set(agent, val);
 	}
 
 	/**
@@ -667,7 +820,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (lAMBDA_SFM)
 	public Double getlAMBDA_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(lAMBDA_SFM);
+		return lambdaSfmSlot.get(agent);
 	}
 
 	/**
@@ -680,7 +833,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (GAMA_SFM)
 	public void setGAMA_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(GAMA_SFM, val);
+		gamaSfmSlot.set(agent, val);
 	}
 
 	/**
@@ -692,7 +845,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (GAMA_SFM)
 	public Double getGAMA_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(GAMA_SFM);
+		return gamaSfmSlot.get(agent);
 	}
 
 	/**
@@ -705,7 +858,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (PROBA_DETOUR)
 	public void setProbaDetour(final IAgent agent, final Double val) {
-		agent.setAttribute(PROBA_DETOUR, val);
+		probaDetourSlot.set(agent, val);
 	}
 
 	/**
@@ -717,7 +870,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (RELAXION_SFM)
 	public Double getRELAXION_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(RELAXION_SFM);
+		return relaxionSfmSlot.get(agent);
 	}
 
 	/**
@@ -730,7 +883,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (RELAXION_SFM)
 	public void setRELAXION_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(RELAXION_SFM, val);
+		relaxionSfmSlot.set(agent, val);
 	}
 
 	/**
@@ -742,7 +895,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (A_PEDESTRIAN_SFM)
 	public Double getAPedestrian_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(A_PEDESTRIAN_SFM);
+		return aPedestrianSfmSlot.get(agent);
 	}
 
 	/**
@@ -755,7 +908,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (A_PEDESTRIAN_SFM)
 	public void setAPedestrian_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(A_PEDESTRIAN_SFM, val);
+		aPedestrianSfmSlot.set(agent, val);
 	}
 
 	/**
@@ -767,7 +920,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (A_OBSTACLES_SFM)
 	public Double getAObstSFM(final IAgent agent) {
-		return (Double) agent.getAttribute(A_OBSTACLES_SFM);
+		return aObstaclesSfmSlot.get(agent);
 	}
 
 	/**
@@ -780,7 +933,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (A_OBSTACLES_SFM)
 	public void setAObstSFM(final IAgent agent, final Double val) {
-		agent.setAttribute(A_OBSTACLES_SFM, val);
+		aObstaclesSfmSlot.set(agent, val);
 	}
 
 	/**
@@ -792,7 +945,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (B_PEDESTRIAN_SFM)
 	public Double getB_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(B_PEDESTRIAN_SFM);
+		return bPedestrianSfmSlot.get(agent);
 	}
 
 	/**
@@ -805,7 +958,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (B_PEDESTRIAN_SFM)
 	public void setB_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(B_PEDESTRIAN_SFM, val);
+		bPedestrianSfmSlot.set(agent, val);
 	}
 
 	/**
@@ -817,7 +970,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (B_OBSTACLES_SFM)
 	public Double getBObstSFM(final IAgent agent) {
-		return (Double) agent.getAttribute(B_OBSTACLES_SFM);
+		return bObstaclesSfmSlot.get(agent);
 	}
 
 	/**
@@ -830,7 +983,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (B_OBSTACLES_SFM)
 	public void setBObstSFM(final IAgent agent, final Double val) {
-		agent.setAttribute(B_OBSTACLES_SFM, val);
+		bObstaclesSfmSlot.set(agent, val);
 	}
 
 	/**
@@ -842,7 +995,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (AVOID_OTHER)
 	public Boolean getAvoidOther(final IAgent agent) {
-		return (Boolean) agent.getAttribute(AVOID_OTHER);
+		return avoidOtherSlot.get(agent);
 	}
 
 	/**
@@ -855,7 +1008,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (AVOID_OTHER)
 	public void setAvoidOther(final IAgent agent, final Boolean val) {
-		agent.setAttribute(AVOID_OTHER, val);
+		avoidOtherSlot.set(agent, val);
 	}
 
 	/**
@@ -868,7 +1021,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (VELOCITY)
 	public void setVelocity(final IAgent agent, final IPoint val) {
-		agent.setAttribute(VELOCITY, val);
+		velocitySlot.set(agent, val);
 	}
 
 	/**
@@ -880,7 +1033,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (VELOCITY)
 	public IPoint getVelocity(final IAgent agent) {
-		return (IPoint) agent.getAttribute(VELOCITY);
+		return velocitySlot.get(agent);
 	}
 
 	/**
@@ -892,7 +1045,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (TOLERANCE_TARGET)
 	public double getToleranceTarget(final IAgent agent) {
-		return (Double) agent.getAttribute(TOLERANCE_TARGET);
+		return toleranceTargetSlot.getFloat(agent);
 	}
 
 	/**
@@ -905,7 +1058,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (TOLERANCE_TARGET)
 	public void setToleranceTarget(final IAgent agent, final double s) {
-		agent.setAttribute(TOLERANCE_TARGET, s);
+		toleranceTargetSlot.setFloat(agent, s);
 	}
 
 	/**
@@ -918,7 +1071,7 @@ public class PedestrianSkill extends MovingSkill {
 	@SuppressWarnings ("unchecked")
 	@getter (TARGETS)
 	public IList<IShape> getTargets(final IAgent agent) {
-		return (IList<IShape>) agent.getAttribute(TARGETS);
+		return (IList<IShape>) targetsSlot.get(agent);
 	}
 
 	/**
@@ -930,7 +1083,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (ROADS_TARGET)
 	public IMap getRoadsTargets(final IAgent agent) {
-		return (IMap) agent.getAttribute(ROADS_TARGET);
+		return roadsTargetSlot.get(agent);
 	}
 
 	/**
@@ -943,7 +1096,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (TARGETS)
 	public void setTargets(final IAgent agent, final IList<IShape> points) {
-		agent.setAttribute(TARGETS, points);
+		targetsSlot.set(agent, points);
 	}
 
 	/**
@@ -955,7 +1108,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (FINAL_TARGET)
 	public IShape getFinalTarget(final IAgent agent) {
-		return (IShape) agent.getAttribute(FINAL_TARGET);
+		return finalTargetSlot.get(agent);
 	}
 
 	/**
@@ -968,7 +1121,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (FINAL_TARGET)
 	public void setFinalTarget(final IAgent agent, final IShape point) {
-		agent.setAttribute(FINAL_TARGET, point);
+		finalTargetSlot.set(agent, point);
 	}
 
 	/**
@@ -980,7 +1133,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (CURRENT_INDEX)
 	public Integer getCurrentIndex(final IAgent agent) {
-		return (Integer) agent.getAttribute(CURRENT_INDEX);
+		return currentIndexSlot.get(agent);
 	}
 
 	/**
@@ -993,7 +1146,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (CURRENT_INDEX)
 	public void setCurrentIndex(final IAgent agent, final Integer index) {
-		agent.setAttribute(CURRENT_INDEX, index);
+		currentIndexSlot.set(agent, index);
 	}
 
 	/**
@@ -1005,7 +1158,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (USE_GEOMETRY_TARGET)
 	public Boolean getUseGeometryTarget(final IAgent agent) {
-		return (Boolean) agent.getAttribute(USE_GEOMETRY_TARGET);
+		return useGeometryTargetSlot.get(agent);
 	}
 
 	/**
@@ -1018,7 +1171,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (USE_GEOMETRY_TARGET)
 	public void setUseGeometryTarget(final IAgent agent, final Boolean val) {
-		agent.setAttribute(USE_GEOMETRY_TARGET, val);
+		useGeometryTargetSlot.set(agent, val);
 	}
 
 	/**
@@ -1030,7 +1183,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (PEDESTRIAN_MODEL)
 	public String getPedestrianModel(final IAgent agent) {
-		return (String) agent.getAttribute(PEDESTRIAN_MODEL);
+		return pedestrianModelSlot.get(agent);
 	}
 
 	/**
@@ -1046,7 +1199,7 @@ public class PedestrianSkill extends MovingSkill {
 		if (!"advanced".equals(val) && !"simple".equals(val)) throw GamaRuntimeException.error(
 				"" + val + " is not a possible value for pedestrian model; possible values: ['simple', 'advanced']",
 				agent.getScope());
-		agent.setAttribute(PEDESTRIAN_MODEL, val);
+		pedestrianModelSlot.set(agent, val);
 	}
 
 	// ----------------------------------- //
@@ -1060,7 +1213,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (PATH_DEVIATION)
 	public Double getPathDeviation(final IAgent agent) {
-		return (Double) agent.getAttribute(PATH_DEVIATION);
+		return pathDeviationSlot.get(agent);
 	}
 
 	/**
@@ -1073,7 +1226,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (PATH_DEVIATION)
 	public void setPathDeviation(final IAgent agent, final Double val) {
-		agent.setAttribute(PATH_DEVIATION, Math.max(0.0, Math.min(1.0, val)));
+		pathDeviationSlot.setFloat(agent, Math.max(0.0, Math.min(1.0, val)));
 	}
 
 	/**
@@ -1085,7 +1238,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@getter (PATH_DEVIATION_RADIUS)
 	public Double getPathDeviationRadius(final IAgent agent) {
-		return (Double) agent.getAttribute(PATH_DEVIATION_RADIUS);
+		return pathDeviationRadiusSlot.get(agent);
 	}
 
 	/**
@@ -1098,7 +1251,7 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@setter (PATH_DEVIATION_RADIUS)
 	public void setPathDeviationRadius(final IAgent agent, final Double val) {
-		agent.setAttribute(PATH_DEVIATION_RADIUS, Math.max(0.0, val));
+		pathDeviationRadiusSlot.setFloat(agent, Math.max(0.0, val));
 	}
 
 	/**
@@ -1325,7 +1478,7 @@ public class PedestrianSkill extends MovingSkill {
 		IPoint fdest = desiredVelo.minus(current_velocity).dividedBy(getRELAXION_SFM(agent));
 
 		forcesMap.put(agent, fdest);
-		agent.setAttribute(FORCES, forcesMap);
+		forcesSlot.set(agent, forcesMap);
 		IPoint forces = fdest.add(fsoc);
 		return current_velocity.add(forces).normalize();
 	}
@@ -1455,7 +1608,7 @@ public class PedestrianSkill extends MovingSkill {
 		}
 
 		forcesMap.put(agent, fdest);
-		agent.setAttribute(FORCES, forcesMap);
+		forcesSlot.set(agent, forcesMap);
 		IPoint forces = fdest.add(forcesPedestrian).add(forcesWall);
 		return current_velocity.add(forces).normalize();
 	}
@@ -1655,14 +1808,14 @@ public class PedestrianSkill extends MovingSkill {
 			}
 		}
 
-		agent.setAttribute(ROADS_TARGET, roadTarget);
+		roadsTargetSlot.set(agent, roadTarget);
 		setCurrentIndex(agent, 0);
 		setTargets(agent, targets);
 
 		setFinalTarget(agent, target);
 		setCurrentTarget(agent, targ);
 
-		agent.setAttribute(CURRENT_PATH, thePath);
+		currentPathSlot.set(agent, thePath);
 		return thePath;
 	}
 

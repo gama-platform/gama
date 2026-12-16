@@ -22,7 +22,7 @@ import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.serialization.BinarySerialisation;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.message.IMessage;
-import gama.extension.network.skills.INetworkSkill;
+import gama.extension.network.skills.NetworkSkill;
 
 /**
  * The Class Connector.
@@ -228,7 +228,7 @@ public abstract class Connector implements IConnector {
 	public void send(final IAgent sender, final String receiver, final IMessage content) {
 		if (!this.forceNetworkUse && this.boxFollower.containsKey(receiver)) {
 			final ConnectorMessage msg =
-					new LocalMessage((String) sender.getAttribute(INetworkSkill.NET_AGENT_NAME), receiver, content);
+					new LocalMessage(sender.getAttribute(NetworkSkill.NET_AGENT_NAME_KEY), receiver, content);
 			pushMessage(receiver, msg);
 			// Fix for #3335
 			return;
@@ -237,10 +237,10 @@ public abstract class Connector implements IConnector {
 		if (!this.localMemberNames.containsKey(receiver)) {
 			if (!isRaw()) {
 				if (content.getSender() instanceof IAgent) {
-					content.setSender(sender.getAttribute(INetworkSkill.NET_AGENT_NAME));
+					content.setSender(sender.getAttribute(NetworkSkill.NET_AGENT_NAME_KEY));
 				}
 				final NetworkMessage msg =
-						MessageFactory.buildNetworkMessage((String) sender.getAttribute(INetworkSkill.NET_AGENT_NAME),
+						MessageFactory.buildNetworkMessage(sender.getAttribute(NetworkSkill.NET_AGENT_NAME_KEY),
 								receiver, BinarySerialisation.saveToString(sender.getScope(), content));
 				this.sendMessage(sender, receiver, MessageFactory.packMessage(msg));
 			} else {
@@ -287,7 +287,7 @@ public abstract class Connector implements IConnector {
 
 	@Override
 	public void connect(final IAgent agent) throws GamaNetworkException {
-		final String netAgent = (String) agent.getAttribute(INetworkSkill.NET_AGENT_NAME);
+		final String netAgent = agent.getAttribute(NetworkSkill.NET_AGENT_NAME_KEY);
 		if (!this.forceNetworkUse && !this.localMemberNames.containsKey(netAgent)) {
 			this.localMemberNames.put(netAgent, agent);
 		}

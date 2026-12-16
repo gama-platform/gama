@@ -19,6 +19,7 @@ import org.locationtech.jts.geom.Geometry;
 
 import gama.annotations.action;
 import gama.annotations.arg;
+import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
@@ -34,6 +35,10 @@ import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.AttributeKey;
+import gama.api.kernel.object.AttributeSlot;
+import gama.api.kernel.object.FloatAttributeKey;
+import gama.api.kernel.object.IntAttributeKey;
 import gama.api.kernel.skill.Skill;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.IPoint;
@@ -128,6 +133,44 @@ public class RoadSkill extends Skill {
 	/** The Constant VEHICLE_ORDERING. */
 	public static final String VEHICLE_ORDERING = "vehicle_ordering";
 
+	/** Typed key of {@code source_node}. */
+	@attribute_key (SOURCE_NODE) public static final AttributeKey<IAgent> SOURCE_NODE_KEY =
+			new AttributeKey<>(SOURCE_NODE);
+
+	/** Typed key of {@code target_node}. */
+	@attribute_key (TARGET_NODE) public static final AttributeKey<IAgent> TARGET_NODE_KEY =
+			new AttributeKey<>(TARGET_NODE);
+
+	/** Typed key of {@code linked_road}. */
+	@attribute_key (LINKED_ROAD) public static final AttributeKey<IAgent> LINKED_ROAD_KEY =
+			new AttributeKey<>(LINKED_ROAD);
+
+	/** Typed key of {@code num_lanes}. */
+	@attribute_key (NUM_LANES) public static final IntAttributeKey NUM_LANES_KEY = new IntAttributeKey(NUM_LANES);
+
+	/** Typed key of {@code maxspeed}. */
+	@attribute_key (MAXSPEED) public static final FloatAttributeKey MAXSPEED_KEY = new FloatAttributeKey(MAXSPEED);
+
+	/** Typed key of {@code segment_lengths}. */
+	@attribute_key (SEGMENT_LENGTHS) public static final AttributeKey<List> SEGMENT_LENGTHS_KEY =
+			new AttributeKey<>(SEGMENT_LENGTHS);
+
+	/** Typed key of {@code vehicle_ordering}. */
+	@attribute_key (VEHICLE_ORDERING) public static final AttributeKey<List> VEHICLE_ORDERING_KEY =
+			new AttributeKey<>(VEHICLE_ORDERING);
+
+	private final AttributeSlot<IAgent> sourceNodeSlot = attributeSlot(SOURCE_NODE_KEY);
+	private final AttributeSlot<IAgent> targetNodeSlot = attributeSlot(TARGET_NODE_KEY);
+	private final AttributeSlot<IAgent> linkedRoadSlot = attributeSlot(LINKED_ROAD_KEY);
+	private final AttributeSlot<Integer> numLanesSlot = attributeSlot(NUM_LANES_KEY);
+	private final AttributeSlot<Double> maxspeedSlot = attributeSlot(MAXSPEED_KEY);
+	private final AttributeSlot<List> segmentLengthsSlot = attributeSlot(SEGMENT_LENGTHS_KEY);
+	private final AttributeSlot<List> vehicleOrderingSlot = attributeSlot(VEHICLE_ORDERING_KEY);
+	private static final AttributeSlot<List> SEGMENT_LENGTHS_UNBOUND_SLOT =
+			AttributeSlot.bind(null, SEGMENT_LENGTHS_KEY);
+	private static final AttributeSlot<List> VEHICLE_ORDERING_UNBOUND_SLOT =
+			AttributeSlot.bind(null, VEHICLE_ORDERING_KEY);
+
 	
 	/**
 	 * Gets the agents.
@@ -136,10 +179,19 @@ public class RoadSkill extends Skill {
 	 *            the agent
 	 * @return the agents
 	 */
-	@getter (ALL_AGENTS)
 	public static IList<IAgent> getAgents(final IAgent agent) {
+		return collectAgents(getVehicleOrdering(agent));
+	}
+
+	/** Computes the road's agents from its bound vehicle-ordering slot. */
+	@getter (ALL_AGENTS)
+	public IList<IAgent> getAgentsForSpecies(final IAgent agent) {
+		return collectAgents(getVehicleOrderingForSpecies(agent));
+	}
+
+	private static IList<IAgent> collectAgents(final List<OrderedBidiMap<IAgent, Double>> ordering) {
 		IList<IAgent> res = GamaListFactory.create(Types.AGENT);
-		for (OrderedBidiMap<IAgent, Double> map : getVehicleOrdering(agent)) { res.addAll(map.keySet()); }
+		for (OrderedBidiMap<IAgent, Double> map : ordering) { res.addAll(map.keySet()); }
 		return Containers.remove_duplicates(GAMA.getRuntimeScope(), res);
 	}
 
@@ -163,9 +215,14 @@ public class RoadSkill extends Skill {
 	 *            the agent
 	 * @return the source node
 	 */
-	@getter (SOURCE_NODE)
 	public static IAgent getSourceNode(final IAgent agent) {
-		return (IAgent) agent.getAttribute(SOURCE_NODE);
+		return agent.getAttribute(SOURCE_NODE_KEY);
+	}
+
+	/** Uses the slot bound to this species. */
+	@getter (SOURCE_NODE)
+	public IAgent getSourceNodeForSpecies(final IAgent agent) {
+		return sourceNodeSlot.get(agent);
 	}
 
 	/**
@@ -176,9 +233,14 @@ public class RoadSkill extends Skill {
 	 * @param nd
 	 *            the nd
 	 */
-	@setter (SOURCE_NODE)
 	public static void setSourceNode(final IAgent agent, final IAgent nd) {
-		agent.setAttribute(SOURCE_NODE, nd);
+		agent.setAttribute(SOURCE_NODE_KEY, nd);
+	}
+
+	/** Uses the slot bound to this species. */
+	@setter (SOURCE_NODE)
+	public void setSourceNodeForSpecies(final IAgent agent, final IAgent nd) {
+		sourceNodeSlot.set(agent, nd);
 	}
 
 	/**
@@ -188,9 +250,14 @@ public class RoadSkill extends Skill {
 	 *            the agent
 	 * @return the target node
 	 */
-	@getter (TARGET_NODE)
 	public static IAgent getTargetNode(final IAgent agent) {
-		return (IAgent) agent.getAttribute(TARGET_NODE);
+		return agent.getAttribute(TARGET_NODE_KEY);
+	}
+
+	/** Uses the slot bound to this species. */
+	@getter (TARGET_NODE)
+	public IAgent getTargetNodeForSpecies(final IAgent agent) {
+		return targetNodeSlot.get(agent);
 	}
 
 	/**
@@ -201,9 +268,14 @@ public class RoadSkill extends Skill {
 	 * @param nd
 	 *            the nd
 	 */
-	@setter (TARGET_NODE)
 	public static void setTargetNode(final IAgent agent, final IAgent nd) {
-		agent.setAttribute(TARGET_NODE, nd);
+		agent.setAttribute(TARGET_NODE_KEY, nd);
+	}
+
+	/** Uses the slot bound to this species. */
+	@setter (TARGET_NODE)
+	public void setTargetNodeForSpecies(final IAgent agent, final IAgent nd) {
+		targetNodeSlot.set(agent, nd);
 	}
 
 	/**
@@ -213,9 +285,14 @@ public class RoadSkill extends Skill {
 	 *            the agent
 	 * @return the num lanes
 	 */
-	@getter (NUM_LANES)
 	public static int getNumLanes(final IAgent agent) {
-		return (int) agent.getAttribute(NUM_LANES);
+		return agent.getInt(NUM_LANES_KEY);
+	}
+
+	/** Uses the slot bound to this species. */
+	@getter (NUM_LANES)
+	public int getNumLanesForSpecies(final IAgent agent) {
+		return numLanesSlot.getInt(agent);
 	}
 
 	/**
@@ -226,14 +303,24 @@ public class RoadSkill extends Skill {
 	 * @param numLanes
 	 *            the num lanes
 	 */
-	@setter (NUM_LANES)
 	public static void setNumLanes(final IAgent agent, final int numLanes) {
 		// TODO: this check should be put somewhere else
 		// if (numLanes == 0) {
 		// throw GamaRuntimeException.error(agent.getName() + " has zero lanes",
 		// GAMA.getRuntimeScope());
 		// }
-		agent.setAttribute(NUM_LANES, numLanes);
+		agent.setInt(NUM_LANES_KEY, numLanes);
+	}
+
+	/** Uses the slot bound to this species. */
+	@setter (NUM_LANES)
+	public void setNumLanesForSpecies(final IAgent agent, final int numLanes) {
+		// TODO: this check should be put somewhere else
+		// if (numLanes == 0) {
+		// throw GamaRuntimeException.error(agent.getName() + " has zero lanes",
+		// GAMA.getRuntimeScope());
+		// }
+		numLanesSlot.setInt(agent, numLanes);
 	}
 
 	/**
@@ -256,9 +343,14 @@ public class RoadSkill extends Skill {
 	 *            the agent
 	 * @return the max speed
 	 */
-	@getter (MAXSPEED)
 	public static Double getMaxSpeed(final IAgent agent) {
-		return (Double) agent.getAttribute(MAXSPEED);
+		return agent.getAttribute(MAXSPEED_KEY);
+	}
+
+	/** Uses the slot bound to this species. */
+	@getter (MAXSPEED)
+	public Double getMaxSpeedForSpecies(final IAgent agent) {
+		return maxspeedSlot.get(agent);
 	}
 
 	/**
@@ -269,9 +361,14 @@ public class RoadSkill extends Skill {
 	 * @param sp
 	 *            the sp
 	 */
-	@setter (MAXSPEED)
 	public static void setMaxSpeed(final IAgent agent, final Double sp) {
-		agent.setAttribute(MAXSPEED, sp);
+		agent.setAttribute(MAXSPEED_KEY, sp);
+	}
+
+	/** Uses the slot bound to this species. */
+	@setter (MAXSPEED)
+	public void setMaxSpeedForSpecies(final IAgent agent, final Double sp) {
+		maxspeedSlot.set(agent, sp);
 	}
 
 	/**
@@ -281,9 +378,14 @@ public class RoadSkill extends Skill {
 	 *            the agent
 	 * @return the linked road
 	 */
-	@getter (LINKED_ROAD)
 	public static IAgent getLinkedRoad(final IAgent agent) {
-		return (IAgent) agent.getAttribute(LINKED_ROAD);
+		return agent.getAttribute(LINKED_ROAD_KEY);
+	}
+
+	/** Uses the slot bound to this species. */
+	@getter (LINKED_ROAD)
+	public IAgent getLinkedRoadForSpecies(final IAgent agent) {
+		return linkedRoadSlot.get(agent);
 	}
 
 	/**
@@ -294,9 +396,14 @@ public class RoadSkill extends Skill {
 	 * @param rd
 	 *            the rd
 	 */
-	@setter (LINKED_ROAD)
 	public static void setLinkedRoad(final IAgent agent, final IAgent rd) {
-		agent.setAttribute(LINKED_ROAD, rd);
+		agent.setAttribute(LINKED_ROAD_KEY, rd);
+	}
+
+	/** Uses the slot bound to this species. */
+	@setter (LINKED_ROAD)
+	public void setLinkedRoadForSpecies(final IAgent agent, final IAgent rd) {
+		linkedRoadSlot.set(agent, rd);
 	}
 
 	/**
@@ -331,10 +438,19 @@ public class RoadSkill extends Skill {
 	 *            the road
 	 * @return the segment lengths
 	 */
+	public static List<Double> getSegmentLengths(final IAgent road) {
+		return getSegmentLengths(road, SEGMENT_LENGTHS_UNBOUND_SLOT);
+	}
+
+	/** Uses the slot bound to this species. */
 	@getter (
 			value = SEGMENT_LENGTHS)
-	public static List<Double> getSegmentLengths(final IAgent road) {
-		List<Double> res = (List<Double>) road.getAttribute(SEGMENT_LENGTHS);
+	public List<Double> getSegmentLengthsForSpecies(final IAgent road) {
+		return getSegmentLengths(road, segmentLengthsSlot);
+	}
+
+	private static List<Double> getSegmentLengths(final IAgent road, final AttributeSlot<List> slot) {
+		List<Double> res = (List<Double>) slot.get(road);
 		if (res.isEmpty()) {
 			Geometry geom = road.getInnerGeometry();
 			if (road.getInnerGeometry() == null) throw GamaRuntimeException
@@ -364,10 +480,20 @@ public class RoadSkill extends Skill {
 	 *            the road
 	 * @return the vehicle ordering
 	 */
-	@getter (VEHICLE_ORDERING)
 	public static List<OrderedBidiMap<IAgent, Double>> getVehicleOrdering(final IAgent road) {
+		return getVehicleOrdering(road, VEHICLE_ORDERING_UNBOUND_SLOT);
+	}
+
+	/** Uses the slot bound to this species. */
+	@getter (VEHICLE_ORDERING)
+	public List<OrderedBidiMap<IAgent, Double>> getVehicleOrderingForSpecies(final IAgent road) {
+		return getVehicleOrdering(road, vehicleOrderingSlot);
+	}
+
+	private static List<OrderedBidiMap<IAgent, Double>> getVehicleOrdering(final IAgent road,
+			final AttributeSlot<List> slot) {
 		List<OrderedBidiMap<IAgent, Double>> res =
-				(List<OrderedBidiMap<IAgent, Double>>) road.getAttribute(VEHICLE_ORDERING);
+				(List<OrderedBidiMap<IAgent, Double>>) slot.get(road);
 		if (res.isEmpty()) {
 			for (int i = 0; i < getNumLanes(road); i += 1) {
 				res.add(new CustomDualTreeBidiMap<IAgent, Double>((a, b) -> {
@@ -388,9 +514,14 @@ public class RoadSkill extends Skill {
 	 * @param list
 	 *            the list
 	 */
-	@setter (VEHICLE_ORDERING)
 	public static void setVehicleOrdering(final IAgent road, final List<OrderedBidiMap<IAgent, Double>> list) {
-		road.setAttribute(VEHICLE_ORDERING, list);
+		road.setAttribute(VEHICLE_ORDERING_KEY, list);
+	}
+
+	/** Uses the slot bound to this species. */
+	@setter (VEHICLE_ORDERING)
+	public void setVehicleOrderingForSpecies(final IAgent road, final List<OrderedBidiMap<IAgent, Double>> list) {
+		vehicleOrderingSlot.set(road, list);
 	}
 
 	/**
