@@ -71,7 +71,7 @@ public class CreateFromGeometriesDelegate implements ICreateDelegate {
 
 			final Map map = g.getAttributes(true);
 			// The shape is added to the initial values
-			g.setAttribute(IKeyword.SHAPE, g);
+			map.put(IKeyword.SHAPE, g);
 			// GIS attributes are pushed to the scope in order to be read by read/get statements
 			statement.fillWithUserInit(scope, map);
 			inits.add(map);

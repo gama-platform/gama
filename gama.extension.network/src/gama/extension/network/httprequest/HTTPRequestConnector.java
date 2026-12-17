@@ -160,10 +160,10 @@ public class HTTPRequestConnector extends Connector {
 			IMap<String, Object> responseMap = Utils.formatResponse(response);
 
 			@SuppressWarnings ("unchecked") GamaMailbox<IMessage> mailbox =
-					(GamaMailbox<IMessage>) sender.getAttribute(MessagingSkill.MAILBOX_ATTRIBUTE);
+					(GamaMailbox<IMessage>) sender.getAttribute(sender.getScope(), MessagingSkill.MAILBOX_ATTRIBUTE);
 			if (mailbox == null) {
 				mailbox = new GamaMailbox<>();
-				sender.setAttribute(MessagingSkill.MAILBOX_ATTRIBUTE, mailbox);
+				sender.setAttribute(sender.getScope(), MessagingSkill.MAILBOX_ATTRIBUTE, mailbox);
 			}
 
 			IMessage msg = GamaMessageFactory.create(sender.getScope(), "HTTP", sender.getName(), responseMap);

@@ -100,7 +100,7 @@ public class BdiUtils {
 	 */
 	public static List<LawStatement> getLaws(final IScope scope) {
 		final IAgent agent = scope.getAgent();
-		return scope.hasArg(SimpleBdiArchitecture.LAW_BASE) ? scope.getListArg(SimpleBdiArchitecture.LAW_BASE) : (List<LawStatement>) agent.getAttribute(SimpleBdiArchitecture.LAW_BASE_KEY);
+		return scope.hasArg(SimpleBdiArchitecture.LAW_BASE) ? scope.getListArg(SimpleBdiArchitecture.LAW_BASE) : (List<LawStatement>) agent.getAttribute(scope, SimpleBdiArchitecture.LAW_BASE);
 	}
 
 	/**
@@ -111,7 +111,7 @@ public class BdiUtils {
 	 */
 	public static List<Norm> getNorms(final IScope scope) {
 		final IAgent agent = scope.getAgent();
-		return scope.hasArg(SimpleBdiArchitecture.NORM_BASE) ? scope.getListArg(SimpleBdiArchitecture.NORM_BASE) : (List<Norm>) agent.getAttribute(SimpleBdiArchitecture.NORM_BASE_KEY);
+		return scope.hasArg(SimpleBdiArchitecture.NORM_BASE) ? scope.getListArg(SimpleBdiArchitecture.NORM_BASE) : (List<Norm>) agent.getAttribute(scope, SimpleBdiArchitecture.NORM_BASE);
 	}
 
 	/**
@@ -123,7 +123,7 @@ public class BdiUtils {
 	public static List<Sanction> getSanctions(final IScope scope) {
 		final IAgent agent = scope.getAgent();
 		return scope.hasArg(SimpleBdiArchitecture.SANCTION_BASE) ? scope.getListArg(SimpleBdiArchitecture.SANCTION_BASE)
-				: (List<Sanction>) agent.getAttribute(SimpleBdiArchitecture.SANCTION_BASE_KEY);
+				: (List<Sanction>) agent.getAttribute(scope, SimpleBdiArchitecture.SANCTION_BASE);
 	}
 
 	/**
@@ -135,7 +135,7 @@ public class BdiUtils {
 	 */
 	public static IList<MentalState> getBase(final IScope scope, final String basename) {
 		final IAgent agent = scope.getAgent();
-		return scope.hasArg(basename) ? scope.getListArg(basename) : (IList<MentalState>) agent.getAttribute(basename);
+		return scope.hasArg(basename) ? scope.getListArg(basename) : (IList<MentalState>) agent.getAttribute(scope, basename);
 	}
 
 	static IList<MentalState> getBase(final IScope scope, final MentalStateKind kind) {
@@ -176,7 +176,7 @@ public class BdiUtils {
 	 */
 	public static IList<Emotion> getEmotionBase(final IScope scope, final String basename) {
 		final IAgent agent = scope.getAgent();
-		return scope.hasArg(basename) ? scope.getListArg(basename) : (IList<Emotion>) agent.getAttribute(basename);
+		return scope.hasArg(basename) ? scope.getListArg(basename) : (IList<Emotion>) agent.getAttribute(scope, basename);
 	}
 
 	/**
@@ -188,7 +188,7 @@ public class BdiUtils {
 	 */
 	public static IList<SocialLink> getSocialBase(final IScope scope, final String basename) {
 		final IAgent agent = scope.getAgent();
-		return scope.hasArg(basename) ? scope.getListArg(basename) : (IList<SocialLink>) agent.getAttribute(basename);
+		return scope.hasArg(basename) ? scope.getListArg(basename) : (IList<SocialLink>) agent.getAttribute(scope, basename);
 	}
 
 	/**
@@ -345,7 +345,7 @@ public class BdiUtils {
 	public static Boolean addBelief(final IScope scope, final MentalState predicateDirect) {
 		final Boolean use_emotion_architecture =
 				scope.hasArg(SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE) ? scope.getBoolArg(SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE)
-						: scope.getAgent().getAttribute(SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE_KEY);
+						: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE);
 		MentalState predTemp = null;
 		if (predicateDirect == null) {
 			return false;
@@ -370,8 +370,8 @@ public class BdiUtils {
 		if (getBase(scope, MentalStateKind.INTENTION).contains(predicateDirect)) {
 			removeFromBase(scope, predicateDirect, SimpleBdiArchitecture.DESIRE_BASE);
 			removeFromBase(scope, predicateDirect, SimpleBdiArchitecture.INTENTION_BASE);
-			scope.getAgent().setAttribute(SimpleBdiArchitecture.CURRENT_PLAN_KEY, null);
-			scope.getAgent().setAttribute(SimpleBdiArchitecture.CURRENT_NORM_KEY, null);
+			scope.getAgent().setAttribute(scope, SimpleBdiArchitecture.CURRENT_PLAN, null);
+			scope.getAgent().setAttribute(scope, SimpleBdiArchitecture.CURRENT_NORM, null);
 		}
 		if (getBase(scope, MentalStateKind.UNCERTAINTY).contains(predicateDirect)) {
 			removeFromBase(scope, predicateDirect, SimpleBdiArchitecture.UNCERTAINTY_BASE);
@@ -491,7 +491,7 @@ public class BdiUtils {
 	 */
 	public static Boolean clearIntention(final IScope scope) {
 		getBase(scope, MentalStateKind.INTENTION).clear();
-		scope.getAgent().setAttribute(SimpleBdiArchitecture.CURRENT_PLAN_KEY, null);
+		scope.getAgent().setAttribute(scope, SimpleBdiArchitecture.CURRENT_PLAN, null);
 		return true;
 	}
 	
@@ -575,7 +575,7 @@ public class BdiUtils {
 	public static Boolean addUncertainty(final IScope scope, final MentalState predicate) {
 		final Boolean use_emotion_architecture =
 				scope.hasArg(SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE) ? scope.getBoolArg(SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE)
-						: scope.getAgent().getAttribute(SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE_KEY);
+						: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE);
 		MentalState predTemp = null;
 		for (final MentalState predTest : getBase(scope, MentalStateKind.BELIEF)) {
 			if (predTest.getPredicate() != null && predicate.getPredicate() != null
@@ -813,7 +813,7 @@ public class BdiUtils {
 	 * @param social the social
 	 */
 	private static void updateAppreciation(final IScope scope, final SocialLink social) {
-		final Boolean use_personality = scope.getBoolArgIfExists(SimpleBdiArchitecture.USE_PERSONALITY, scope.getAgent().getAttribute(SimpleBdiArchitecture.USE_PERSONALITY_KEY));
+		final Boolean use_personality = scope.getBoolArgIfExists(SimpleBdiArchitecture.USE_PERSONALITY, scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY));
 		final IAgent agentCause = social.getAgent();
 		Double tempPositif = 0.0;
 		Double moyPositif = 0.0;
@@ -821,7 +821,7 @@ public class BdiUtils {
 		Double moyNegatif = 0.0;
 		Double coefModification = 0.1;
 		if (use_personality) {
-			final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+			final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 			coefModification = 1 - neurotisme;
 		}
 		Double appreciationModif = social.getLiking();
@@ -855,7 +855,7 @@ public class BdiUtils {
 	 * @param social the social
 	 */
 	private static void updateDominance(final IScope scope, final SocialLink social) {
-		final Boolean use_personality = scope.getBoolArgIfExists(SimpleBdiArchitecture.USE_PERSONALITY, scope.getAgent().getAttribute(SimpleBdiArchitecture.USE_PERSONALITY_KEY));
+		final Boolean use_personality = scope.getBoolArgIfExists(SimpleBdiArchitecture.USE_PERSONALITY, scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY));
 		final IAgent agentCause = social.getAgent();
 		IScope scopeAgentCause = null;
 		if (agentCause != null) {
@@ -869,7 +869,7 @@ public class BdiUtils {
 		double avgNegative = 0.0;
 		double coefModification = 0.1;
 		if (use_personality) {
-			final double neurotisme = scope.getAgent().getFloat(SimpleBdiArchitecture.NEUROTISM_KEY);
+			final double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 			coefModification = 1 - neurotisme;
 		}
 		double dominanceModif = social.getDominance();
@@ -911,7 +911,7 @@ public class BdiUtils {
 	 */
 	private static void updateSolidarity(final IScope scope, final SocialLink social) {
 		final Boolean use_personality = scope.hasArg(SimpleBdiArchitecture.USE_PERSONALITY) ? scope.getBoolArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				: scope.getAgent().getAttribute(SimpleBdiArchitecture.USE_PERSONALITY_KEY);
+				: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		final IAgent agentCause = social.getAgent();
 		double tempPositif = 0.0;
 		double moySolid = 0.0;
@@ -921,12 +921,12 @@ public class BdiUtils {
 		double moyEmoNeg = 0.0;
 		double coefModification = 0.1;
 		if (use_personality) {
-			final double openness = scope.getAgent().getFloat(SimpleBdiArchitecture.OPENNESS_KEY);
+			final double openness = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.OPENNESS);
 			coefModification = 1 - openness;
 		}
 		double coefModifEmo = 0.1;
 		if (use_personality) {
-			final double neurotisme = scope.getAgent().getFloat(SimpleBdiArchitecture.NEUROTISM_KEY);
+			final double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 			coefModifEmo = 1 - neurotisme;
 		}
 		double solidarityModif = social.getSolidarity();
@@ -1055,7 +1055,7 @@ public class BdiUtils {
 	// va démarrer le calcul de gratification , remorse, anger et gratitude
 	private static void createJoyFromPredicate(final IScope scope, final MentalState predTest) {
 		final Boolean use_personality = scope.hasArg(SimpleBdiArchitecture.USE_PERSONALITY) ? scope.getBoolArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				: scope.getAgent().getAttribute(SimpleBdiArchitecture.USE_PERSONALITY_KEY);
+				: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		if (predTest.getPredicate() != null) {
 			if (getBase(scope, MentalStateKind.DESIRE).contains(predTest)) {
 				final Emotion joy = new Emotion("joy", predTest.getPredicate());
@@ -1067,7 +1067,7 @@ public class BdiUtils {
 				Double intensity = 1.0;
 				Double decay = 0.0;
 				if (use_personality) {
-					final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+					final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 					MentalState desire = null;
 					for (final MentalState mental : getBase(scope, MentalStateKind.DESIRE)) {
 						if (mental.getPredicate() != null && predTest.getPredicate().equals(mental.getPredicate())) {
@@ -1098,7 +1098,7 @@ public class BdiUtils {
 							Double intensity = 1.0;
 							Double decay = 0.0;
 							if (use_personality) {
-								final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+								final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 								final MentalState desire = pred;
 								// Faire ce calcul seulement si le désire à une force (vérifier le no value)
 								if (desire.getStrength() >= 0.0 && predTest.getStrength() >= 0.0) {
@@ -1126,7 +1126,7 @@ public class BdiUtils {
 	 */
 	private static void createHopeFromMentalState(final IScope scope, final MentalState predTest) {
 		final Boolean use_personality = scope.hasArg(SimpleBdiArchitecture.USE_PERSONALITY) ? scope.getBoolArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				: scope.getAgent().getAttribute(SimpleBdiArchitecture.USE_PERSONALITY_KEY);
+				: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		if (predTest.getPredicate() != null) {
 			if (getBase(scope, MentalStateKind.DESIRE).contains(predTest)) {
 				final Emotion hope = new Emotion("hope", predTest.getPredicate());
@@ -1138,7 +1138,7 @@ public class BdiUtils {
 				Double intensity = 1.0;
 				Double decay = 0.0;
 				if (use_personality) {
-					final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+					final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 					MentalState desire = null;
 					for (final MentalState mental : getBase(scope, MentalStateKind.DESIRE)) {
 						if (mental.getPredicate() != null && predTest.getPredicate().equals(mental.getPredicate())) {
@@ -1167,7 +1167,7 @@ public class BdiUtils {
 							Double intensity = 1.0;
 							Double decay = 0.0;
 							if (use_personality) {
-								final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+								final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 								final MentalState desire = pred;
 								// Faire ce calcul seulement si le désire à une force (vérifier le no value)
 								if (desire.getStrength() >= 0.0 && predTest.getStrength() >= 0.0) {
@@ -1196,7 +1196,7 @@ public class BdiUtils {
 	//
 	private static void createSatisfactionFromMentalState(final IScope scope, final MentalState predicateDirect) {
 		final Boolean use_personality = scope.hasArg(SimpleBdiArchitecture.USE_PERSONALITY) ? scope.getBoolArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				: scope.getAgent().getAttribute(SimpleBdiArchitecture.USE_PERSONALITY_KEY);
+				: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		if (predicateDirect.getPredicate() != null) {
 			final IList<Emotion> emoTemps = getEmotionBase(scope, SimpleBdiArchitecture.EMOTION_BASE).copy(scope);
 			for (final Emotion emo : emoTemps) {
@@ -1228,7 +1228,7 @@ public class BdiUtils {
 						}
 						Double decay = 0.0;
 						if (use_personality) {
-							final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+							final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 							decay = emotionDecay(scope, neurotisme, satisfaction.getIntensity());
 						}
 						satisfaction.setDecay(decay);
@@ -1264,7 +1264,7 @@ public class BdiUtils {
 						}
 						Double decay = 0.0;
 						if (use_personality) {
-							final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+							final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 							decay = emotionDecay(scope, neurotisme, disappointment.getIntensity());
 
 						}
@@ -1303,7 +1303,7 @@ public class BdiUtils {
 						}
 						Double decay = 0.0;
 						if (use_personality) {
-							final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+							final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 							//TODO: decay will be negative, is it normal ?
 							decay = emotionDecay(scope, neurotisme, fearConfirmed.getIntensity());
 
@@ -1341,7 +1341,7 @@ public class BdiUtils {
 						}
 						Double decay = 0.0;
 						if (use_personality) {
-							final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+							final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 							//TODO: decay will be negative, is it normal ?
 							decay = emotionDecay(scope, neurotisme, relief.getIntensity());
 
@@ -1368,7 +1368,7 @@ public class BdiUtils {
 		predicate.setOwner(scope.getAgent());
 		clearIntention(scope);
 		final IAgent agent = scope.getAgent();
-		agent.setAttribute(SimpleBdiArchitecture.CURRENT_PLAN_KEY, null);
+		agent.setAttribute(scope, SimpleBdiArchitecture.CURRENT_PLAN, null);
 		return addToBase(scope, predicate, SimpleBdiArchitecture.OBLIGATION_BASE);
 	}
 	/**
@@ -1425,7 +1425,7 @@ public class BdiUtils {
 	 * @param predicateDirect the predicate direct
 	 */
 	private static void createHappyForFromMentalState(final IScope scope, final MentalState predicateDirect) {
-		final boolean use_personality = scope.getBoolArgIfExists(SimpleBdiArchitecture.USE_PERSONALITY, scope.getAgent().getAttribute(SimpleBdiArchitecture.USE_PERSONALITY_KEY));
+		final boolean use_personality = scope.getBoolArgIfExists(SimpleBdiArchitecture.USE_PERSONALITY, scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY));
 		if (predicateDirect.getEmotion() == null) {
 			return;
 		}
@@ -1450,8 +1450,8 @@ public class BdiUtils {
 				Double intensity = 1.0;
 				Double decay = 0.0;
 				if (use_personality) {
-					final double neurotisme = scope.getAgent().getFloat(SimpleBdiArchitecture.NEUROTISM_KEY);
-					final double amicability = scope.getAgent().getFloat(SimpleBdiArchitecture.AGREEABLENESS_KEY);
+					final double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
+					final double amicability = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.AGREEABLENESS);
 					intensity = BdiUtils.clamp(emo.getIntensity() * absLiking * (1 - signLiking * (0.5 - amicability)), 0, 1);
 					decay = emotionDecay(scope, neurotisme, emotion.getIntensity());//TODO: decay will be negative, is it normal ?
 				}
@@ -1469,7 +1469,7 @@ public class BdiUtils {
 	 * @param predicateDirect the predicate direct
 	 */
 	private static void createPrideFromMentalState(final IScope scope, final MentalState predicateDirect) {
-		final Boolean use_personality = scope.getBoolArgIfExists(SimpleBdiArchitecture.USE_PERSONALITY, scope.getAgent().getAttribute(SimpleBdiArchitecture.USE_PERSONALITY_KEY));
+		final Boolean use_personality = scope.getBoolArgIfExists(SimpleBdiArchitecture.USE_PERSONALITY, scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY));
 		
 		Predicate pred = predicateDirect.getPredicate();
 		if (pred == null) {
@@ -1481,8 +1481,8 @@ public class BdiUtils {
 			double intensity = 1.0;
 			double decay = 0.0;
 			if (use_personality) {
-				final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
-				final Double openness = scope.getAgent().getAttribute(SimpleBdiArchitecture.OPENNESS_KEY);
+				final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
+				final Double openness = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.OPENNESS);
 				intensity = BdiUtils.clamp(predicateDirect.getStrength() * absStrength * (1 + (0.5 - openness)), 0, 1);
 				decay = emotionDecay(scope, neurotisme, -1);//TODO: formula obtained while refactoring and unchanged: decay will be negative, is it normal ?
 			}
@@ -1527,7 +1527,7 @@ public class BdiUtils {
 	 */
 	private static void createGratificationGratitudeFromJoy(final IScope scope, final Emotion emo) {
 		//TODO: refactor like previous methods
-		final Boolean use_personality = scope.getBoolArgIfExists(SimpleBdiArchitecture.USE_PERSONALITY, scope.getAgent().getAttribute(SimpleBdiArchitecture.USE_PERSONALITY_KEY));
+		final Boolean use_personality = scope.getBoolArgIfExists(SimpleBdiArchitecture.USE_PERSONALITY, scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY));
 		final IList<Emotion> emoTemps = getEmotionBase(scope, SimpleBdiArchitecture.EMOTION_BASE).copy(scope);
 		for (final Emotion emoTemp : emoTemps) {
 			if ("pride".equals(emoTemp.getName())) {
@@ -1541,7 +1541,7 @@ public class BdiUtils {
 						Double decay = 0.0;
 						if (use_personality) {
 							// update intensity and decay
-							final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+							final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 							intensity = compoundEmotionIntensity(emo, emoTemp);
 							decay = emotionDecay(scope, neurotisme, intensity);
 						}
@@ -1562,7 +1562,7 @@ public class BdiUtils {
 						Double intensity = 1.0;
 						Double decay = 0.0;
 						if (use_personality) {
-							final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+							final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 							intensity = compoundEmotionIntensity(emo, emoTemp);
 							decay = emotionDecay(scope, neurotisme, intensity);
 						}
@@ -1583,7 +1583,7 @@ public class BdiUtils {
 	 */
 	private static void createRemorseAngerFromSadness(final IScope scope, final Emotion emo) {
 		final Boolean use_personality = scope.hasArg(SimpleBdiArchitecture.USE_PERSONALITY) ? scope.getBoolArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				: scope.getAgent().getAttribute(SimpleBdiArchitecture.USE_PERSONALITY_KEY);
+				: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		final IList<Emotion> emoTemps = getEmotionBase(scope, SimpleBdiArchitecture.EMOTION_BASE).copy(scope);
 		for (final Emotion emoTemp : emoTemps) {
 			if ("shame".equals(emoTemp.getName())) {
@@ -1596,7 +1596,7 @@ public class BdiUtils {
 						Double intensity = 1.0;
 						Double decay = 0.0;
 						if (use_personality) {
-							final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+							final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 							intensity = compoundEmotionIntensity(emo, emoTemp);
 							decay = emotionDecay(scope, neurotisme, intensity);
 						}
@@ -1617,7 +1617,7 @@ public class BdiUtils {
 						Double intensity = 1.0;
 						Double decay = 0.0;
 						if (use_personality) {
-							final Double neurotisme = scope.getAgent().getAttribute(SimpleBdiArchitecture.NEUROTISM_KEY);
+							final Double neurotisme = scope.getAgent().getFloat(scope, SimpleBdiArchitecture.NEUROTISM);
 							intensity = compoundEmotionIntensity(emo, emoTemp);
 							decay = emotionDecay(scope, neurotisme, intensity);
 						}

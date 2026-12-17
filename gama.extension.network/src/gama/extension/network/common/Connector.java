@@ -22,7 +22,7 @@ import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.serialization.BinarySerialisation;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.message.IMessage;
-import gama.extension.network.skills.NetworkSkill;
+import gama.extension.network.skills.INetworkSkill;
 
 /**
  * The Class Connector.
@@ -228,7 +228,7 @@ public abstract class Connector implements IConnector {
 	public void send(final IAgent sender, final String receiver, final IMessage content) {
 		if (!this.forceNetworkUse && this.boxFollower.containsKey(receiver)) {
 			final ConnectorMessage msg =
-					new LocalMessage(sender.getAttribute(NetworkSkill.NET_AGENT_NAME_KEY), receiver, content);
+					new LocalMessage(netAgentName(sender), receiver, content);
 			pushMessage(receiver, msg);
 			// Fix for #3335
 			return;
@@ -237,10 +237,10 @@ public abstract class Connector implements IConnector {
 		if (!this.localMemberNames.containsKey(receiver)) {
 			if (!isRaw()) {
 				if (content.getSender() instanceof IAgent) {
-					content.setSender(sender.getAttribute(NetworkSkill.NET_AGENT_NAME_KEY));
+					content.setSender(netAgentName(sender));
 				}
 				final NetworkMessage msg =
-						MessageFactory.buildNetworkMessage(sender.getAttribute(NetworkSkill.NET_AGENT_NAME_KEY),
+						MessageFactory.buildNetworkMessage(netAgentName(sender),
 								receiver, BinarySerialisation.saveToString(sender.getScope(), content));
 				this.sendMessage(sender, receiver, MessageFactory.packMessage(msg));
 			} else {
@@ -287,12 +287,23 @@ public abstract class Connector implements IConnector {
 
 	@Override
 	public void connect(final IAgent agent) throws GamaNetworkException {
-		final String netAgent = agent.getAttribute(NetworkSkill.NET_AGENT_NAME_KEY);
+		final String netAgent = netAgentName(agent);
 		if (!this.forceNetworkUse && !this.localMemberNames.containsKey(netAgent)) {
 			this.localMemberNames.put(netAgent, agent);
 		}
 		if (!this.isConnected) { connectToServer(agent); }
 		if (this.receivedMessage.get(agent) == null && !isRaw()) { joinAGroup(agent, netAgent); }
+	}
+
+	/**
+	 * Returns the network name (variable {@code network_name} of the network skill) of an agent.
+	 *
+	 * @param agent
+	 *            the agent
+	 * @return the network name of the agent
+	 */
+	private static String netAgentName(final IAgent agent) {
+		return (String) agent.getAttribute(agent.getScope(), INetworkSkill.NET_AGENT_NAME);
 	}
 
 	@Override

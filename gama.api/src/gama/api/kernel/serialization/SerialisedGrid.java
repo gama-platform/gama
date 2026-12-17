@@ -207,7 +207,7 @@ public record SerialisedGrid(String speciesName, List<ISerialisedAgent> agents, 
 		grid.setGrid(matrix());
 		for (ISerialisedAgent a : agents()) {
 			IAgent agent = pop.getAgent(a.getIndex());
-			a.attributes().forEach((name, v) -> { agent.setDirectVarValue(scope, name, v); });
+			a.attributes().forEach((name, v) -> { agent.setAttribute(scope, name, v); });
 		}
 
 	}

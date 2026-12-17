@@ -185,7 +185,7 @@ import gama.api.utils.json.IJsonObject;
  *
  * // Iterate over population
  * for (IAgent agent : population) {
- *     agent.setAttribute("energy", 100.0);
+ *     agent.setFloat(scope, "energy", 100.0);
  * }
  *
  * // Get agent by index

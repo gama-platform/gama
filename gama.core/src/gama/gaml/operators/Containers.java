@@ -1228,7 +1228,7 @@ public class Containers {
 		// TODO How to test if the index is correct ?
 		if (shape == null) return null;
 		final String key = Cast.asString(scope, indices.get(0));
-		return shape.getAttribute(key);
+		return shape.getAttribute(scope, key);
 		// final IMap map = (IMap) shape.getAttributes();
 		// if (map == null) { return null; }
 		// return map.getFromIndicesList(scope, indices);

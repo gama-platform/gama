@@ -551,7 +551,8 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 		SimulationPopulation pop = (SimulationPopulation) this.getMicroPopulation(model);
 		if (pop == null) {
 			pop = new SimulationPopulation(this, model);
-			setAttribute(model.getName(), pop);
+			// Raw storage on purpose: it backs the synthetic micro-species getters (see GamlAgent)
+			setRawMicroPopulation(model.getName(), pop);
 			pop.initializeFor(ownScope);
 		}
 		populationOfSimulations = pop;

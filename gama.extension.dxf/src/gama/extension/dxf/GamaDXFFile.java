@@ -457,19 +457,19 @@ public class GamaDXFFile extends GamaGeometryFile {
 						if (entities.contains(g)) { continue; }
 						entities.add(g);
 
-						g.setAttribute("layer", obj.getLayerName());
-						g.setAttribute("id", obj.getID());
-						g.setAttribute("scale_factor", obj.getLinetypeScaleFactor());
-						g.setAttribute("thickness", obj.getThickness());
-						g.setAttribute("is_visible", obj.isVisibile());
-						g.setAttribute("is_omit", obj.isOmitLineType());
-						g.setAttribute("color_index", obj.getColor());
+						g.setAttribute(scope, "layer", obj.getLayerName());
+						g.setAttribute(scope, "id", obj.getID());
+						g.setAttribute(scope, "scale_factor", obj.getLinetypeScaleFactor());
+						g.setAttribute(scope, "thickness", obj.getThickness());
+						g.setAttribute(scope, "is_visible", obj.isVisibile());
+						g.setAttribute(scope, "is_omit", obj.isOmitLineType());
+						g.setAttribute(scope, "color_index", obj.getColor());
 
 						if (obj.getColorRGB() != null) {
-							g.setAttribute("color", GamaColorFactory.createWithRGBA(obj.getColorRGB()[0],
+							g.setAttribute(scope, "color", GamaColorFactory.createWithRGBA(obj.getColorRGB()[0],
 									obj.getColorRGB()[1], obj.getColorRGB()[2], 255));
 						}
-						if (obj.getLineType() != null) { g.setAttribute("line_type", obj.getLineType()); }
+						if (obj.getLineType() != null) { g.setAttribute(scope, "line_type", obj.getLineType()); }
 
 						geoms.add(g);
 					}
@@ -489,20 +489,20 @@ public class GamaDXFFile extends GamaGeometryFile {
 					if (entities.contains(g)) { continue; }
 					entities.add(g);
 
-					g.setAttribute("layer", obj.getLayerName());
-					g.setAttribute("id", obj.getID());
-					g.setAttribute("scale_factor", obj.getLinetypeScaleFactor());
-					g.setAttribute("thickness", obj.getThickness());
-					g.setAttribute("is_visible", obj.isVisibile());
-					g.setAttribute("is_omit", obj.isOmitLineType());
+					g.setAttribute(scope, "layer", obj.getLayerName());
+					g.setAttribute(scope, "id", obj.getID());
+					g.setAttribute(scope, "scale_factor", obj.getLinetypeScaleFactor());
+					g.setAttribute(scope, "thickness", obj.getThickness());
+					g.setAttribute(scope, "is_visible", obj.isVisibile());
+					g.setAttribute(scope, "is_omit", obj.isOmitLineType());
 
-					g.setAttribute("color_index", obj.getColor());
+					g.setAttribute(scope, "color_index", obj.getColor());
 
 					if (obj.getColorRGB() != null) {
-						g.setAttribute("color", GamaColorFactory.createWithRGBA(obj.getColorRGB()[0],
+						g.setAttribute(scope, "color", GamaColorFactory.createWithRGBA(obj.getColorRGB()[0],
 								obj.getColorRGB()[1], obj.getColorRGB()[2], 255));
 					}
-					if (obj.getLineType() != null) { g.setAttribute("line_type", obj.getLineType()); }
+					if (obj.getLineType() != null) { g.setAttribute(scope, "line_type", obj.getLineType()); }
 
 					geoms.add(g);
 				}

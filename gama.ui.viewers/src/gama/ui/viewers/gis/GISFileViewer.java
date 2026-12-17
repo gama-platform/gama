@@ -29,6 +29,8 @@ import org.geotools.map.Layer;
 import org.geotools.map.MapContent;
 import org.geotools.renderer.lite.StreamingRenderer;
 
+import gama.api.GAMA;
+import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.IShape;
 import gama.api.utils.StringUtils;
 import gama.ui.shared.menus.GamaMenu;
@@ -226,12 +228,14 @@ public abstract class GISFileViewer extends EditorPart implements IToolbarDecora
 			for (final String att : attributes) { fw.write(";" + att); }
 			fw.write(StringUtils.LN);
 			if (geoms != null) {
+				// Geometries read from a file are plain shapes: any scope gives the same attribute access
+				final IScope scope = GAMA.getRuntimeScope();
 				int cpt = 0;
 				for (final IShape obj : geoms) {
 					fw.write(cpt + "");
 					cpt++;
 					for (final String v : attributes) {
-						final String val = obj.hasAttribute(v) ? obj.getAttribute(v).toString().replace(';', ',') : "-";
+						final String val = obj.hasAttribute(scope, v) ? obj.getAttribute(scope, v).toString().replace(';', ',') : "-";
 						fw.write(";" + val);
 					}
 					fw.write(StringUtils.LN);

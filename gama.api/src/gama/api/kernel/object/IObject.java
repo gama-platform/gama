@@ -10,8 +10,10 @@
 package gama.api.kernel.object;
 
 import java.util.Map;
+
 import gama.api.compilation.IVarAndActionSupport;
 import gama.api.exceptions.GamaRuntimeException;
+import gama.api.gaml.symbols.IVariable;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.simulation.ISimulationAgent;
 import gama.api.runtime.scope.IScope;
@@ -22,7 +24,37 @@ import gama.api.types.misc.IValue;
 import gama.api.utils.interfaces.IAttributed;
 
 /**
+ * An instance of a GAML species or class: an agent or an object.
  *
+ * <h2>Accessing attributes from Java</h2>
+ * <p>
+ * The scoped methods of {@link IAttributed} ({@link #getAttribute(IScope, String)},
+ * {@link #setAttribute(IScope, String, Object)}, {@link #hasAttribute(IScope, String)} and the typed
+ * {@code getFloat}/{@code setFloat}, {@code getInt}/{@code setInt}, {@code getBool}/{@code setBool}) mean exactly what
+ * {@code obj.name} means in GAML. For a declared attribute, reading calls its Java getter or computes its
+ * {@code function:}; writing converts the value to the declared type and goes through its Java setter,
+ * {@code min:}/{@code max:}/{@code among:} constraints, {@code on_change:} and Java listeners. A constant attribute
+ * cannot be written. An undeclared attribute is read and written in the attribute map. There is no fallback to the
+ * host of the object.
+ * </p>
+ * <p>
+ * <b>Accessors.</b> The Java getter or setter of an attribute uses the same methods to reach the value it manages:
+ * while one of the accessors of attribute {@code x} runs for an object (on the current thread), a scoped access to
+ * {@code x} on that same object reads or writes its backing storage directly, instead of calling the accessor again.
+ * A setter can thus read the old value and store the new one with {@code getAttribute(scope, "x")} and
+ * {@code setAttribute(scope, "x", v)}, and a getter can initialize a value lazily. Within its own accessor,
+ * {@code hasAttribute(scope, "x")} tells whether a value is stored. Accesses to other attributes keep their GAML
+ * semantics.
+ * </p>
+ * <p>
+ * <b>Storage.</b> Each species or class resolves a name to its declared variable once, so a Java access by name costs
+ * one hash lookup. Plain stored attributes live in typed slots (see {@link AttributeLayout}); writable attributes
+ * with a setter provided by a skill or an architecture also get a slot as backing storage, and internal state of
+ * skills is declared as variables with reserved {@code %%name%%} names and {@code internal = true}
+ * (see {@link gama.api.utils.interfaces.IAttributed}). Typed accessors avoid boxing on primitive slots.
+ * Compiled GAML keeps the resolved variable. The slot accessors of this interface are internal to the platform and
+ * the bytecode compiler.
+ * </p>
  */
 public interface IObject extends IAttributed, IContainer.ToGet<String, Object>, IVarAndActionSupport, IValue {
 
@@ -69,9 +101,90 @@ public interface IObject extends IAttributed, IContainer.ToGet<String, Object>, 
 	@Override
 	default IType<?> getGamlType() { return getSpecies().getDescription().getGamlType(); }
 
+	/** Returns the declared variable of this object called {@code name}, or null. */
+	private IVariable declaredVariable(final String name) {
+		final IClass species = getSpecies();
+		return species == null ? null : species.getVar(name);
+	}
+
+	@Override
+	@SuppressWarnings ("deprecation")
+	default Object getAttribute(final IScope scope, final String name) {
+		final IVariable var = declaredVariable(name);
+		return var != null ? var.value(scope, this) : getAttribute(name);
+	}
+
+	@Override
+	@SuppressWarnings ("deprecation")
+	default void setAttribute(final IScope scope, final String name, final Object value) {
+		final IVariable var = declaredVariable(name);
+		if (var != null) {
+			var.setVal(scope, this, value);
+		} else {
+			setAttribute(name, value);
+		}
+	}
+
+	@Override
+	@SuppressWarnings ("deprecation")
+	default boolean hasAttribute(final IScope scope, final String name) {
+		final IVariable var = declaredVariable(name);
+		return var != null ? var.isPresentIn(scope, this) : hasAttribute(name);
+	}
+
+	@Override
+	default double getFloat(final IScope scope, final String name) {
+		final IVariable var = declaredVariable(name);
+		return var != null ? var.floatValue(scope, this) : IAttributed.super.getFloat(scope, name);
+	}
+
+	@Override
+	default int getInt(final IScope scope, final String name) {
+		final IVariable var = declaredVariable(name);
+		return var != null ? var.intValue(scope, this) : IAttributed.super.getInt(scope, name);
+	}
+
+	@Override
+	default boolean getBool(final IScope scope, final String name) {
+		final IVariable var = declaredVariable(name);
+		return var != null ? var.boolValue(scope, this) : IAttributed.super.getBool(scope, name);
+	}
+
+	@Override
+	default void setFloat(final IScope scope, final String name, final double value) {
+		final IVariable var = declaredVariable(name);
+		if (var != null) {
+			var.setFloatVal(scope, this, value);
+		} else {
+			setAttribute(scope, name, value);
+		}
+	}
+
+	@Override
+	default void setInt(final IScope scope, final String name, final int value) {
+		final IVariable var = declaredVariable(name);
+		if (var != null) {
+			var.setIntVal(scope, this, value);
+		} else {
+			setAttribute(scope, name, value);
+		}
+	}
+
+	@Override
+	default void setBool(final IScope scope, final String name, final boolean value) {
+		final IVariable var = declaredVariable(name);
+		if (var != null) {
+			var.setBoolVal(scope, this, value);
+		} else {
+			setAttribute(scope, name, value);
+		}
+	}
+
 	/**
 	 * Gets the direct var value.
 	 *
+	 * @deprecated use {@link #getAttribute(IScope, String)}, which has the semantics of GAML. Unlike it, the
+	 *             implementation of agents falls back to the host when the name is not declared.
 	 * @param scope
 	 *            the scope
 	 * @param s
@@ -80,11 +193,14 @@ public interface IObject extends IAttributed, IContainer.ToGet<String, Object>, 
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
+	@Deprecated
 	Object getDirectVarValue(IScope scope, String s) throws GamaRuntimeException;
 
 	/**
 	 * Sets the direct var value.
 	 *
+	 * @deprecated use {@link #setAttribute(IScope, String, Object)}, which has the semantics of GAML. Unlike it, the
+	 *             implementation of agents falls back to the host when the name is not declared.
 	 * @param scope
 	 *            the scope
 	 * @param s
@@ -94,6 +210,7 @@ public interface IObject extends IAttributed, IContainer.ToGet<String, Object>, 
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
+	@Deprecated
 	void setDirectVarValue(IScope scope, String s, Object v) throws GamaRuntimeException;
 
 	/**
@@ -122,14 +239,34 @@ public interface IObject extends IAttributed, IContainer.ToGet<String, Object>, 
 	default Object getFromIndicesList(final IScope scope, final IList<String> indices) throws GamaRuntimeException {
 		if (indices == null || indices.isEmpty()) return null;
 		String key = indices.getFirst();
+		// GAML obj[key] does not see internal %%name%% state (see IAttributed.isInternalName)
+		if (IAttributed.isInternalName(key)) return null;
 		return get(scope, key);
 	}
 
 	/**
-	 * Returns the slotted storage layout of this object, or {@link AttributeLayout#EMPTY} when all its attributes
-	 * are kept in its attribute map. The slot accessors below are only valid for slots of this layout, with their
-	 * own kind; generic code should use {@link #getAttribute(String)} and the attribute map, which merge slots and
-	 * overflow transparently. See {@link AttributeLayout} for the storage model.
+	 * The attribute map as seen from GAML ({@code obj as map}, {@code put/add/remove ... in: obj}): a live view of
+	 * {@link #getAttributes(boolean)} without the internal {@code %%name%%} entries, which cannot be written through it
+	 * (see {@link PublicAttributesMap}). Java code uses the scoped attribute methods or the bulk operations instead.
+	 *
+	 * @return the live public view, created if needed
+	 */
+	default IMap<String, Object> getPublicAttributes() {
+		final IMap<String, Object> raw = getAttributes(true);
+		return raw == null ? null
+				: gama.api.types.map.GamaMapFactory.wrap(gama.api.gaml.types.Types.STRING,
+						gama.api.gaml.types.Types.NO_TYPE, new PublicAttributesMap(raw));
+	}
+
+	// -------------------------------------------------------------------------
+	// Slotted storage. Internal to the platform (attribute declarations, layouts, the attribute map view) and to the
+	// bytecode compiler: other code uses the scoped attribute methods.
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Internal. Returns the slotted storage layout of this object, or {@link AttributeLayout#EMPTY} when all its
+	 * attributes are kept in its attribute map. The slot accessors below are only valid for slots of this layout, with
+	 * their own kind. See {@link AttributeLayout} for the storage model.
 	 */
 	default AttributeLayout getAttributeLayout() { return AttributeLayout.EMPTY; }
 
@@ -173,185 +310,23 @@ public interface IObject extends IAttributed, IContainer.ToGet<String, Object>, 
 
 	/** Reads a slotted attribute boxed as {@link Object}. */
 	default Object getSlotBoxed(final AttributeLayout.Slot slot) {
-		return switch (slot.kind()) {
-			case AttributeLayout.SLOT_INT -> getIntSlot(slot.typedIndex());
-			case AttributeLayout.SLOT_DOUBLE -> getDoubleSlot(slot.typedIndex());
-			case AttributeLayout.SLOT_BOOL -> getBoolSlot(slot.typedIndex());
-			default -> getObjSlot(slot.typedIndex());
+		return getSlotBoxed(slot.kind(), slot.typedIndex());
+	}
+
+	/** Reads the slot of kind {@code kind} at {@code typedIndex}, boxed as {@link Object}. */
+	default Object getSlotBoxed(final byte kind, final int typedIndex) {
+		return switch (kind) {
+			case AttributeLayout.SLOT_INT -> getIntSlot(typedIndex);
+			case AttributeLayout.SLOT_DOUBLE -> getDoubleSlot(typedIndex);
+			case AttributeLayout.SLOT_BOOL -> getBoolSlot(typedIndex);
+			default -> getObjSlot(typedIndex);
 		};
 	}
 
 	/** Clears an initialized slot (used by map view removals/clear). */
 	default void clearSlot(final AttributeLayout.Slot slot) { throw new UnsupportedOperationException(); }
 
-	// -------------------------------------------------------------------------
-	// Typed attribute keys (see AttributeKey). Each access is an array lookup in the layout; when the layout has no
-	// slot for the key, or the slot holds no value, it behaves exactly like the access by name.
-	// -------------------------------------------------------------------------
-
-	/**
-	 * Returns whether the attribute stored by {@code key} has a value, like {@link #hasAttribute(String)}.
-	 *
-	 * @param key
-	 *            the key
-	 * @return true if it has a value
-	 */
-	default boolean hasAttribute(final AttributeKey<?> key) {
-		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
-		if (s != null && isSlotInitialized(s.bitIndex())) return true;
-		return hasAttribute(key.getName());
-	}
-
-	/**
-	 * Returns the value stored by {@code key}, like {@link #getAttribute(String)}: null when it has none. Primitive
-	 * values are boxed; prefer the typed getters on hot paths.
-	 *
-	 * @param <T>
-	 *            the type of the values
-	 * @param key
-	 *            the key
-	 * @return the value or null
-	 */
-	@SuppressWarnings ("unchecked")
-	default <T> T getAttribute(final AttributeKey<T> key) {
-		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
-		if (s != null && isSlotInitialized(s.bitIndex())) return (T) getSlotBoxed(s);
-		return (T) getAttribute(key.getName());
-	}
-
-	/**
-	 * Stores {@code value} for {@code key}, like {@link #setAttribute(String, Object)}: a value of the slot's exact type
-	 * is written to the slot, anything else (including null for a primitive key) takes the name path.
-	 *
-	 * @param <T>
-	 *            the type of the values
-	 * @param key
-	 *            the key
-	 * @param value
-	 *            the value
-	 */
-	default <T> void setAttribute(final AttributeKey<T> key, final T value) {
-		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
-		if (s != null) {
-			switch (s.kind()) {
-				case AttributeLayout.SLOT_DOUBLE -> {
-					if (value instanceof Double d) {
-						setDoubleSlot(s.typedIndex(), s.bitIndex(), d);
-						return;
-					}
-				}
-				case AttributeLayout.SLOT_INT -> {
-					if (value instanceof Integer i) {
-						setIntSlot(s.typedIndex(), s.bitIndex(), i);
-						return;
-					}
-				}
-				case AttributeLayout.SLOT_BOOL -> {
-					if (value instanceof Boolean b) {
-						setBoolSlot(s.typedIndex(), s.bitIndex(), b);
-						return;
-					}
-				}
-				default -> {
-					setObjSlot(s.typedIndex(), s.bitIndex(), value);
-					return;
-				}
-			}
-		}
-		setAttribute(key.getName(), value);
-	}
-
-	/**
-	 * Returns the {@code float} stored by {@code key}, or 0.0 when it has no numeric value.
-	 *
-	 * @param key
-	 *            the key
-	 * @return the value
-	 */
-	default double getFloat(final FloatAttributeKey key) {
-		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
-		if (s != null && isSlotInitialized(s.bitIndex())) return getDoubleSlot(s.typedIndex());
-		return getAttribute(key.getName()) instanceof Number n ? n.doubleValue() : 0d;
-	}
-
-	/**
-	 * Stores a {@code float} for {@code key}, without boxing when the layout has a slot for it.
-	 *
-	 * @param key
-	 *            the key
-	 * @param value
-	 *            the value
-	 */
-	default void setFloat(final FloatAttributeKey key, final double value) {
-		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
-		if (s != null) {
-			setDoubleSlot(s.typedIndex(), s.bitIndex(), value);
-		} else {
-			setAttribute(key.getName(), value);
-		}
-	}
-
-	/**
-	 * Returns the {@code int} stored by {@code key}, or 0 when it has no numeric value.
-	 *
-	 * @param key
-	 *            the key
-	 * @return the value
-	 */
-	default int getInt(final IntAttributeKey key) {
-		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
-		if (s != null && isSlotInitialized(s.bitIndex())) return getIntSlot(s.typedIndex());
-		return getAttribute(key.getName()) instanceof Number n ? n.intValue() : 0;
-	}
-
-	/**
-	 * Stores an {@code int} for {@code key}, without boxing when the layout has a slot for it.
-	 *
-	 * @param key
-	 *            the key
-	 * @param value
-	 *            the value
-	 */
-	default void setInt(final IntAttributeKey key, final int value) {
-		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
-		if (s != null) {
-			setIntSlot(s.typedIndex(), s.bitIndex(), value);
-		} else {
-			setAttribute(key.getName(), value);
-		}
-	}
-
-	/**
-	 * Returns the {@code bool} stored by {@code key}, or false when it has no boolean value.
-	 *
-	 * @param key
-	 *            the key
-	 * @return the value
-	 */
-	default boolean getBool(final BoolAttributeKey key) {
-		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
-		if (s != null && isSlotInitialized(s.bitIndex())) return getBoolSlot(s.typedIndex());
-		return Boolean.TRUE.equals(getAttribute(key.getName()));
-	}
-
-	/**
-	 * Stores a {@code bool} for {@code key}, without boxing when the layout has a slot for it.
-	 *
-	 * @param key
-	 *            the key
-	 * @param value
-	 *            the value
-	 */
-	default void setBool(final BoolAttributeKey key, final boolean value) {
-		final AttributeLayout.Slot s = getAttributeLayout().slotFor(key);
-		if (s != null) {
-			setBoolSlot(s.typedIndex(), s.bitIndex(), value);
-		} else {
-			setAttribute(key.getName(), value);
-		}
-	}
-
-	/** Returns the overflow attribute map backing undeclared/dynamic attributes on slotted objects. */
+	/** Internal. Returns the overflow attribute map backing undeclared/dynamic attributes on slotted objects. */
 	default IMap<String, Object> getOverflowAttributes(final boolean createIfNeeded) {
 		return getAttributes(createIfNeeded);
 	}

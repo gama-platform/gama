@@ -295,16 +295,6 @@ public interface IVariable extends ISymbol, IParameter {
 	 */
 	Object getUpdatedValue(final IScope scope);
 
-	/**
-	 * Checks if this variable is not modifiable (declared as 'const' or read-only).
-	 *
-	 * <p>
-	 * Non-modifiable variables can only be set during initialization and cannot be changed afterwards. Attempts to
-	 * modify them will result in an error.
-	 * </p>
-	 *
-	 * @return true if the variable cannot be modified, false otherwise
-	 */
 	/** Sentinel returned by {@link #readDirect(IScope, IObject)} when reading requires pushing the target onto the scope. */
 	Object REQUIRES_SCOPE_PUSH = new Object();
 
@@ -341,12 +331,69 @@ public interface IVariable extends ISymbol, IParameter {
 	 */
 	default boolean isInlineClampedSlotWritable() { return false; }
 
+	/**
+	 * Whether this is internal Java state with a reserved {@code %%name%%} name
+	 * ({@link gama.api.utils.interfaces.IAttributed#isInternalName(String)}), to be left out of inspectors,
+	 * attribute-name lists and exports.
+	 */
+	default boolean isInternal() { return gama.api.utils.interfaces.IAttributed.isInternalName(getName()); }
+
+	/**
+	 * Answers {@link gama.api.kernel.object.IObject#hasAttribute(IScope, String)} for this declared variable. A
+	 * declared variable always has a value, except when the question is asked by its own Java accessor running for
+	 * {@code object}: the answer is then whether its backing storage holds a value.
+	 */
+	default boolean isPresentIn(final IScope scope, final IObject object) {
+		return true;
+	}
+
+	/** Returns the value as a {@code float} (0.0 when null), avoiding boxing on primitive slots when possible. */
+	default double floatValue(final IScope scope, final IObject object) {
+		final Object v = value(scope, object);
+		return v instanceof Double d ? d : v == null ? 0d : gama.api.gaml.types.Cast.asFloat(scope, v);
+	}
+
+	/** Returns the value as an {@code int} (0 when null), avoiding boxing on primitive slots when possible. */
+	default int intValue(final IScope scope, final IObject object) {
+		final Object v = value(scope, object);
+		return v instanceof Integer i ? i : v == null ? 0 : gama.api.gaml.types.Cast.asInt(scope, v);
+	}
+
+	/** Returns the value as a {@code bool} (false when null), avoiding boxing on primitive slots when possible. */
+	default boolean boolValue(final IScope scope, final IObject object) {
+		final Object v = value(scope, object);
+		return v instanceof Boolean b ? b : v != null && gama.api.gaml.types.Cast.asBool(scope, v);
+	}
+
+	/** Sets a {@code float} value with the semantics of {@link #setVal}, without boxing when possible. */
+	default void setFloatVal(final IScope scope, final IObject object, final double value) {
+		setVal(scope, object, value);
+	}
+
+	/** Sets an {@code int} value with the semantics of {@link #setVal}, without boxing when possible. */
+	default void setIntVal(final IScope scope, final IObject object, final int value) {
+		setVal(scope, object, value);
+	}
+
+	/** Sets a {@code bool} value with the semantics of {@link #setVal}, without boxing when possible. */
+	default void setBoolVal(final IScope scope, final IObject object, final boolean value) {
+		setVal(scope, object, value);
+	}
+
 	/** Returns the {@code min:} constraint expression if declared, or {@code null}. */
 	default gama.api.gaml.expressions.IExpression getMinExpression() { return null; }
 
 	/** Returns the {@code max:} constraint expression if declared, or {@code null}. */
 	default gama.api.gaml.expressions.IExpression getMaxExpression() { return null; }
 
+	/**
+	 * Whether models cannot assign this variable: it is constant ({@code const: true}), a function, or read-only
+	 * ({@code @variable(read_only = true)}). GAML assignments are compilation errors, and inspectors and parameters
+	 * cannot edit it. A constant or a function ignores writes after initialization; a read-only variable keeps being
+	 * written by the Java code of its skill through the scoped attribute methods.
+	 *
+	 * @return true if models cannot assign the variable
+	 */
 	boolean isNotModifiable();
 
 }

@@ -45,7 +45,7 @@ import org.eclipse.ui.statushandlers.StatusManager;
 final class InstallExtension {
 
 	static final String PLUGIN_ID = "gama.ui.navigator";
-	private static final URI ECLIPSE_REPOSITORY = URI.create("https://download.eclipse.org/releases/2026-03/");
+	private static final URI ECLIPSE_REPOSITORY = URI.create("https://download.eclipse.org/releases/2026-12/");
 	static final URI COPILOT_REPOSITORY = URI.create("https://gama-platform.org/gama.copilot/");
 	private static final URI COPILOT_UPSTREAM_REPOSITORY =
 			URI.create("https://azuredownloads-g3ahgwb5b8bkbxhd.b01.azurefd.net/github-copilot/");

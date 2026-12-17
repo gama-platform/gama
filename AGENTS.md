@@ -87,6 +87,22 @@ Use current package and bundle names; do not use legacy `msi.gama.*` or
   and `@variable`, using shared attribute-name constants in `@getter` and, for
   mutable variables, `@setter`. Actions use `@action`, accept
   `final IScope scope` and retrieve arguments from that scope.
+- From Java, access attributes only through the scoped `IAttributed` API
+  (`getAttribute(scope, name)`, `setAttribute`, `hasAttribute`, `getFloat`,
+  `setFloat`...): on agents and objects it has GAML `obj.name` semantics, and
+  inside a variable's own Java accessor it reaches that variable's storage.
+  Do not use the deprecated no-scope or `*DirectVarValue`/`*AgentVarValue`
+  methods in new code. Declare per-agent skill state with
+  `@variable(..., internal = true)` and a reserved `%%name%%`
+  (`IAttributed.isInternalName`) so that it gets a slot, cannot collide with
+  model attributes, and stays out of inspectors, attribute lists and exports.
+  Filter user-facing attribute enumerations with `IVariable.isInternal()` or
+  `IAttributed.withoutInternalNames`, expose agent maps to GAML through
+  `IObject.getPublicAttributes()`, and keep it in `SerialisedAgent` snapshots.
+- Declare skill variables that models may read but not assign with
+  `@variable(..., read_only = true)` (checked by the GAML compiler and shown in
+  the documentation); the skill writes them with the scoped API. Do not emulate
+  read-only variables with no-op setters or thread-local flags.
 - At GAML runtime, throw `GamaRuntimeException.error(...)` when an operation
   cannot safely continue. For recoverable conditions, follow the reporting and
   explicit fallback guidance in [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md);

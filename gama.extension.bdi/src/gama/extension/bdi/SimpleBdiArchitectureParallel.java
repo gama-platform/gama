@@ -192,17 +192,17 @@ public class SimpleBdiArchitectureParallel extends SimpleBdiArchitecture {
 	@Override
 	public Object executeOn(final IScope scope) throws GamaRuntimeException {
 		final Boolean use_personality =
-				scope.getBoolArgIfExists(USE_PERSONALITY, usePersonalitySlot.get(scope.getAgent()));
+				scope.getBoolArgIfExists(USE_PERSONALITY, scope.getAgent().getBool(scope, USE_PERSONALITY));
 		if (use_personality) {
-			Double expressivity = extraversionSlot.get(scope.getAgent());
-			Double neurotisme = neurotismSlot.get(scope.getAgent());
-			Double conscience = conscientiousnessSlot.get(scope.getAgent());
-			Double agreeableness = agreeablenessSlot.get(scope.getAgent());
-			charismaSlot.set(scope.getAgent(), expressivity);
-			receptivitySlot.setFloat(scope.getAgent(), 1 - neurotisme);
-			persistenceCoefficientPlansSlot.set(scope.getAgent(), Maths.sqrt(scope, conscience));
-			persistenceCoefficientIntentionsSlot.set(scope.getAgent(), Maths.sqrt(scope, conscience));
-			obedienceSlot.set(scope.getAgent(), Maths.sqrt(scope, (conscience + agreeableness) * 0.5));
+			Double expressivity = scope.getAgent().getFloat(scope, EXTRAVERSION);
+			Double neurotisme = scope.getAgent().getFloat(scope, NEUROTISM);
+			Double conscience = scope.getAgent().getFloat(scope, CONSCIENTIOUSNESS);
+			Double agreeableness = scope.getAgent().getFloat(scope, AGREEABLENESS);
+			scope.getAgent().setAttribute(scope, CHARISMA, expressivity);
+			scope.getAgent().setAttribute(scope, RECEPTIVITY, 1 - neurotisme);
+			scope.getAgent().setAttribute(scope, PERSISTENCE_COEFFICIENT_PLANS, Maths.sqrt(scope, conscience));
+			scope.getAgent().setAttribute(scope, PERSISTENCE_COEFFICIENT_INTENTIONS, Maths.sqrt(scope, conscience));
+			scope.getAgent().setAttribute(scope, OBEDIENCE, Maths.sqrt(scope, (conscience + agreeableness) * 0.5));
 		}
 		// return executePlans(scope);
 		Object result = executePlans(scope);

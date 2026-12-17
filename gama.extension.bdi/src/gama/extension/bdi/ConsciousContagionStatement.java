@@ -139,12 +139,12 @@ public class ConsciousContagionStatement extends AbstractStatement {
 						if (charisma != null) {
 							charismaValue = BdiUtils.clamp((double) charisma.value(scope), 0,1);
 						} else {
-							charismaValue = scope.getAgent().getAttribute(SimpleBdiArchitecture.CHARISMA_KEY);
+							charismaValue = scope.getAgent().getFloat(scope, CHARISMA);
 						}
 						if (receptivity != null) {
 							receptivityValue = BdiUtils.clamp((double)receptivity.value(scopeMySelf), 0,1);
 						} else {
-							receptivityValue = mySelfAgent.getAttribute(SimpleBdiArchitecture.RECEPTIVITY_KEY);
+							receptivityValue = mySelfAgent.getFloat(scope, RECEPTIVITY);
 						}
 						if (threshold != null) {
 							thresholdValue = BdiUtils.clamp((double) threshold.value(scopeMySelf),0,1);

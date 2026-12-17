@@ -122,13 +122,13 @@ import gama.api.utils.interfaces.INamed;
  * IAgent agent = ...;
  *
  * // Get attribute values
- * Object age = agent.getAttribute("age");
+ * Object age = agent.getAttribute(scope, "age"); // same as agent.age in GAML
  * IPoint location = agent.getLocation(scope);
  * IShape shape = agent.getGeometry(scope);
  * String name = agent.getName();
  *
  * // Set attribute values
- * agent.setAttribute("age", 25);
+ * agent.setAttribute(scope, "age", 25); // same as agent.age <- 25 in GAML
  * agent.setLocation(scope, new GamaPoint(10, 20));
  *
  * // Get species and population
@@ -445,6 +445,8 @@ public interface IAgent extends IObject, IDelegatingShape, INamed, Comparable<IA
 	/**
 	 * Gets the direct var value.
 	 *
+	 * @deprecated use {@link #getAttribute(IScope, String)}. This method keeps falling back to the host when the name
+	 *             is not declared by the species of the agent.
 	 * @param scope
 	 *            the scope
 	 * @param s
@@ -454,11 +456,14 @@ public interface IAgent extends IObject, IDelegatingShape, INamed, Comparable<IA
 	 *             the gama runtime exception
 	 */
 	@Override
+	@Deprecated
 	Object getDirectVarValue(IScope scope, String s) throws GamaRuntimeException;
 
 	/**
 	 * Sets the direct var value.
 	 *
+	 * @deprecated use {@link #setAttribute(IScope, String, Object)}. This method keeps falling back to the host when the
+	 *             name is not declared by the species of the agent.
 	 * @param scope
 	 *            the scope
 	 * @param s
@@ -469,6 +474,7 @@ public interface IAgent extends IObject, IDelegatingShape, INamed, Comparable<IA
 	 *             the gama runtime exception
 	 */
 	@Override
+	@Deprecated
 	void setDirectVarValue(IScope scope, String s, Object v) throws GamaRuntimeException;
 
 	/**

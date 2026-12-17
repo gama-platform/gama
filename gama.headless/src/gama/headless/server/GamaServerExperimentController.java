@@ -140,7 +140,7 @@ public class GamaServerExperimentController extends AbstractExperimentController
 			if (experiment.isBatch() || !"".equals(stopCondition)) {
 				mexp.socket.send(GAMA.getJsonEncoder()
 						.valueOf(new CommandResponse(MessageType.SimulationEnded, "",
-								exp.getAttribute("%%playCommand%%") instanceof ReceivedMessage command
+								exp.getAttribute(exp.getScope(), "%%playCommand%%") instanceof ReceivedMessage command
 										? command : Map.of("exp_id", mexp.getExperimentID()),
 								false))
 						.toString());

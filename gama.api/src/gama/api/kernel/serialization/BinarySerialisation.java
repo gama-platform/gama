@@ -205,10 +205,10 @@ public class BinarySerialisation implements ISerialisationConstants {
 			final boolean includingHistory) {
 		try (OutputStream os = Files.newOutputStream(new File(path).toPath(), CREATE, WRITE, TRUNCATE_EXISTING)) {
 			if (o instanceof ISimulationAgent sim) {
-				sim.setAttribute(SerialisedAgent.SERIALISE_HISTORY, includingHistory);
+				sim.setAttribute(scope, SerialisedAgent.SERIALISE_HISTORY, includingHistory);
 			}
 			os.write(saveToBytes(scope, o));
-			if (o instanceof ISimulationAgent sim) { sim.setAttribute(SerialisedAgent.SERIALISE_HISTORY, false); }
+			if (o instanceof ISimulationAgent sim) { sim.setAttribute(scope, SerialisedAgent.SERIALISE_HISTORY, false); }
 		} catch (IOException e) {
 			throw GamaRuntimeException.create(e, scope);
 		}

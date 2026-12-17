@@ -29,6 +29,7 @@ import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Shell;
 
+import gama.api.gaml.symbols.IVariable;
 import gama.api.GAMA;
 import gama.api.gaml.statements.IStatement;
 import gama.api.kernel.agent.IAgent;
@@ -255,7 +256,9 @@ public class UserControlDialog extends AbstractDetailsDialog {
 		compo.setLayout(layout);
 		final IAgent agent = scope.getAgent();
 		final AgentAttributesEditorsList editors = new AgentAttributesEditorsList();
-		editors.add(new ArrayList<>(agent.getSpecies().getVars()), agent);
+		final List<IVariable> vars = new ArrayList<>();
+		for (final IVariable v : agent.getSpecies().getVars()) { if (!v.isInternal()) { vars.add(v); } }
+		editors.add(vars, agent);
 		final Map<String, IParameterEditor<?>> parameters = editors.getSections().get(agent);
 		if (parameters != null) {
 			final List<AbstractEditor> list = new ArrayList(parameters.values());

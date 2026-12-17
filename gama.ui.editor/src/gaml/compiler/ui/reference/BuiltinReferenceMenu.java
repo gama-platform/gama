@@ -228,7 +228,7 @@ public class BuiltinReferenceMenu extends GamlReferenceMenu {
 			}
 
 		});
-		final List<String> vars = new ArrayList<>(species.getAttributeNames());
+		final List<String> vars = gama.api.utils.interfaces.IAttributed.withoutInternalNames(species.getAttributeNames());
 		Collections.sort(vars, IGNORE_CASE);
 		if (!vars.isEmpty()) {
 			title(submenu, "Attributes");

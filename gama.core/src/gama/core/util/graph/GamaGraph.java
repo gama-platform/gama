@@ -385,8 +385,8 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 				IAgent ag = listAgt.get(0);
 				if (v != null) {
 					ag.setName(v.toString());
-					if (ag.hasAttribute(nodeAttr) && v instanceof GamaGraphMLNodeImporter) {
-						ag.setAttribute(nodeAttr, GamaMapFactory.create(scope, Types.STRING, Types.STRING,
+					if (ag.hasAttribute(scope, nodeAttr) && v instanceof GamaGraphMLNodeImporter) {
+						ag.setAttribute(scope, nodeAttr, GamaMapFactory.create(scope, Types.STRING, Types.STRING,
 								((GamaGraphMLNodeImporter) v).getAttributes()));
 					}
 					addVertex(ag);
@@ -423,8 +423,8 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 				IAgent ag = listAgt.get(0);
 				if (e != null) {
 					ag.setName(ag.getSpeciesName() + ag.getIndex());
-					if (ag.hasAttribute(edgeAttr) && e instanceof GamaGraphMLEdgeImporter) {
-						ag.setAttribute(edgeAttr, GamaMapFactory.create(scope, Types.STRING, Types.STRING,
+					if (ag.hasAttribute(scope, edgeAttr) && e instanceof GamaGraphMLEdgeImporter) {
+						ag.setAttribute(scope, edgeAttr, GamaMapFactory.create(scope, Types.STRING, Types.STRING,
 								((GamaGraphMLEdgeImporter) e).getAttributes()));
 					}
 				}

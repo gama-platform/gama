@@ -13,10 +13,11 @@ import java.util.concurrent.TimeUnit;
 
 import gama.annotations.action;
 import gama.annotations.arg;
-import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.skill;
+import gama.annotations.variable;
+import gama.annotations.vars;
 import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
 import gama.api.GAMA;
@@ -24,8 +25,6 @@ import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
-import gama.api.kernel.object.AttributeKey;
-import gama.api.kernel.object.AttributeSlot;
 import gama.api.kernel.simulation.ISimulationAgent;
 import gama.api.kernel.skill.Skill;
 import gama.api.runtime.SimulationContext;
@@ -41,6 +40,12 @@ import gama.api.runtime.scope.IScope;
  */
 
 @doc ("The thread skill is intended to define the minimal set of behaviours required for agents that are able to run an action in a thread")
+// The name of this internal variable is not a GAML identifier, so that models cannot refer to it
+@vars (@variable (
+		name = ThreadSkill.THREAD_MEMORY,
+		type = IType.NONE,
+		internal = true,
+		doc = @doc ("Internal: the thread currently running the 'thread_action' of the agent (nil if none)")))
 @skill (
 		name = IKeyword.THREAD_SKILL,
 		concept = { IConcept.SKILL, IConcept.SYSTEM })
@@ -61,16 +66,8 @@ public class ThreadSkill extends Skill {
 	/** The Constant INTERVAL. */
 	private static final String INTERVAL = "interval";
 
-	/** The Constant THREAD_MEMORY. */
-	private static final String THREAD_MEMORY = "%%thread_memory%%";
-
-	/** Hidden key of the internal attribute {@code %%thread_memory%%}. */
-	@attribute_key (
-			value = THREAD_MEMORY,
-			hidden = true) public static final AttributeKey<ControlSubThread> THREAD_MEMORY_KEY =
-					new AttributeKey<>(THREAD_MEMORY, true);
-
-	private final AttributeSlot<ControlSubThread> threadMemorySlot = attributeSlot(THREAD_MEMORY_KEY);
+	/** The internal attribute holding the running thread of each agent. */
+	static final String THREAD_MEMORY = "%%thread_memory%%";
 
 	/**
 	 * primStartThread
@@ -104,7 +101,7 @@ public class ThreadSkill extends Skill {
 		double rate = scope.hasArg(EVERY) ? scope.getFloatArg(EVERY) : -1d;
 		ControlSubThread currentThread =
 				new ControlSubThread(scope.getAgent(), (int) (interval * 1000), (int) (rate * 1000));
-		threadMemorySlot.set(scope.getAgent(), currentThread);
+		scope.getAgent().setAttribute(scope, THREAD_MEMORY, currentThread);
 		currentThread.start();
 
 		return true;
@@ -126,10 +123,11 @@ public class ThreadSkill extends Skill {
 					returns = "true if the thread was well stopped, false otherwise",
 					value = "End the current thread."))
 	public Boolean primEndThread(final IScope scope) throws GamaRuntimeException {
-		ControlSubThread currentThread = threadMemorySlot.get(scope.getAgent());
+		final IAgent agent = scope.getAgent();
+		ControlSubThread currentThread = (ControlSubThread) agent.getAttribute(scope, THREAD_MEMORY);
 		if (currentThread != null) {
 			currentThread.stop();
-			threadMemorySlot.set(scope.getAgent(), null);
+			agent.setAttribute(scope, THREAD_MEMORY, null);
 			return true;
 		}
 		return false;

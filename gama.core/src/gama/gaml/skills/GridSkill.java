@@ -9,7 +9,6 @@
  ********************************************************************************************************/
 package gama.gaml.skills;
 
-import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.getter;
 import gama.annotations.setter;
@@ -22,8 +21,6 @@ import gama.annotations.support.ITypeProvider;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
-import gama.api.kernel.object.AttributeKey;
-import gama.api.kernel.object.AttributeSlot;
 import gama.api.kernel.skill.Skill;
 import gama.api.kernel.topology.IGrid;
 import gama.api.runtime.scope.IScope;
@@ -63,6 +60,7 @@ import gama.api.types.list.IList;
 				name = IKeyword.BANDS,
 				type = IType.LIST,
 				of = IType.FLOAT,
+				read_only = true,
 				doc = { @doc ("Represents the values of the different bands of the cell (list of floating point value automatically set when the grid is initialized from a grid file)") }),
 		@variable (
 				name = IKeyword.GRID_X,
@@ -82,12 +80,6 @@ public class GridSkill extends Skill {
 
 	/** The Constant SKILL_NAME. */
 	public static final String SKILL_NAME = "grid";
-
-	/** Typed key of {@code color}, the storage of the color of hexagonal cells. */
-	@attribute_key (IKeyword.COLOR) public static final AttributeKey<IColor> COLOR_KEY =
-			new AttributeKey<>(IKeyword.COLOR);
-
-	private final AttributeSlot<IColor> colorSlot = attributeSlot(COLOR_KEY);
 
 	/**
 	 * Gets the grid.
@@ -144,31 +136,6 @@ public class GridSkill extends Skill {
 	}
 
 	/**
-	 * Sets the bands.
-	 *
-	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
-	 * @param agent
-	 *            the agent
-	 * @return the i list
-	 * @date 28 août 2023
-	 */
-	@setter (
-			value = "bands")
-	public final void setBands(final IAgent agent, final IList<Double> bands) {}
-
-	/**
-	 * Gets the y.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the y
-	 */
-	@getter ("grid_y")
-	public final int getY(final IAgent agent) {
-		return getGrid(agent).getY(agent);
-	}
-
-	/**
 	 * Sets the X.
 	 *
 	 * @param agent
@@ -214,7 +181,8 @@ public class GridSkill extends Skill {
 			value = "color",
 			initializer = true)
 	public IColor getColor(final IAgent agent) {
-		if (getGrid(agent).isHexagon()) return colorSlot.get(agent);
+		// Within this getter, the scoped access to color reaches its storage (re-entrant accessor rule)
+		if (getGrid(agent).isHexagon()) return (IColor) agent.getAttribute(agent.getScope(), IKeyword.COLOR);
 		return GamaColorFactory.get(getGrid(agent).supportImagePixels()[agent.getIndex()]);
 	}
 
@@ -229,7 +197,7 @@ public class GridSkill extends Skill {
 	@setter ("color")
 	public void setColor(final IAgent agent, final IColor color) {
 		if (getGrid(agent).isHexagon()) {
-			colorSlot.set(agent, color);
+			agent.setAttribute(agent.getScope(), IKeyword.COLOR, color);
 		} else {
 			getGrid(agent).supportImagePixels()[agent.getIndex()] = color.getRGB();
 		}

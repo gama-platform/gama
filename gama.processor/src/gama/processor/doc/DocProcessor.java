@@ -1805,6 +1805,7 @@ public class DocProcessor extends ElementProcessor<doc> {
 			varElt.setAttribute(XMLElements.ATT_VAR_NAME, v.name());
 			varElt.setAttribute(XMLElements.ATT_VAR_TYPE, tc.getTypeString(v.type()));
 			varElt.setAttribute(XMLElements.ATT_VAR_CONSTANT, "" + v.constant());
+			varElt.setAttribute(XMLElements.ATT_VAR_READ_ONLY, "" + v.read_only());
 
 			final org.w3c.dom.Element docEltVar =
 					getDocElt(v.doc(), doc, mes, "Var " + v.name() + " from " + skillName, tc, null, varElt);

@@ -840,8 +840,8 @@ public class PhysicalSimulationAgent extends SimulationAgent implements IPhysica
 		if (agentA == agentB) throw GamaRuntimeException.error("A joint must connect two different agents", scope);
 		if (!registeredAgents.contains(agentA)) { registerAgent(scope, agentA); }
 		if (!registeredAgents.contains(agentB)) { registerAgent(scope, agentB); }
-		if (!(agentA.getAttribute(StaticBodySkill.BODY_KEY) instanceof gama.extension.physics.common.IBody)
-				|| !(agentB.getAttribute(StaticBodySkill.BODY_KEY) instanceof gama.extension.physics.common.IBody))
+		if (!(agentA.getAttribute(scope, BODY) instanceof gama.extension.physics.common.IBody)
+				|| !(agentB.getAttribute(scope, BODY) instanceof gama.extension.physics.common.IBody))
 			throw GamaRuntimeException.error("Joint bodies must be registered in the physical world", scope);
 		boolean hasLimits = lowerLimit != null;
 		double lower = hasLimits ? lowerLimit : 0d;

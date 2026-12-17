@@ -92,7 +92,7 @@ import gama.api.utils.random.IRandom;
  *             scope.push(agent);
  *             try {
  *                 GamaPoint location = agent.getLocation();
- *                 GamaColor color = (GamaColor) agent.getAttribute("color");
+ *                 GamaColor color = (GamaColor) agent.getAttribute(scope, "color");
  *                 
  *                 g.setColor(color);
  *                 g.fillCircle(location.x, location.y, 5);

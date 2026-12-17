@@ -180,6 +180,7 @@ import gama.gaml.operators.spatial.SpatialTransformations;
 				name = ISimulationAgent.CURRENT_DATE,
 				depends_on = ISimulationAgent.STARTING_DATE,
 				type = IType.DATE,
+				read_only = true,
 				doc = @doc (
 						value = "Returns the current date in the simulation",
 						comment = "The return value is a date; the starting_date has to be initialized to use this attribute, which otherwise indicates a pseudo-date")),
@@ -601,7 +602,8 @@ public class SimulationAgent extends GamlAgent implements ISimulationAgent {
 		if (microSpec == null) return null;
 		IScope scope = getScope();
 		pop = scope.getPopulationFactory().createPopulation(scope, this, microSpec);
-		setAttribute(speciesName, pop);
+		// Raw storage on purpose: it backs the synthetic micro-species getters (see GamlAgent)
+		setRawMicroPopulation(speciesName, pop);
 		pop.initializeFor(scope);
 		return pop;
 	}
@@ -714,19 +716,6 @@ public class SimulationAgent extends GamlAgent implements ISimulationAgent {
 	 */
 	@getter (AVERAGE_DURATION)
 	public String getAverageDuration() { return Double.toString(getClock().getAverageDuration()); }
-
-	/**
-	 * Sets the current date.
-	 *
-	 * @param d
-	 *            the new current date
-	 * @throws GamaRuntimeException
-	 *             the gama runtime exception
-	 */
-	@setter (CURRENT_DATE)
-	public void setCurrentDate(final IDate d) throws GamaRuntimeException {
-		// NOTHING
-	}
 
 	/**
 	 * Gets the current date.
@@ -1119,7 +1108,7 @@ public class SimulationAgent extends GamlAgent implements ISimulationAgent {
 				case IKeyword.SEED -> seedValue = (Double) attrValue;
 				case IKeyword.RNG -> rngValue = (String) attrValue;
 				case ISimulationAgent.USAGE -> usageValue = (Integer) attrValue;
-				default -> this.setDirectVarValue(scope, varName, attrValue);
+				default -> this.setAttribute(scope, varName, attrValue);
 			}
 
 		}

@@ -59,11 +59,11 @@ public class UDPConnector extends Connector {
 	@Override
 	public Map<IAgent, LinkedList<ConnectorMessage>> fetchAllMessages() {
 		for (final IAgent agt : this.receivedMessage.keySet()) {
-			final IList<ConnectorMessage> m = (IList<ConnectorMessage>) agt.getAttribute("messages" + agt);
+			final IList<ConnectorMessage> m = (IList<ConnectorMessage>) agt.getAttribute(agt.getScope(), "messages" + agt);
 			if (m != null) {
 				receivedMessage.get(agt).addAll(m);
 				m.clear();
-				agt.setAttribute("message" + agt, m);
+				agt.setAttribute(agt.getScope(), "message" + agt, m);
 			}
 		}
 		return super.fetchAllMessages();
@@ -78,13 +78,13 @@ public class UDPConnector extends Connector {
 	public void openServerSocket(final IAgent agent) {
 		final Integer port = Cast.asInt(agent.getScope(), this.getConfigurationParameter(SERVER_PORT));
 
-		if (agent.getSimulation().getAttribute(_UDP_SERVER + port) == null) {
+		if (agent.getSimulation().getAttribute(agent.getScope(), _UDP_SERVER + port) == null) {
 			try {
 				final DatagramSocket sersock = new DatagramSocket(port);
 				final MultiThreadedUDPSocketServer ssThread =
 						new MultiThreadedUDPSocketServer(agent, sersock, this.getConfigurationParameter(PACKET_SIZE));
 				ssThread.start();
-				agent.getSimulation().setAttribute(_UDP_SERVER + port, ssThread);
+				agent.getSimulation().setAttribute(agent.getScope(), _UDP_SERVER + port, ssThread);
 
 			} catch (final Exception e) {
 				throw GamaRuntimeException.create(e, agent.getScope());
@@ -134,7 +134,7 @@ public class UDPConnector extends Connector {
 	protected boolean isAlive(final IAgent agent) throws GamaNetworkException {
 		final String sport = this.getConfigurationParameter(SERVER_PORT);
 		final Integer port = Cast.asInt(agent.getScope(), sport);
-		final Thread sersock = (Thread) agent.getSimulation().getAttribute(_UDP_SERVER + port);
+		final Thread sersock = (Thread) agent.getSimulation().getAttribute(agent.getScope(), _UDP_SERVER + port);
 		if (sersock != null && sersock.isAlive()) return true;
 
 		return false;
@@ -145,12 +145,12 @@ public class UDPConnector extends Connector {
 		final String sport = this.getConfigurationParameter(SERVER_PORT);
 		final Integer port = Cast.asInt(scope, sport);
 		final MultiThreadedUDPSocketServer UDPsersock =
-				(MultiThreadedUDPSocketServer) scope.getSimulation().getAttribute(_UDP_SERVER + port);
+				(MultiThreadedUDPSocketServer) scope.getSimulation().getAttribute(scope, _UDP_SERVER + port);
 		try {
 			if (UDPsersock != null) {
 				UDPsersock.getMyServerSocket().close();
 				UDPsersock.interrupt();
-				scope.getSimulation().setAttribute(_UDP_SERVER + port, null);
+				scope.getSimulation().setAttribute(scope, _UDP_SERVER + port, null);
 			}
 		} catch (final Exception e) {
 			throw GamaRuntimeException.create(e, scope);

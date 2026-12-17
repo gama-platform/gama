@@ -19,7 +19,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.atomic.LongAccumulator;
@@ -29,13 +28,16 @@ import gama.api.compilation.descriptions.IDescription;
 import gama.api.gaml.symbols.IVariable;
 import gama.api.gaml.variables.AttributeDeclaration;
 import gama.api.kernel.agent.IAgent;
-import gama.api.kernel.skill.ISkill;
 import gama.api.kernel.simulation.IExperimentAgent;
 import gama.api.types.map.IMap;
+import gama.api.utils.interfaces.IAttributed;
 
 /**
  * Opt-in diagnostics of the slotted attribute storage ({@link AttributeLayout}), enabled with
- * {@code -Dgama.attributes.debug=true}. It reports, per species or class, how each declared attribute is stored, and
+ * {@code -Dgama.attributes.debug=true}. It reports, per species or class, how each declared attribute is stored
+ * (plain slot, backing slot of Java accessors, computed, overflow map), including the internal state that skills and
+ * architectures declare with reserved {@code %%name%%} names and {@code @variable(internal = true)} (labelled
+ * "internal"), and
  * how often instances hold entries in their overflow map, so that one can judge whether recurring dynamic keys would
  * justify more slots.
  *
@@ -59,10 +61,6 @@ public final class AttributeStorageDiagnostics {
 	private static final int MAX_PRINTED_KEYS = 25;
 
 	private static final Map<IClass, ClassStats> STATS = Collections.synchronizedMap(new IdentityHashMap<>());
-
-	/** Per-species status of owned skill instances that have been resolved so far. */
-	private static final Map<IClass, Map<String, String>> SKILL_BINDINGS =
-			Collections.synchronizedMap(new IdentityHashMap<>());
 
 	private static final Set<WeakReference<IObject>> OBJECTS = ConcurrentHashMap.newKeySet();
 
@@ -116,36 +114,6 @@ public final class AttributeStorageDiagnostics {
 		return STATS.computeIfAbsent(cls, c -> new ClassStats(c, agents));
 	}
 
-	/** Records whether an owned skill instance has been bound to its species layout. */
-	public static void skillLayoutBound(final IClass species, final ISkill skill, final AttributeLayout layout) {
-		if (!ENABLED || species == null || skill == null) return;
-		try {
-			final String name = skill.getName() + " (" + skill.getClass().getSimpleName() + ')';
-			final String status = skill.isAttributeLayoutBoundTo(layout) ? "bound" : "not bound";
-			synchronized (SKILL_BINDINGS) {
-				SKILL_BINDINGS.computeIfAbsent(species, c -> new TreeMap<>()).put(name, status);
-			}
-		} catch (final RuntimeException e) {
-			// Diagnostics must never prevent species layout construction.
-		}
-	}
-
-	/** Records the release of a skill's layout handle during species disposal. */
-	public static void skillLayoutUnbound(final IClass species, final ISkill skill, final boolean wasBound,
-			final boolean unbound) {
-		if (!ENABLED || species == null || skill == null) return;
-		try {
-			final String name = skill.getName() + " (" + skill.getClass().getSimpleName() + ')';
-			final String status = !wasBound ? "not bound at species disposal"
-					: unbound ? "unbound on species disposal" : "could not unbind on species disposal";
-			synchronized (SKILL_BINDINGS) {
-				SKILL_BINDINGS.computeIfAbsent(species, c -> new TreeMap<>()).put(name, status);
-			}
-		} catch (final RuntimeException e) {
-			// Diagnostics must never interfere with species disposal.
-		}
-	}
-
 	private static synchronized void report(final String trigger) {
 		for (final WeakReference<IObject> ref : OBJECTS) {
 			final IObject o = ref.get();
@@ -159,28 +127,19 @@ public final class AttributeStorageDiagnostics {
 			}
 		}
 		OBJECTS.clear();
-		final Map<IClass, ClassStats> all;
+		final List<ClassStats> all;
 		synchronized (STATS) {
-			all = new IdentityHashMap<>(STATS);
+			all = new ArrayList<>(STATS.values());
 			STATS.clear();
 		}
-		final Map<IClass, Map<String, String>> bindings;
-		synchronized (SKILL_BINDINGS) {
-			bindings = new IdentityHashMap<>(SKILL_BINDINGS);
-			SKILL_BINDINGS.clear();
-		}
-		if (all.isEmpty() && bindings.isEmpty()) return;
+		if (all.isEmpty()) return;
 		final StringBuilder sb = new StringBuilder(4096);
 		sb.append("\n=== GAMA attribute storage diagnostics (-Dgama.attributes.debug=true) ===\n");
 		sb.append("Printed because ").append(trigger).append(".\n");
 		sb.append("Agents are observed once, when disposed (death, migration or teardown), in their final state.\n");
 		sb.append("Objects of classes are a snapshot of those still in memory now.\n");
 		sb.append("Overflow presence counts instances holding the key, not reads or writes.\n");
-		all.forEach((cls, stats) -> stats.print(sb, bindings.remove(cls)));
-		bindings.forEach((cls, skills) -> {
-			sb.append("\nSpecies '").append(cls.getName()).append("' - no agents observed\n");
-			printSkillBindings(sb, skills);
-		});
+		for (final ClassStats s : all) { s.print(sb); }
 		sb.append("=== End of attribute storage diagnostics ===\n");
 		System.out.print(sb);
 		System.out.flush();
@@ -197,12 +156,6 @@ public final class AttributeStorageDiagnostics {
 
 	private static String percent(final long n, final long total) {
 		return total == 0 ? "-" : String.format("%.1f%%", 100.0 * n / total);
-	}
-
-	private static void printSkillBindings(final StringBuilder sb, final Map<String, String> bindings) {
-		if (bindings == null || bindings.isEmpty()) return;
-		sb.append("  Owned skill instances resolved so far (uncreated skills are not listed):\n");
-		bindings.forEach((name, status) -> sb.append("    ").append(name).append(": ").append(status).append('\n'));
 	}
 
 	/** Aggregated counters of one species or class; holds the class only until the next report. */
@@ -236,20 +189,8 @@ public final class AttributeStorageDiagnostics {
 				declared.add(v.getName());
 				sb.append(String.format("    %-24s %-12s %s%n", v.getName(), typeOf(v), storageOf(cls, v)));
 			}
-			int keySlots = 0;
-			for (int i = 0, n = layout.totalCount(); i < n; i++) {
-				final AttributeKey<?> key = layout.keyAt(i);
-				if (key == null) { continue; }
-				keySlots++;
-				if (declared.contains(key.getName())) { continue; }
-				final AttributeLayout.Slot slot = layout.getByBit(i);
-				sb.append(String.format("    %-24s %-12s %s%n", key.getName(), "-",
-						(key.isHidden() ? "hidden key" : "key without declaration") + ", slot " + kindName(slot.kind())
-								+ '[' + slot.typedIndex() + "] bit " + slot.bitIndex()));
-			}
-			return String.format("  Layout: %d declared attributes; slots: %d int, %d float, %d bool, %d object"
-					+ " (%d reserved by keys)%n", count, layout.intCount(), layout.doubleCount(), layout.boolCount(),
-					layout.objCount(), keySlots) + sb;
+			return String.format("  Layout: %d declared attributes; slots: %d int, %d float, %d bool, %d object%n",
+					count, layout.intCount(), layout.doubleCount(), layout.boolCount(), layout.objCount()) + sb;
 		}
 
 		private static String typeOf(final IVariable v) {
@@ -260,23 +201,20 @@ public final class AttributeStorageDiagnostics {
 			if (!(v instanceof AttributeDeclaration ad)) return "other (" + v.getClass().getSimpleName() + ")";
 			final StringBuilder sb = new StringBuilder();
 			final AttributeLayout.Slot slot = layout.get(ad.getName());
-			final AttributeKey<?> key = slot == null ? null : layout.keyAt(slot.bitIndex());
-			if (key != null && (ad.getter != null || ad.setter != null)) {
+			final boolean accessors = ad.getter != null || ad.setter != null;
+			if (accessors) {
 				sb.append("Java ").append(ad.getter == null ? "setter" : ad.setter == null ? "getter" : "accessors");
 				final Class<?> skill = ad.getter != null ? ad.getter.getSkillClass() : ad.setter.getSkillClass();
 				if (skill != null) { sb.append(" of ").append(skill.getSimpleName()); }
-				sb.append(", value in key slot ").append(kindName(slot.kind())).append('[').append(slot.typedIndex())
-						.append("] bit ").append(slot.bitIndex());
-			} else if (slot != null) {
-				sb.append("slot ").append(kindName(slot.kind())).append('[').append(slot.typedIndex())
-						.append("] bit ").append(slot.bitIndex());
+				sb.append(", ");
+			}
+			if (slot != null) {
+				sb.append(accessors ? "backing slot " : "slot ").append(kindName(slot.kind())).append('[')
+						.append(slot.typedIndex()).append("] bit ").append(slot.bitIndex());
 			} else if (ad.isFunction()) {
 				sb.append("function (computed on read, not stored)");
-			} else if (ad.getter != null || ad.setter != null) {
-				sb.append("Java ").append(ad.getter == null ? "setter" : ad.setter == null ? "getter" : "accessors");
-				final Class<?> skill = ad.getter != null ? ad.getter.getSkillClass() : ad.setter.getSkillClass();
-				if (skill != null) { sb.append(" of ").append(skill.getSimpleName()); }
-				sb.append(" (values the Java code keeps outside GAML storage are not visible here)");
+			} else if (accessors) {
+				sb.append("no slot: computed, or stored by the accessors in the overflow map or in Java fields");
 			} else {
 				sb.append("overflow map (not in the layout)");
 			}
@@ -286,6 +224,8 @@ public final class AttributeStorageDiagnostics {
 				sb.append(", declared in '").append(owner.getName()).append('\'');
 			}
 			if (d != null && d.isBuiltIn()) { sb.append(", built-in"); }
+			if (ad.getDescription() != null && ad.getDescription().isReadOnly()) { sb.append(", read-only"); }
+			if (ad.isInternal()) { sb.append(", internal"); }
 			return sb.toString();
 		}
 
@@ -321,14 +261,12 @@ public final class AttributeStorageDiagnostics {
 		}
 
 		private String categoryOf(final String key) {
-			final AttributeLayout.Slot slot = layout.get(key);
-			if (slot != null) return layout.keyAt(slot.bitIndex()) != null ? "key slot, value held in overflow"
-					: "declared slot, value held in overflow";
+			if (layout.get(key) != null) return "declared slot, value held in overflow";
 			if (declared.contains(key)) return "declared, not slotted";
-			return "undeclared (dynamic)";
+			return IAttributed.isInternalName(key) ? "undeclared (internal)" : "undeclared (dynamic)";
 		}
 
-		void print(final StringBuilder sb, final Map<String, String> bindings) {
+		void print(final StringBuilder sb) {
 			final long n = observed.sum();
 			sb.append('\n').append(label).append(" - ");
 			if (agents) {
@@ -338,7 +276,6 @@ public final class AttributeStorageDiagnostics {
 						.append(" still in memory and observed (others were already garbage-collected)\n");
 			}
 			sb.append(layoutReport);
-			printSkillBindings(sb, bindings);
 			if (n == 0) return;
 			for (int i = 0, t = layout.totalCount(); i < t; i++) {
 				final AttributeLayout.Slot slot = layout.getByBit(i);

@@ -751,8 +751,8 @@ public class GamaGridFile extends GamaGisFile implements IFieldMatrixProvider {
 						}
 						IList<Double> bands = GamaListFactory.create(scope, Types.FLOAT);
 						records.fill(i, bands);
-						rect.setAttribute("grid_value", bands.get(0));
-						rect.setAttribute("bands", bands);
+						rect.setAttribute(scope, "grid_value", bands.get(0));
+						rect.setAttribute(scope, "bands", bands);
 						getBuffer().add(rect);
 					}
 				}

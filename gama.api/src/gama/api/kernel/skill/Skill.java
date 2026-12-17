@@ -9,15 +9,9 @@
  ********************************************************************************************************/
 package gama.api.kernel.skill;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import gama.api.compilation.descriptions.ISkillDescription;
 import gama.api.compilation.documentation.IGamlDocumentation;
 import gama.api.kernel.agent.IAgent;
-import gama.api.kernel.object.AttributeKey;
-import gama.api.kernel.object.AttributeLayout;
-import gama.api.kernel.object.AttributeSlot;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.topology.ITopology;
 
@@ -114,6 +108,8 @@ import gama.api.types.topology.ITopology;
  * </pre>
  * 
  * <h3>Java Usage - Creating Custom Skill</h3>
+ * Java code reads and writes attributes with the scoped API ({@code agent.getFloat(scope, "energy")},
+ * {@code agent.setFloat(scope, "energy", v)}...), with the semantics of GAML. Declared attributes get typed storage.
  * 
  * <pre>
  * <code>
@@ -131,8 +127,8 @@ import gama.api.types.topology.ITopology;
  *     public void consumeEnergy(IScope scope) {
  *         IAgent agent = getCurrentAgent(scope);
  *         Double amount = scope.getFloatArg("amount");
- *         Double current = (Double) agent.getAttribute("energy");
- *         agent.setAttribute("energy", Math.max(0, current - amount));
+ *         double current = agent.getFloat(scope, "energy");
+ *         agent.setFloat(scope, "energy", Math.max(0, current - amount));
  *     }
  *     
  *     {@literal @}action(name = "recharge",
@@ -140,9 +136,9 @@ import gama.api.types.topology.ITopology;
  *     public void recharge(IScope scope) {
  *         IAgent agent = getCurrentAgent(scope);
  *         Double amount = scope.getFloatArg("amount");
- *         Double current = (Double) agent.getAttribute("energy");
- *         Double max = (Double) agent.getAttribute("max_energy");
- *         agent.setAttribute("energy", Math.min(max, current + amount));
+ *         double current = agent.getFloat(scope, "energy");
+ *         double max = agent.getFloat(scope, "max_energy");
+ *         agent.setFloat(scope, "energy", Math.min(max, current + amount));
  *     }
  * }
  * </code>
@@ -231,44 +227,10 @@ public abstract class Skill implements ISkill {
 	/** The description. */
 	protected ISkillDescription description;
 
-	/** The species layout this owned instance is bound to; registry instances remain unbound. */
-	private volatile AttributeLayout attributeLayout;
-
-	private List<AttributeSlot<?>> attributeSlots;
-
 	/**
 	 * Instantiates a new skill.
 	 */
 	protected Skill() {}
-
-	@Override
-	public void bindAttributeLayout(final AttributeLayout layout) {
-		if (attributeLayout == layout) return;
-		if (attributeSlots != null) {
-			for (final AttributeSlot<?> slot : attributeSlots) { slot.rebind(layout); }
-		}
-		onAttributeLayoutBound(layout);
-		attributeLayout = layout;
-	}
-
-	/** Registers an initially unbound handle. Use in instance field initializers, not in actions or accessors. */
-	protected final <T> AttributeSlot<T> attributeSlot(final AttributeKey<T> key) {
-		if (attributeSlots == null) { attributeSlots = new ArrayList<>(); }
-		final AttributeSlot<T> slot = AttributeSlot.bind(null, key);
-		attributeSlots.add(slot);
-		return slot;
-	}
-
-	@Override
-	public boolean isAttributeLayoutBound() { return attributeLayout != null; }
-
-	@Override
-	public boolean isAttributeLayoutBoundTo(final AttributeLayout layout) {
-		return layout != null && attributeLayout == layout;
-	}
-
-	/** Resolves per-instance slot handles when this skill is bound to a species. */
-	protected void onAttributeLayoutBound(final AttributeLayout layout) {}
 
 	@Override
 	public void setName(final String newName) {}

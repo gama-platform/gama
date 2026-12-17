@@ -47,7 +47,7 @@ public interface IReference {
 	default void resolveReferences(final IScope scope, final ISimulationAgent sim) {
 		Object referencedObject = constructReferencedObject(sim);
 		for (AgentAttribute agtAttr : getAgentAttributes()) {
-			agtAttr.agt().setDirectVarValue(scope, agtAttr.attributeName(), referencedObject);
+			agtAttr.agt().setAttribute(scope, agtAttr.attributeName(), referencedObject);
 		}
 	}
 

@@ -402,10 +402,10 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	 */
 	private Set<IAgent> getExternalAgents(final IScope scope) {
 		if (scope.getAgent() == null) return Collections.EMPTY_SET;
-		Set<IAgent> result = (Set<IAgent>) scope.getAgent().getAttribute("__externalAgents");
+		Set<IAgent> result = (Set<IAgent>) scope.getAgent().getAttribute(scope, "__externalAgents");
 		if (result == null) {
 			result = new LinkedHashSet<>();
-			scope.getAgent().setAttribute("__externalAgents", result);
+			scope.getAgent().setAttribute(scope, "__externalAgents", result);
 		}
 		return result;
 	}
@@ -420,10 +420,10 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	public IMap<Integer, IPair<IAgent, SingleEquationStatement>> getEquations(final IAgent agt) {
 		if (agt == null) return GamaMapFactory.create();
 		IMap<Integer, IPair<IAgent, SingleEquationStatement>> result =
-				(IMap<Integer, IPair<IAgent, SingleEquationStatement>>) agt.getAttribute(___equations);
+				(IMap<Integer, IPair<IAgent, SingleEquationStatement>>) agt.getAttribute(agt.getScope(), ___equations);
 		if (result == null) {
 			result = GamaMapFactory.create();
-			agt.setAttribute(___equations, result);
+			agt.setAttribute(agt.getScope(), ___equations, result);
 		}
 		return result;
 	}
@@ -438,7 +438,7 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	 */
 	public void setEquations(final IAgent agt, final IMap<Integer, IPair<IAgent, SingleEquationStatement>> eqs) {
 		if (agt == null) return;
-		agt.setAttribute(___equations, eqs);
+		agt.setAttribute(agt.getScope(), ___equations, eqs);
 	}
 
 	/**
@@ -451,10 +451,10 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	public IMap<Integer, IPair<IAgent, IExpression>> getVariableDiff(final IAgent agt) {
 		if (agt == null) return GamaMapFactory.create();
 		IMap<Integer, IPair<IAgent, IExpression>> result =
-				(IMap<Integer, IPair<IAgent, IExpression>>) agt.getAttribute(___variables_diff);
+				(IMap<Integer, IPair<IAgent, IExpression>>) agt.getAttribute(agt.getScope(), ___variables_diff);
 		if (result == null) {
 			result = GamaMapFactory.create();
-			currentScope.getAgent().setAttribute(___variables_diff, result);
+			currentScope.getAgent().setAttribute(currentScope, ___variables_diff, result);
 		}
 		return result;
 	}
@@ -469,7 +469,7 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	 */
 	public void setVariableDiff(final IAgent agt, final IMap<Integer, IPair<IAgent, IExpression>> var) {
 		if (agt == null) return;
-		agt.setAttribute(___variables_diff, var);
+		agt.setAttribute(agt.getScope(), ___variables_diff, var);
 	}
 
 	/**
@@ -481,10 +481,10 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	 */
 	public Map<Integer, IAgent> getEquationAgents(final IScope scope) {
 		if (scope.getAgent() == null) return new HashMap();
-		Map<Integer, IAgent> result = (Map<Integer, IAgent>) scope.getAgent().getAttribute("__equationAgents");
+		Map<Integer, IAgent> result = (Map<Integer, IAgent>) scope.getAgent().getAttribute(scope, "__equationAgents");
 		if (result == null) {
 			result = new HashMap();
-			scope.getAgent().setAttribute("__equationAgents", result);
+			scope.getAgent().setAttribute(scope, "__equationAgents", result);
 		}
 		return result;
 
@@ -586,10 +586,10 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	private void removeExternalEquations(final IScope scope) {
 		if (scope.getAgent() == null) return;
 		final IMap<String, IList<Double>> result =
-				(IMap<String, IList<Double>>) scope.getAgent().getAttribute("__integrated_values");
+				(IMap<String, IList<Double>>) scope.getAgent().getAttribute(scope, "__integrated_values");
 		for (final IAgent remoteAgent : getExternalAgents(scope)) {
 			if (!remoteAgent.dead()) {
-				remoteAgent.setAttribute("__integrated_values", result);
+				remoteAgent.setAttribute(scope, "__integrated_values", result);
 				removeEquationsOf(remoteAgent);
 			}
 		}

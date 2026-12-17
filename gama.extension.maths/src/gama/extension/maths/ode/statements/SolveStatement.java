@@ -280,7 +280,7 @@ public class SolveStatement extends AbstractStatement implements MathConstants {
 		// if agent not null
 		final IAgent a = Cast.asAgent(scope, agent.value(scope));
 		// if a not null
-		final IMap<String, IList<Double>> result = (IMap<String, IList<Double>>) a.getAttribute("__integrated_values");
+		final IMap<String, IList<Double>> result = (IMap<String, IList<Double>>) a.getAttribute(scope, "__integrated_values");
 		if (result != null) return result.get(a + var.getName());
 		return GamaListFactory.getEmptyList();
 	}
@@ -363,10 +363,10 @@ public class SolveStatement extends AbstractStatement implements MathConstants {
 	 */
 	private IMap<String, IList<Double>> getIntegratedValues(final IScope scope) {
 		IMap<String, IList<Double>> result =
-				(IMap<String, IList<Double>>) scope.getAgent().getAttribute("__integrated_values");
+				(IMap<String, IList<Double>>) scope.getAgent().getAttribute(scope, "__integrated_values");
 		if (result == null) {
 			result = GamaMapFactory.create(Types.STRING, Types.LIST, 0);
-			scope.getAgent().setAttribute("__integrated_values", result);
+			scope.getAgent().setAttribute(scope, "__integrated_values", result);
 		}
 		return result;
 	}

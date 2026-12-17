@@ -159,9 +159,9 @@ public class UnconsciousContagionStatement extends AbstractStatement {
 		
 			if (BdiUtils.hasEmotion(scope, (Emotion) emotion.value(scope))) {
 			
-				charismaValue = (double) (charisma != null ? charisma.value(scope) : scope.getAgent().getAttribute(SimpleBdiArchitecture.CHARISMA_KEY));
+				charismaValue = (double) (charisma != null ? charisma.value(scope) : scope.getAgent().getAttribute(scope, CHARISMA));
 			
-				receptivityValue = (double) (receptivity != null ? receptivity.value(scopeMySelf) : mySelfAgent.getAttribute(SimpleBdiArchitecture.RECEPTIVITY_KEY));
+				receptivityValue = (double) (receptivity != null ? receptivity.value(scopeMySelf) : mySelfAgent.getAttribute(scope, RECEPTIVITY));
 
 				if (threshold != null) { 
 					thresholdValue = (double) threshold.value(scopeMySelf); 

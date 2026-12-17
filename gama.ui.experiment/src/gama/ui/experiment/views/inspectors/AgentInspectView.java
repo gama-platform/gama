@@ -25,6 +25,7 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Menu;
 
+import gama.api.gaml.symbols.IVariable;
 import gama.api.gaml.symbols.IParameter;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
@@ -188,7 +189,10 @@ public class AgentInspectView extends AttributesEditorsView<IAgent> implements
     private List<IParameter> getParametersToInspect(final IAgent agent) {
 	final Map<String, String> names = getOutput().getAttributes();
 	if (names == null) {
-	    return new ArrayList<>(agent.getSpecies().getVars());
+	    // internal %%name%% state is not inspected
+	    final List<IParameter> vars = new ArrayList<>();
+	    for (final IVariable v : agent.getSpecies().getVars()) { if (!v.isInternal()) { vars.add(v); } }
+	    return vars;
 	}
 	final List<IParameter> params = new ArrayList<>();
 	for (final String s : names.keySet()) {
@@ -217,7 +221,7 @@ public class AgentInspectView extends AttributesEditorsView<IAgent> implements
 
 	    @Override
 	    public void setValue(final IScope scope, final Object value) {
-		agent.setAttribute(att, value);
+		agent.setAttribute(scope, att, value);
 	    }
 
 	    @Override
@@ -232,7 +236,7 @@ public class AgentInspectView extends AttributesEditorsView<IAgent> implements
 
 	    @Override
 	    public Object value() {
-		return agent.getAttribute(att);
+		return agent.getAttribute(agent.getScope(), att);
 	    }
 
 	};

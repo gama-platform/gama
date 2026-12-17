@@ -82,12 +82,14 @@ public class MovingSkill3D extends MovingSkill {
 	 */
 	@getter (IKeyword.PITCH)
 	public Double getPitch(final IAgent agent) {
-		Double p = (Double) agent.getAttribute(IKeyword.PITCH);
-		if (p == null) {
-			p = agent.getScope().getRandom().next() * 360;
-			setPitch(agent, p);
+		// Within this getter, the scoped accesses to pitch reach its storage (re-entrant accessor rule)
+		final IScope scope = agent.getScope();
+		if (!agent.hasAttribute(scope, IKeyword.PITCH)) {
+			final double p = scope.getRandom().next() * 360;
+			agent.setFloat(scope, IKeyword.PITCH, p);
+			return Maths.checkHeading(p);
 		}
-		return Maths.checkHeading(p);
+		return Maths.checkHeading(agent.getFloat(scope, IKeyword.PITCH));
 	}
 
 	/**
@@ -100,7 +102,7 @@ public class MovingSkill3D extends MovingSkill {
 	 */
 	@setter (IKeyword.PITCH)
 	public void setPitch(final IAgent agent, final double newPitch) {
-		agent.setAttribute(IKeyword.PITCH, newPitch);
+		agent.setFloat(agent.getScope(), IKeyword.PITCH, newPitch);
 	}
 
 	/**
@@ -112,12 +114,14 @@ public class MovingSkill3D extends MovingSkill {
 	 */
 	@getter (IKeyword.ROLL)
 	public Double getRoll(final IAgent agent) {
-		Double r = (Double) agent.getAttribute(IKeyword.ROLL);
-		if (r == null) {
-			r = agent.getScope().getRandom().next() * 360;
-			setRoll(agent, r);
+		// Within this getter, the scoped accesses to roll reach its storage (re-entrant accessor rule)
+		final IScope scope = agent.getScope();
+		if (!agent.hasAttribute(scope, IKeyword.ROLL)) {
+			final double r = scope.getRandom().next() * 360;
+			agent.setFloat(scope, IKeyword.ROLL, r);
+			return Maths.checkHeading(r);
 		}
-		return Maths.checkHeading(r);
+		return Maths.checkHeading(agent.getFloat(scope, IKeyword.ROLL));
 	}
 
 	/**
@@ -130,7 +134,7 @@ public class MovingSkill3D extends MovingSkill {
 	 */
 	@setter (IKeyword.ROLL)
 	public void setRoll(final IAgent agent, final Double newRoll) {
-		agent.setAttribute(IKeyword.ROLL, newRoll);
+		agent.setAttribute(agent.getScope(), IKeyword.ROLL, newRoll);
 	}
 
 	/**
@@ -246,11 +250,12 @@ public class MovingSkill3D extends MovingSkill {
 				PathMovementHelper.MovementResult result =
 						PathMovementHelper.moveAlongGraph(scope, agent, graph, dist, probaDeplacement);
 				if (result != null) {
-					realSpeedSlot.setFloat(agent, result.travelledDistance / scope.getClock().getStepInSeconds());
-					indexOnPathSlot.setInt(agent, result.finalIndex);
-					currentEdgeSlot.set(agent, result.finalEdge);
-					indexOnPathSegmentSlot.setInt(agent, result.finalIndexSegment);
-					reverseSlot.setInt(agent, result.finalReverse);
+					agent.setFloat(scope, IKeyword.REAL_SPEED,
+							result.travelledDistance / scope.getClock().getStepInSeconds());
+					agent.setInt(scope, INDEX_ON_PATH, result.finalIndex);
+					storeCurrentEdge(agent, result.finalEdge);
+					agent.setInt(scope, INDEX_ON_PATH_SEGMENT, result.finalIndexSegment);
+					agent.setInt(scope, REVERSE, result.finalReverse);
 					setLocation(agent, result.finalLocation);
 					setHeading(agent, result.computedHeading);
 				}

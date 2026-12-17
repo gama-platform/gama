@@ -14,6 +14,7 @@ import java.util.Objects;
 
 import gama.annotations.constants.IKeyword;
 import gama.api.exceptions.GamaRuntimeException;
+import gama.api.gaml.symbols.IVariable;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.object.AttributeLayout;
 import gama.api.kernel.object.AttributeStorageDiagnostics;
@@ -253,6 +254,7 @@ public class GamlObject implements IObject {
 	}
 
 	@Override
+	@Deprecated
 	public Object getAttribute(final String key) {
 		if (!attributeLayout.isEmpty()) {
 			final AttributeLayout.Slot slot = attributeLayout.get(key);
@@ -262,6 +264,7 @@ public class GamlObject implements IObject {
 	}
 
 	@Override
+	@Deprecated
 	public Object getAttribute(final String key, final Object defaultValue) {
 		if (!attributeLayout.isEmpty()) {
 			final AttributeLayout.Slot slot = attributeLayout.get(key);
@@ -271,6 +274,7 @@ public class GamlObject implements IObject {
 	}
 
 	@Override
+	@Deprecated
 	public boolean hasAttribute(final String key) {
 		if (!attributeLayout.isEmpty()) {
 			final AttributeLayout.Slot slot = attributeLayout.get(key);
@@ -280,6 +284,7 @@ public class GamlObject implements IObject {
 	}
 
 	@Override
+	@Deprecated
 	public void setAttribute(final String key, final Object value) {
 		if (!attributeLayout.isEmpty()) {
 			final AttributeLayout.Slot slot = attributeLayout.get(key);
@@ -342,7 +347,7 @@ public class GamlObject implements IObject {
 
 	@Override
 	public Object get(final IScope scope, final String index) throws GamaRuntimeException {
-		return species.hasVar(index) ? getDirectVarValue(scope, index) : getAttribute(index);
+		return getAttribute(scope, index);
 	}
 
 	@Override
@@ -354,13 +359,17 @@ public class GamlObject implements IObject {
 	public IClass getSpecies() { return species; }
 
 	@Override
+	@Deprecated
 	public Object getDirectVarValue(final IScope scope, final String s) throws GamaRuntimeException {
-		return getSpecies().getVarValue(scope, s, this);
+		final IVariable var = getSpecies().getVar(s);
+		return var == null ? null : var.value(scope, this);
 	}
 
 	@Override
+	@Deprecated
 	public void setDirectVarValue(final IScope scope, final String s, final Object v) throws GamaRuntimeException {
-		getSpecies().setVarValue(scope, s, v, this);
+		final IVariable var = getSpecies().getVar(s);
+		if (var != null) { var.setVal(scope, this, v); }
 	}
 
 	@Override

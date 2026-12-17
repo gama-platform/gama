@@ -216,7 +216,7 @@ public class GamaSpatialGraph extends GamaGraph<IShape, IShape> implements ISpat
 		Iterable<? extends IShape> shapes = list.iterable(scope);
 		for (final IShape p : shapes) { super.addVertex(p); }
 		for (final IShape o1 : shapes) { // Try to create automatic edges
-			if (o1.getAgent() != null) { o1.getAgent().setAttribute("attached_graph", this); }
+			if (o1.getAgent() != null) { o1.getAgent().setAttribute(scope, "attached_graph", this); }
 			for (final IShape o2 : shapes) {
 				if (vertexRelation.equivalent(scope, o1, o2)) { continue; }
 				// See issue #2945 -- do not add an edge if it already exists

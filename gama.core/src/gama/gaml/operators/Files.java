@@ -779,7 +779,7 @@ public class Files {
 	@no_test
 	public static Object opRead(final IScope scope, final IShape g, final String s) throws GamaRuntimeException {
 		if (g == null) return null;
-		return g.getGeometry().getAttribute(s);
+		return g.getGeometry().getAttribute(scope, s);
 	}
 
 	/**

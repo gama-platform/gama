@@ -24,6 +24,7 @@ import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.expressions.IVarExpression;
 import gama.api.gaml.types.IType;
+import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.object.IObject;
 import gama.api.runtime.scope.IScope;
 import gama.api.utils.StringUtils;
@@ -208,7 +209,15 @@ public class BinaryOperator extends AbstractNAryOperator {
 			if (!(object instanceof IObject oo)) {
 				throw GamaRuntimeException.error("Invalid object : " + object, scope);
 			}
-			scope.setAgentVarValue(oo, exprs[1].literalValue(), v);
+			// GAML semantics of `target.attribute <- v`: no-op on a dead agent or an interrupted scope, and the target
+			// is the current agent while the attribute is set (setters, on_change)
+			if (oo instanceof IAgent a && a.dead() || scope.interrupted()) return;
+			final boolean pushed = scope.push(oo);
+			try {
+				oo.setAttribute(scope, exprs[1].literalValue(), v);
+			} finally {
+				if (pushed) { scope.pop(oo); }
+			}
 		}
 
 		@Override

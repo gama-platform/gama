@@ -161,6 +161,12 @@ import gama.api.types.geometry.IPoint;
 						optional = true,
 						doc = @doc ("Indicates whether this attribute can be subsequently modified or not")),
 				@facet (
+						name = IKeyword.READ_ONLY,
+						type = IType.BOOL,
+						optional = true,
+						internal = true,
+						doc = @doc ("Set by the Java declaration of a built-in attribute (@variable(read_only = true)): models can read it but not assign it, while the Java code of its skill keeps updating it")),
+				@facet (
 						name = IKeyword.ON_CHANGE,
 						type = IType.NONE,
 						optional = true,
@@ -293,7 +299,7 @@ public class OrdinalAttributeDeclaration<T extends Comparable, Step extends Comp
 	@Override
 	public boolean isInlineClampedSlotWritable() {
 		final byte sk = getSlotKind();
-		return (min != null || max != null) && !isNotModifiable && setter == null && !hasChangeListeners()
+		return (min != null || max != null) && !isConstant && setter == null && !hasChangeListeners()
 				&& amongExpression == null
 				&& (sk == gama.api.kernel.object.AttributeLayout.SLOT_INT
 						|| sk == gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE);

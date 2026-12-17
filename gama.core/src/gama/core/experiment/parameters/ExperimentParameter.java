@@ -732,7 +732,16 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 		try {
 			scope.push(this);
 			final Object newValue = verifiedValue(scope, val);
-			scope.setAgentVarValue(target, getName(), newValue);
+			// The target must be the current agent while its attribute is set (setters, on_change); as before, a
+			// dead target or an interrupted scope leaves it untouched
+			if (!target.dead() && !scope.interrupted()) {
+				final boolean pushed = scope.push(target);
+				try {
+					target.setAttribute(scope, getName(), newValue);
+				} finally {
+					if (pushed) { scope.pop(target); }
+				}
+			}
 			value = newValue;
 			for (final ParameterChangeListener listener : listeners) { listener.changed(scope, newValue); }
 		} finally {

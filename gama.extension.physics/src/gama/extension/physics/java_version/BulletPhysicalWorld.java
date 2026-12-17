@@ -46,7 +46,6 @@ import gama.extension.physics.common.IBody;
 import gama.extension.physics.common.IJointDefinition;
 import gama.extension.physics.common.IShapeConverter;
 import gama.extension.physics.gaml.PhysicalSimulationAgent;
-import gama.extension.physics.gaml.StaticBodySkill;
 
 /**
  * The Class BulletPhysicalWorld.
@@ -117,7 +116,7 @@ public class BulletPhysicalWorld extends AbstractPhysicalWorld<DiscreteDynamicsW
 
 	@Override
 	public void unregisterAgent(final IAgent agent) {
-		BulletBodyWrapper b = (BulletBodyWrapper) agent.getAttribute(StaticBodySkill.BODY_KEY);
+		BulletBodyWrapper b = (BulletBodyWrapper) agent.getAttribute(agent.getScope(), BODY);
 		removeJointsOf(agent);
 		getWorld().removeRigidBody(b.getBody());
 		dynamicBodies.remove(b);
@@ -225,8 +224,8 @@ public class BulletPhysicalWorld extends AbstractPhysicalWorld<DiscreteDynamicsW
 				|| !(jointDefinition.getBodyB() instanceof IAgent agentB)) {
 			throw new IllegalArgumentException("Joint bodies must be agents with physical body skills");
 		}
-		Object bodyA = agentA.getAttribute(StaticBodySkill.BODY_KEY);
-		Object bodyB = agentB.getAttribute(StaticBodySkill.BODY_KEY);
+		Object bodyA = agentA.getAttribute(agentA.getScope(), BODY);
+		Object bodyB = agentB.getAttribute(agentB.getScope(), BODY);
 		if (!(bodyA instanceof BulletBodyWrapper wrapperA) || !(bodyB instanceof BulletBodyWrapper wrapperB)) {
 			throw new IllegalArgumentException("Both joint bodies must be registered in the physical world");
 		}

@@ -235,13 +235,13 @@ public abstract class AbstractEditor<T> implements Selector, ModifyListener, IPa
 				final var target = parameter.isDefinedInExperiment() ? evaluation.getExperiment()
 						: evaluation.getRoot() instanceof ISimulationAgent simulation
 								? simulation : null;
-				result = target == null ? param.value(evaluation) : evaluation.getAgentVarValue(target, param.getName());
+				result = target == null ? param.value(evaluation) : readAgentVariable(evaluation, target, param.getName());
 			} else if (getScope() != null /* && agent == null */ && retrieveVarValue
 					|| agent.getSpecies().hasVar(param.getName())) {
 				// We are in a case where this is an experiment/simulation
 				// parameter and we want to retrieve the "deep"
 				// value of it
-				result = getScope().getAgentVarValue(getAgent(), param.getName());
+				result = readAgentVariable(getScope(), getAgent(), param.getName());
 			} else {
 				result = param.value(getScope());
 			}
@@ -252,6 +252,28 @@ public abstract class AbstractEditor<T> implements Selector, ModifyListener, IPa
 			throw create(e, getScope());
 		}
 
+	}
+
+	/**
+	 * Reads the value of a variable of an agent with the semantics of GAML. Keeps the behavior of the former
+	 * scope-based access: {@code null} for a missing or dead agent, and names not declared by the species of the agent
+	 * resolve to the variables of its host (e.g. experiment variables read through a simulation).
+	 *
+	 * @param scope
+	 *            the scope used for the evaluation
+	 * @param a
+	 *            the agent
+	 * @param name
+	 *            the name of the variable
+	 * @return the value, or null
+	 */
+	private static Object readAgentVariable(final IScope scope, final IAgent a, final String name) {
+		if (a == null || a.dead()) return null;
+		if (!a.getSpecies().hasVar(name)) {
+			final IAgent host = a.getHost();
+			if (host != null && host.getSpecies().hasVar(name)) return host.getAttribute(scope, name);
+		}
+		return a.getAttribute(scope, name);
 	}
 
 	/**

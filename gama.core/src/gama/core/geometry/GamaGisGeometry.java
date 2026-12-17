@@ -47,10 +47,10 @@ public class GamaGisGeometry extends GamaShape {
 								|| val.startsWith("\"") && val.endsWith("\""))) {
 							val = val.substring(1, val.length() - 1);
 						}
-						setAttribute(p.getName().getLocalPart(), val);
+						getAttributes(true).put(p.getName().getLocalPart(), val);
 
 					} else {
-						setAttribute(p.getName().getLocalPart(), p.getValue());
+						getAttributes(true).put(p.getName().getLocalPart(), p.getValue());
 					}
 				}
 			}

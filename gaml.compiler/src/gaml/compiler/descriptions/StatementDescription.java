@@ -435,7 +435,7 @@ public class StatementDescription extends SymbolDescription implements IStatemen
 		final IExpression expr = provider.getVarExpr(varName, false);
 		if (!(expr instanceof IVarExpression varExpr)) return null;
 		if (varExpr.isNotModifiable()) {
-			error("The variable " + varName + " is a constant or a function and cannot be assigned a value.",
+			error("The variable " + varName + " is a constant, a function or a read-only attribute and cannot be assigned a value.",
 					IGamlIssue.NOT_CONST, IKeyword.RETURNS, varName);
 			return varExpr;
 		}

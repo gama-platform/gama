@@ -396,9 +396,10 @@ public class PathMovementHelper {
 			indexSegment = 1;
 		} else {
 			IShape line = null;
-			index = agent.getAttribute(MovingSkill.INDEX_ON_PATH_KEY);
-			indexSegment = agent.getAttribute(MovingSkill.INDEX_ON_PATH_SEGMENT_KEY);
-			reverse = agent.getAttribute(MovingSkill.REVERSE_KEY);
+			// nil (not 0) when the agent has not been positioned on the graph yet: these variables are typed 'unknown'
+			index = (Integer) agent.getAttribute(scope, MovingSkill.INDEX_ON_PATH);
+			indexSegment = (Integer) agent.getAttribute(scope, MovingSkill.INDEX_ON_PATH_SEGMENT);
+			reverse = (Integer) agent.getAttribute(scope, MovingSkill.REVERSE);
 			if (index == null || indexSegment == null) {
 				reverse = scope.getRandom().between(0, 1);
 				final boolean optimization = graph.edgeSet().size() > 1000;

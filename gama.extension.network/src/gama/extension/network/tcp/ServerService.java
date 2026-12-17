@@ -120,14 +120,14 @@ public class ServerService extends Thread implements SocketService, IListener {
 
 				if (!clientSocket.isClosed() && !clientSocket.isInputShutdown()) {
 					final IList<String> list_net_agents = GamaListFactory.castToList(myAgent.getScope(),
-							myAgent.getAttribute(INetworkSkill.NET_AGENT_GROUPS));
+							myAgent.getAttribute(myAgent.getScope(), INetworkSkill.NET_AGENT_GROUPS));
 					if (list_net_agents != null && !list_net_agents.contains(socketStr)) {
 						list_net_agents.addValue(myAgent.getScope(), socketStr);
-						myAgent.setAttribute(INetworkSkill.NET_AGENT_GROUPS, list_net_agents);
+						myAgent.setAttribute(myAgent.getScope(), INetworkSkill.NET_AGENT_GROUPS, list_net_agents);
 						final ClientService cliThread = new ClientService(clientSocket, connector);
 						cliThread.startService();
 
-						myAgent.setAttribute(TCPConnector._TCP_CLIENT + socketStr, cliThread);
+						myAgent.setAttribute(myAgent.getScope(), TCPConnector._TCP_CLIENT + socketStr, cliThread);
 					}
 				}
 
@@ -143,7 +143,7 @@ public class ServerService extends Thread implements SocketService, IListener {
 			}
 		}
 		try {
-			myAgent.setAttribute(TCPConnector._TCP_SERVER + serverSocket.getLocalPort(), null);
+			myAgent.setAttribute(myAgent.getScope(), TCPConnector._TCP_SERVER + serverSocket.getLocalPort(), null);
 			serverSocket.close();
 		} catch (final Exception e) {
 
@@ -170,7 +170,7 @@ public class ServerService extends Thread implements SocketService, IListener {
 
 	@Override
 	public void sendMessage(final String msg, final String receiver) throws IOException {
-		final ClientService cliThread = (ClientService) myAgent.getAttribute(TCPConnector._TCP_CLIENT + receiver);
+		final ClientService cliThread = (ClientService) myAgent.getAttribute(myAgent.getScope(), TCPConnector._TCP_CLIENT + receiver);
 
 		if (cliThread == null || cliThread.socket == null || !isOnline()) return;
 		cliThread.sendMessage(msg, receiver);

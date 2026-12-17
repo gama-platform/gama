@@ -325,6 +325,10 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 				boolean error = !spec.isExperiment() && !spec.hasAttribute(s);
 				if (error) {
 					cd.error("Attribute " + s + " is not defined in species " + speciesExpr.getName(), UNKNOWN_VAR);
+				} else if (!spec.isExperiment() && spec.getAttribute(s).isReadOnly()) {
+					// Read-only attributes are only written by the Java code of their skill (@variable(read_only))
+					cd.error("Attribute " + s + " is read-only and cannot be initialized", NOT_CONST, s);
+					error = true;
 				}
 				return !error;
 			});

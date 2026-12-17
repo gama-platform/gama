@@ -93,7 +93,7 @@ public class CSVSaver extends AbstractSaver {
 		if (values.isEmpty()) return;
 		char del = resolveDelimiter(saveOptions);
 		if (sd != null) {
-			final Collection<String> attributeNames = sd.getAttributeNames();
+			final Collection<String> attributeNames = gama.api.utils.interfaces.IAttributed.withoutInternalNames(sd.getAttributeNames());
 			attributeNames.removeAll(SaveStatement.NON_SAVEABLE_ATTRIBUTE_NAMES);
 			if (saveOptions.addHeader()) {
 				sb.append("cycle" + del + "name;location.x" + del + "location.y" + del + "location.z");
@@ -106,7 +106,7 @@ public class CSVSaver extends AbstractSaver {
 					sb.append(scope.getClock().getCycle() + del + ag.getName().replace(';', ',') + del
 							+ ag.getLocation().getX() + del + ag.getLocation().getY() + del + ag.getLocation().getZ());
 					for (final String v : attributeNames) {
-						String val = StringUtils.toGaml(ag.getDirectVarValue(scope, v), false).replace(';', ',');
+						String val = StringUtils.toGaml(ag.getAttribute(scope, v), false).replace(';', ',');
 						if (val.startsWith("'") && val.endsWith("'") || val.startsWith("\"") && val.endsWith("\"")) {
 							val = val.substring(1, val.length() - 1);
 						}

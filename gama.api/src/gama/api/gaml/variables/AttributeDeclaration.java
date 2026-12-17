@@ -222,6 +222,12 @@ import gama.dev.DEBUG;
 						optional = true,
 						doc = @doc ("Indicates whether this attribute can be subsequently modified or not")),
 				@facet (
+						name = IKeyword.READ_ONLY,
+						type = IType.BOOL,
+						optional = true,
+						internal = true,
+						doc = @doc ("Set by the Java declaration of a built-in attribute (@variable(read_only = true)): models can read it but not assign it, while the Java code of its skill keeps updating it")),
+				@facet (
 						name = IKeyword.AMONG,
 						type = IType.LIST,
 						optional = true,
@@ -446,7 +452,7 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 				assertValueFacetsTypes(cd, targetedVar.getGamlType());
 				if (cd.isUnmodifiable() || targetedVar.isUnmodifiable()) {
 					final String p = "Parameter '" + cd.getParameterName() + "' ";
-					cd.info(p + "Since the variable is declared as const, this parameter will be read-only.",
+					cd.info(p + "Since the variable is declared as const or read-only, this parameter will be read-only.",
 							IGamlIssue.REMOVE_CONST);
 				}
 			}
@@ -547,8 +553,15 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	/** The type. */
 	protected IType type;
 
-	/** The is not modifiable. */
+	/** Whether models cannot assign the attribute: constant, function or read-only (see isNotModifiable()). */
 	protected final boolean isNotModifiable;
+
+	/**
+	 * Whether no write is accepted after initialization (constant or function). A read-only attribute
+	 * ({@code @variable(read_only = true)}) is not constant: models cannot assign it, but the Java code of its skill
+	 * writes it through the scoped attribute methods, which store the value normally.
+	 */
+	protected final boolean isConstant;
 
 	/** The setter. */
 	public IGamaHelper getter, initer, setter;
@@ -623,9 +636,10 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		amongExpression = getFacet(IKeyword.AMONG);
 		onChangeExpression = getFacet(IKeyword.ON_CHANGE);
 		isNotModifiable = desc.isUnmodifiable();
+		isConstant = isNotModifiable && !desc.isReadOnly();
 		type = desc.getGamlType();
 		typeId = type == null ? IType.NONE : type.id();
-		checkLazyInit = (isNotModifiable || initExpression != null) && !sd.isBuiltIn();
+		checkLazyInit = (isConstant || initExpression != null) && !sd.isBuiltIn();
 	}
 
 	/**
@@ -745,11 +759,21 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	}
 
 	/**
-	 * Returns true if this attribute is stored directly on the agent/object without custom Java getters/setters or a
-	 * computed {@code function:} expression, making it eligible for typed slot storage.
+	 * Returns true if this attribute has backing storage that deserves a typed slot: every declared attribute without
+	 * {@code function:} that is either plain storage (no Java accessor) or writable through a Java setter provided by a
+	 * skill or architecture (e.g. {@code speed}, {@code heading}). Getter-only attributes are computed and get no slot.
+	 * Accessors implemented by the agent class itself (location, shape, name, host...) keep their values in Java fields
+	 * and get no slot either: should they ever store their value by name, it goes to the overflow map.
 	 */
 	public boolean isSlottable() {
-		return getter == null && setter == null && functionExpression == null;
+		if (functionExpression != null) return false;
+		if (getter == null && setter == null) return true;
+		return setter != null && (sSkill != null || gSkill != null);
+	}
+
+	/** Whether this attribute is read or written through a Java accessor whose storage is reached by name. */
+	private boolean hasStoringAccessor() {
+		return (getter != null || setter != null) && directBuiltinKind == DIRECT_NONE;
 	}
 
 	/** Subclasses with min/max clamping override this to report active range constraints. */
@@ -760,18 +784,29 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		this.slotKind = kind;
 		this.slotIndex = typedIndex;
 		this.slotBitIndex = bitIndex;
-		this.directSlotWritable = kind != gama.api.kernel.object.AttributeLayout.SLOT_NONE && !isNotModifiable
-				&& !mustNotifyOfChanges && amongExpression == null && !hasRangeConstraints();
+		this.directSlotWritable = kind != gama.api.kernel.object.AttributeLayout.SLOT_NONE && getter == null
+				&& setter == null && !isConstant && !mustNotifyOfChanges && amongExpression == null && !hasRangeConstraints();
 	}
 
+	/**
+	 * Returns the kind of the slot that can be read directly in place of this attribute's value. The slot of an
+	 * attribute with a Java getter is its backing storage, reserved to its accessors: it is not reported here, so
+	 * that compiled code and other fast paths keep calling the getter.
+	 */
 	@Override
-	public byte getSlotKind() { return slotKind; }
+	public byte getSlotKind() { return getter == null ? slotKind : gama.api.kernel.object.AttributeLayout.SLOT_NONE; }
 
 	@Override
-	public int getSlotIndex() { return slotIndex; }
+	public int getSlotIndex() { return getter == null ? slotIndex : -1; }
 
 	@Override
-	public int getSlotBitIndex() { return slotBitIndex; }
+	public int getSlotBitIndex() { return getter == null ? slotBitIndex : -1; }
+
+	/** Returns the kind of the backing storage slot, including the one of an accessor-backed attribute. */
+	public byte getStorageSlotKind() { return slotKind; }
+
+	/** Returns the bit index of the backing storage slot, including the one of an accessor-backed attribute. */
+	public int getStorageSlotBitIndex() { return slotBitIndex; }
 
 	@Override
 	public boolean isDirectSlotWritable() { return directSlotWritable; }
@@ -992,7 +1027,15 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	 */
 	@Override
 	public final void setVal(final IScope scope, final IObject agent, final Object v) throws GamaRuntimeException {
-		if (isNotModifiable) return;
+		// Read-only attributes are written here by the Java code of their skill: GAML assignments are rejected by the
+		// compiler, and inspectors, parameters and 'create with:' cannot target them
+		if (isConstant) return;
+		if (hasStoringAccessor() && isInOwnAccessor(agent)) {
+			// Re-entrant write from this attribute's own accessor: store the coerced value, without calling the setter
+			// again nor notifying (the outer access does it).
+			writeStorage(agent, coerce(agent, scope, v));
+			return;
+		}
 		final Object oldValue = !mustNotifyOfChanges ? null : value(scope, agent);
 		_setVal(agent, scope, v);
 		if (mustNotifyOfChanges && !Objects.equal(oldValue, v)) {
@@ -1062,8 +1105,21 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		Object val = coerce(object, scope, v);
 		val = checkAmong(object, scope, val);
 		if (setter != null) {
-			setter.run(scope, object instanceof IAgent agent ? agent : scope.getAgent(),
-					sSkill == null ? object : sSkill, val);
+			if (!hasStoringAccessor()) {
+				runSetter(scope, object, val);
+				return;
+			}
+			final AccessorFrame frame = ACCESSOR.get();
+			final IObject previousOwner = frame.owner;
+			final String previousName = frame.name;
+			frame.owner = object;
+			frame.name = name;
+			try {
+				runSetter(scope, object, val);
+			} finally {
+				frame.owner = previousOwner;
+				frame.name = previousName;
+			}
 		} else if (slotKind != gama.api.kernel.object.AttributeLayout.SLOT_NONE && object.hasSlottedStorage()
 				&& object.getAttributeLayout().matches(slotBitIndex, slotKind)) {
 			switch (slotKind) {
@@ -1090,13 +1146,178 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 					return;
 				}
 			}
-			object.setAttribute(name, val);
+			writeOverflow(object, val);
 		} else {
-			object.setAttribute(name, val);
+			writeOverflow(object, val);
 		}
 		// if (isSpeciesConst) {
 		// speciesWideValue = val;
 		// }
+	}
+
+	// -------------------------------------------------------------------------------------------------------------
+	// Accessor frames and backing storage. Java code reads and writes attributes only through the scoped API of
+	// IAttributed (getAttribute(scope, name)...), which has the semantics of GAML. To let the Java getter and setter
+	// of an attribute reach the value they manage, a scoped access to an attribute made while one of its own accessors
+	// is running for the same object (on the same thread) reads or writes its backing storage instead: its slot when
+	// it has one, its entry in the overflow map otherwise.
+	// -------------------------------------------------------------------------------------------------------------
+
+	/** The attribute whose accessor is running on the current thread, and its owner. */
+	private static final class AccessorFrame {
+		IObject owner;
+		String name;
+	}
+
+	/** One mutable frame per thread, saved and restored around each accessor call. */
+	private static final ThreadLocal<AccessorFrame> ACCESSOR = ThreadLocal.withInitial(AccessorFrame::new);
+
+	private Object runGetter(final IScope scope, final IObject object) {
+		return getter.run(scope, object instanceof IAgent agent ? agent : scope.getAgent(),
+				gSkill == null ? object : gSkill);
+	}
+
+	private void runSetter(final IScope scope, final IObject object, final Object val) {
+		setter.run(scope, object instanceof IAgent agent ? agent : scope.getAgent(), sSkill == null ? object : sSkill,
+				val);
+	}
+
+	/** Whether one of the Java accessors of this attribute is running for {@code object} on this thread. */
+	private boolean isInOwnAccessor(final IObject object) {
+		final AccessorFrame frame = ACCESSOR.get();
+		return frame.owner == object && name.equals(frame.name);
+	}
+
+	/** Whether the storage slot of this attribute belongs to the layout of {@code object}. */
+	private boolean ownsStorageSlot(final IObject object) {
+		return slotKind != gama.api.kernel.object.AttributeLayout.SLOT_NONE && object.hasSlottedStorage()
+				&& object.getAttributeLayout().matches(slotBitIndex, slotKind);
+	}
+
+	/** Reads the backing storage: the slot when initialized, the overflow map otherwise. */
+	private Object readStorage(final IObject object) {
+		if (ownsStorageSlot(object) && object.isSlotInitialized(slotBitIndex)) return object.getSlotBoxed(slotKind,
+				slotIndex);
+		return readOverflow(object, null);
+	}
+
+	/** Whether the backing storage holds a value. */
+	private boolean hasStorage(final IObject object) {
+		if (ownsStorageSlot(object) && object.isSlotInitialized(slotBitIndex)) return true;
+		final Map<String, Object> overflow = object.getOverflowAttributes(false);
+		return overflow != null && overflow.containsKey(name);
+	}
+
+	/** Writes the backing storage: the slot when the value fits its kind, the overflow map otherwise. */
+	private void writeStorage(final IObject object, final Object val) {
+		if (ownsStorageSlot(object)) {
+			switch (slotKind) {
+				case gama.api.kernel.object.AttributeLayout.SLOT_INT -> {
+					if (val instanceof Integer i) {
+						object.setIntSlot(slotIndex, slotBitIndex, i);
+						return;
+					}
+				}
+				case gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE -> {
+					if (val instanceof Double d) {
+						object.setDoubleSlot(slotIndex, slotBitIndex, d);
+						return;
+					}
+				}
+				case gama.api.kernel.object.AttributeLayout.SLOT_BOOL -> {
+					if (val instanceof Boolean b) {
+						object.setBoolSlot(slotIndex, slotBitIndex, b);
+						return;
+					}
+				}
+				default -> {
+					object.setObjSlot(slotIndex, slotBitIndex, val);
+					return;
+				}
+			}
+		}
+		writeOverflow(object, val);
+	}
+
+	/**
+	 * Reads the value stored by name, i.e. outside of the slot of this attribute. Goes through the storage-level
+	 * accessor of the object, which also covers a slot of another layout.
+	 */
+	@SuppressWarnings ("deprecation")
+	private Object readOverflow(final IObject object, final Object absent) {
+		return object.getAttribute(name, absent);
+	}
+
+	/** Writes the value by name at the storage level, which keeps the bookkeeping of the object (e.g. graphs). */
+	@SuppressWarnings ("deprecation")
+	private void writeOverflow(final IObject object, final Object val) {
+		object.setAttribute(name, val);
+	}
+
+	@Override
+	public boolean isPresentIn(final IScope scope, final IObject object) {
+		return !hasStoringAccessor() || !isInOwnAccessor(object) || hasStorage(object);
+	}
+
+	@Override
+	public double floatValue(final IScope scope, final IObject object) {
+		if (slotKind == gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE && ownsStorageSlot(object)
+				&& object.isSlotInitialized(slotBitIndex)
+				&& (getter == null || directBuiltinKind == DIRECT_NONE && isInOwnAccessor(object)))
+			return object.getDoubleSlot(slotIndex);
+		return IVariable.super.floatValue(scope, object);
+	}
+
+	@Override
+	public int intValue(final IScope scope, final IObject object) {
+		if (slotKind == gama.api.kernel.object.AttributeLayout.SLOT_INT && ownsStorageSlot(object)
+				&& object.isSlotInitialized(slotBitIndex)
+				&& (getter == null || directBuiltinKind == DIRECT_NONE && isInOwnAccessor(object)))
+			return object.getIntSlot(slotIndex);
+		return IVariable.super.intValue(scope, object);
+	}
+
+	@Override
+	public boolean boolValue(final IScope scope, final IObject object) {
+		if (slotKind == gama.api.kernel.object.AttributeLayout.SLOT_BOOL && ownsStorageSlot(object)
+				&& object.isSlotInitialized(slotBitIndex)
+				&& (getter == null || directBuiltinKind == DIRECT_NONE && isInOwnAccessor(object)))
+			return object.getBoolSlot(slotIndex);
+		return IVariable.super.boolValue(scope, object);
+	}
+
+	/** Whether a typed write can go straight to the slot: plain storage, or a re-entrant write from an accessor. */
+	private boolean canWriteSlotDirectly(final byte kind, final IObject object) {
+		if (slotKind != kind || !ownsStorageSlot(object)) return false;
+		if (directSlotWritable) return true;
+		return !isConstant && hasStoringAccessor() && isInOwnAccessor(object);
+	}
+
+	@Override
+	public void setFloatVal(final IScope scope, final IObject object, final double value) {
+		if (canWriteSlotDirectly(gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE, object)) {
+			object.setDoubleSlot(slotIndex, slotBitIndex, value);
+		} else {
+			setVal(scope, object, value);
+		}
+	}
+
+	@Override
+	public void setIntVal(final IScope scope, final IObject object, final int value) {
+		if (canWriteSlotDirectly(gama.api.kernel.object.AttributeLayout.SLOT_INT, object)) {
+			object.setIntSlot(slotIndex, slotBitIndex, value);
+		} else {
+			setVal(scope, object, value);
+		}
+	}
+
+	@Override
+	public void setBoolVal(final IScope scope, final IObject object, final boolean value) {
+		if (canWriteSlotDirectly(gama.api.kernel.object.AttributeLayout.SLOT_BOOL, object)) {
+			object.setBoolSlot(slotIndex, slotBitIndex, value);
+		} else {
+			setVal(scope, object, value);
+		}
 	}
 
 	/**
@@ -1173,18 +1394,30 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 			}
 		}
 		if (checkLazyInit) {
-			final Object stored = object.getAttribute(name, ABSENT_ATTRIBUTE);
+			final Object stored = readOverflow(object, ABSENT_ATTRIBUTE);
 			return stored == ABSENT_ATTRIBUTE ? REQUIRES_SCOPE_PUSH : stored;
 		}
-		return object.getAttribute(name);
+		return readOverflow(object, null);
 	}
 
 	@Override
 	public Object value(final IScope scope, final IObject object) throws GamaRuntimeException {
 		// if (isSpeciesConst) { return speciesWideValue; }
-		if (getter != null)
-			return getter.run(scope, object instanceof IAgent agent ? agent : scope.getAgent(),
-					gSkill == null ? object : gSkill);
+		if (getter != null) {
+			if (directBuiltinKind != DIRECT_NONE) return runGetter(scope, object);
+			final AccessorFrame frame = ACCESSOR.get();
+			if (frame.owner == object && name.equals(frame.name)) return readStorage(object);
+			final IObject previousOwner = frame.owner;
+			final String previousName = frame.name;
+			frame.owner = object;
+			frame.name = name;
+			try {
+				return runGetter(scope, object);
+			} finally {
+				frame.owner = previousOwner;
+				frame.name = previousName;
+			}
+		}
 		if (functionExpression != null) {
 			final ICompiledExpression cf = object == null ? null
 					: compiledFunction.get(scope, object.getSpecies(), functionExpression,
@@ -1215,10 +1448,10 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		// Var not yet initialized. May happen when asking for its value while initializing an editor
 		// See Issue #2781 + Issue #3920
 		if (checkLazyInit) {
-			final Object stored = object.getAttribute(name, ABSENT_ATTRIBUTE);
+			final Object stored = readOverflow(object, ABSENT_ATTRIBUTE);
 			return stored == ABSENT_ATTRIBUTE ? getInitialValue(scope) : stored;
 		}
-		return object.getAttribute(name);
+		return readOverflow(object, null);
 	}
 
 	@Override

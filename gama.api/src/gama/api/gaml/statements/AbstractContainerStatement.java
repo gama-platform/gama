@@ -443,7 +443,9 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 		if (isDirect) {
 			container = (IContainer.Modifiable) contObj;
 		} else if (contObj instanceof IShape s) {
-			container = s.getOrCreateAttributes();
+			// Agents expose their attributes to GAML without internal %%name%% state
+			container = s instanceof gama.api.kernel.object.IObject o ? o.getPublicAttributes()
+					: s.getOrCreateAttributes();
 		} else {
 			throw GamaRuntimeException.warning("Cannot use " + list.serializeToGaml(false) + ", of type "
 					+ list.getGamlType().toString() + ", as a container", scope);
@@ -553,7 +555,8 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 	private IContainer.Modifiable identifyContainer(final IScope scope) throws GamaRuntimeException {
 		final Object cont = list.value(scope);
 		if (isDirect) return (IContainer.Modifiable) cont;
-		if (cont instanceof IShape) return ((IShape) cont).getOrCreateAttributes();
+		if (cont instanceof IShape s) return s instanceof gama.api.kernel.object.IObject o ? o.getPublicAttributes()
+				: s.getOrCreateAttributes();
 		throw GamaRuntimeException.warning("Cannot use " + list.serializeToGaml(false) + ", of type "
 				+ list.getGamlType().toString() + ", as a container", scope);
 	}

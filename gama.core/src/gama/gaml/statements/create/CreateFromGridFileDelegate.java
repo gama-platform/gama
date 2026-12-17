@@ -60,7 +60,7 @@ public class CreateFromGridFileDelegate implements ICreateDelegate {
 			final IShape g = file.get(scope, i);
 			final Map map = g.getAttributes(true);
 			// The shape is added to the initial values
-			g.setAttribute(IKeyword.SHAPE, g);
+			map.put(IKeyword.SHAPE, g);
 			// GIS attributes are mixed with the attributes of agents
 			statement.fillWithUserInit(scope, map);
 			inits.add(map);

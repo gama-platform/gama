@@ -731,6 +731,7 @@ public class DefaultServerCommands {
 	private static List<Map<String, String>> getSpeciesVariables(final ISpecies species) {
 		List<Map<String, String>> allVariables = new ArrayList<>();
 		for (IVariable variable : species.getVars()) {
+			if (variable.isInternal()) { continue; }
 			Map<String, String> resVariable = new HashMap<>();
 			resVariable.put(IKeyword.NAME, variable.getName());
 			resVariable.put(IKeyword.TYPE, variable.getType().getName());

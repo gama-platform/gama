@@ -49,7 +49,7 @@ public class WebSocketServerService extends ServerService {
 		}
 		// DEBUG.OUT("closed ");
 		try {
-			myAgent.setAttribute(TCPConnector._TCP_SERVER + gamaServer.getPort(), null);
+			myAgent.setAttribute(myAgent.getScope(), TCPConnector._TCP_SERVER + gamaServer.getPort(), null);
 		} catch (final Exception e) {
 			
 			e.printStackTrace();

@@ -172,7 +172,16 @@ public class Experiment implements IExperiment {
 
 	@Override
 	public Object getVariableOutput(final String parameterName) {
-		final Object res = getSimulation().getDirectVarValue(getScope(), parameterName);
+		final ISimulationAgent sim = getSimulation();
+		final IScope scope = getScope();
+		Object res = sim.getAttribute(scope, parameterName);
+		// Names not declared by the simulation keep resolving to the variables of its host (the experiment), as before
+		if (res == null && !sim.getSpecies().hasVar(parameterName)) {
+			final var host = sim.getHost();
+			if (host != null && host.getSpecies().hasVar(parameterName)) {
+				res = host.getAttribute(scope, parameterName);
+			}
+		}
 		if (res == null) throw GamaRuntimeException.error("Output unresolved: " + parameterName, getScope());
 		return res;
 	}

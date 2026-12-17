@@ -61,6 +61,7 @@ import gama.api.utils.StringUtils;
 import gama.api.utils.files.BufferingUtils;
 import gama.api.utils.geometry.GamaEnvelopeFactory;
 import gama.api.utils.geometry.IEnvelope;
+import gama.api.utils.interfaces.IAttributed;
 import gama.api.utils.json.IJson;
 import gama.api.utils.json.IJsonValue;
 import gama.core.util.CommandProcessManager;
@@ -302,7 +303,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 			// }
 		}
 		if (hasAttachedGraph) {
-			final IGraph<IShape, Object> graph = (IGraph) getAttribute("attached_graph");
+			final IGraph<IShape, Object> graph = (IGraph) getAttribute(scope, "attached_graph");
 			if (graph != null) {
 				final Set<Object> edgesToModify = graph.edgesOf(this);
 				for (final Object obj : edgesToModify) {
@@ -445,7 +446,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		// Update attributes
 		final Map<String, Object> mapAttr = sa.attributes();
 		for (final Entry<String, Object> attr : mapAttr.entrySet()) {
-			this.setDirectVarValue(scope, attr.getKey(), attr.getValue());
+			this.setAttribute(scope, attr.getKey(), attr.getValue());
 		}
 	}
 
@@ -456,8 +457,9 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 */
 	@Override
 	public Object get(final IScope scope, final String index) throws GamaRuntimeException {
-		if (getPopulation().hasVar(index)) return scope.getAgentVarValue(this, index);
-		return getAttribute(index);
+		// As in GAML, the declared attributes of a dead agent are read as nil
+		if (dead() && getPopulation().hasVar(index)) return null;
+		return getAttribute(scope, index);
 	}
 
 	/**
@@ -468,7 +470,10 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	@Override
 	public Object getFromIndicesList(final IScope scope, final IList<String> indices) throws GamaRuntimeException {
 		if (indices == null || indices.isEmpty()) return null;
-		return get(scope, indices.firstValue(scope));
+		final String key = indices.firstValue(scope);
+		// GAML agent[key] does not see internal %%name%% state (see IAttributed.isInternalName)
+		if (IAttributed.isInternalName(key)) return null;
+		return get(scope, key);
 	}
 
 	/**
@@ -663,6 +668,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	public ISpecies getSpecies() { return getPopulation().getSpecies(); }
 
 	@Override
+	@Deprecated
 	public Object getDirectVarValue(final IScope scope, final String n) throws GamaRuntimeException {
 		final IVariable var = getPopulation().getVar(n);
 		if (var != null) return var.value(scope, this);
@@ -675,6 +681,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	@Override
+	@Deprecated
 	public void setDirectVarValue(final IScope scope, final String s, final Object v) throws GamaRuntimeException {
 		final IVariable var = getPopulation().getVar(s);
 		if (var != null) {
@@ -919,6 +926,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	@Override
+	@Deprecated
 	public Object getAttribute(final String key) {
 		if (!attributeLayout.isEmpty()) {
 			final AttributeLayout.Slot slot = attributeLayout.get(key);
@@ -929,6 +937,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	@Override
+	@Deprecated
 	public Object getAttribute(final String key, final Object defaultValue) {
 		if (!attributeLayout.isEmpty()) {
 			final AttributeLayout.Slot slot = attributeLayout.get(key);
@@ -939,6 +948,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	@Override
+	@Deprecated
 	public boolean hasAttribute(final String key) {
 		if (!attributeLayout.isEmpty()) {
 			final AttributeLayout.Slot slot = attributeLayout.get(key);
@@ -949,6 +959,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	@Override
+	@Deprecated
 	public void setAttribute(final String key, final Object value) {
 		if ("attached_graph".equals(key)) { hasAttachedGraph = value != null; }
 		if (!attributeLayout.isEmpty()) {

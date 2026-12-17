@@ -51,8 +51,8 @@
  * IAgent agent = scope.getAgent();
  * 
  * // Access attributes
- * Object value = agent.getAttribute("my_attribute");
- * agent.setAttribute("my_attribute", newValue);
+ * Object value = agent.getAttribute(scope, "my_attribute");
+ * agent.setAttribute(scope, "my_attribute", newValue);
  * 
  * // Execute actions
  * Object result = agent.executeAction(scope, "my_action", args);

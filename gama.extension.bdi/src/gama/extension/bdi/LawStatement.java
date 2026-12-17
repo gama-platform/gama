@@ -257,7 +257,7 @@ public class LawStatement extends AbstractStatement {
 
 		if (	(belief == null || BdiUtils.hasBelief(scope, tempBelief))
 			&& 	BdiStatementSupport.hasPredicates(scope, MentalStateKind.BELIEF, beliefs)
-			&&	(threshold == null || scope.getAgent().getFloat(SimpleBdiArchitecture.OBEDIENCE_KEY) >= (double) threshold.value(scope))) {
+			&&	(threshold == null || scope.getAgent().getFloat(scope, "obedience") >= (double) threshold.value(scope))) {
 			
 			if (newObligation != null) {								
 				final Predicate newObl = (Predicate) newObligation.value(scope);
@@ -288,8 +288,8 @@ public class LawStatement extends AbstractStatement {
 			BdiUtils.addObligation(scope, tempNewObligation);
 			BdiUtils.clearIntention(scope);
 			final IAgent agent = scope.getAgent();
-			agent.setAttribute(SimpleBdiArchitecture.CURRENT_PLAN_KEY, null);
-			agent.setAttribute(SimpleBdiArchitecture.CURRENT_NORM_KEY, null);
+			agent.setAttribute(scope, SimpleBdiArchitecture.CURRENT_PLAN, null);
+			agent.setAttribute(scope, SimpleBdiArchitecture.CURRENT_NORM, null);
 		}
 	}
 

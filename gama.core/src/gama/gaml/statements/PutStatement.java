@@ -190,7 +190,7 @@ public class PutStatement extends AddStatement {
 				final IExpression value = cd.getFacetExpr(ITEM);
 				final IType containerType = attribute.getGamlType().id() == IType.MATRIX ? Types.MATRIX : Types.LIST;
 				if (attribute.isNotModifiable()) {
-					cd.error("Species attribute '" + attribute.getName() + "' is a constant or a function",
+					cd.error("Species attribute '" + attribute.getName() + "' is a constant, a function or a read-only attribute",
 							IGamlIssue.WRONG_TYPE, AT);
 				} else if (value != null && (!containerType.isAssignableFrom(value.getGamlType())
 						|| !value.getGamlType().getContentType()

@@ -24,7 +24,6 @@ import org.locationtech.jts.geom.Coordinate;
 
 import gama.annotations.action;
 import gama.annotations.arg;
-import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
@@ -41,11 +40,6 @@ import gama.api.gaml.symbols.Arguments;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
-import gama.api.kernel.object.AttributeKey;
-import gama.api.kernel.object.AttributeSlot;
-import gama.api.kernel.object.BoolAttributeKey;
-import gama.api.kernel.object.FloatAttributeKey;
-import gama.api.kernel.object.IntAttributeKey;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.GamaExecutorService;
 import gama.api.runtime.scope.IScope;
@@ -76,11 +70,13 @@ import gama.gaml.skills.MovingSkill;
 		@variable (
 				name = DrivingSkill.ACCELERATION,
 				type = IType.FLOAT,
+				read_only = true,
 				init = "0.0",
 				doc = @doc ("the current acceleration of the vehicle (in m/s^2)")),
 		@variable (
-				name = "current_path",
+				name = MovingSkill.CURRENT_PATH,
 				type = IType.PATH,
+				read_only = true,
 				init = "nil",
 				doc = @doc ("the path which the agent is currently following")),
 		@variable (
@@ -218,6 +214,7 @@ import gama.gaml.skills.MovingSkill;
 		@variable (
 				name = DrivingSkill.USING_LINKED_ROAD,
 				type = IType.BOOL,
+				read_only = true,
 				init = "false",
 				doc = @doc ("indicates if the vehicle is occupying at least one lane on the linked road")),
 		@variable (
@@ -279,17 +276,20 @@ import gama.gaml.skills.MovingSkill;
 		@variable (
 				name = DrivingSkill.LEADING_VEHICLE,
 				type = IType.AGENT,
+				read_only = true,
 				init = "nil",
 				doc = @doc ("the vehicle which is right ahead of the current vehicle.\n"
 						+ "If this is set to nil, the leading vehicle does not exist or might be very far away.")),
 		@variable (
 				name = DrivingSkill.LEADING_DISTANCE,
 				type = IType.FLOAT,
+				read_only = true,
 				init = "nil",
 				doc = @doc ("the distance to the leading vehicle")),
 		@variable (
 				name = DrivingSkill.LEADING_SPEED,
 				type = IType.FLOAT,
+				read_only = true,
 				init = "nil",
 				doc = @doc ("the speed of the leading vehicle")),
 		@variable (
@@ -446,201 +446,6 @@ public class DrivingSkill extends MovingSkill {
 	// Actions' names
 	public static final String ACT_CHOOSE_LANE = "choose_lane";
 
-	/** Typed key of {@code acceleration}. */
-	@attribute_key (ACCELERATION) public static final FloatAttributeKey ACCELERATION_KEY =
-			new FloatAttributeKey(ACCELERATION);
-
-	/** Typed key of {@code safety_distance_coeff}. */
-	@attribute_key (SAFETY_DISTANCE_COEFF) public static final FloatAttributeKey SAFETY_DISTANCE_COEFF_KEY =
-			new FloatAttributeKey(SAFETY_DISTANCE_COEFF);
-
-	/** Typed key of {@code min_safety_distance}. */
-	@attribute_key (MIN_SAFETY_DISTANCE) public static final FloatAttributeKey MIN_SAFETY_DISTANCE_KEY =
-			new FloatAttributeKey(MIN_SAFETY_DISTANCE);
-
-	/** Typed key of {@code vehicle_length}. */
-	@attribute_key (VEHICLE_LENGTH) public static final FloatAttributeKey VEHICLE_LENGTH_KEY =
-			new FloatAttributeKey(VEHICLE_LENGTH);
-
-	/** Typed key of {@code speed_coeff}. */
-	@attribute_key (SPEED_COEFF) public static final FloatAttributeKey SPEED_COEFF_KEY =
-			new FloatAttributeKey(SPEED_COEFF);
-
-	/** Typed key of {@code max_speed}. */
-	@attribute_key (MAX_SPEED) public static final FloatAttributeKey MAX_SPEED_KEY = new FloatAttributeKey(MAX_SPEED);
-
-	/** Typed key of {@code time_headway}. */
-	@attribute_key (TIME_HEADWAY) public static final FloatAttributeKey TIME_HEADWAY_KEY =
-			new FloatAttributeKey(TIME_HEADWAY);
-
-	/** Typed key of {@code max_acceleration}. */
-	@attribute_key (MAX_ACCELERATION) public static final FloatAttributeKey MAX_ACCELERATION_KEY =
-			new FloatAttributeKey(MAX_ACCELERATION);
-
-	/** Typed key of {@code max_deceleration}. */
-	@attribute_key (MAX_DECELERATION) public static final FloatAttributeKey MAX_DECELERATION_KEY =
-			new FloatAttributeKey(MAX_DECELERATION);
-
-	/** Typed key of {@code delta_idm}. */
-	@attribute_key (DELTA_IDM) public static final FloatAttributeKey DELTA_IDM_KEY = new FloatAttributeKey(DELTA_IDM);
-
-	/** Typed key of {@code politeness_factor}. */
-	@attribute_key (POLITENESS_FACTOR) public static final FloatAttributeKey POLITENESS_FACTOR_KEY =
-			new FloatAttributeKey(POLITENESS_FACTOR);
-
-	/** Typed key of {@code max_safe_deceleration}. */
-	@attribute_key (MAX_SAFE_DECELERATION) public static final FloatAttributeKey MAX_SAFE_DECELERATION_KEY =
-			new FloatAttributeKey(MAX_SAFE_DECELERATION);
-
-	/** Typed key of {@code acc_gain_threshold}. */
-	@attribute_key (ACC_GAIN_THRESHOLD) public static final FloatAttributeKey ACC_GAIN_THRESHOLD_KEY =
-			new FloatAttributeKey(ACC_GAIN_THRESHOLD);
-
-	/** Typed key of {@code acc_bias}. */
-	@attribute_key (ACC_BIAS) public static final FloatAttributeKey ACC_BIAS_KEY = new FloatAttributeKey(ACC_BIAS);
-
-	/** Typed key of {@code lane_change_cooldown}. */
-	@attribute_key (LC_COOLDOWN) public static final FloatAttributeKey LC_COOLDOWN_KEY =
-			new FloatAttributeKey(LC_COOLDOWN);
-
-	/** Typed key of {@code time_since_lane_change}. */
-	@attribute_key (TIME_SINCE_LC) public static final FloatAttributeKey TIME_SINCE_LC_KEY =
-			new FloatAttributeKey(TIME_SINCE_LC);
-
-	/** Typed key of {@code proba_use_linked_road}. */
-	@attribute_key (PROBA_USE_LINKED_ROAD) public static final FloatAttributeKey PROBA_USE_LINKED_ROAD_KEY =
-			new FloatAttributeKey(PROBA_USE_LINKED_ROAD);
-
-	/** Typed key of {@code proba_respect_priorities}. */
-	@attribute_key (PROBA_RESPECT_PRIORITIES) public static final FloatAttributeKey PROBA_RESPECT_PRIORITIES_KEY =
-			new FloatAttributeKey(PROBA_RESPECT_PRIORITIES);
-
-	/** Typed key of {@code proba_block_node}. */
-	@attribute_key (PROBA_BLOCK_NODE) public static final FloatAttributeKey PROBA_BLOCK_NODE_KEY =
-			new FloatAttributeKey(PROBA_BLOCK_NODE);
-
-	/** Typed key of {@code distance_to_goal}. */
-	@attribute_key (DISTANCE_TO_GOAL) public static final FloatAttributeKey DISTANCE_TO_GOAL_KEY =
-			new FloatAttributeKey(DISTANCE_TO_GOAL);
-
-	/** Typed key of {@code distance_to_current_target}. */
-	@attribute_key (DISTANCE_TO_CURRENT_TARGET) public static final FloatAttributeKey DISTANCE_TO_CURRENT_TARGET_KEY =
-			new FloatAttributeKey(DISTANCE_TO_CURRENT_TARGET);
-
-	/** Typed key of {@code leading_distance}. */
-	@attribute_key (LEADING_DISTANCE) public static final FloatAttributeKey LEADING_DISTANCE_KEY =
-			new FloatAttributeKey(LEADING_DISTANCE);
-
-	/** Typed key of {@code leading_speed}. */
-	@attribute_key (LEADING_SPEED) public static final FloatAttributeKey LEADING_SPEED_KEY =
-			new FloatAttributeKey(LEADING_SPEED);
-
-	/** Typed key of {@code current_index}. */
-	@attribute_key (CURRENT_INDEX) public static final IntAttributeKey CURRENT_INDEX_KEY =
-			new IntAttributeKey(CURRENT_INDEX);
-
-	/** Typed key of {@code lowest_lane}. */
-	@attribute_key (LOWEST_LANE) public static final IntAttributeKey LOWEST_LANE_KEY = new IntAttributeKey(LOWEST_LANE);
-
-	/** Typed key of {@code num_lanes_occupied}. */
-	@attribute_key (NUM_LANES_OCCUPIED) public static final IntAttributeKey NUM_LANES_OCCUPIED_KEY =
-			new IntAttributeKey(NUM_LANES_OCCUPIED);
-
-	/** Typed key of {@code linked_lane_limit}. */
-	@attribute_key (LINKED_LANE_LIMIT) public static final IntAttributeKey LINKED_LANE_LIMIT_KEY =
-			new IntAttributeKey(LINKED_LANE_LIMIT);
-
-	/** Typed key of {@code lane_change_limit}. */
-	@attribute_key (LANE_CHANGE_LIMIT) public static final IntAttributeKey LANE_CHANGE_LIMIT_KEY =
-			new IntAttributeKey(LANE_CHANGE_LIMIT);
-
-	/** Typed key of {@code segment_index_on_road}. */
-	@attribute_key (SEGMENT_INDEX) public static final IntAttributeKey SEGMENT_INDEX_KEY =
-			new IntAttributeKey(SEGMENT_INDEX);
-
-	/** Typed key of {@code ignore_oneway}. */
-	@attribute_key (IGNORE_ONEWAY) public static final BoolAttributeKey IGNORE_ONEWAY_KEY =
-			new BoolAttributeKey(IGNORE_ONEWAY);
-
-	/** Typed key of {@code violating_oneway}. */
-	@attribute_key (VIOLATING_ONEWAY) public static final BoolAttributeKey VIOLATING_ONEWAY_KEY =
-			new BoolAttributeKey(VIOLATING_ONEWAY);
-
-	/** Typed key of {@code right_side_driving}. */
-	@attribute_key (RIGHT_SIDE_DRIVING) public static final BoolAttributeKey RIGHT_SIDE_DRIVING_KEY =
-			new BoolAttributeKey(RIGHT_SIDE_DRIVING);
-
-	/** Typed key of {@code final_target}. */
-	@attribute_key (FINAL_TARGET) public static final AttributeKey<IAgent> FINAL_TARGET_KEY =
-			new AttributeKey<>(FINAL_TARGET);
-
-	/** Typed key of {@code current_target}. */
-	@attribute_key (CURRENT_TARGET) public static final AttributeKey<IAgent> CURRENT_TARGET_KEY =
-			new AttributeKey<>(CURRENT_TARGET);
-
-	/** Typed key of {@code current_road}. */
-	@attribute_key (CURRENT_ROAD) public static final AttributeKey<IAgent> CURRENT_ROAD_KEY =
-			new AttributeKey<>(CURRENT_ROAD);
-
-	/** Typed key of {@code next_road}. */
-	@attribute_key (NEXT_ROAD) public static final AttributeKey<IAgent> NEXT_ROAD_KEY = new AttributeKey<>(NEXT_ROAD);
-
-	/** Typed key of {@code leading_vehicle}. */
-	@attribute_key (LEADING_VEHICLE) public static final AttributeKey<IAgent> LEADING_VEHICLE_KEY =
-			new AttributeKey<>(LEADING_VEHICLE);
-
-	/** Typed key of {@code follower}. */
-	@attribute_key (FOLLOWER) public static final AttributeKey<IAgent> FOLLOWER_KEY = new AttributeKey<>(FOLLOWER);
-
-	/** Typed key of {@code allowed_lanes}. */
-	@attribute_key (ALLOWED_LANES) public static final AttributeKey<List> ALLOWED_LANES_KEY =
-			new AttributeKey<>(ALLOWED_LANES);
-
-	/** Typed key of {@code proba_respect_stops}. */
-	@attribute_key (PROBA_RESPECT_STOPS) public static final AttributeKey<List> PROBA_RESPECT_STOPS_KEY =
-			new AttributeKey<>(PROBA_RESPECT_STOPS);
-
-	private final AttributeSlot<Double> accelerationSlot = attributeSlot(ACCELERATION_KEY);
-	private final AttributeSlot<Double> safetyDistanceCoeffSlot = attributeSlot(SAFETY_DISTANCE_COEFF_KEY);
-	private final AttributeSlot<Double> minSafetyDistanceSlot = attributeSlot(MIN_SAFETY_DISTANCE_KEY);
-	private final AttributeSlot<Double> vehicleLengthSlot = attributeSlot(VEHICLE_LENGTH_KEY);
-	private final AttributeSlot<Double> speedCoeffSlot = attributeSlot(SPEED_COEFF_KEY);
-	private final AttributeSlot<Double> maxSpeedSlot = attributeSlot(MAX_SPEED_KEY);
-	private final AttributeSlot<Double> timeHeadwaySlot = attributeSlot(TIME_HEADWAY_KEY);
-	private final AttributeSlot<Double> maxAccelerationSlot = attributeSlot(MAX_ACCELERATION_KEY);
-	private final AttributeSlot<Double> maxDecelerationSlot = attributeSlot(MAX_DECELERATION_KEY);
-	private final AttributeSlot<Double> deltaIdmSlot = attributeSlot(DELTA_IDM_KEY);
-	private final AttributeSlot<Double> politenessFactorSlot = attributeSlot(POLITENESS_FACTOR_KEY);
-	private final AttributeSlot<Double> maxSafeDecelerationSlot = attributeSlot(MAX_SAFE_DECELERATION_KEY);
-	private final AttributeSlot<Double> accGainThresholdSlot = attributeSlot(ACC_GAIN_THRESHOLD_KEY);
-	private final AttributeSlot<Double> accBiasSlot = attributeSlot(ACC_BIAS_KEY);
-	private final AttributeSlot<Double> lcCooldownSlot = attributeSlot(LC_COOLDOWN_KEY);
-	private final AttributeSlot<Double> timeSinceLcSlot = attributeSlot(TIME_SINCE_LC_KEY);
-	private final AttributeSlot<Double> probaUseLinkedRoadSlot = attributeSlot(PROBA_USE_LINKED_ROAD_KEY);
-	private final AttributeSlot<Double> probaRespectPrioritiesSlot = attributeSlot(PROBA_RESPECT_PRIORITIES_KEY);
-	private final AttributeSlot<Double> probaBlockNodeSlot = attributeSlot(PROBA_BLOCK_NODE_KEY);
-	private final AttributeSlot<Double> distanceToGoalSlot = attributeSlot(DISTANCE_TO_GOAL_KEY);
-	private final AttributeSlot<Double> distanceToCurrentTargetSlot = attributeSlot(DISTANCE_TO_CURRENT_TARGET_KEY);
-	private final AttributeSlot<Double> leadingDistanceSlot = attributeSlot(LEADING_DISTANCE_KEY);
-	private final AttributeSlot<Double> leadingSpeedSlot = attributeSlot(LEADING_SPEED_KEY);
-	private final AttributeSlot<Integer> currentIndexSlot = attributeSlot(CURRENT_INDEX_KEY);
-	private final AttributeSlot<Integer> lowestLaneSlot = attributeSlot(LOWEST_LANE_KEY);
-	private final AttributeSlot<Integer> numLanesOccupiedSlot = attributeSlot(NUM_LANES_OCCUPIED_KEY);
-	private final AttributeSlot<Integer> linkedLaneLimitSlot = attributeSlot(LINKED_LANE_LIMIT_KEY);
-	private final AttributeSlot<Integer> laneChangeLimitSlot = attributeSlot(LANE_CHANGE_LIMIT_KEY);
-	private final AttributeSlot<Integer> segmentIndexSlot = attributeSlot(SEGMENT_INDEX_KEY);
-	private final AttributeSlot<Boolean> ignoreOnewaySlot = attributeSlot(IGNORE_ONEWAY_KEY);
-	private final AttributeSlot<Boolean> violatingOnewaySlot = attributeSlot(VIOLATING_ONEWAY_KEY);
-	private final AttributeSlot<Boolean> rightSideDrivingSlot = attributeSlot(RIGHT_SIDE_DRIVING_KEY);
-	private final AttributeSlot<IAgent> finalTargetSlot = attributeSlot(FINAL_TARGET_KEY);
-	private final AttributeSlot<IAgent> currentTargetSlot = attributeSlot(CURRENT_TARGET_KEY);
-	private final AttributeSlot<IAgent> currentRoadSlot = attributeSlot(CURRENT_ROAD_KEY);
-	private final AttributeSlot<IAgent> nextRoadSlot = attributeSlot(NEXT_ROAD_KEY);
-	private final AttributeSlot<IAgent> leadingVehicleSlot = attributeSlot(LEADING_VEHICLE_KEY);
-	private final AttributeSlot<List> allowedLanesSlot = attributeSlot(ALLOWED_LANES_KEY);
-	private final AttributeSlot<List> probaRespectStopsSlot = attributeSlot(PROBA_RESPECT_STOPS_KEY);
-	private static final AttributeSlot<IPath> CURRENT_PATH_UNBOUND_SLOT = AttributeSlot.bind(null, CURRENT_PATH_KEY);
-
 	// NOTE: Due to approximations in IDM, vehicles will never have the exact
 	// same location as its target.
 	/** The Constant EPSILON. */
@@ -655,20 +460,12 @@ public class DrivingSkill extends MovingSkill {
 	 *            the agent
 	 * @return the speed
 	 */
+	@getter (IKeyword.SPEED)
 	public static Double getSpeed(final IAgent agent) {
 		// The second condition is used when `agent` is a road_node with a stop
 		// signal
-		if (agent == null || !agent.hasAttribute(SPEED_KEY)) return 0.0;
-		return agent.getAttribute(SPEED_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
-	@getter (IKeyword.SPEED)
-	public Double getSpeedForDrivingSpecies(final IAgent agent) {
-		// The second condition is used when `agent` is a road_node with a stop
-		// signal
-		if (agent == null || !speedSlot.has(agent)) return 0.0;
-		return speedSlot.get(agent);
+		if (agent == null || !agent.hasAttribute(agent.getScope(), IKeyword.SPEED)) return 0.0;
+		return (Double) agent.getAttribute(agent.getScope(), IKeyword.SPEED);
 	}
 
 	/**
@@ -679,29 +476,10 @@ public class DrivingSkill extends MovingSkill {
 	 * @param speed
 	 *            the speed
 	 */
+	@setter (IKeyword.SPEED)
 	public static void setSpeed(final IAgent vehicle, final double speed) {
 		if (vehicle == null) return;
-		vehicle.setFloat(SPEED_KEY, speed);
-	}
-
-	/** Uses the slot bound to this species. */
-	@setter (IKeyword.SPEED)
-	public void setSpeedForDrivingSpecies(final IAgent vehicle, final double speed) {
-		if (vehicle == null) return;
-		speedSlot.setFloat(vehicle, speed);
-	}
-
-	/**
-	 * Sets the acceleration read only.
-	 *
-	 * @param vehicle
-	 *            the vehicle
-	 * @param val
-	 *            the val
-	 */
-	@setter (ACCELERATION)
-	public static void setAccelerationReadOnly(final IAgent vehicle, final Double val) {
-		// read-only
+		vehicle.setAttribute(vehicle.getScope(), IKeyword.SPEED, speed);
 	}
 
 	/**
@@ -712,8 +490,8 @@ public class DrivingSkill extends MovingSkill {
 	 * @param val
 	 *            the val
 	 */
-	private void setAcceleration(final IAgent vehicle, final Double val) {
-		accelerationSlot.set(vehicle, val);
+	private static void setAcceleration(final IAgent vehicle, final Double val) {
+		vehicle.setAttribute(vehicle.getScope(), ACCELERATION, val);
 	}
 
 	/**
@@ -723,14 +501,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the max acceleration
 	 */
-	public static double getMaxAcceleration(final IAgent vehicle) {
-		return vehicle.getFloat(MAX_ACCELERATION_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (MAX_ACCELERATION)
-	public double getMaxAccelerationForDrivingSpecies(final IAgent vehicle) {
-		return maxAccelerationSlot.getFloat(vehicle);
+	public static double getMaxAcceleration(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), MAX_ACCELERATION);
 	}
 
 	/**
@@ -741,14 +514,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param val
 	 *            the val
 	 */
-	public static void setMaxAcceleration(final IAgent vehicle, final Double val) {
-		vehicle.setAttribute(MAX_ACCELERATION_KEY, val);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (MAX_ACCELERATION)
-	public void setMaxAccelerationForDrivingSpecies(final IAgent vehicle, final Double val) {
-		maxAccelerationSlot.set(vehicle, val);
+	public static void setMaxAcceleration(final IAgent vehicle, final Double val) {
+		vehicle.setAttribute(vehicle.getScope(), MAX_ACCELERATION, val);
 	}
 
 	/**
@@ -758,14 +526,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the max deceleration
 	 */
-	public static double getMaxDeceleration(final IAgent vehicle) {
-		return vehicle.getFloat(MAX_DECELERATION_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (MAX_DECELERATION)
-	public double getMaxDecelerationForDrivingSpecies(final IAgent vehicle) {
-		return maxDecelerationSlot.getFloat(vehicle);
+	public static double getMaxDeceleration(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), MAX_DECELERATION);
 	}
 
 	/**
@@ -775,14 +538,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the time headway
 	 */
-	public static double getTimeHeadway(final IAgent vehicle) {
-		return vehicle.getFloat(TIME_HEADWAY_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (TIME_HEADWAY)
-	public double getTimeHeadwayForDrivingSpecies(final IAgent vehicle) {
-		return timeHeadwaySlot.getFloat(vehicle);
+	public static double getTimeHeadway(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), TIME_HEADWAY);
 	}
 
 	/**
@@ -792,14 +550,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the delta IDM
 	 */
-	public static double getDeltaIDM(final IAgent vehicle) {
-		return vehicle.getFloat(DELTA_IDM_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (DELTA_IDM)
-	public double getDeltaIDMForDrivingSpecies(final IAgent vehicle) {
-		return deltaIdmSlot.getFloat(vehicle);
+	public static double getDeltaIDM(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), DELTA_IDM);
 	}
 
 	/**
@@ -809,14 +562,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the politeness factor
 	 */
-	public static double getPolitenessFactor(final IAgent vehicle) {
-		return vehicle.getFloat(POLITENESS_FACTOR_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (POLITENESS_FACTOR)
-	public double getPolitenessFactorForDrivingSpecies(final IAgent vehicle) {
-		return politenessFactorSlot.getFloat(vehicle);
+	public static double getPolitenessFactor(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), POLITENESS_FACTOR);
 	}
 
 	/**
@@ -826,14 +574,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the max safe deceleration
 	 */
-	public static double getMaxSafeDeceleration(final IAgent vehicle) {
-		return vehicle.getFloat(MAX_SAFE_DECELERATION_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (MAX_SAFE_DECELERATION)
-	public double getMaxSafeDecelerationForDrivingSpecies(final IAgent vehicle) {
-		return maxSafeDecelerationSlot.getFloat(vehicle);
+	public static double getMaxSafeDeceleration(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), MAX_SAFE_DECELERATION);
 	}
 
 	/**
@@ -843,14 +586,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the acc gain threshold
 	 */
-	public static double getAccGainThreshold(final IAgent vehicle) {
-		return vehicle.getFloat(ACC_GAIN_THRESHOLD_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (ACC_GAIN_THRESHOLD)
-	public double getAccGainThresholdForDrivingSpecies(final IAgent vehicle) {
-		return accGainThresholdSlot.getFloat(vehicle);
+	public static double getAccGainThreshold(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), ACC_GAIN_THRESHOLD);
 	}
 
 	/**
@@ -860,14 +598,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the acc bias
 	 */
-	public static double getAccBias(final IAgent vehicle) {
-		return vehicle.getFloat(ACC_BIAS_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (ACC_BIAS)
-	public double getAccBiasForDrivingSpecies(final IAgent vehicle) {
-		return accBiasSlot.getFloat(vehicle);
+	public static double getAccBias(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), ACC_BIAS);
 	}
 
 	/**
@@ -877,14 +610,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the time since LC
 	 */
-	public static double getTimeSinceLC(final IAgent vehicle) {
-		return vehicle.getFloat(TIME_SINCE_LC_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (TIME_SINCE_LC)
-	public double getTimeSinceLCForDrivingSpecies(final IAgent vehicle) {
-		return timeSinceLcSlot.getFloat(vehicle);
+	public static double getTimeSinceLC(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), TIME_SINCE_LC);
 	}
 
 	/**
@@ -908,14 +636,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param time
 	 *            the time
 	 */
-	public static void setTimeSinceLC(final IAgent vehicle, final double time) {
-		vehicle.setFloat(TIME_SINCE_LC_KEY, time);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (TIME_SINCE_LC)
-	public void setTimeSinceLCForDrivingSpecies(final IAgent vehicle, final double time) {
-		timeSinceLcSlot.setFloat(vehicle, time);
+	public static void setTimeSinceLC(final IAgent vehicle, final double time) {
+		vehicle.setAttribute(vehicle.getScope(), TIME_SINCE_LC, time);
 	}
 
 	/**
@@ -925,14 +648,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the LC cooldown
 	 */
-	public static double getLCCooldown(final IAgent vehicle) {
-		return vehicle.getFloat(LC_COOLDOWN_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (LC_COOLDOWN)
-	public double getLCCooldownForDrivingSpecies(final IAgent vehicle) {
-		return lcCooldownSlot.getFloat(vehicle);
+	public static double getLCCooldown(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), LC_COOLDOWN);
 	}
 
 	/**
@@ -942,14 +660,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the speed coeff
 	 */
-	public static double getSpeedCoeff(final IAgent vehicle) {
-		return vehicle.getFloat(SPEED_COEFF_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (SPEED_COEFF)
-	public double getSpeedCoeffForDrivingSpecies(final IAgent vehicle) {
-		return speedCoeffSlot.getFloat(vehicle);
+	public static double getSpeedCoeff(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), SPEED_COEFF);
 	}
 
 	/**
@@ -960,14 +673,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param val
 	 *            the val
 	 */
-	public static void setSpeedCoeff(final IAgent vehicle, final Double val) {
-		vehicle.setAttribute(SPEED_COEFF_KEY, val);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (SPEED_COEFF)
-	public void setSpeedCoeffForDrivingSpecies(final IAgent vehicle, final Double val) {
-		speedCoeffSlot.set(vehicle, val);
+	public static void setSpeedCoeff(final IAgent vehicle, final Double val) {
+		vehicle.setAttribute(vehicle.getScope(), SPEED_COEFF, val);
 	}
 
 	/**
@@ -977,14 +685,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the max speed
 	 */
-	public static double getMaxSpeed(final IAgent vehicle) {
-		return vehicle.getFloat(MAX_SPEED_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (MAX_SPEED)
-	public double getMaxSpeedForDrivingSpecies(final IAgent vehicle) {
-		return maxSpeedSlot.getFloat(vehicle);
+	public static double getMaxSpeed(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), MAX_SPEED);
 	}
 
 	/**
@@ -995,14 +698,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param val
 	 *            the val
 	 */
-	public static void setMaxSpeed(final IAgent vehicle, final Double val) {
-		vehicle.setAttribute(MAX_SPEED_KEY, val);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (MAX_SPEED)
-	public void setMaxSpeedForDrivingSpecies(final IAgent vehicle, final Double val) {
-		maxSpeedSlot.set(vehicle, val);
+	public static void setMaxSpeed(final IAgent vehicle, final Double val) {
+		vehicle.setAttribute(vehicle.getScope(), MAX_SPEED, val);
 	}
 
 	/**
@@ -1012,14 +710,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the current target
 	 */
-	public static IAgent getCurrentTarget(final IAgent vehicle) {
-		return vehicle.getAttribute(CURRENT_TARGET_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (CURRENT_TARGET)
-	public IAgent getCurrentTargetForDrivingSpecies(final IAgent vehicle) {
-		return currentTargetSlot.get(vehicle);
+	public static IAgent getCurrentTarget(final IAgent vehicle) {
+		return (IAgent) vehicle.getAttribute(vehicle.getScope(), CURRENT_TARGET);
 	}
 
 	/**
@@ -1030,14 +723,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param target
 	 *            the target
 	 */
-	public static void setCurrentTarget(final IAgent vehicle, final IAgent target) {
-		vehicle.setAttribute(CURRENT_TARGET_KEY, target);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (CURRENT_TARGET)
-	public void setCurrentTargetForDrivingSpecies(final IAgent vehicle, final IAgent target) {
-		currentTargetSlot.set(vehicle, target);
+	public static void setCurrentTarget(final IAgent vehicle, final IAgent target) {
+		vehicle.setAttribute(vehicle.getScope(), CURRENT_TARGET, target);
 	}
 
 	/**
@@ -1047,14 +735,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the final target
 	 */
-	public static IAgent getFinalTarget(final IAgent vehicle) {
-		return vehicle.getAttribute(FINAL_TARGET_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (FINAL_TARGET)
-	public IAgent getFinalTargetForDrivingSpecies(final IAgent vehicle) {
-		return finalTargetSlot.get(vehicle);
+	public static IAgent getFinalTarget(final IAgent vehicle) {
+		return (IAgent) vehicle.getAttribute(vehicle.getScope(), FINAL_TARGET);
 	}
 
 	/**
@@ -1065,14 +748,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param point
 	 *            the point
 	 */
-	public static void setFinalTarget(final IAgent vehicle, final IAgent point) {
-		vehicle.setAttribute(FINAL_TARGET_KEY, point);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (FINAL_TARGET)
-	public void setFinalTargetForDrivingSpecies(final IAgent vehicle, final IAgent point) {
-		finalTargetSlot.set(vehicle, point);
+	public static void setFinalTarget(final IAgent vehicle, final IAgent point) {
+		vehicle.setAttribute(vehicle.getScope(), FINAL_TARGET, point);
 	}
 
 	/**
@@ -1082,14 +760,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the current index
 	 */
-	public static Integer getCurrentIndex(final IAgent vehicle) {
-		return vehicle.getAttribute(CURRENT_INDEX_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (CURRENT_INDEX)
-	public Integer getCurrentIndexForDrivingSpecies(final IAgent vehicle) {
-		return currentIndexSlot.get(vehicle);
+	public static Integer getCurrentIndex(final IAgent vehicle) {
+		return (Integer) vehicle.getAttribute(vehicle.getScope(), CURRENT_INDEX);
 	}
 
 	/**
@@ -1100,14 +773,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param index
 	 *            the index
 	 */
-	public static void setCurrentIndex(final IAgent vehicle, final Integer index) {
-		vehicle.setAttribute(CURRENT_INDEX_KEY, index);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (CURRENT_INDEX)
-	public void setCurrentIndexForDrivingSpecies(final IAgent vehicle, final Integer index) {
-		currentIndexSlot.set(vehicle, index);
+	public static void setCurrentIndex(final IAgent vehicle, final Integer index) {
+		vehicle.setAttribute(vehicle.getScope(), CURRENT_INDEX, index);
 	}
 
 	/**
@@ -1117,14 +785,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the segment index
 	 */
-	public static Integer getSegmentIndex(final IAgent vehicle) {
-		return vehicle.getAttribute(SEGMENT_INDEX_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (SEGMENT_INDEX)
-	public Integer getSegmentIndexForDrivingSpecies(final IAgent vehicle) {
-		return segmentIndexSlot.get(vehicle);
+	public static Integer getSegmentIndex(final IAgent vehicle) {
+		return (Integer) vehicle.getAttribute(vehicle.getScope(), SEGMENT_INDEX);
 	}
 
 	/**
@@ -1135,14 +798,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param index
 	 *            the index
 	 */
-	public static void setSegmentIndex(final IAgent vehicle, final Integer index) {
-		vehicle.setAttribute(SEGMENT_INDEX_KEY, index);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (SEGMENT_INDEX)
-	public void setSegmentIndexForDrivingSpecies(final IAgent vehicle, final Integer index) {
-		segmentIndexSlot.set(vehicle, index);
+	public static void setSegmentIndex(final IAgent vehicle, final Integer index) {
+		vehicle.setAttribute(vehicle.getScope(), SEGMENT_INDEX, index);
 	}
 
 	/**
@@ -1153,17 +811,12 @@ public class DrivingSkill extends MovingSkill {
 	 * @return the current path
 	 */
 	public static IPath getCurrentPath(final IAgent vehicle) {
-		return vehicle.getAttribute(CURRENT_PATH_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
-	@getter ("current_path")
-	public IPath getCurrentPathForDrivingSpecies(final IAgent vehicle) {
-		return currentPathSlot.get(vehicle);
+		return (IPath) vehicle.getAttribute(vehicle.getScope(), CURRENT_PATH);
 	}
 
 	/**
-	 * Sets the current path.
+	 * Sets the current path of the vehicle (used by compute_path), relocating it at the start of the path and resetting
+	 * its targets. {@code current_path} is read-only for models: the moving primitives (goto, follow) only store it.
 	 *
 	 * @param vehicle
 	 *            the vehicle
@@ -1171,18 +824,7 @@ public class DrivingSkill extends MovingSkill {
 	 *            the path
 	 */
 	public static void setCurrentPath(final IAgent vehicle, final IPath path) {
-		setCurrentPath(vehicle, path, CURRENT_PATH_UNBOUND_SLOT);
-	}
-
-	/** Uses the slot bound to this species. */
-	@setter ("current_path")
-	public void setCurrentPathForDrivingSpecies(final IAgent vehicle, final IPath path) {
-		setCurrentPath(vehicle, path, currentPathSlot);
-	}
-
-	private static void setCurrentPath(final IAgent vehicle, final IPath path, final AttributeSlot<IPath> slot) {
-		slot.set(vehicle, path);
-
+		vehicle.setAttribute(vehicle.getScope(), CURRENT_PATH, path);
 		if (path != null) {
 			// Also set other states
 			IAgent source = (IAgent) path.getStartVertex();
@@ -1213,14 +855,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the proba use linked road
 	 */
-	public static double getProbaUseLinkedRoad(final IAgent vehicle) {
-		return vehicle.getFloat(PROBA_USE_LINKED_ROAD_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (PROBA_USE_LINKED_ROAD)
-	public double getProbaUseLinkedRoadForDrivingSpecies(final IAgent vehicle) {
-		return probaUseLinkedRoadSlot.getFloat(vehicle);
+	public static double getProbaUseLinkedRoad(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), PROBA_USE_LINKED_ROAD);
 	}
 
 	/**
@@ -1231,14 +868,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param proba
 	 *            the proba
 	 */
-	public static void setProbaUseLinkedRoad(final IAgent vehicle, final Double proba) {
-		vehicle.setAttribute(PROBA_USE_LINKED_ROAD_KEY, proba);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (PROBA_USE_LINKED_ROAD)
-	public void setProbaUseLinkedRoadForDrivingSpecies(final IAgent vehicle, final Double proba) {
-		probaUseLinkedRoadSlot.set(vehicle, proba);
+	public static void setProbaUseLinkedRoad(final IAgent vehicle, final Double proba) {
+		vehicle.setAttribute(vehicle.getScope(), PROBA_USE_LINKED_ROAD, proba);
 	}
 
 	/**
@@ -1248,14 +880,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the proba respect priorities
 	 */
-	public static double getProbaRespectPriorities(final IAgent vehicle) {
-		return vehicle.getFloat(PROBA_RESPECT_PRIORITIES_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (PROBA_RESPECT_PRIORITIES)
-	public double getProbaRespectPrioritiesForDrivingSpecies(final IAgent vehicle) {
-		return probaRespectPrioritiesSlot.getFloat(vehicle);
+	public static double getProbaRespectPriorities(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), PROBA_RESPECT_PRIORITIES);
 	}
 
 	/**
@@ -1266,14 +893,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param proba
 	 *            the proba
 	 */
-	public static void setProbaRespectPriorities(final IAgent vehicle, final Double proba) {
-		vehicle.setAttribute(PROBA_RESPECT_PRIORITIES_KEY, proba);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (PROBA_RESPECT_PRIORITIES)
-	public void setProbaRespectPrioritiesForDrivingSpecies(final IAgent vehicle, final Double proba) {
-		probaRespectPrioritiesSlot.set(vehicle, proba);
+	public static void setProbaRespectPriorities(final IAgent vehicle, final Double proba) {
+		vehicle.setAttribute(vehicle.getScope(), PROBA_RESPECT_PRIORITIES, proba);
 	}
 
 	/**
@@ -1283,14 +905,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the proba block node
 	 */
-	public static double getProbaBlockNode(final IAgent vehicle) {
-		return vehicle.getFloat(PROBA_BLOCK_NODE_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (PROBA_BLOCK_NODE)
-	public double getProbaBlockNodeForDrivingSpecies(final IAgent vehicle) {
-		return probaBlockNodeSlot.getFloat(vehicle);
+	public static double getProbaBlockNode(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), PROBA_BLOCK_NODE);
 	}
 
 	/**
@@ -1301,14 +918,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param proba
 	 *            the proba
 	 */
-	public static void setProbaBlockNode(final IAgent vehicle, final Double proba) {
-		vehicle.setAttribute(PROBA_BLOCK_NODE_KEY, proba);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (PROBA_BLOCK_NODE)
-	public void setProbaBlockNodeForDrivingSpecies(final IAgent vehicle, final Double proba) {
-		probaBlockNodeSlot.set(vehicle, proba);
+	public static void setProbaBlockNode(final IAgent vehicle, final Double proba) {
+		vehicle.setAttribute(vehicle.getScope(), PROBA_BLOCK_NODE, proba);
 	}
 
 	/**
@@ -1318,14 +930,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the probas respect stops
 	 */
-	public static List<Double> getProbasRespectStops(final IAgent vehicle) {
-		return (List<Double>) vehicle.getAttribute(PROBA_RESPECT_STOPS_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (PROBA_RESPECT_STOPS)
-	public List<Double> getProbasRespectStopsForDrivingSpecies(final IAgent vehicle) {
-		return (List<Double>) probaRespectStopsSlot.get(vehicle);
+	public static List<Double> getProbasRespectStops(final IAgent vehicle) {
+		return (List<Double>) vehicle.getAttribute(vehicle.getScope(), PROBA_RESPECT_STOPS);
 	}
 
 	/**
@@ -1336,14 +943,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param probas
 	 *            the probas
 	 */
-	public static void setProbasRespectStops(final IAgent vehicle, final List<Boolean> probas) {
-		vehicle.setAttribute(PROBA_RESPECT_STOPS_KEY, probas);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (PROBA_RESPECT_STOPS)
-	public void setProbasRespectStopsForDrivingSpecies(final IAgent vehicle, final List<Boolean> probas) {
-		probaRespectStopsSlot.set(vehicle, probas);
+	public static void setProbasRespectStops(final IAgent vehicle, final List<Boolean> probas) {
+		vehicle.setAttribute(vehicle.getScope(), PROBA_RESPECT_STOPS, probas);
 	}
 
 	/**
@@ -1353,39 +955,15 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return true, if is using linked road
 	 */
-	public static boolean isUsingLinkedRoad(final IAgent vehicle) {
-		final IAgent currentRoad = getCurrentRoad(vehicle);
-		if (currentRoad == null) return false;
-
-		return isUsingLinkedRoad(getLowestLane(vehicle), RoadSkill.getNumLanes(currentRoad),
-				getNumLanesOccupied(vehicle));
-	}
-
-	/** Computes the lane status from the vehicle's bound slots and its road. */
 	@getter (USING_LINKED_ROAD)
-	public boolean isUsingLinkedRoadForDrivingSpecies(final IAgent vehicle) {
-		final IAgent currentRoad = currentRoadSlot.get(vehicle);
+	public static boolean isUsingLinkedRoad(final IAgent vehicle) {
+		IAgent currentRoad = getCurrentRoad(vehicle);
 		if (currentRoad == null) return false;
 
-		return isUsingLinkedRoad(lowestLaneSlot.getInt(vehicle), RoadSkill.getNumLanes(currentRoad),
-				numLanesOccupiedSlot.get(vehicle));
-	}
-
-	private static boolean isUsingLinkedRoad(final int lowestLane, final int numLanes, final int occupied) {
-		return lowestLane > numLanes - occupied;
-	}
-
-	/**
-	 * Sets the using linked road.
-	 *
-	 * @param vehicle
-	 *            the vehicle
-	 * @param usingLinkedRoad
-	 *            the using linked road
-	 */
-	@setter (USING_LINKED_ROAD)
-	public static void setUsingLinkedRoad(final IAgent vehicle, final boolean usingLinkedRoad) {
-		// read-only
+		int lowestLane = getLowestLane(vehicle);
+		int numLanesCurrent = RoadSkill.getNumLanes(currentRoad);
+		int numLanesOccupied = getNumLanesOccupied(vehicle);
+		return lowestLane > numLanesCurrent - numLanesOccupied;
 	}
 
 	/**
@@ -1395,14 +973,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return true, if successful
 	 */
-	public static boolean canIgnoreOneway(final IAgent vehicle) {
-		return vehicle.getBool(IGNORE_ONEWAY_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (IGNORE_ONEWAY)
-	public boolean canIgnoreOnewayForDrivingSpecies(final IAgent vehicle) {
-		return ignoreOnewaySlot.getBool(vehicle);
+	public static boolean canIgnoreOneway(final IAgent vehicle) {
+		return vehicle.getBool(vehicle.getScope(), IGNORE_ONEWAY);
 	}
 
 	/**
@@ -1412,14 +985,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return true, if is violating oneway
 	 */
-	public static boolean isViolatingOneway(final IAgent vehicle) {
-		return vehicle.getBool(VIOLATING_ONEWAY_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (VIOLATING_ONEWAY)
-	public boolean isViolatingOnewayForDrivingSpecies(final IAgent vehicle) {
-		return violatingOnewaySlot.getBool(vehicle);
+	public static boolean isViolatingOneway(final IAgent vehicle) {
+		return vehicle.getBool(vehicle.getScope(), VIOLATING_ONEWAY);
 	}
 
 	/**
@@ -1430,14 +998,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param violatingOneway
 	 *            the violating oneway
 	 */
-	public static void setViolatingOneway(final IAgent vehicle, final boolean violatingOneway) {
-		vehicle.setBool(VIOLATING_ONEWAY_KEY, violatingOneway);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (VIOLATING_ONEWAY)
-	public void setViolatingOnewayForDrivingSpecies(final IAgent vehicle, final boolean violatingOneway) {
-		violatingOnewaySlot.setBool(vehicle, violatingOneway);
+	public static void setViolatingOneway(final IAgent vehicle, final boolean violatingOneway) {
+		vehicle.setAttribute(vehicle.getScope(), VIOLATING_ONEWAY, violatingOneway);
 	}
 
 	/**
@@ -1447,14 +1010,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the allowed lanes
 	 */
-	public static List<Integer> getAllowedLanes(final IAgent vehicle) {
-		return (List<Integer>) vehicle.getAttribute(ALLOWED_LANES_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (ALLOWED_LANES)
-	public List<Integer> getAllowedLanesForDrivingSpecies(final IAgent vehicle) {
-		return (List<Integer>) allowedLanesSlot.get(vehicle);
+	public static List<Integer> getAllowedLanes(final IAgent vehicle) {
+		return (List<Integer>) vehicle.getAttribute(vehicle.getScope(), ALLOWED_LANES);
 	}
 
 	/**
@@ -1464,14 +1022,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the linked lane limit
 	 */
-	public static int getLinkedLaneLimit(final IAgent vehicle) {
-		return vehicle.getInt(LINKED_LANE_LIMIT_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (LINKED_LANE_LIMIT)
-	public int getLinkedLaneLimitForDrivingSpecies(final IAgent vehicle) {
-		return linkedLaneLimitSlot.getInt(vehicle);
+	public static int getLinkedLaneLimit(final IAgent vehicle) {
+		return vehicle.getInt(vehicle.getScope(), LINKED_LANE_LIMIT);
 	}
 
 	/**
@@ -1482,14 +1035,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param linkedLaneLimit
 	 *            the linked lane limit
 	 */
-	public static void setLinkedLaneLimit(final IAgent vehicle, final int linkedLaneLimit) {
-		vehicle.setInt(LINKED_LANE_LIMIT_KEY, linkedLaneLimit);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (LINKED_LANE_LIMIT)
-	public void setLinkedLaneLimitForDrivingSpecies(final IAgent vehicle, final int linkedLaneLimit) {
-		linkedLaneLimitSlot.setInt(vehicle, linkedLaneLimit);
+	public static void setLinkedLaneLimit(final IAgent vehicle, final int linkedLaneLimit) {
+		vehicle.setAttribute(vehicle.getScope(), LINKED_LANE_LIMIT, linkedLaneLimit);
 	}
 
 	/**
@@ -1499,14 +1047,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the lane change limit
 	 */
-	public static int getLaneChangeLimit(final IAgent vehicle) {
-		return vehicle.getInt(LANE_CHANGE_LIMIT_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (LANE_CHANGE_LIMIT)
-	public int getLaneChangeLimitForDrivingSpecies(final IAgent vehicle) {
-		return laneChangeLimitSlot.getInt(vehicle);
+	public static int getLaneChangeLimit(final IAgent vehicle) {
+		return vehicle.getInt(vehicle.getScope(), LANE_CHANGE_LIMIT);
 	}
 
 	/**
@@ -1516,14 +1059,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the right side driving
 	 */
-	public static boolean getRightSideDriving(final IAgent vehicle) {
-		return vehicle.getBool(RIGHT_SIDE_DRIVING_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (RIGHT_SIDE_DRIVING)
-	public boolean getRightSideDrivingForDrivingSpecies(final IAgent vehicle) {
-		return rightSideDrivingSlot.getBool(vehicle);
+	public static boolean getRightSideDriving(final IAgent vehicle) {
+		return vehicle.getBool(vehicle.getScope(), RIGHT_SIDE_DRIVING);
 	}
 
 	/**
@@ -1534,14 +1072,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param isRight
 	 *            the is right
 	 */
-	public static void setRightSideDriving(final IAgent vehicle, final Boolean isRight) {
-		vehicle.setAttribute(RIGHT_SIDE_DRIVING_KEY, isRight);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (RIGHT_SIDE_DRIVING)
-	public void setRightSideDrivingForDrivingSpecies(final IAgent vehicle, final Boolean isRight) {
-		rightSideDrivingSlot.set(vehicle, isRight);
+	public static void setRightSideDriving(final IAgent vehicle, final Boolean isRight) {
+		vehicle.setAttribute(vehicle.getScope(), RIGHT_SIDE_DRIVING, isRight);
 	}
 
 	/**
@@ -1551,14 +1084,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the safety distance coeff
 	 */
-	public static double getSafetyDistanceCoeff(final IAgent vehicle) {
-		return vehicle.getFloat(SAFETY_DISTANCE_COEFF_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (SAFETY_DISTANCE_COEFF)
-	public double getSafetyDistanceCoeffForDrivingSpecies(final IAgent vehicle) {
-		return safetyDistanceCoeffSlot.getFloat(vehicle);
+	public static double getSafetyDistanceCoeff(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), SAFETY_DISTANCE_COEFF);
 	}
 
 	/**
@@ -1569,14 +1097,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param ls
 	 *            the ls
 	 */
-	public static void setSafetyDistanceCoeff(final IAgent vehicle, final double ls) {
-		vehicle.setFloat(SAFETY_DISTANCE_COEFF_KEY, ls);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (SAFETY_DISTANCE_COEFF)
-	public void setSafetyDistanceCoeffForDrivingSpecies(final IAgent vehicle, final double ls) {
-		safetyDistanceCoeffSlot.setFloat(vehicle, ls);
+	public static void setSafetyDistanceCoeff(final IAgent vehicle, final double ls) {
+		vehicle.setAttribute(vehicle.getScope(), SAFETY_DISTANCE_COEFF, ls);
 	}
 
 	/**
@@ -1586,14 +1109,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the current road
 	 */
-	public static IAgent getCurrentRoad(final IAgent vehicle) {
-		return vehicle.getAttribute(CURRENT_ROAD_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (CURRENT_ROAD)
-	public IAgent getCurrentRoadForDrivingSpecies(final IAgent vehicle) {
-		return currentRoadSlot.get(vehicle);
+	public static IAgent getCurrentRoad(final IAgent vehicle) {
+		return (IAgent) vehicle.getAttribute(vehicle.getScope(), CURRENT_ROAD);
 	}
 
 	/**
@@ -1604,14 +1122,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param road
 	 *            the road
 	 */
-	public static void setCurrentRoad(final IAgent vehicle, final IAgent road) {
-		vehicle.setAttribute(CURRENT_ROAD_KEY, road);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (CURRENT_ROAD)
-	public void setCurrentRoadForDrivingSpecies(final IAgent vehicle, final IAgent road) {
-		currentRoadSlot.set(vehicle, road);
+	public static void setCurrentRoad(final IAgent vehicle, final IAgent road) {
+		vehicle.setAttribute(vehicle.getScope(), CURRENT_ROAD, road);
 	}
 
 	/**
@@ -1621,14 +1134,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the next road
 	 */
-	public static IAgent getNextRoad(final IAgent vehicle) {
-		return vehicle.getAttribute(NEXT_ROAD_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (NEXT_ROAD)
-	public IAgent getNextRoadForDrivingSpecies(final IAgent vehicle) {
-		return nextRoadSlot.get(vehicle);
+	public static IAgent getNextRoad(final IAgent vehicle) {
+		return (IAgent) vehicle.getAttribute(vehicle.getScope(), NEXT_ROAD);
 	}
 
 	/**
@@ -1639,14 +1147,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param road
 	 *            the road
 	 */
-	public static void setNextRoad(final IAgent vehicle, final IAgent road) {
-		vehicle.setAttribute(NEXT_ROAD_KEY, road);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (NEXT_ROAD)
-	public void setNextRoadForDrivingSpecies(final IAgent vehicle, final IAgent road) {
-		nextRoadSlot.set(vehicle, road);
+	public static void setNextRoad(final IAgent vehicle, final IAgent road) {
+		vehicle.setAttribute(vehicle.getScope(), NEXT_ROAD, road);
 	}
 
 	/**
@@ -1656,14 +1159,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the vehicle length
 	 */
-	public static double getVehicleLength(final IAgent vehicle) {
-		return vehicle.getFloat(VEHICLE_LENGTH_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (VEHICLE_LENGTH)
-	public double getVehicleLengthForDrivingSpecies(final IAgent vehicle) {
-		return vehicleLengthSlot.getFloat(vehicle);
+	public static double getVehicleLength(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), VEHICLE_LENGTH);
 	}
 
 	/**
@@ -1673,14 +1171,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the lowest lane
 	 */
-	public static int getLowestLane(final IAgent vehicle) {
-		return vehicle.getInt(LOWEST_LANE_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (LOWEST_LANE)
-	public int getLowestLaneForDrivingSpecies(final IAgent vehicle) {
-		return lowestLaneSlot.getInt(vehicle);
+	public static int getLowestLane(final IAgent vehicle) {
+		return vehicle.getInt(vehicle.getScope(), LOWEST_LANE);
 	}
 
 	/**
@@ -1691,14 +1184,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param lowestLane
 	 *            the lowest lane
 	 */
-	public static void setLowestLane(final IAgent vehicle, final int lowestLane) {
-		vehicle.setInt(LOWEST_LANE_KEY, lowestLane);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (LOWEST_LANE)
-	public void setLowestLaneForDrivingSpecies(final IAgent vehicle, final int lowestLane) {
-		lowestLaneSlot.setInt(vehicle, lowestLane);
+	public static void setLowestLane(final IAgent vehicle, final int lowestLane) {
+		vehicle.setAttribute(vehicle.getScope(), LOWEST_LANE, lowestLane);
 	}
 
 	/**
@@ -1708,14 +1196,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the distance to goal
 	 */
-	public static double getDistanceToGoal(final IAgent vehicle) {
-		return vehicle.getFloat(DISTANCE_TO_GOAL_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (DISTANCE_TO_GOAL)
-	public double getDistanceToGoalForDrivingSpecies(final IAgent vehicle) {
-		return distanceToGoalSlot.getFloat(vehicle);
+	public static double getDistanceToGoal(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), DISTANCE_TO_GOAL);
 	}
 
 	/**
@@ -1725,14 +1208,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the distance to current target
 	 */
-	public static double getDistanceToCurrentTarget(final IAgent vehicle) {
-		return vehicle.getFloat(DISTANCE_TO_CURRENT_TARGET_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (DISTANCE_TO_CURRENT_TARGET)
-	public double getDistanceToCurrentTargetForDrivingSpecies(final IAgent vehicle) {
-		return distanceToCurrentTargetSlot.getFloat(vehicle);
+	public static double getDistanceToCurrentTarget(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), DISTANCE_TO_CURRENT_TARGET);
 	}
 
 	/**
@@ -1743,14 +1221,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param dist
 	 *            the dist
 	 */
-	public static void setDistanceToCurrentTarget(final IAgent vehicle, final double dist) {
-		vehicle.setFloat(DISTANCE_TO_CURRENT_TARGET_KEY, dist);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (DISTANCE_TO_CURRENT_TARGET)
-	public void setDistanceToCurrentTargetForDrivingSpecies(final IAgent vehicle, final double dist) {
-		distanceToCurrentTargetSlot.setFloat(vehicle, dist);
+	public static void setDistanceToCurrentTarget(final IAgent vehicle, final double dist) {
+		vehicle.setAttribute(vehicle.getScope(), DISTANCE_TO_CURRENT_TARGET, dist);
 	}
 
 	/**
@@ -1760,14 +1233,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the min safety distance
 	 */
-	public static double getMinSafetyDistance(final IAgent vehicle) {
-		return vehicle.getFloat(MIN_SAFETY_DISTANCE_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (MIN_SAFETY_DISTANCE)
-	public double getMinSafetyDistanceForDrivingSpecies(final IAgent vehicle) {
-		return minSafetyDistanceSlot.getFloat(vehicle);
+	public static double getMinSafetyDistance(final IAgent vehicle) {
+		return vehicle.getFloat(vehicle.getScope(), MIN_SAFETY_DISTANCE);
 	}
 
 	/**
@@ -1778,14 +1246,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param dg
 	 *            the dg
 	 */
-	public static void setDistanceToGoal(final IAgent vehicle, final double dg) {
-		vehicle.setFloat(DISTANCE_TO_GOAL_KEY, dg);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (DISTANCE_TO_GOAL)
-	public void setDistanceToGoalForDrivingSpecies(final IAgent vehicle, final double dg) {
-		distanceToGoalSlot.setFloat(vehicle, dg);
+	public static void setDistanceToGoal(final IAgent vehicle, final double dg) {
+		vehicle.setAttribute(vehicle.getScope(), DISTANCE_TO_GOAL, dg);
 	}
 
 	/**
@@ -1795,14 +1258,9 @@ public class DrivingSkill extends MovingSkill {
 	 *            the vehicle
 	 * @return the num lanes occupied
 	 */
-	public static Integer getNumLanesOccupied(final IAgent vehicle) {
-		return vehicle.getAttribute(NUM_LANES_OCCUPIED_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (NUM_LANES_OCCUPIED)
-	public Integer getNumLanesOccupiedForDrivingSpecies(final IAgent vehicle) {
-		return numLanesOccupiedSlot.get(vehicle);
+	public static Integer getNumLanesOccupied(final IAgent vehicle) {
+		return (Integer) vehicle.getAttribute(vehicle.getScope(), NUM_LANES_OCCUPIED);
 	}
 
 	/**
@@ -1813,14 +1271,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @param value
 	 *            the value
 	 */
-	public static void setNumLanesOccupied(final IAgent vehicle, final Integer value) {
-		vehicle.setAttribute(NUM_LANES_OCCUPIED_KEY, value);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (NUM_LANES_OCCUPIED)
-	public void setNumLanesOccupiedForDrivingSpecies(final IAgent vehicle, final Integer value) {
-		numLanesOccupiedSlot.set(vehicle, value);
+	public static void setNumLanesOccupied(final IAgent vehicle, final Integer value) {
+		vehicle.setAttribute(vehicle.getScope(), NUM_LANES_OCCUPIED, value);
 	}
 
 	/**
@@ -1831,26 +1284,7 @@ public class DrivingSkill extends MovingSkill {
 	 * @return the leading vehicle
 	 */
 	public static IAgent getLeadingVehicle(final IAgent vehicle) {
-		return vehicle.getAttribute(LEADING_VEHICLE_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
-	@getter (LEADING_VEHICLE)
-	public IAgent getLeadingVehicleForDrivingSpecies(final IAgent vehicle) {
-		return leadingVehicleSlot.get(vehicle);
-	}
-
-	/**
-	 * Sets the leading vehicle read only.
-	 *
-	 * @param vehicle
-	 *            the vehicle
-	 * @param leadingVehicle
-	 *            the leading vehicle
-	 */
-	@setter (LEADING_VEHICLE)
-	public static void setLeadingVehicleReadOnly(final IAgent vehicle, final IAgent leadingVehicle) {
-		// read-only
+		return (IAgent) vehicle.getAttribute(vehicle.getScope(), LEADING_VEHICLE);
 	}
 
 	/**
@@ -1862,7 +1296,7 @@ public class DrivingSkill extends MovingSkill {
 	 *            the leading vehicle
 	 */
 	public static void setLeadingVehicle(final IAgent vehicle, final IAgent leadingVehicle) {
-		vehicle.setAttribute(LEADING_VEHICLE_KEY, leadingVehicle);
+		vehicle.setAttribute(vehicle.getScope(), LEADING_VEHICLE, leadingVehicle);
 	}
 
 	/**
@@ -1873,13 +1307,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @return the leading distance
 	 */
 	public static double getLeadingDistance(final IAgent vehicle) {
-		return vehicle.getFloat(LEADING_DISTANCE_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
-	@getter (LEADING_DISTANCE)
-	public double getLeadingDistanceForDrivingSpecies(final IAgent vehicle) {
-		return leadingDistanceSlot.getFloat(vehicle);
+		Double d = (Double) vehicle.getAttribute(vehicle.getScope(), LEADING_DISTANCE);
+		if (d == null) return 0.0;
+		return d;
 	}
 
 	/**
@@ -1890,26 +1320,9 @@ public class DrivingSkill extends MovingSkill {
 	 * @return the leading speed
 	 */
 	public static double getLeadingSpeed(final IAgent vehicle) {
-		return vehicle.getFloat(LEADING_SPEED_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
-	@getter (LEADING_SPEED)
-	public double getLeadingSpeedForDrivingSpecies(final IAgent vehicle) {
-		return leadingSpeedSlot.getFloat(vehicle);
-	}
-
-	/**
-	 * Sets the leading distance read only.
-	 *
-	 * @param vehicle
-	 *            the vehicle
-	 * @param leadingDist
-	 *            the leading dist
-	 */
-	@setter (LEADING_DISTANCE)
-	public static void setLeadingDistanceReadOnly(final IAgent vehicle, final double leadingDist) {
-		// read-only
+		Double d = (Double) vehicle.getAttribute(vehicle.getScope(), LEADING_SPEED);
+		if (d == null) return 0.0;
+		return d;
 	}
 
 	/**
@@ -1921,20 +1334,7 @@ public class DrivingSkill extends MovingSkill {
 	 *            the leading dist
 	 */
 	public static void setLeadingDistance(final IAgent vehicle, final double leadingDist) {
-		vehicle.setFloat(LEADING_DISTANCE_KEY, leadingDist);
-	}
-
-	/**
-	 * Sets the leading speed read only.
-	 *
-	 * @param vehicle
-	 *            the vehicle
-	 * @param leadingSpeed
-	 *            the leading speed
-	 */
-	@setter (LEADING_SPEED)
-	public static void setLeadingSpeedReadOnly(final IAgent vehicle, final double leadingSpeed) {
-		// read-only
+		vehicle.setAttribute(vehicle.getScope(), LEADING_DISTANCE, leadingDist);
 	}
 
 	/**
@@ -1946,7 +1346,7 @@ public class DrivingSkill extends MovingSkill {
 	 *            the leading speed
 	 */
 	public static void setLeadingSpeed(final IAgent vehicle, final double leadingSpeed) {
-		vehicle.setFloat(LEADING_SPEED_KEY, leadingSpeed);
+		vehicle.setAttribute(vehicle.getScope(), LEADING_SPEED, leadingSpeed);
 	}
 
 	/**
@@ -1958,7 +1358,7 @@ public class DrivingSkill extends MovingSkill {
 	 *            the follower
 	 */
 	public static void setFollower(final IAgent vehicle, final IAgent follower) {
-		vehicle.setAttribute(FOLLOWER_KEY, follower);
+		vehicle.setAttribute(vehicle.getScope(), FOLLOWER, follower);
 	}
 
 	/**
@@ -2039,11 +1439,11 @@ public class DrivingSkill extends MovingSkill {
 		actionTNR.setRuntimeArgs(scope, argsTNR);
 		if (!(Boolean) actionTNR.executeOn(scope)) return false;
 
-		IAgent currentRoad = vehicle.getAttribute(CURRENT_ROAD_KEY);
+		IAgent currentRoad = (IAgent) vehicle.getAttribute(scope, CURRENT_ROAD);
 		// Don't need to do these checks if the vehicle was just initialized
 		if (currentRoad != null) {
 			// Check traffic lights
-			List<List> stops = (List<List>) node.getAttribute(RoadNodeSkill.STOP_KEY);
+			List<List> stops = (List<List>) node.getAttribute(scope, RoadNodeSkill.STOP);
 			// TODO: it is wrong to rescale proba of 1.0 wrt time step
 			// List<Double> probasRespectStops = new ArrayList<>();
 			// double timeStep =
@@ -2061,7 +1461,7 @@ public class DrivingSkill extends MovingSkill {
 			// Check for vehicles blocking at intersection
 			// road node blocking information, which is a map: vehicle -> list
 			// of blocked roads
-			Map<IAgent, List<IAgent>> blockInfo = (Map<IAgent, List<IAgent>>) node.getAttribute(RoadNodeSkill.BLOCK_KEY);
+			Map<IAgent, List<IAgent>> blockInfo = (Map<IAgent, List<IAgent>>) node.getAttribute(scope, RoadNodeSkill.BLOCK);
 			Collection<IAgent> blockingVehicles = new LinkedHashSet<>(blockInfo.keySet());
 			// check if any blocking vehicle has moved
 			for (IAgent otherVehicle : blockingVehicles) {
@@ -2079,7 +1479,7 @@ public class DrivingSkill extends MovingSkill {
 			if (!Random.opFlip(scope, probaRespectPriorities)) return true;
 
 			Boolean rightSide = getRightSideDriving(vehicle);
-			List<IAgent> priorityRoads = (List<IAgent>) node.getAttribute(RoadNodeSkill.PRIORITY_ROADS_KEY);
+			List<IAgent> priorityRoads = (List<IAgent>) node.getAttribute(scope, RoadNodeSkill.PRIORITY_ROADS);
 			boolean onPriorityRoad = priorityRoads != null && priorityRoads.contains(currentRoad);
 
 			// ab is the line representing the direction of the vehicle
@@ -2097,7 +1497,7 @@ public class DrivingSkill extends MovingSkill {
 			double speed = Math.max(0.5, getSpeed(vehicle));
 			double safetyDistCoeff = getSafetyDistanceCoeff(vehicle);
 			double distToNode = getDistanceToCurrentTarget(vehicle);
-			List<IAgent> roadsIn = node.getAttribute(RoadNodeSkill.ROADS_IN_KEY);
+			List<IAgent> roadsIn = (List) node.getAttribute(scope, RoadNodeSkill.ROADS_IN);
 			for (IAgent otherInRoad : roadsIn) {
 				if (otherInRoad == currentRoad) { continue; }
 				List<IPoint> otherPts = otherInRoad.getGeometry().getPoints();
@@ -2188,7 +1588,7 @@ public class DrivingSkill extends MovingSkill {
 
 		// allow reverse travel on road to compute path for agents on road side
 		// only
-		if (canIgnoreOnewayForDrivingSpecies(vehicle)) { graph.setDirected(false); }
+		if (canIgnoreOneway(vehicle)) { graph.setDirected(false); }
 
 		if (target != null) {
 			if (!graph.vertexSet().contains(target))
@@ -2216,7 +1616,7 @@ public class DrivingSkill extends MovingSkill {
 		graph.setDirected(true);
 
 		if (path != null && !path.getEdgeGeometry().isEmpty()) {
-			setCurrentPathForDrivingSpecies(vehicle, path);
+			vehicle.setAttribute(scope, CURRENT_PATH, path);
 			return path;
 		}
 		clearDrivingStates(scope);
@@ -2258,13 +1658,13 @@ public class DrivingSkill extends MovingSkill {
 
 		IAgent initNode = null;
 		// initialize starting location
-		if (getCurrentRoadForDrivingSpecies(vehicle) == null) {
+		if (getCurrentRoad(vehicle) == null) {
 			IList<IShape> nodes = graph.getVertices();
 			IShape shape = SpatialQueries.closest_to(scope, nodes, vehicle);
 			initNode = shape.getAgent();
 			setLocation(vehicle, initNode.getLocation());
-			setCurrentTargetForDrivingSpecies(vehicle, initNode);
-			setNextRoadForDrivingSpecies(vehicle, chooseNextRoadRandomly(scope, graph, initNode, roadProba));
+			setCurrentTarget(vehicle, initNode);
+			setNextRoad(vehicle, chooseNextRoadRandomly(scope, graph, initNode, roadProba));
 		}
 
 		return moveAcrossRoads(scope, true, graph, roadProba);
@@ -2285,7 +1685,7 @@ public class DrivingSkill extends MovingSkill {
 					examples = { @example ("do drive();") }))
 	public boolean primDrive(final IScope scope) throws GamaRuntimeException {
 		IAgent vehicle = getCurrentAgent(scope);
-		IPath path = getCurrentPathForDrivingSpecies(vehicle);
+		IPath path = getCurrentPath(vehicle);
 		if (path == null) {
 			String msg = String.format(
 					"%s is not driving because it has not been assigned a valid path. "
@@ -2294,9 +1694,7 @@ public class DrivingSkill extends MovingSkill {
 			throw GamaRuntimeException.warning(msg, scope);
 		}
 		// Initialize the first road
-		if (getCurrentIndexForDrivingSpecies(vehicle) == -1) {
-			setNextRoadForDrivingSpecies(vehicle, (IAgent) path.getEdgeList().get(0));
-		}
+		if (getCurrentIndex(vehicle) == -1) { setNextRoad(vehicle, (IAgent) path.getEdgeList().get(0)); }
 		return moveAcrossRoads(scope, false, null, null);
 	}
 
@@ -2389,8 +1787,8 @@ public class DrivingSkill extends MovingSkill {
 		IAgent newRoad = (IAgent) scope.getArg("new_road", IType.AGENT);
 		int numRoadLanes = RoadSkill.getNumLanes(newRoad);
 		IAgent vehicle = getCurrentAgent(scope);
-		int numLanesOccupied = getNumLanesOccupiedForDrivingSpecies(vehicle);
-		int currentLowestLane = getLowestLaneForDrivingSpecies(vehicle);
+		int numLanesOccupied = getNumLanesOccupied(vehicle);
+		int currentLowestLane = getLowestLane(vehicle);
 		int linkedLaneLimit = Utils.computeLinkedLaneLimit(vehicle, newRoad);
 		return Math.min(currentLowestLane, numRoadLanes + linkedLaneLimit - numLanesOccupied);
 	}
@@ -2413,9 +1811,9 @@ public class DrivingSkill extends MovingSkill {
 
 		IList<IAgent> possibleRoads = GamaListFactory.create();
 		possibleRoads.addAll(RoadNodeSkill.getRoadsOut(node));
-		if (canIgnoreOnewayForDrivingSpecies(vehicle)) {
+		if (canIgnoreOneway(vehicle)) {
 			possibleRoads.addAll(RoadNodeSkill.getRoadsIn(node));
-			possibleRoads.remove(getCurrentRoadForDrivingSpecies(vehicle));
+			possibleRoads.remove(getCurrentRoad(vehicle));
 		}
 		// Only consider roads in the specified graph
 		possibleRoads.removeIf(r -> !graph.getEdges().contains(r));
@@ -2445,7 +1843,7 @@ public class DrivingSkill extends MovingSkill {
 	 */
 	public void blockIntersection(final IScope scope, final IAgent currentRoad, final IAgent newRoad,
 			final IAgent node) {
-		List<IAgent> inRoads = (List<IAgent>) node.getAttribute(RoadNodeSkill.ROADS_IN_KEY);
+		List<IAgent> inRoads = (List<IAgent>) node.getAttribute(scope, RoadNodeSkill.ROADS_IN);
 		if (inRoads.size() <= 1) return;
 		// list of the roads that will be blocked by this vehicle
 		List<IAgent> blockedRoads = GamaListFactory.create(Types.AGENT);
@@ -2455,7 +1853,7 @@ public class DrivingSkill extends MovingSkill {
 		}
 		if (!blockedRoads.isEmpty()) {
 			IAgent vehicle = getCurrentAgent(scope);
-			Map<IAgent, List<IAgent>> blockInfo = (Map<IAgent, List<IAgent>>) node.getAttribute(RoadNodeSkill.BLOCK_KEY);
+			Map<IAgent, List<IAgent>> blockInfo = (Map<IAgent, List<IAgent>>) node.getAttribute(scope, RoadNodeSkill.BLOCK);
 			blockInfo.put(vehicle, blockedRoads);
 		}
 	}
@@ -2472,8 +1870,8 @@ public class DrivingSkill extends MovingSkill {
 	private void updateVehicleOrdering(final IScope scope, final int newLowestLane,
 			final double newDistToCurrentTarget) {
 		IAgent vehicle = getCurrentAgent(scope);
-		int numLanesOccupied = getNumLanesOccupiedForDrivingSpecies(vehicle);
-		int currentLowestLane = getLowestLaneForDrivingSpecies(vehicle);
+		int numLanesOccupied = getNumLanesOccupied(vehicle);
+		int currentLowestLane = getLowestLane(vehicle);
 
 		// Get all occupying lanes using `lowest_lane` and `num_lanes_occupied`
 		Set<Integer> oldLanes = IntStream.range(currentLowestLane, currentLowestLane + numLanesOccupied).boxed()
@@ -2481,7 +1879,7 @@ public class DrivingSkill extends MovingSkill {
 		Set<Integer> newLanes = IntStream.range(newLowestLane, newLowestLane + numLanesOccupied).boxed()
 				.collect(Collectors.toCollection(LinkedHashSet::new));
 
-		IAgent correctRoad = getCurrentRoadForDrivingSpecies(vehicle);
+		IAgent correctRoad = getCurrentRoad(vehicle);
 		int numLanesCorrect = RoadSkill.getNumLanes(correctRoad);
 		double dist;
 		for (int lane : oldLanes) { RoadSkill.getVehicleOrderingMap(scope, correctRoad, lane).remove(vehicle); }
@@ -2493,8 +1891,8 @@ public class DrivingSkill extends MovingSkill {
 			}
 			RoadSkill.getVehicleOrderingMap(scope, correctRoad, lane).put(vehicle, dist);
 		}
-		setDistanceToCurrentTargetForDrivingSpecies(vehicle, newDistToCurrentTarget);
-		setLowestLaneForDrivingSpecies(vehicle, newLowestLane);
+		setDistanceToCurrentTarget(vehicle, newDistToCurrentTarget);
+		setLowestLane(vehicle, newLowestLane);
 	}
 
 	/**
@@ -2521,25 +1919,24 @@ public class DrivingSkill extends MovingSkill {
 		IStatement.WithArgs actionImpactEF = context.getAction("external_factor_impact");
 		Arguments argsEF = new Arguments();
 
-		IAgent finalTarget = getFinalTargetForDrivingSpecies(vehicle);
+		IAgent finalTarget = getFinalTarget(vehicle);
 		Pair<Integer, Double> laneAndAccPair;
 		double remainingTime = scope.getSimulation().getClock().getStepInSeconds();
 		int cnt = 0;
 		while (remainingTime > 0) {
 			cnt += 1;
 			IPoint loc = vehicle.getLocation();
-			IAgent currentTarget = getCurrentTargetForDrivingSpecies(vehicle);
+			IAgent currentTarget = getCurrentTarget(vehicle);
 			IPoint targetLoc = currentTarget.getLocation();
 
-			if (!isDrivingRandomly
-					&& getCurrentIndexForDrivingSpecies(vehicle) == currentPathSlot.get(vehicle).getEdgeList().size() - 1
+			if (!isDrivingRandomly && getCurrentIndex(vehicle) == getCurrentPath(vehicle).getEdgeList().size() - 1
 					&& loc.equals(finalTarget.getLocation())) { // Final node in
 				// path
 				clearDrivingStates(scope);
 				return true;
 			}
 			if (loc.equals(targetLoc)) { // Intermediate node in path
-				IAgent newRoad = getNextRoadForDrivingSpecies(vehicle);
+				IAgent newRoad = getNextRoad(vehicle);
 				if (newRoad == null) {
 					// Only raise the error if the modeler didn't do anything
 					// about the deadend
@@ -2554,7 +1951,7 @@ public class DrivingSkill extends MovingSkill {
 				boolean violatingOneway = !loc.equals(srcNodeLoc);
 				// check traffic lights and vehicles coming from other roads
 				if (!readyToCross(scope, vehicle, currentTarget, newRoad)) {
-					setSpeedForDrivingSpecies(vehicle, 0.0);
+					setSpeed(vehicle, 0.0);
 					return true;
 				}
 
@@ -2573,10 +1970,10 @@ public class DrivingSkill extends MovingSkill {
 					// TODO: this should happen once
 					// double probaBlock =
 					// rescaleProba(getProbaBlockNode(vehicle), timeStep);
-					setSpeedForDrivingSpecies(vehicle, newSpeed);
-					double probaBlock = getProbaBlockNodeForDrivingSpecies(vehicle);
+					setSpeed(vehicle, newSpeed);
+					double probaBlock = getProbaBlockNode(vehicle);
 					boolean goingToBlock = Random.opFlip(scope, probaBlock);
-					IAgent currentRoad = getCurrentRoadForDrivingSpecies(vehicle);
+					IAgent currentRoad = getCurrentRoad(vehicle);
 					if (currentRoad != null && goingToBlock) {
 						blockIntersection(scope, currentRoad, newRoad, currentTarget);
 					}
@@ -2599,29 +1996,29 @@ public class DrivingSkill extends MovingSkill {
 				IAgent newTarget;
 				IAgent nextNextRoad;
 				if (!isDrivingRandomly) {
-					int newEdgeIdx = getCurrentIndexForDrivingSpecies(vehicle) + 1;
-					IPath path = getCurrentPathForDrivingSpecies(vehicle);
-					newTarget = (IAgent) path.getVertexList().get(newEdgeIdx + 1);
+					int newEdgeIdx = getCurrentIndex(vehicle) + 1;
+					newTarget = getTargets(vehicle).get(newEdgeIdx + 1);
+					IPath path = getCurrentPath(vehicle);
 					if (newEdgeIdx < path.getEdgeList().size() - 1) {
 						nextNextRoad = (IAgent) path.getEdgeList().get(newEdgeIdx + 1);
 					} else {
 						nextNextRoad = null;
 					}
-					setCurrentIndexForDrivingSpecies(vehicle, newEdgeIdx);
+					setCurrentIndex(vehicle, newEdgeIdx);
 				} else {
 					newTarget = !violatingOneway ? RoadSkill.getTargetNode(newRoad) : RoadSkill.getSourceNode(newRoad);
 					nextNextRoad = chooseNextRoadRandomly(scope, graph, newTarget, roadProba);
 				}
-				setNextRoadForDrivingSpecies(vehicle, nextNextRoad);
-				setCurrentTargetForDrivingSpecies(vehicle, newTarget);
-				setViolatingOnewayForDrivingSpecies(vehicle, violatingOneway);
+				setNextRoad(vehicle, nextNextRoad);
+				setCurrentTarget(vehicle, newTarget);
+				setViolatingOneway(vehicle, violatingOneway);
 
 				unregister(scope, vehicle);
 				int newLane = laneAndAccPair.getLeft();
 				RoadSkill.register(scope, vehicle, newRoad, newLane);
 			} else {
-				IAgent currentRoad = getCurrentRoadForDrivingSpecies(vehicle);
-				int lowestLane = getLowestLaneForDrivingSpecies(vehicle);
+				IAgent currentRoad = getCurrentRoad(vehicle);
+				int lowestLane = getLowestLane(vehicle);
 				laneAndAccPair = MOBIL.chooseLane(scope, vehicle, currentRoad, lowestLane);
 			}
 			int lowestLane = laneAndAccPair.getLeft();
@@ -2682,14 +2079,14 @@ public class DrivingSkill extends MovingSkill {
 	public double moveAcrossSegments(final IScope scope, final double accel, final double time,
 			final int newLowestLane) {
 		IAgent vehicle = getCurrentAgent(scope);
-		IAgent currentRoad = getCurrentRoadForDrivingSpecies(vehicle);
-		IAgent currentTarget = getCurrentTargetForDrivingSpecies(vehicle);
-		int currentSegment = getSegmentIndexForDrivingSpecies(vehicle);
-		double distToGoal = getDistanceToGoalForDrivingSpecies(vehicle);
-		boolean violatingOneway = isViolatingOnewayForDrivingSpecies(vehicle);
+		IAgent currentRoad = getCurrentRoad(vehicle);
+		IAgent currentTarget = getCurrentTarget(vehicle);
+		int currentSegment = getSegmentIndex(vehicle);
+		double distToGoal = getDistanceToGoal(vehicle);
+		boolean violatingOneway = isViolatingOneway(vehicle);
 		IPoint loc = vehicle.getLocation();
 
-		double speed = getSpeedForDrivingSpecies(vehicle);
+		double speed = getSpeed(vehicle);
 		double distMoved, newSpeed;
 		if (speed == 0.0 && accel == 0.0) // Not moving at all
 			return 0.0;
@@ -2727,8 +2124,8 @@ public class DrivingSkill extends MovingSkill {
 							getTopology(vehicle).directionInDegreesTo(vehicle.getScope(), segStart, endPt);
 					if (segHeading != null) { setHeading(vehicle, segHeading); }
 				}
-				setDistanceToGoalForDrivingSpecies(vehicle, 0.0);
-				setDistanceToCurrentTargetForDrivingSpecies(vehicle, 0.0);
+				setDistanceToGoal(vehicle, 0.0);
+				setDistanceToCurrentTarget(vehicle, 0.0);
 				updateVehicleOrdering(scope, newLowestLane, 0.0);
 				return distToGoal < EPSILON ? time : time - distToGoal / newSpeed;
 			}
@@ -2750,12 +2147,12 @@ public class DrivingSkill extends MovingSkill {
 		// silently at loc (the current segment start) so the heading is computed along this segment.
 		if (!loc.equals(vehicle.getLocation())) { vehicle.setLocation(loc); }
 		setLocation(vehicle, GamaPointFactory.create(newX, newY));
-		setSpeedForDrivingSpecies(vehicle, newSpeed);
+		setSpeed(vehicle, newSpeed);
 		setAcceleration(vehicle, accel);
-		setDistanceToGoalForDrivingSpecies(vehicle, distToGoal - remainingDist);
-		setSegmentIndexForDrivingSpecies(vehicle, currentSegment);
+		setDistanceToGoal(vehicle, distToGoal - remainingDist);
+		setSegmentIndex(vehicle, currentSegment);
 
-		updateVehicleOrdering(scope, newLowestLane, getDistanceToCurrentTargetForDrivingSpecies(vehicle) - distMoved);
+		updateVehicleOrdering(scope, newLowestLane, getDistanceToCurrentTarget(vehicle) - distMoved);
 		return 0.0;
 	}
 
@@ -2774,7 +2171,7 @@ public class DrivingSkill extends MovingSkill {
 		IAgent vehicle = getCurrentAgent(scope);
 
 		double dt = scope.getSimulation().getClock().getStepInSeconds();
-		double speed = getSpeedForDrivingSpecies(vehicle) + acceleration * dt;
+		double speed = getSpeed(vehicle) + acceleration * dt;
 		return Math.max(0.0, speed);
 	}
 
@@ -2785,10 +2182,10 @@ public class DrivingSkill extends MovingSkill {
 	 */
 	private void clearDrivingStates(final IScope scope) {
 		IAgent vehicle = getCurrentAgent(scope);
-		setCurrentIndexForDrivingSpecies(vehicle, -1);
-		setCurrentTargetForDrivingSpecies(vehicle, null);
-		setFinalTargetForDrivingSpecies(vehicle, null);
-		setCurrentPathForDrivingSpecies(vehicle, null);
+		setCurrentIndex(vehicle, -1);
+		setCurrentTarget(vehicle, null);
+		setFinalTarget(vehicle, null);
+		vehicle.setAttribute(scope, CURRENT_PATH, null);
 	}
 
 	/**
@@ -2805,8 +2202,8 @@ public class DrivingSkill extends MovingSkill {
 		IAgent currentRoad = getCurrentRoad(driver);
 		if (currentRoad == null) return false;
 
-		Integer lowestLane = driver.getAttribute(LOWEST_LANE_KEY);
-		int numLanesOccupied = driver.getInt(NUM_LANES_OCCUPIED_KEY);
+		int lowestLane = driver.getInt(scope, LOWEST_LANE);
+		int numLanesOccupied = driver.getInt(scope, NUM_LANES_OCCUPIED);
 		for (int i = 0; i < numLanesOccupied; i += 1) {
 			int lane = lowestLane + i;
 			RoadSkill.getVehicleOrderingMap(scope, currentRoad, lane).remove(driver);
@@ -2863,8 +2260,8 @@ public class DrivingSkill extends MovingSkill {
 	public IPath primGotoDrive(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		final IAgent target = (IAgent) scope.getArg("target", IType.GEOMETRY);
-		IPath current_path = getCurrentPathForDrivingSpecies(agent);
-		final IAgent finalTarget = getFinalTargetForDrivingSpecies(agent);
+		IPath current_path = getCurrentPath(agent);
+		final IAgent finalTarget = getFinalTarget(agent);
 
 		if (target == null) throw GamaRuntimeException
 				.create(new IllegalArgumentException("target parameter in goto_drive can not be null"), scope);
@@ -2877,8 +2274,8 @@ public class DrivingSkill extends MovingSkill {
 
 			if (path != null && !current_path.equals(path)) {
 				// we changed path, let's update it
-				setCurrentPathForDrivingSpecies(agent, path);
-				setFinalTargetForDrivingSpecies(agent, target);
+				agent.setAttribute(scope, CURRENT_PATH, path);
+				setFinalTarget(agent, target);
 				current_path = path;
 			} else {
 				// else we recompute path
@@ -2899,7 +2296,7 @@ public class DrivingSkill extends MovingSkill {
 			primComputePath(scope);
 
 		}
-		return getCurrentPathForDrivingSpecies(agent);
+		return getCurrentPath(agent);
 	}
 
 }

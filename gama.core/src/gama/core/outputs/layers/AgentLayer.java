@@ -80,7 +80,7 @@ public class AgentLayer extends AbstractLayer {
 				final boolean hasColor = agent.getSpecies().hasVar(IKeyword.COLOR);
 				IColor color;
 				if (hasColor) {
-					final Object value = agent.getDirectVarValue(scope, IKeyword.COLOR);
+					final Object value = agent.getAttribute(scope, IKeyword.COLOR);
 					color = GamaColorFactory.castToColor(scope, value);
 				} else {
 					color = GamaColorFactory.get(GamaPreferences.Displays.CORE_COLOR.getValue().getRGB());

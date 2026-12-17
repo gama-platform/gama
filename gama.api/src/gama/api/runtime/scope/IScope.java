@@ -522,8 +522,9 @@ public interface IScope extends Closeable, IBenchmarkable {
 	}
 
 	/**
-	 * Returns the value of a variable in the current execution context. This may be a local variable, an agent
-	 * attribute, or a global variable.
+	 * Returns the value of a local or temporary variable of the current execution context (e.g. a variable declared in
+	 * an action or a statement, or an argument). Agent attributes and global variables are not read: use
+	 * {@code agent.getAttribute(scope, name)} or {@link #getGlobalVarValue(String)}.
 	 *
 	 * @param varName
 	 *            The name of the variable
@@ -541,7 +542,10 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @return The value of the agent's variable
 	 * @throws GamaRuntimeException
 	 *             If the variable doesn't exist or cannot be accessed
+	 * @deprecated use {@code agent.getAttribute(scope, name)}. This method pushes the agent on the scope, returns null
+	 *             for a dead agent, and falls back to the host of the agent when the name is not declared.
 	 */
+	@Deprecated
 	Object getAgentVarValue(IObject agent, String name) throws GamaRuntimeException;
 
 	/**
@@ -555,12 +559,19 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 *            The new value for the variable
 	 * @throws GamaRuntimeException
 	 *             If the variable doesn't exist or cannot be modified
+	 * @deprecated use {@code agent.setAttribute(scope, name, v)}. This method pushes the agent on the scope, does
+	 *             nothing for a dead agent, and falls back to the host of the agent when the name is not declared.
 	 */
+	@Deprecated
 	void setAgentVarValue(IObject agent, String name, Object v) throws GamaRuntimeException;
 
 	/**
 	 * Sets an already resolved variable belonging to the target, retaining the usual scope and setter semantics.
+	 *
+	 * @deprecated use {@code agent.setAttribute(scope, variable.getName(), value)}, or {@link IVariable#setVal} when
+	 *             the variable is already resolved.
 	 */
+	@Deprecated
 	default void setAgentVariableValue(final IObject agent, final IVariable variable, final Object value) {
 		setAgentVarValue(agent, variable.getName(), value);
 	}
@@ -602,8 +613,9 @@ public interface IScope extends Closeable, IBenchmarkable {
 	void setGlobalVarValue(String name, Object v) throws GamaRuntimeException;
 
 	/**
-	 * Sets the value of a variable in the current execution context. This may be a local variable, an agent attribute,
-	 * or a global variable. By default, variables defined in outer scopes can be modified.
+	 * Sets the value of a local or temporary variable of the current execution context. Agent attributes and global
+	 * variables are not written: use {@code agent.setAttribute(scope, name, value)} or
+	 * {@link #setGlobalVarValue(String, Object)}. By default, variables defined in outer scopes can be modified.
 	 *
 	 * @param varName
 	 *            The name of the variable
@@ -615,7 +627,8 @@ public interface IScope extends Closeable, IBenchmarkable {
 	}
 
 	/**
-	 * Sets the value of a variable in the current execution context with control over scope.
+	 * Sets the value of a local or temporary variable of the current execution context, with control over the frame
+	 * in which it is set.
 	 *
 	 * @param varName
 	 *            The name of the variable

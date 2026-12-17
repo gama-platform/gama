@@ -358,9 +358,9 @@ public final class GamlBytecodeCompiler {
 			CD_ICLASS, CD_PRIM_STMT, CD_String, CD_STRING_ARRAY, CD_OBJECT_ARRAY);
 
 	// Stage 6B: Fused whole-species FSM stepping descriptors
-	private static final MethodTypeDesc MTD_FSM_GET_STATE = MethodTypeDesc.of(CD_String, CD_IAGENT);
-	private static final MethodTypeDesc MTD_FSM_IS_ENTER = MethodTypeDesc.of(CD_boolean, CD_IAGENT);
-	private static final MethodTypeDesc MTD_FSM_CLEAR_ENTER = MethodTypeDesc.of(CD_void, CD_IAGENT);
+	private static final MethodTypeDesc MTD_FSM_GET_STATE = MethodTypeDesc.of(CD_String, CD_ISCOPE, CD_IAGENT);
+	private static final MethodTypeDesc MTD_FSM_IS_ENTER = MethodTypeDesc.of(CD_boolean, CD_ISCOPE, CD_IAGENT);
+	private static final MethodTypeDesc MTD_FSM_CLEAR_ENTER = MethodTypeDesc.of(CD_void, CD_ISCOPE, CD_IAGENT);
 	private static final MethodTypeDesc MTD_FSM_SET_STATE =
 			MethodTypeDesc.of(CD_void, CD_ISCOPE, CD_IAGENT, CD_String, CD_boolean);
 	private static final MethodTypeDesc MTD_STR_EQUALS = MethodTypeDesc.of(CD_boolean, CD_Object);
@@ -1776,6 +1776,7 @@ public final class GamlBytecodeCompiler {
 
 		private void emitFsmStateDispatch(final CodeBuilder cb, final int agentSlot, final int stNameSlot,
 				final CompiledFsmState[] states, final boolean notifyStateListeners, final Label afterBody) {
+			cb.aload(SCOPE_SLOT);
 			cb.aload(agentSlot);
 			cb.invokestatic(CD_RUNTIME, "fsmGetCurrentState", MTD_FSM_GET_STATE);
 			cb.dup();
@@ -1797,6 +1798,7 @@ public final class GamlBytecodeCompiler {
 				} else {
 					// 1. Optional enter block on state entry
 					final Label afterEnter = cb.newLabel();
+					cb.aload(SCOPE_SLOT);
 					cb.aload(agentSlot);
 					cb.invokestatic(CD_RUNTIME, "fsmIsEnter", MTD_FSM_IS_ENTER);
 					cb.ifeq(afterEnter);
@@ -1804,6 +1806,7 @@ public final class GamlBytecodeCompiler {
 						emitStepSubSequence(cb, st.enterStmt(), st.compiledEnter(), st.enterNeedsFrame(), afterBody);
 						emitDeadOrInterruptedJump(cb, agentSlot, afterBody);
 					}
+					cb.aload(SCOPE_SLOT);
 					cb.aload(agentSlot);
 					cb.invokestatic(CD_RUNTIME, "fsmClearEnter", MTD_FSM_CLEAR_ENTER);
 					cb.labelBinding(afterEnter);

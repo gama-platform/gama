@@ -264,8 +264,7 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 
 	@Override
 	public void updateVariables(final IScope scope, final IAgent a) {
-		final boolean isStandard = a.hasStandardStep();
-		final boolean fastDirect = isStandard && a == scope.getCurrentObjectOrAgent();
+		final boolean fastDirect = a.hasStandardStep() && a == scope.getCurrentObjectOrAgent();
 		final boolean benchmarking = GAMA.isBenchmarking();
 		for (final IVariable v : updatableVars) {
 			final StopWatch w = benchmarking ? GAMA.benchmark(scope, v) : null;
@@ -274,10 +273,15 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 				final Object value = v.getUpdatedValue(scope);
 				if (fastDirect) {
 					v.setVal(scope, a, value);
-				} else if (isStandard) {
-					scope.setAgentVariableValue(a, v, value);
 				} else {
-					scope.setAgentVarValue(a, v.getName(), value);
+					// `a` must be the current agent while its variable is set (setters, on_change). Liveness and
+					// interruption are checked by the caller (IScope.update) and after each variable below
+					final boolean pushed = scope.push(a);
+					try {
+						v.setVal(scope, a, value);
+					} finally {
+						if (pushed) { scope.pop(a); }
+					}
 				}
 			} finally {
 				if (w != null) { w.close(); }

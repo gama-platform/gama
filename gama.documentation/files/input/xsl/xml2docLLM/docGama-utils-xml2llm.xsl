@@ -86,7 +86,7 @@ Variables
 
 	<xsl:for-each select="vars/var">		
 	<xsl:sort select="@name" />   
-<xsl:value-of select="@name"/> (<xsl:value-of select="@type"/>): <xsl:value-of select="documentation/result"/> 
+<xsl:value-of select="@name"/> (<xsl:value-of select="@type"/><xsl:if test="@read_only = 'true'">, read-only</xsl:if>): <xsl:value-of select="documentation/result"/> 
 	</xsl:for-each>
 </xsl:template>
 

@@ -11,11 +11,9 @@ package gama.core.util.messaging;
 
 import gama.annotations.action;
 import gama.annotations.arg;
-import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
-import gama.annotations.setter;
 import gama.annotations.skill;
 import gama.annotations.variable;
 import gama.annotations.vars;
@@ -24,8 +22,6 @@ import gama.annotations.support.IConcept;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
-import gama.api.kernel.object.AttributeKey;
-import gama.api.kernel.object.AttributeSlot;
 import gama.api.kernel.skill.Skill;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.IList;
@@ -44,7 +40,16 @@ import gama.api.types.message.IMessage;
 		name = "mailbox",
 		type = IType.LIST,
 		of = IType.MESSAGE,
-		doc = @doc ("The list of messages that can be consulted by the agent")) })
+		read_only = true,
+		// The mailbox created by the initializer must not be reset afterwards by the default initialization of the
+		// internal variable that stores it
+		depends_on = MessagingSkill.MAILBOX_ATTRIBUTE,
+		doc = @doc ("The list of messages that can be consulted by the agent")),
+		@variable (
+				name = MessagingSkill.MAILBOX_ATTRIBUTE,
+				type = IType.NONE,
+				internal = true,
+				doc = @doc ("Internal: the mailbox of the agent, exposed through 'mailbox'")) })
 public class MessagingSkill extends Skill {
 
 	/** The Constant SKILL_NAME. */
@@ -54,15 +59,7 @@ public class MessagingSkill extends Skill {
 	public static final String MAILBOX = "mailbox";
 
 	/** The Constant MAILBOX_ATTRIBUTE. */
-	public static final String MAILBOX_ATTRIBUTE = "messaging_skill_mailbox";
-
-	/** Hidden key of the internal attribute {@code messaging_skill_mailbox}. */
-	@attribute_key (
-			value = MAILBOX_ATTRIBUTE,
-			hidden = true) public static final AttributeKey<GamaMailbox> MAILBOX_ATTRIBUTE_KEY =
-					new AttributeKey<>(MAILBOX_ATTRIBUTE, true);
-
-	protected final AttributeSlot<GamaMailbox> mailboxSlot = attributeSlot(MAILBOX_ATTRIBUTE_KEY);
+	public static final String MAILBOX_ATTRIBUTE = "%%messaging_skill_mailbox%%";
 
 	/**
 	 * Gets the mailbox.
@@ -77,25 +74,12 @@ public class MessagingSkill extends Skill {
 			value = MAILBOX,
 			initializer = true)
 	public GamaMailbox getMailbox(final IScope scope, final IAgent agent) {
-		GamaMailbox mailbox = mailboxSlot.get(agent);
+		GamaMailbox mailbox = (GamaMailbox) agent.getAttribute(scope, MAILBOX_ATTRIBUTE);
 		if (mailbox == null) {
 			mailbox = createNewMailbox();
-			mailboxSlot.set(agent, mailbox);
+			agent.setAttribute(scope, MAILBOX_ATTRIBUTE, mailbox);
 		}
 		return mailbox;
-	}
-
-	/**
-	 * Sets the mailbox.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param mailbox
-	 *            the mailbox
-	 */
-	@setter (MAILBOX)
-	public void setMailbox(final IAgent agent, final GamaMailbox mailbox) {
-		// not allowed
 	}
 
 	/**
@@ -170,7 +154,7 @@ public class MessagingSkill extends Skill {
 	protected void effectiveSend(final IScope scope, final IMessage message, final Object receiver) {
 		if (receiver instanceof IAgent agent) {
 			if (agent.isInstanceOf(SKILL_NAME, false)) {
-				final GamaMailbox<IMessage> mailbox = (GamaMailbox<IMessage>) mailboxSlot.get(agent);
+				final GamaMailbox<IMessage> mailbox = (GamaMailbox<IMessage>) agent.getAttribute(scope, MAILBOX_ATTRIBUTE);
 				mailbox.addMessage(scope, message);
 			}
 		} else if (receiver instanceof IList) {

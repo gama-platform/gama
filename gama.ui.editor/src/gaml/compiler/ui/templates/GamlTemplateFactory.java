@@ -226,7 +226,8 @@ public class GamlTemplateFactory {
 		final String name = species.getName();
 		final StringBuilder comment = new StringBuilder(200);
 		comment.append(beginComment);
-		dump(inheritedAttributes, species.getAttributes(), comment);
+		dump(inheritedAttributes,
+				Iterables.filter(species.getAttributes(), a -> !gama.api.utils.interfaces.IAttributed.isInternalName(a.getName())), comment);
 		dump(inheritedActions, species.getActions(), comment);
 		comment.append(endComment);
 		return new Template("A species with the parent " + name,

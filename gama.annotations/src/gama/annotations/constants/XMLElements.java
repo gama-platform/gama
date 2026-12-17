@@ -398,6 +398,9 @@ public interface XMLElements {
 	/** The Constant ATT_VAR_CONSTANT. */
 	public static final String ATT_VAR_CONSTANT = "constant";
 	
+	/** The Constant ATT_VAR_READ_ONLY: whether models can only read the variable (written by its Java code). */
+	public static final String ATT_VAR_READ_ONLY = "read_only";
+	
 	/** The Constant ATT_VAR_DEPENDS_ON. */
 	public static final String ATT_VAR_DEPENDS_ON = "depends_on";
 

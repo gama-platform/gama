@@ -1051,16 +1051,23 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 	}
 
 	@Override
+	@Deprecated
 	public Object getDirectVarValue(final IScope scope, final String s) throws GamaRuntimeException {
-		final IVariable var = getSpecies().getVar(s);
+		return getAttribute(scope, s);
+	}
+
+	/** As in GAML, an undeclared name of the platform agent designates a preference. */
+	@Override
+	public Object getAttribute(final IScope scope, final String name) {
+		final IVariable var = getSpecies().getVar(name);
 		if (var != null) return var.value(scope, this);
 		Collection<String> keys = GAMA.getPreferenceStore().getKeys();
-		if (keys.contains(s)) return GAMA.getPreferenceStore().get(s).getValue();
+		if (keys.contains(name)) return GAMA.getPreferenceStore().get(name).getValue();
 		return null;
-
 	}
 
 	@Override
+	@Deprecated
 	public void setDirectVarValue(final IScope scope, final String s, final Object v) throws GamaRuntimeException {
 		final IVariable var = getSpecies().getVar(s);
 		if (var != null) { var.setVal(scope, this, v); }
@@ -1149,14 +1156,18 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 
 	@Override
 	public Object get(final IScope scope, final String index) throws GamaRuntimeException {
-		if (getSpecies().hasVar(index)) return scope.getAgentVarValue(this, index);
-		return getAttribute(index);
+		if (getSpecies().hasVar(index)) return getAttribute(scope, index);
+		// Undeclared indices designate the attribute map (not the preferences, unlike getAttribute(scope, name))
+		final IMap<String, Object> map = getAttributes(false);
+		return map == null ? null : map.get(index);
 	}
 
 	@Override
 	public Object getFromIndicesList(final IScope scope, final IList<String> indices) throws GamaRuntimeException {
 		if (indices == null || indices.isEmpty()) return null;
-		return get(scope, indices.firstValue(scope));
+		final String key = indices.firstValue(scope);
+		if (gama.api.utils.interfaces.IAttributed.isInternalName(key)) return null;
+		return get(scope, key);
 	}
 
 }

@@ -375,7 +375,7 @@ public record SerialisedAgent(int index, String species, Map<String, Object> att
 	@Override
 	public void restoreAs(final IScope scope, final IAgent agent) {
 		// Update attributes and micropopulations
-		attributes().forEach((name, v) -> { agent.setDirectVarValue(scope, name, v); });
+		attributes().forEach((name, v) -> { agent.setAttribute(scope, name, v); });
 		if (agent instanceof IMacroAgent host && innerPopulations != null) {
 			innerPopulations.forEach((name, v) -> {
 				IPopulation<? extends IAgent> pop = host.getMicroPopulation(name);
@@ -396,8 +396,9 @@ public record SerialisedAgent(int index, String species, Map<String, Object> att
 			sim.generateRandomGenerator(seedValue, rngValue);
 			sim.setUsage(usageValue);
 			
-			// The snapshot may hold no cycle.
-			if (sim.getAttribute(IKeyword.CYCLE) instanceof Integer cycle) { sim.getClock().setCycleNoCheck(cycle); }
+			// The snapshot may hold no cycle. It is read from the snapshot: the cycle attribute of the simulation is
+			// computed from its clock.
+			if (attr.get(IKeyword.CYCLE) instanceof Integer cycle) { sim.getClock().setCycleNoCheck(cycle); }
 		}
 	}
 
@@ -445,7 +446,7 @@ public record SerialisedAgent(int index, String species, Map<String, Object> att
 	 * @date 22 oct. 2023
 	 */
 	static boolean shouldSerializeHistory(final ISimulationAgent sim) {
-		return sim.hasAttribute(SERIALISE_HISTORY) && (Boolean) sim.getAttribute(SERIALISE_HISTORY);
+		return sim.getBool(sim.getScope(), SERIALISE_HISTORY);
 	}
 
 }

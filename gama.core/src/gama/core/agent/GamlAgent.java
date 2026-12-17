@@ -278,13 +278,28 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 	 */
 	protected void registerMicropopulation(final IScope scope, final ISpecies microSpec,
 			final IPopulation<? extends IAgent> microPop) {
-		setAttribute(microSpec.getName(), microPop);
+		setRawMicroPopulation(microSpec.getName(), microPop);
 		// Invalidate the cached micro-populations array so it will be recomputed on next access
 		microPopulations = null;
 		microPop.initializeFor(scope);
 	}
 
-	@SuppressWarnings ("rawtypes")
+	/**
+	 * Stores a micro-population under the name of its species. Raw storage on purpose: the synthetic micro-species
+	 * variables use {@link #getMicroPopulation(String)} as getter, so going through the scoped (getter-aware)
+	 * attribute API here would recurse.
+	 *
+	 * @param name
+	 *            the name of the micro-species
+	 * @param microPop
+	 *            the micro-population
+	 */
+	@SuppressWarnings ("deprecation")
+	protected void setRawMicroPopulation(final String name, final IPopulation<? extends IAgent> microPop) {
+		setAttribute(name, microPop);
+	}
+
+	@SuppressWarnings ({ "rawtypes", "deprecation" })
 	@Override
 	public void dispose() {
 		if (dead) return;
@@ -296,6 +311,7 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 		super.dispose();
 	}
 
+	@SuppressWarnings ("deprecation") // raw storage backing the synthetic micro-species getters (see above)
 	@Override
 	public IPopulation<? extends IAgent> getMicroPopulation(final String microSpeciesName) {
 		final Object o = getAttribute(microSpeciesName);
@@ -303,6 +319,7 @@ public class GamlAgent extends MinimalAgent implements IMacroAgent {
 		return null;
 	}
 
+	@SuppressWarnings ("deprecation") // raw storage backing the synthetic micro-species getters (see above)
 	@Override
 	public IPopulation<? extends IAgent> getMicroPopulation(final ISpecies microSpecies) {
 		final Object o = getAttribute(microSpecies.getName());

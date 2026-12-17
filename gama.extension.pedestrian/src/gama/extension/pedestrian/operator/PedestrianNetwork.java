@@ -276,12 +276,12 @@ public class PedestrianNetwork {
 			if (!pedestrianArea.covers(e)) {
 				// Road sections that do not cross pedestrian area
 				if (!pedestrianArea.intersects(e)) {
-					e.setAttribute(PedestrianRoadSkill.PEDESTRIAN_ROAD_STATUS, PedestrianRoadSkill.SIMPLE_STATUS);
+					e.setAttribute(scope, PedestrianRoadSkill.PEDESTRIAN_ROAD_STATUS, PedestrianRoadSkill.SIMPLE_STATUS);
 					currentLines.add(e);
 					// For road sections that cross walking area, cut it with open area and find connecting point
 				} else {
 					IShape s = SpatialOperators.minus(scope, e, pedestrianArea);
-					s.setAttribute(PedestrianRoadSkill.PEDESTRIAN_ROAD_STATUS, PedestrianRoadSkill.SIMPLE_STATUS);
+					s.setAttribute(scope, PedestrianRoadSkill.PEDESTRIAN_ROAD_STATUS, PedestrianRoadSkill.SIMPLE_STATUS);
 					currentLines.add(s);
 
 					IShape fs = s.getPoints().firstValue(scope);
@@ -295,7 +295,7 @@ public class PedestrianNetwork {
 		DEBUG.OUT("Add all pedestrian corridor from pedestrian network");
 
 		for (IShape corridors : pNetwork) {
-			corridors.setAttribute(PedestrianRoadSkill.PEDESTRIAN_ROAD_STATUS, PedestrianRoadSkill.COMPLEX_STATUS);
+			corridors.setAttribute(scope, PedestrianRoadSkill.PEDESTRIAN_ROAD_STATUS, PedestrianRoadSkill.COMPLEX_STATUS);
 			currentLines.add(corridors);
 		}
 
@@ -323,7 +323,7 @@ public class PedestrianNetwork {
 			}
 
 			for (IShape connection : newLinks.stream().filter(link -> !link.crosses(o)).toList()) {
-				connection.setAttribute(PedestrianRoadSkill.PEDESTRIAN_ROAD_STATUS, PedestrianRoadSkill.COMPLEX_STATUS);
+				connection.setAttribute(scope, PedestrianRoadSkill.PEDESTRIAN_ROAD_STATUS, PedestrianRoadSkill.COMPLEX_STATUS);
 				currentLines.add(connection);
 			}
 

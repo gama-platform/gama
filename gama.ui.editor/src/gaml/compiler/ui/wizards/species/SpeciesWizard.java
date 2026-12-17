@@ -621,7 +621,7 @@ public class SpeciesWizard extends DeclarationWizard<SpeciesDraft> {
 				var names = new java.util.HashSet<String>();
 				metadata.forEach(item -> names.add(item.variable().name()));
 				if (world != null) for (var variable : world.getAttributes())
-					if (names.add(variable.getName())) metadata.add(SpeciesWizardContext.attribute(variable, "model"));
+					if (!gama.api.utils.interfaces.IAttributed.isInternalName(variable.getName()) && names.add(variable.getName())) metadata.add(SpeciesWizardContext.attribute(variable, "model"));
 			}
 			attributes.refresh(metadata);
 		} catch (IllegalArgumentException | IllegalStateException error) {

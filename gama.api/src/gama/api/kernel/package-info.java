@@ -100,7 +100,7 @@
  * <pre>{@code
  * IAgent agent = scope.getAgent();
  * ISpecies species = agent.getSpecies();
- * Object value = agent.getAttribute("my_attribute");
+ * Object value = agent.getAttribute(scope, "my_attribute");
  * }</pre>
  * 
  * <h3>Creating Agents:</h3>

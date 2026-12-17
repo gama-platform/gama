@@ -1234,7 +1234,7 @@ public class GamaOsmFile extends GamaGisFile {
 
 					final Object val = tg.getValue();
 					if (val != null) { addAttribute(atts, key, val); }
-					pt.setAttribute(key, val);
+					pt.setAttribute(scope, key, val);
 					if ("highway".equals(key)) { intersectionNodes.add(node.getId()); }
 				}
 				if (hasAttributes) {
@@ -1281,7 +1281,7 @@ public class GamaOsmFile extends GamaGisFile {
 			final boolean isPolyline = values.containsKey("highway") || way.getWayNodes().get(0).getNodeId() != way
 					.getWayNodes().get(way.getWayNodes().size() - 1).getNodeId();
 			if (isPolyline) {
-				final List<IShape> geoms = createSplitRoad(way.getWayNodes(), values, intersectionNodes, nodesPt);
+				final List<IShape> geoms = createSplitRoad(scope, way.getWayNodes(), values, intersectionNodes, nodesPt);
 				geometries.addAll(geoms);
 				if (!geoms.isEmpty()) {
 					for (final Object att : values.keySet()) {
@@ -1315,7 +1315,7 @@ public class GamaOsmFile extends GamaGisFile {
 				if (geom != null && geom.getInnerGeometry() != null && !geom.getInnerGeometry().isEmpty()
 						&& geom.getInnerGeometry().getArea() > 0) {
 
-					values.forEach((k, v) -> geom.setAttribute(k, v));
+					values.forEach((k, v) -> geom.setAttribute(scope, k, v));
 					geometries.add(geom);
 
 					geom.forEachAttribute((att, val) -> {
@@ -1441,7 +1441,7 @@ public class GamaOsmFile extends GamaGisFile {
 
 			final IShape geom = SpatialTransformations.clean(scope, geomTmp);
 
-			values.forEach((k, v) -> geom.setAttribute(k, v));
+			values.forEach((k, v) -> geom.setAttribute(scope, k, v));
 
 			geometries.add(geom);
 			geom.forEachAttribute((att, val) -> {
@@ -1504,7 +1504,7 @@ public class GamaOsmFile extends GamaGisFile {
 				if (values != null) { wayValues.putAll(values); }
 
 				if (relationWays.size() > 0) {
-					final List<IShape> geoms = createSplitRoad(relationWays, wayValues, intersectionNodes, nodesPt);
+					final List<IShape> geoms = createSplitRoad(scope, relationWays, wayValues, intersectionNodes, nodesPt);
 					geometries.addAll(geoms);
 				}
 
@@ -1513,12 +1513,12 @@ public class GamaOsmFile extends GamaGisFile {
 				final IShape pt2 = pt.copy(scope);
 
 				// 1. Add structural metadata
-				pt2.setAttribute("osm_relation_id", relation.getId());
+				pt2.setAttribute(scope, "osm_relation_id", relation.getId());
 
 				// 2. Dynamically inject all the relation's tags (attributes)
 				if (values != null) {
 					for (Map.Entry<String, Object> entry : values.entrySet()) {
-						pt2.setAttribute(entry.getKey(), entry.getValue());
+						pt2.setAttribute(scope, entry.getKey(), entry.getValue());
 					}
 				}
 
@@ -1530,6 +1530,8 @@ public class GamaOsmFile extends GamaGisFile {
 	/**
 	 * Creates the split road.
 	 *
+	 * @param scope
+	 *            the scope
 	 * @param wayNodes
 	 *            the way nodes
 	 * @param values
@@ -1540,7 +1542,7 @@ public class GamaOsmFile extends GamaGisFile {
 	 *            the nodes pt
 	 * @return the list
 	 */
-	public List<IShape> createSplitRoad(final List<WayNode> wayNodes, final Map<String, Object> values,
+	public List<IShape> createSplitRoad(final IScope scope, final List<WayNode> wayNodes, final Map<String, Object> values,
 			final Set<Long> intersectionNodes, final Map<Long, IShape> nodesPt) {
 		final List<List<IShape>> pointsList = GamaListFactory.create(Types.LIST.of(Types.GEOMETRY));
 		List<IShape> points = GamaListFactory.create(Types.GEOMETRY);
@@ -1562,7 +1564,7 @@ public class GamaOsmFile extends GamaGisFile {
 		for (final List<IShape> pts : pointsList) {
 			final Map<String, Object> tempValues = new HashMap<>(values);
 			tempValues.put("way_order", index++);
-			final IShape g = createRoad(pts, tempValues);
+			final IShape g = createRoad(scope, pts, tempValues);
 			if (g != null) { geometries.add(g); }
 		}
 		return geometries;
@@ -1572,18 +1574,20 @@ public class GamaOsmFile extends GamaGisFile {
 	/**
 	 * Creates the road.
 	 *
+	 * @param scope
+	 *            the scope
 	 * @param points
 	 *            the points
 	 * @param values
 	 *            the values
 	 * @return the i shape
 	 */
-	private IShape createRoad(final List<IShape> points, final Map<String, Object> values) {
+	private IShape createRoad(final IScope scope, final List<IShape> points, final Map<String, Object> values) {
 		if (points.size() < 2) return null;
 		final IShape geom = GamaShapeFactory.buildPolyline(points);
 		if (geom != null && geom.getInnerGeometry() != null && !geom.getInnerGeometry().isEmpty()
 				&& geom.getInnerGeometry().isSimple() && geom.getPerimeter() > 0) {
-			for (final String key : values.keySet()) { geom.setAttribute(key, values.get(key)); }
+			for (final String key : values.keySet()) { geom.setAttribute(scope, key, values.get(key)); }
 			return geom;
 		}
 		return null;

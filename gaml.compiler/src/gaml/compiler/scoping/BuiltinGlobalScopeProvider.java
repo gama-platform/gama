@@ -387,7 +387,10 @@ public class BuiltinGlobalScopeProvider extends ImportUriGlobalScopeProvider {
 		for (final ISkillDescription skill : species.getSkills()) {
 			collectSkillMembers(skill, variables, actions, visitedSkills);
 		}
-		variables.putAll(species.getOwnAttributes());
+		// internal %%name%% state is not a GAML member (not proposed, not linkable)
+		species.getOwnAttributes().forEach((name, variable) -> {
+			if (!gama.api.utils.interfaces.IAttributed.isInternalName(name)) { variables.put(name, variable); }
+		});
 		actions.putAll(species.getOwnActions());
 	}
 
@@ -410,7 +413,9 @@ public class BuiltinGlobalScopeProvider extends ImportUriGlobalScopeProvider {
 			collectSkillMembers(parent, variables, actions, visitedSkills);
 		}
 		GamaSkillRegistry.INSTANCE.getEffectiveVariablesForSkill(skill.getName())
-				.forEach(variable -> variables.put(variable.getName(), variable));
+				.forEach(variable -> {
+					if (!gama.api.utils.interfaces.IAttributed.isInternalName(variable.getName())) { variables.put(variable.getName(), variable); }
+				});
 		actions.putAll(skill.getOwnActions());
 	}
 

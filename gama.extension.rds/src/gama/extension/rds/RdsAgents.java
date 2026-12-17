@@ -67,7 +67,7 @@ final class RdsAgents {
 			throw RdsConverter.error(scope, "Unsupported attributes selection");
 		} else {
 			if (species != null) {
-				for (final String name : species.getAttributeNames()) {
+				for (final String name : gama.api.utils.interfaces.IAttributed.withoutInternalNames(species.getAttributeNames())) {
 					if (!SaveStatement.NON_SAVEABLE_ATTRIBUTE_NAMES.contains(name)
 							&& !List.of("name", "x", "y", "z").contains(name)) selected.put(name, null);
 				}
@@ -97,7 +97,7 @@ final class RdsAgents {
 			final IList<Object> values = GamaListFactory.create(entry.getValue() == null
 					? attribute.getGamlType() : entry.getValue().getGamlType());
 			for (final IAgent agent : agents) {
-				values.add(entry.getValue() == null ? agent.getDirectVarValue(scope, entry.getKey())
+				values.add(entry.getValue() == null ? agent.getAttribute(scope, entry.getKey())
 						: scope.evaluate(entry.getValue(), agent).getValue());
 			}
 			frame.add(entry.getKey(), RdsConverter.toR(scope, values));

@@ -209,6 +209,9 @@ public interface IKeyword {
 	/** The const. */
 	String CONST = "const";
 
+	/** The facet of built-in variables that models can read but not assign (see variable.read_only). */
+	String READ_ONLY = "read_only";
+
 	/** The container. */
 	String CONTAINER = "container";
 
@@ -227,8 +230,14 @@ public interface IKeyword {
 	/** The csv. */
 	String CSV = "csv";
 
-	/** The current state. */
-	String CURRENT_STATE = "currentState";
+	/** Internal FSM attribute: name of the current state (reserved %%name%%, hidden from GAML). */
+	String CURRENT_STATE = "%%currentState%%";
+
+	/** Internal FSM attribute: whether the current state has just been entered (reserved %%name%%). */
+	String STATE_ENTERED = "%%enter%%";
+
+	/** Internal FSM attribute: the locals of the current state kept across cycles (reserved %%name%%). */
+	String STATE_MEMORY = "%%state_memory%%";
 
 	/** The Constant CYCLE. */
 	String CYCLE = "cycle";

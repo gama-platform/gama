@@ -86,7 +86,7 @@ public class MultiThreadedUDPSocketServer extends Thread {
 				myUDPServerSocket.receive(receivePacket);
 				final String sentence = new String(receivePacket.getData());
 
-				IList<ConnectorMessage> msgs = (IList<ConnectorMessage>) myAgent.getAttribute("messages" + myAgent);
+				IList<ConnectorMessage> msgs = (IList<ConnectorMessage>) myAgent.getAttribute(myAgent.getScope(), "messages" + myAgent);
 				if (msgs == null) {
 					msgs = GamaListFactory.create(ConnectorMessage.class);
 				}
@@ -97,7 +97,7 @@ public class MultiThreadedUDPSocketServer extends Thread {
 				final NetworkMessage msg = MessageFactory.buildNetworkMessage(myUDPServerSocket.toString(), sentence);
 				msgs.addValue(myAgent.getScope(), msg);
 
-				myAgent.setAttribute("messages" + myAgent, msgs);
+				myAgent.setAttribute(myAgent.getScope(), "messages" + myAgent, msgs);
 
 			} catch (final SocketTimeoutException ste) {
 				closed = true;

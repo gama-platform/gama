@@ -14,15 +14,11 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import gama.api.gaml.symbols.IVariable;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.variables.AttributeDeclaration;
-import gama.dev.DEBUG;
 
 /**
  * Immutable slot layout of the declared attributes of a GAML species or class: the runtime's slotted attribute
@@ -39,10 +35,14 @@ import gama.dev.DEBUG;
  *
  * <h2>Which attributes are slotted</h2>
  * <p>
- * An {@link AttributeDeclaration} is slotted when {@link AttributeDeclaration#isSlottable()} holds: it has no Java
- * getter or setter (built-in skill and species variables keep their Java accessors) and no {@code function:} facet.
- * Everything else, including undeclared attributes added at runtime, lives in the instance's <i>overflow map</i>
- * ({@link IObject#getOverflowAttributes(boolean)}).
+ * An {@link AttributeDeclaration} is slotted when {@link AttributeDeclaration#isSlottable()} holds: it has no
+ * {@code function:} facet and is either plain storage (no Java accessor) or writable through a Java setter provided
+ * by a skill or an architecture. In the latter case the slot is the backing storage of the accessors, reached by their
+ * re-entrant scoped accesses (see {@link IObject}); it is not read directly in place of the getter. Internal state of
+ * skills and architectures is declared as variables with reserved {@code %%name%%} names
+ * ({@code @variable(internal = true)}, see {@code IAttributed.isInternalName}) and slotted the same way.
+ * Getter-only (computed) attributes, the accessors implemented by agent classes themselves and undeclared
+ * attributes added at runtime use the instance's <i>overflow map</i> ({@link IObject#getOverflowAttributes(boolean)}).
  * </p>
  *
  * <h2>Slot kinds and coordinates</h2>
@@ -52,19 +52,6 @@ import gama.dev.DEBUG;
  * {@code typedIndex} (position in the storage of its kind) and a {@code bitIndex} (position among all slots, used for
  * the initialization bits). {@link #build} also binds these coordinates onto the declaration
  * ({@link AttributeDeclaration#assignSlot}), so that the declaration can read and write its slot without lookups.
- * </p>
- *
- * <h2>Typed attribute keys</h2>
- * <p>
- * Skills and architectures can declare {@link AttributeKey}s for the attributes they manage, including hidden ones
- * that have no GAML declaration. A species passes the keys of its skills and control architecture to {@link #build}:
- * each key is given a slot of its own kind, named after the key, and {@link #slotFor(AttributeKey)} maps the key id
- * to it through a plain array. Keys add slots, never remove declared ones: a key whose name is already the name of a
- * declared slot of the same kind shares that slot, and a key whose name is taken by a slot of another kind gets none
- * (accesses through it then fall back to the name path). Since a key slot keeps the key's name, name-based accesses
- * and key-based accesses always see the same value. The Java accessors of a key-backed attribute keep running: the
- * declaration does not write the key slot itself, so setter side effects, listeners and {@code on_change:} are
- * preserved. A non-hidden key without a declared variable of the same name and kind is reported once.
  * </p>
  *
  * <h2>Initialization bits</h2>
@@ -137,10 +124,7 @@ public final class AttributeLayout {
 
 	/** Shared empty layout for species/classes without slotted attributes. */
 	public static final AttributeLayout EMPTY =
-			new AttributeLayout(0, 0, 0, 0, 0, new Slot[0], Collections.emptyMap(), new Slot[0], new AttributeKey<?>[0]);
-
-	/** The ids of the keys already reported as inconsistent with their declarations, so that each is reported once. */
-	private static final Set<Integer> REPORTED_KEYS = ConcurrentHashMap.newKeySet();
+			new AttributeLayout(0, 0, 0, 0, 0, new Slot[0], Collections.emptyMap());
 
 	private final int intCount;
 	private final int doubleCount;
@@ -150,15 +134,8 @@ public final class AttributeLayout {
 	private final Slot[] slotsByBit;
 	private final Map<String, Slot> byName;
 
-	/** The slot of each key, indexed by key id; shorter than the largest id when later keys have no slot. */
-	private final Slot[] slotsByKeyId;
-
-	/** The key of each slot, indexed by bit index; null for slots of declared attributes without key. */
-	private final AttributeKey<?>[] keysByBit;
-
 	private AttributeLayout(final int intCount, final int doubleCount, final int boolCount, final int objCount,
-			final int totalCount, final Slot[] slotsByBit, final Map<String, Slot> byName, final Slot[] slotsByKeyId,
-			final AttributeKey<?>[] keysByBit) {
+			final int totalCount, final Slot[] slotsByBit, final Map<String, Slot> byName) {
 		this.intCount = intCount;
 		this.doubleCount = doubleCount;
 		this.boolCount = boolCount;
@@ -166,8 +143,6 @@ public final class AttributeLayout {
 		this.totalCount = totalCount;
 		this.slotsByBit = slotsByBit;
 		this.byName = byName;
-		this.slotsByKeyId = slotsByKeyId;
-		this.keysByBit = keysByBit;
 	}
 
 	/**
@@ -176,20 +151,7 @@ public final class AttributeLayout {
 	 * {@link AttributeDeclaration}.
 	 */
 	public static AttributeLayout build(final AttributeLayout parentLayout, final Collection<IVariable> vars) {
-		return build(parentLayout, vars, List.of());
-	}
-
-	/**
-	 * Builds a layout for {@code vars} and the typed {@code keys} of the skills and architecture of a species (see
-	 * {@link AttributeKey}), preserving slot indices from {@code parentLayout} wherever inherited attributes and keys
-	 * keep the same storage kind. Also binds slot coordinates onto each slotted {@link AttributeDeclaration}; key
-	 * slots are not bound to declarations.
-	 */
-	public static AttributeLayout build(final AttributeLayout parentLayout, final Collection<IVariable> vars,
-			final Collection<AttributeKey<?>> keys) {
-		final boolean noVars = vars == null || vars.isEmpty();
-		if (noVars && keys.isEmpty()) return parentLayout == null ? EMPTY : parentLayout;
-		if (!noVars) { validateKeys(vars, keys); }
+		if (vars == null || vars.isEmpty()) return parentLayout == null ? EMPTY : parentLayout;
 
 		int intCount = parentLayout != null ? parentLayout.intCount : 0;
 		int doubleCount = parentLayout != null ? parentLayout.doubleCount : 0;
@@ -197,20 +159,14 @@ public final class AttributeLayout {
 		int objCount = parentLayout != null ? parentLayout.objCount : 0;
 		int totalCount = parentLayout != null ? parentLayout.totalCount : 0;
 
-		final Map<String, AttributeDeclaration> slottable = new HashMap<>(noVars ? 4 : vars.size() * 2);
-		if (!noVars) {
-			for (final IVariable v : vars) {
-				if (v instanceof AttributeDeclaration ad && ad.isSlottable()) { slottable.put(ad.getName(), ad); }
-			}
+		final Map<String, AttributeDeclaration> slottable = new HashMap<>(vars.size() * 2);
+		for (final IVariable v : vars) {
+			if (v instanceof AttributeDeclaration ad && ad.isSlottable()) { slottable.put(ad.getName(), ad); }
 		}
-		if (slottable.isEmpty() && keys.isEmpty()) return EMPTY;
+		if (slottable.isEmpty()) return EMPTY;
 
-		int maxKeyId = -1;
-		for (final AttributeKey<?> k : keys) { maxKeyId = Math.max(maxKeyId, k.getId()); }
-		final Slot[] slotsByKeyId = new Slot[maxKeyId + 1];
-		final Map<String, Slot> byName = new HashMap<>((slottable.size() + keys.size()) * 2);
-		Slot[] slotsByBit = new Slot[totalCount + slottable.size() + keys.size()];
-		AttributeKey<?>[] keysByBit = new AttributeKey<?>[slotsByBit.length];
+		final Map<String, Slot> byName = new HashMap<>(slottable.size() * 2);
+		Slot[] slotsByBit = new Slot[totalCount + slottable.size()];
 
 		// Preserve parent slot coordinates so polymorphic access on parent species stays valid on sub-species.
 		if (parentLayout != null && parentLayout.totalCount > 0) {
@@ -218,59 +174,19 @@ public final class AttributeLayout {
 				final Slot ps = parentLayout.slotsByBit[i];
 				if (ps == null) { continue; }
 				final AttributeDeclaration childVar = slottable.get(ps.name);
-				final AttributeKey<?> parentKey = parentLayout.keysByBit[i];
-				final boolean keyKept = parentKey != null && parentKey.getSlotKind() == ps.kind
-						&& parentKey.getId() <= maxKeyId && keys.contains(parentKey);
-				if (childVar != null && slotKindFor(childVar) == ps.kind) {
-					childVar.assignSlot(ps.kind, ps.typedIndex, ps.bitIndex);
-				} else if (childVar != null || !keyKept) { continue; }
+				if (childVar == null || slotKindFor(childVar) != ps.kind) { continue; }
+				childVar.assignSlot(ps.kind, ps.typedIndex, ps.bitIndex);
 				byName.put(ps.name, ps);
 				slotsByBit[ps.bitIndex] = ps;
-				if (keyKept) {
-					slotsByKeyId[parentKey.getId()] = ps;
-					keysByBit[ps.bitIndex] = parentKey;
-				}
 			}
 		}
 
 		// Assign fresh slots to newly declared attributes (or redefined attributes whose storage kind changed).
-		if (!noVars) {
-			for (final IVariable v : vars) {
-				if (!(v instanceof AttributeDeclaration ad) || !ad.isSlottable()) { continue; }
-				final String name = ad.getName();
-				if (byName.containsKey(name)) { continue; }
-				final byte kind = slotKindFor(ad);
-				final int typedIndex = switch (kind) {
-					case SLOT_INT -> intCount++;
-					case SLOT_DOUBLE -> doubleCount++;
-					case SLOT_BOOL -> boolCount++;
-					default -> objCount++;
-				};
-				final int bitIndex = totalCount++;
-				if (bitIndex >= slotsByBit.length) {
-					slotsByBit = Arrays.copyOf(slotsByBit, bitIndex + 8);
-					keysByBit = Arrays.copyOf(keysByBit, bitIndex + 8);
-				}
-				final Slot slot = new Slot(name, kind, typedIndex, bitIndex);
-				ad.assignSlot(kind, typedIndex, bitIndex);
-				byName.put(name, slot);
-				slotsByBit[bitIndex] = slot;
-			}
-		}
-
-		// Reserve the slots of the keys. A name already slotted is shared when the kinds agree, and left to its
-		// declaration otherwise: the key then has no slot and falls back to the name path.
-		for (final AttributeKey<?> key : keys) {
-			if (slotsByKeyId[key.getId()] != null) { continue; }
-			final byte kind = key.getSlotKind();
-			final Slot existing = byName.get(key.getName());
-			if (existing != null) {
-				if (existing.kind == kind && keysByBit[existing.bitIndex] == null) {
-					slotsByKeyId[key.getId()] = existing;
-					keysByBit[existing.bitIndex] = key;
-				}
-				continue;
-			}
+		for (final IVariable v : vars) {
+			if (!(v instanceof AttributeDeclaration ad) || !ad.isSlottable()) { continue; }
+			final String name = ad.getName();
+			if (byName.containsKey(name)) { continue; }
+			final byte kind = slotKindFor(ad);
 			final int typedIndex = switch (kind) {
 				case SLOT_INT -> intCount++;
 				case SLOT_DOUBLE -> doubleCount++;
@@ -278,43 +194,16 @@ public final class AttributeLayout {
 				default -> objCount++;
 			};
 			final int bitIndex = totalCount++;
-			if (bitIndex >= slotsByBit.length) {
-				slotsByBit = Arrays.copyOf(slotsByBit, bitIndex + 8);
-				keysByBit = Arrays.copyOf(keysByBit, bitIndex + 8);
-			}
-			final Slot slot = new Slot(key.getName(), kind, typedIndex, bitIndex);
-			byName.put(key.getName(), slot);
+			if (bitIndex >= slotsByBit.length) { slotsByBit = Arrays.copyOf(slotsByBit, bitIndex + 8); }
+			final Slot slot = new Slot(name, kind, typedIndex, bitIndex);
+			ad.assignSlot(kind, typedIndex, bitIndex);
+			byName.put(name, slot);
 			slotsByBit[bitIndex] = slot;
-			slotsByKeyId[key.getId()] = slot;
-			keysByBit[bitIndex] = key;
 		}
 
 		if (byName.isEmpty()) return EMPTY;
 		return new AttributeLayout(intCount, doubleCount, boolCount, objCount, totalCount,
-				Arrays.copyOf(slotsByBit, totalCount), byName, slotsByKeyId, Arrays.copyOf(keysByBit, totalCount));
-	}
-
-	/**
-	 * Safety net for the processor's check (see {@code @attribute_key}): reports, once per key, a visible key whose
-	 * name is not declared as a variable, or is declared with a type of another storage kind.
-	 */
-	private static void validateKeys(final Collection<IVariable> vars, final Collection<AttributeKey<?>> keys) {
-		for (final AttributeKey<?> key : keys) {
-			if (key.isHidden() || REPORTED_KEYS.contains(key.getId())) { continue; }
-			IVariable declared = null;
-			for (final IVariable v : vars) {
-				if (key.getName().equals(v.getName())) {
-					declared = v;
-					break;
-				}
-			}
-			final String problem = declared == null ? "is not declared as a variable"
-					: slotKindOf(declared.getType()) != key.getSlotKind()
-							? "does not match the type " + declared.getType() + " of its variable" : null;
-			if (problem != null && REPORTED_KEYS.add(key.getId())) {
-				DEBUG.ERR("Attribute key " + key + " " + problem + ". Mark it as hidden or declare it with @variable");
-			}
-		}
+				Arrays.copyOf(slotsByBit, totalCount), byName);
 	}
 
 	private static byte slotKindFor(final AttributeDeclaration ad) {
@@ -351,31 +240,6 @@ public final class AttributeLayout {
 	public boolean isEmpty() { return byName.isEmpty(); }
 
 	public Slot get(final String name) { return byName.get(name); }
-
-	/**
-	 * Returns the slot reserved for {@code key}, or null when this layout has none (accesses through the key then
-	 * fall back to the name path). This is an array access, without hashing.
-	 *
-	 * @param key
-	 *            the key
-	 * @return the slot or null
-	 */
-	public Slot slotFor(final AttributeKey<?> key) {
-		final int id = key.getId();
-		return id < slotsByKeyId.length ? slotsByKeyId[id] : null;
-	}
-
-	/**
-	 * Returns the key that owns the slot at {@code bitIndex}, or null when it is the slot of a declared attribute
-	 * without key.
-	 *
-	 * @param bitIndex
-	 *            the bit index of a slot
-	 * @return the key or null
-	 */
-	public AttributeKey<?> keyAt(final int bitIndex) {
-		return bitIndex >= 0 && bitIndex < totalCount ? keysByBit[bitIndex] : null;
-	}
 
 	public Slot getByBit(final int bitIndex) {
 		return bitIndex >= 0 && bitIndex < totalCount ? slotsByBit[bitIndex] : null;

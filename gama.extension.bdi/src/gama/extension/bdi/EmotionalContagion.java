@@ -189,12 +189,12 @@ public class EmotionalContagion extends AbstractStatement {
 				if (charisma != null) {
 					charismaValue = (double) charisma.value(scope);
 				} else {
-					charismaValue = scope.getAgent().getFloat(SimpleBdiArchitecture.CHARISMA_KEY);
+					charismaValue = scope.getAgent().getFloat(scope, CHARISMA);
 				}
 				if (receptivity != null) {
 					receptivityValue = (double) receptivity.value(scopeMySelf);
 				} else if (mySelfAgent != null) { 
-					receptivityValue = mySelfAgent.getFloat(SimpleBdiArchitecture.RECEPTIVITY_KEY);
+					receptivityValue = mySelfAgent.getFloat(scope, RECEPTIVITY); 
 				}
 				if (threshold != null) { 
 					thresholdValue = (double) threshold.value(scopeMySelf); 

@@ -347,7 +347,7 @@ public abstract class GamaProxyGeometry implements IShape, Cloneable {
 	 */
 	@Override
 	public void setDepth(final double depth) {
-		// this.setAttribute(IShape.DEPTH_ATTRIBUTE, depth);
+		// this.getAttributes(true).put(IShape.DEPTH_ATTRIBUTE, depth);
 	}
 
 	/**

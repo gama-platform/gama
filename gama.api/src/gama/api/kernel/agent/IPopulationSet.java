@@ -130,7 +130,7 @@ import one.util.streamex.StreamEx;
  * 
  * // Stream processing
  * StreamEx&lt;IAgent&gt; agentStream = agentSet.stream(scope);
- * long count = agentStream.filter(a -> a.getAttribute("age") > 18).count();
+ * long count = agentStream.filter(a -> a.getInt(scope, "age") > 18).count();
  * 
  * // Container operations (inherited from IContainer)
  * int size = agentSet.length(scope);

@@ -17,6 +17,7 @@ import static gama.annotations.constants.IKeyword.INIT;
 import static gama.annotations.constants.IKeyword.MIRRORS;
 import static gama.annotations.constants.IKeyword.OF;
 import static gama.annotations.constants.IKeyword.PARAMETER;
+import static gama.annotations.constants.IKeyword.READ_ONLY;
 import static gama.annotations.constants.IKeyword.TRUE;
 import static gama.annotations.constants.IKeyword.TYPE;
 import static gama.annotations.constants.IKeyword.UPDATE;
@@ -119,6 +120,40 @@ public class VariableDescription extends SymbolDescription implements IVariableD
 	 */
 	@Override
 	public boolean isExperimentParameter() { return PARAMETER.equals(keyword); }
+
+	/**
+	 * Read from the facet rather than from a flag, because redefinitions of built-in variables in models receive the
+	 * facets of the Java declaration after their construction (see {@link #copyFrom(IVariableDescription)}).
+	 */
+	@Override
+	public boolean isReadOnly() { return !super.isUnmodifiable() && TRUE.equals(getLitteral(READ_ONLY)); }
+
+	@Override
+	public boolean isUnmodifiable() { return super.isUnmodifiable() || isReadOnly(); }
+
+	/**
+	 * Kind of attribute shown in titles and short documentations.
+	 *
+	 * @return "parameter", "constant", "read-only attribute" or "attribute"
+	 */
+	private String kindName() {
+		if (isParameter()) return "parameter";
+		if (isReadOnly()) return "read-only attribute";
+		return isUnmodifiable() ? "constant" : "attribute";
+	}
+
+	/**
+	 * Adds the read-only note to the documentation of a built-in variable.
+	 *
+	 * @param doc
+	 *            the documentation, possibly null
+	 * @return the documentation completed if the variable is read-only
+	 */
+	private String withReadOnlyNote(final String doc) {
+		if (!isReadOnly()) return doc;
+		final String note = "Read-only: models can read this attribute but cannot assign it.";
+		return doc == null || doc.isBlank() ? note : doc + " " + note;
+	}
 
 	@Override
 	public IDescription getEnclosingContext() {
@@ -338,15 +373,16 @@ public class VariableDescription extends SymbolDescription implements IVariableD
 
 	@Override
 	public String getTitle() {
-		final String title = (isParameter() ? "Parameter " : isUnmodifiable() ? "Constant " : "Attribute ") + getName()
-				+ ", of type " + getGamlType().getName() + ", ";
+		final String kind = kindName();
+		final String title = Character.toUpperCase(kind.charAt(0)) + kind.substring(1) + " " + getName() + ", of type "
+				+ getGamlType().getName() + ", ";
 		if (getEnclosingDescription() == null) return title;
 		return title + "defined in " + this.getEnclosingDescription().getTitle() + "<br/>";
 	}
 
 	@Override
 	public IGamlDocumentation getDocumentation() {
-		final String doc = getBuiltInDoc();
+		final String doc = withReadOnlyNote(getBuiltInDoc());
 		if (isBuiltIn()) return new GamlConstantDocumentation(doc == null ? "Not yet documented" : doc);
 		StringBuilder s = new StringBuilder();
 		if (doc != null) { s.append(doc).append("<br/>"); }
@@ -363,10 +399,9 @@ public class VariableDescription extends SymbolDescription implements IVariableD
 	 */
 	@Override
 	public IGamlDocumentation getShortDocumentation() {
-		IGamlDocumentation result = new GamlRegularDocumentation(
-				isParameter() ? "parameter " : isUnmodifiable() ? "constant " : "attribute ").append("of type ")
-						.append(getGamlType().getName());
-		final String doc = getBuiltInDoc();
+		IGamlDocumentation result =
+				new GamlRegularDocumentation(kindName() + " ").append("of type ").append(getGamlType().getName());
+		final String doc = withReadOnlyNote(getBuiltInDoc());
 		if (doc != null) { result.append(". ").append(doc).append("<br/>"); }
 		return result;
 	}

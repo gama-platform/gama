@@ -272,11 +272,11 @@ public class GraphTopology extends AbstractTopology {
 	 */
 	public IShape getPathEdge(final IScope scope, final IShape ref) {
 		if (ref.getAgent() != null) {
-			final IShape edge = ref.getAgent().getAttribute(MovingSkill.CURRENT_EDGE_KEY);
+			final IShape edge = (IShape) ref.getAgent().getAttribute(scope, MovingSkill.CURRENT_EDGE);
 			if (edge != null && this.getPlaces().containsEdge(edge)
 					&& ref.getLocation().euclidianDistanceTo(edge) < 0.1)
 				return edge;
-			final IPath path = ref.getAgent().getAttribute(MovingSkill.CURRENT_PATH_KEY);
+			final IPath path = (IPath) ref.getAgent().getAttribute(scope, MovingSkill.CURRENT_PATH);
 			if (path != null && path.getTopology(scope) != null && this.equals(path.getTopology(scope))
 					&& ((IShape) path.getStartVertex()).getLocation().equals(ref.getLocation())) {
 				final int index = path.indexOf(ref.getAgent());

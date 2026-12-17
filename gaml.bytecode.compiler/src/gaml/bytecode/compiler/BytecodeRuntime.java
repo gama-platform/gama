@@ -692,7 +692,23 @@ public final class BytecodeRuntime {
 			final Object value) {
 		if (!(targetObj instanceof IObject oo))
 			throw GamaRuntimeException.error("Invalid object : " + targetObj, scope);
-		scope.setAgentVarValue(oo, attrName, value);
+		setAttributeAsCurrent(scope, oo, attrName, value);
+	}
+
+	/**
+	 * Sets a named attribute through the scoped API with the GAML semantics of {@code target.attribute <- value}:
+	 * no-op on a dead agent or an interrupted scope, and the target is the current agent while the attribute is set
+	 * (setters, on_change).
+	 */
+	private static void setAttributeAsCurrent(final IScope scope, final IObject oo, final String attrName,
+			final Object value) {
+		if (oo instanceof IAgent a && a.dead() || scope.interrupted()) return;
+		final boolean pushed = scope.push(oo);
+		try {
+			oo.setAttribute(scope, attrName, value);
+		} finally {
+			if (pushed) { scope.pop(oo); }
+		}
 	}
 
 	public static void writeDotIntSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
@@ -797,7 +813,7 @@ public final class BytecodeRuntime {
 	public static void updateGlobal(final IScope scope, final IAgent world, final IVariable variable) {
 		scope.setCurrentSymbol(variable);
 		final Object value = variable.getUpdatedValue(scope);
-		scope.setAgentVarValue(world, variable.getName(), value);
+		setAttributeAsCurrent(scope, world, variable.getName(), value);
 	}
 
 	public static boolean handleStepException(final IScope scope, final Throwable ex) {
@@ -914,30 +930,30 @@ public final class BytecodeRuntime {
 	// Stage 6B: Fused whole-species FSM stepping helpers
 	// -------------------------------------------------------------------------
 
-	public static String fsmGetCurrentState(final IAgent agent) {
-		final Object s = agent.getAttribute(IKeyword.CURRENT_STATE);
+	public static String fsmGetCurrentState(final IScope scope, final IAgent agent) {
+		final Object s = agent.getAttribute(scope, IKeyword.CURRENT_STATE);
 		return s instanceof String str ? str : null;
 	}
 
-	public static boolean fsmIsEnter(final IAgent agent) {
-		return Boolean.TRUE.equals(agent.getAttribute(IKeyword.ENTER));
+	public static boolean fsmIsEnter(final IScope scope, final IAgent agent) {
+		return agent.getBool(scope, IKeyword.STATE_ENTERED);
 	}
 
-	public static void fsmClearEnter(final IAgent agent) {
-		agent.setAttribute(IKeyword.ENTER, Boolean.FALSE);
+	public static void fsmClearEnter(final IScope scope, final IAgent agent) {
+		agent.setBool(scope, IKeyword.STATE_ENTERED, false);
 	}
 
 	public static void fsmSetNextState(final IScope scope, final IAgent agent, final String nextState,
 			final boolean notifyListeners) {
 		if (agent == null || agent.dead() || nextState == null) return;
 		if (notifyListeners) {
-			scope.setAgentVarValue(agent, IKeyword.STATE, nextState);
+			setAttributeAsCurrent(scope, agent, IKeyword.STATE, nextState);
 			return;
 		}
-		final Object cur = agent.getAttribute(IKeyword.CURRENT_STATE);
+		final Object cur = agent.getAttribute(scope, IKeyword.CURRENT_STATE);
 		if (nextState.equals(cur)) return;
-		agent.setAttribute(IKeyword.ENTER, Boolean.TRUE);
-		agent.setAttribute(IKeyword.CURRENT_STATE, nextState);
+		agent.setBool(scope, IKeyword.STATE_ENTERED, true);
+		agent.setAttribute(scope, IKeyword.CURRENT_STATE, nextState);
 	}
 
 	// -------------------------------------------------------------------------

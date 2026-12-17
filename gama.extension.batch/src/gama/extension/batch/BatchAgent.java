@@ -279,7 +279,8 @@ public class BatchAgent extends ExperimentAgent implements IExperimentAgent.Batc
 			if (exp.getOutputs() != null) {
 				final List<String> outputVals = exp.getLitteralOutputs();
 				for (String s : outputVals) {
-					Object v = sim.hasAttribute(s) ? sim.getDirectVarValue(sim.getScope(), s) : null;
+					final IScope simScope = sim.getScope();
+					Object v = sim.hasAttribute(simScope, s) ? sim.getAttribute(simScope, s) : null;
 					trackedValues.put(s, v);
 					out.put(s, v);
 				}

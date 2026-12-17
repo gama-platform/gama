@@ -155,7 +155,7 @@ import gama.dev.DEBUG;
  * scope.push(agent);
  *
  * // Access agent attributes
- * String name = (String) scope.getAgentVarValue(agent, "name");
+ * String name = (String) agent.getAttribute(scope, "name");
  *
  * // Access global variables
  * int worldSize = (Integer) scope.getGlobalVarValue("world_size");
@@ -165,7 +165,7 @@ import gama.dev.DEBUG;
  *
  * // Set variables
  * scope.setVarValue("my_var", 42);
- * scope.setAgentVarValue(agent, "energy", 100.0);
+ * agent.setFloat(scope, "energy", 100.0);
  * scope.setGlobalVarValue("total_count", 1000);
  * }</pre>
  *
@@ -1205,6 +1205,7 @@ public class ExecutionScope implements IScope {
 	 * @see gama.api.runtime.scope.IScope#getAgentVarValue(gama.api.kernel.agent.IAgent, java.lang.String)
 	 */
 	@Override
+	@Deprecated
 	public Object getAgentVarValue(final IObject object, final String name) throws GamaRuntimeException {
 		if (!canContinue(object)) return null;
 		final boolean pushed = push(object);
@@ -1222,6 +1223,7 @@ public class ExecutionScope implements IScope {
 	 *      java.lang.Object)
 	 */
 	@Override
+	@Deprecated
 	public void setAgentVarValue(final IObject object, final String name, final Object v) {
 		if (!canContinue(object)) return;
 		final boolean pushed = push(object);
@@ -1233,6 +1235,7 @@ public class ExecutionScope implements IScope {
 	}
 
 	@Override
+	@Deprecated
 	public void setAgentVariableValue(final IObject object, final IVariable variable, final Object value) {
 		if (!canContinue(object)) return;
 		final boolean pushed = push(object);
@@ -1716,7 +1719,10 @@ public class ExecutionScope implements IScope {
 	@Override
 	public ITypesManager getTypes() { return Types.findTypesManager(this); }
 
+	// Unqualified names in GAML fall back to the host of the agent: this is why the deprecated getDirectVarValue is kept
+	// here, rather than the scoped getAttribute.
 	@Override
+	@SuppressWarnings ("deprecation")
 	public Object getCurrentAgentOrObjectAttributeValue(final String name) {
 		IObject obj = agentContext == null ? null : agentContext.getCurrentObjectOrAgent();
 		if (obj == null) return null;
@@ -1724,6 +1730,7 @@ public class ExecutionScope implements IScope {
 	}
 
 	@Override
+	@SuppressWarnings ("deprecation")
 	public void setCurrentAgentOrObjectAttributeValue(final String name, final Object v) {
 		IObject obj = agentContext == null ? null : agentContext.getCurrentObjectOrAgent();
 		if (obj == null) return;

@@ -1979,7 +1979,7 @@ public class Graphs {
 		IShape world = scope.getSimulation().getGeometry();
 		graph.vertexSet().forEach(v -> {
 			IShape newV = v instanceof IShape i ? i : SpatialPunctal.any_location_in(scope, world);
-			newV.setAttribute(IKeyword.VALUE, v);
+			newV.setAttribute(scope, IKeyword.VALUE, v);
 			map.put(v, newV);
 			result.addVertex(newV);
 		});

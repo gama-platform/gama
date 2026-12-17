@@ -45,7 +45,7 @@ sites remain available until a successful refresh.
 GAMA selects the update sites and resolves dependencies without requiring you to
 browse repositories or select individual dependency plug-ins.
 Resolution first uses the selected plugins' sites and the installed profile.
-The Eclipse 2026-03 repository is consulted only if that cannot resolve the
+The Eclipse 2026-12 repository is consulted only if that cannot resolve the
 selection, avoiding unrelated optional Eclipse components when the installed
 platform already satisfies the plugins. Synthetic Java execution-environment
 units from update sites are excluded: installing plugins must not replace the
@@ -67,7 +67,7 @@ Copilot installs the optional `gama.feature.copilot` feature from its independen
 thin update site, <https://gama-platform.org/gama.copilot/>. That site supplies only
 the GAMA wrapper and integration plug-in; p2 obtains GitHub Copilot and its
 platform-specific agent from Microsoft's update site. Both installers use the
-named Eclipse 2026-03 repository for required platform dependencies, not a moving
+named Eclipse 2026-12 repository for required platform dependencies, not a moving
 latest-Eclipse channel. Copilot is resolved to the newest version satisfying the
 wrapper's compatibility range and the installed platform's dependencies; a newer
 upstream release requiring newer Eclipse does not authorize upgrading that baseline.

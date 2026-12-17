@@ -32,7 +32,6 @@ import gama.dev.DEBUG;
 import gama.extension.physics.common.AbstractBodyWrapper;
 import gama.extension.physics.common.IBody;
 import gama.extension.physics.gaml.PhysicalSimulationAgent;
-import gama.extension.physics.gaml.StaticBodySkill;
 
 /**
  * The Class Box2DBodyWrapper.
@@ -81,7 +80,7 @@ public class Box2DBodyWrapper extends AbstractBodyWrapper<World, Body, Shape, Ve
 	public Body createAndInitializeBody(final Shape shape, final World world) {
 		def = new BodyDef();
 		fixtureDef = new FixtureDef();
-		IBody previous = agent.getAttribute(StaticBodySkill.BODY_KEY);
+		IBody previous = (IBody) agent.getAttribute(agent.getScope(), BODY);
 		def.type = isStatic ? BodyType.STATIC : BodyType.DYNAMIC;
 		def.allowSleep = false;
 		def.userData = this;
@@ -240,7 +239,7 @@ public class Box2DBodyWrapper extends AbstractBodyWrapper<World, Body, Shape, Ve
 		Vec2 vectorTransfer = body.getPosition();
 		agent.setLocation(toGamaPoint(vectorTransfer));
 		Rot bodyRotation = body.getTransform().q;
-		agent.setAttribute(StaticBodySkill.ROTATION_KEY, GamaPairFactory.createWith(-Math.toDegrees(bodyRotation.getAngle()),
+		agent.setAttribute(agent.getScope(), ROTATION, GamaPairFactory.createWith(-Math.toDegrees(bodyRotation.getAngle()),
 				GamaPointFactory.create(0, 0, 1), Types.FLOAT, Types.POINT));
 	}
 

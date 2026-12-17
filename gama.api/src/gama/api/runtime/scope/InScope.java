@@ -28,8 +28,8 @@ package gama.api.runtime.scope;
  * <pre>{@code
  * InScope<Double> calculation = scope -> {
  *     IAgent agent = scope.getAgent();
- *     double x = (Double) agent.getAttribute("x");
- *     double y = (Double) agent.getAttribute("y");
+ *     double x = agent.getFloat(scope, "x");
+ *     double y = agent.getFloat(scope, "y");
  *     return Math.sqrt(x * x + y * y);
  * };
  * 
@@ -102,8 +102,8 @@ public interface InScope<T> {
 	 *     @Override
 	 *     public void process(IScope scope) {
 	 *         IAgent agent = scope.getAgent();
-	 *         agent.setAttribute("lastUpdate", scope.getClock().getCycle());
-	 *         agent.setAttribute("health", 100);
+	 *         agent.setAttribute(scope, "lastUpdate", scope.getClock().getCycle());
+	 *         agent.setInt(scope, "health", 100);
 	 *     }
 	 * };
 	 * 

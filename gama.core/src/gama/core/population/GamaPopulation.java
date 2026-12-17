@@ -173,7 +173,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 					new HashSet<IAgent>(GamaListFactory.castToList(scope, listOfTargetAgents.value(scope)));
 			final List<IAgent> toKill = new ArrayList<>();
 			for (final IAgent agent : pop) {
-				final IAgent target = Cast.asAgent(scope, agent.getAttribute(TARGET));
+				final IAgent target = Cast.asAgent(scope, agent.getAttribute(scope, TARGET));
 				if (targets.contains(target)) {
 					targets.remove(target);
 				} else {
@@ -419,7 +419,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 				// Added to fix #3266 -- saves the values of the "extra" attributes found in the files
 				for (final Map.Entry<String, Object> entry : inits.entrySet()) {
 					final String name = entry.getKey();
-					if (!orderedVarNames.contains(name)) { a.setAttribute(name, entry.getValue()); }
+					if (!orderedVarNames.contains(name)) { a.setAttribute(scope, name, entry.getValue()); }
 				}
 			}
 		}

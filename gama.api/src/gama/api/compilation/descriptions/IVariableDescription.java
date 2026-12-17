@@ -215,9 +215,22 @@ public interface IVariableDescription extends IDescription {
 	Collection<IVariableDescription> getDependencies(Set<String> initDependenciesFacets, boolean b, boolean c);
 
 	/**
-	 * @return
+	 * Whether models cannot assign this variable: it is constant ({@code const: true}), a function, or read-only
+	 * ({@link #isReadOnly()}). Assignments from GAML are compilation errors, and inspectors and parameters cannot edit
+	 * it.
+	 *
+	 * @return true if GAML cannot assign the variable
 	 */
 	boolean isUnmodifiable();
+
+	/**
+	 * Whether this built-in variable is read-only ({@code @variable(read_only = true)}): models cannot assign it (see
+	 * {@link #isUnmodifiable()}), but, unlike a constant, its value changes during the simulation because the Java code
+	 * of its skill or architecture writes it through the scoped attribute methods.
+	 *
+	 * @return true if the variable is read-only
+	 */
+	default boolean isReadOnly() { return false; }
 
 	/**
 	 * @return

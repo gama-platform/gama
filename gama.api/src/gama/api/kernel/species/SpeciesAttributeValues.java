@@ -43,7 +43,7 @@ public final class SpeciesAttributeValues {
 		if (spatial) return read(scope, gridPopulation(scope, population), name, type);
 		final IList<Object> result = GamaListFactory.create(type, population.size());
 		for (final IAgent agent : population) {
-			result.add(agent.getDirectVarValue(scope, name));
+			result.add(agent.getAttribute(scope, name));
 		}
 		return result;
 	}
@@ -69,7 +69,7 @@ public final class SpeciesAttributeValues {
 				final IShape shape = grid.get(scope, col, row);
 				final IAgent cell = shape == null ? null : shape.getAgent();
 				result.set(scope, col, row, cell == null ? type.createDefaultValue(scope)
-						: cell.getDirectVarValue(scope, name));
+						: cell.getAttribute(scope, name));
 			}
 		}
 		return result;
@@ -92,7 +92,7 @@ public final class SpeciesAttributeValues {
 				throw GamaRuntimeException.error("List elements are incompatible with species attribute '" + name + "'", scope);
 			final var items = new ArrayList<>(values);
 			for (int i = 0; i < agents.size(); i++) {
-				scope.setAgentVariableValue(agents.get(i), variable, items.get(i));
+				variable.setVal(scope, agents.get(i), items.get(i));
 			}
 			return;
 		}
@@ -110,7 +110,7 @@ public final class SpeciesAttributeValues {
 			for (int col = 0; col < cols; col++) {
 				final IShape shape = grid.get(scope, col, row);
 				if (shape != null && shape.getAgent() != null)
-					scope.setAgentVariableValue(shape.getAgent(), variable, matrix.get(scope, col, row));
+					variable.setVal(scope, shape.getAgent(), matrix.get(scope, col, row));
 			}
 		}
 	}

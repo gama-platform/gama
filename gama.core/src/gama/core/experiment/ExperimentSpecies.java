@@ -645,7 +645,7 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 		// Make sure that the attributes in experiment are initialized (see #3842)
 		for (final IParameter parameter : parameters.values()) {
 			if (parameter.isDefinedInExperiment()) {
-				agent.setDirectVarValue(agent.getScope(), parameter.getName(), parameter.value(agent.getScope()));
+				agent.setAttribute(agent.getScope(), parameter.getName(), parameter.value(agent.getScope()));
 			}
 		}
 		myScope.push(agent);

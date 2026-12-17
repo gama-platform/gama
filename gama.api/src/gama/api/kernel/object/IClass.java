@@ -238,22 +238,22 @@ public interface IClass extends ISymbol, ITyped, IJsonable {
 	default String getParentName() { return getDescription().getParentName(); }
 
 	/**
-	 * @param scope
-	 * @param s
-	 * @param v
-	 * @param gamlObject
+	 * Sets a declared variable of {@code gamlObject}; does nothing when {@code s} is not declared.
+	 *
+	 * @deprecated use {@code gamlObject.setAttribute(scope, s, v)}.
 	 */
+	@Deprecated
 	default void setVarValue(final IScope scope, final String s, final Object v, final IObject gamlObject) {
 		IVariable var = getVar(s);
 		if (var != null) { var.setVal(scope, gamlObject, v); }
 	}
 
 	/**
-	 * @param scope
-	 * @param s
-	 * @param gamlObject
-	 * @return
+	 * Returns the value of a declared variable of {@code gamlObject}, or null when {@code s} is not declared.
+	 *
+	 * @deprecated use {@code gamlObject.getAttribute(scope, s)}.
 	 */
+	@Deprecated
 	default Object getVarValue(final IScope scope, final String s, final IObject gamlObject) {
 		IVariable var = getVar(s);
 		if (var != null) return var.value(scope, gamlObject);

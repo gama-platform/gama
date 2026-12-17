@@ -282,7 +282,7 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 		final Map<String, IExpression> result = GamaMapFactory.create();
 		if (attributes instanceof Arguments args && species != null) {
 			if (args.isEmpty()) {
-				for (final String theVar : species.getAttributeNames()) {
+				for (final String theVar : gama.api.utils.interfaces.IAttributed.withoutInternalNames(species.getAttributeNames())) {
 					if (!SaveStatement.NON_SAVEABLE_ATTRIBUTE_NAMES.contains(theVar)) {
 						result.put(theVar, species.getVarExpr(theVar, false));
 					}
@@ -459,7 +459,7 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 			for (final IExpression variable : attributeValues) {
 				final Object val = variable.value(scope);
 				if (val instanceof String s) {
-					values.add(ag.getAttribute(s));
+					values.add(ag.getAttribute(scope, s));
 				} else {
 					values.add("");
 				}

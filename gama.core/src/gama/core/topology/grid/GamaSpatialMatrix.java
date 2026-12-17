@@ -2032,7 +2032,7 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 		if (IKeyword.GRID_X.equals(varName)) return i % numCols;
 		if (IKeyword.GRID_Y.equals(varName)) return i / numCols;
 		IAgent a = matrix[i].getAgent();
-		return Cast.asFloat(scope, a.getDirectVarValue(scope, varName));
+		return Cast.asFloat(scope, a.getAttribute(scope, varName));
 	}
 
 	@Override
@@ -2046,7 +2046,7 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			return;
 		}
 		IAgent a = matrix[i].getAgent();
-		a.setDirectVarValue(scope, varName, valToPut);
+		a.setAttribute(scope, varName, valToPut);
 	}
 
 	@Override
@@ -2093,7 +2093,7 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			return;
 		}
 		for (int i = 0; i < length; i++) {
-			final double val = Cast.asFloat(scope, matrix[i].getAgent().getDirectVarValue(scope, varName));
+			final double val = Cast.asFloat(scope, matrix[i].getAgent().getAttribute(scope, varName));
 			input[i] = val < minValue ? 0 : val;
 		}
 	}
@@ -2132,7 +2132,7 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			return;
 		}
 		for (int i = 0; i < length; i++) {
-			input[i] = Cast.asFloat(scope, matrix[i].getAgent().getDirectVarValue(scope, varName));
+			input[i] = Cast.asFloat(scope, matrix[i].getAgent().getAttribute(scope, varName));
 		}
 
 	}

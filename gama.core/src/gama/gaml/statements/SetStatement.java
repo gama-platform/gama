@@ -126,7 +126,7 @@ public class SetStatement extends AbstractStatement {
 			// AD 19/1/13: test of the constants
 			if (var.getVar().isNotModifiable()) {
 				cd.error("The variable " + expr.serializeToGaml(false)
-						+ " is a constant or a function and cannot be assigned a value.", IKeyword.NAME);
+						+ " is a constant, a function or a read-only attribute and cannot be assigned a value.", IKeyword.NAME);
 			}
 
 			if (IKeyword.SHAPE.equals(var.getName()) && cd.getTypeContext() instanceof IModelDescription) {

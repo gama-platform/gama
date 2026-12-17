@@ -536,6 +536,7 @@ public class GamaPoint extends Coordinate implements IPoint {
 	 * Do nothing
 	 */
 	@Override
+	@Deprecated
 	public void setAttribute(final String key, final Object value) {}
 
 	/**

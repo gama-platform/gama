@@ -17,7 +17,6 @@ import org.locationtech.jts.operation.buffer.BufferParameters;
 
 import gama.annotations.action;
 import gama.annotations.arg;
-import gama.annotations.attribute_key;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
@@ -31,10 +30,6 @@ import gama.api.gaml.types.GamaIntegerType;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
-import gama.api.kernel.object.AttributeKey;
-import gama.api.kernel.object.AttributeSlot;
-import gama.api.kernel.object.FloatAttributeKey;
-import gama.api.kernel.object.IntAttributeKey;
 import gama.api.kernel.skill.Skill;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
@@ -92,7 +87,13 @@ import gama.gaml.skills.MovingSkill;
 				name = PedestrianRoadSkill.EXIT_NODES_HUB,
 				type = IType.MAP,
 				init = "[]",
-				doc = @doc ("The exit hub (several exit connected to each road extremities) that makes it possible to reduce angular distance when travelling to connected pedestrian roads")) })
+				doc = @doc ("The exit hub (several exit connected to each road extremities) that makes it possible to reduce angular distance when travelling to connected pedestrian roads")),
+		@variable (
+				name = PedestrianRoadSkill.DISTANCE,
+				type = IType.FLOAT,
+				init = "0.0",
+				internal = true,
+				doc = @doc ("the maximal distance to the road used to build its free space (set by the initialize action)")) })
 public class PedestrianRoadSkill extends Skill {
 
 	/** The Constant PEDESTRIAN_ROAD_SKILL. */
@@ -114,47 +115,10 @@ public class PedestrianRoadSkill extends Skill {
 	public final static String EXIT_NODES_HUB = "exit_nodes";
 
 	/** The Constant DISTANCE. */
-	public final static String DISTANCE = "distance";
+	public final static String DISTANCE = "%%distance%%";
 
 	/** The Constant INTERSECTION_AREAS. */
 	public final static String INTERSECTION_AREAS = "intersection_areas";
-
-	/** Typed key of {@code agents_on}. */
-	@attribute_key (AGENTS_ON) public static final AttributeKey<IList> AGENTS_ON_KEY = new AttributeKey<>(AGENTS_ON);
-
-	/** Typed key of {@code linked_pedestrian_roads}. */
-	@attribute_key (LINKED_PEDESTRIAN_ROADS) public static final AttributeKey<IList> LINKED_PEDESTRIAN_ROADS_KEY =
-			new AttributeKey<>(LINKED_PEDESTRIAN_ROADS);
-
-	/** Typed key of {@code exit_nodes}. */
-	@attribute_key (EXIT_NODES_HUB) public static final AttributeKey<IMap> EXIT_NODES_HUB_KEY =
-			new AttributeKey<>(EXIT_NODES_HUB);
-
-	/** Typed key of {@code intersection_areas}. */
-	@attribute_key (INTERSECTION_AREAS) public static final AttributeKey<IMap> INTERSECTION_AREAS_KEY =
-			new AttributeKey<>(INTERSECTION_AREAS);
-
-	/** Typed key of {@code free_space}. */
-	@attribute_key (FREE_SPACE) public static final AttributeKey<IShape> FREE_SPACE_KEY =
-			new AttributeKey<>(FREE_SPACE);
-
-	/** Typed key of {@code road_status}. */
-	@attribute_key (PEDESTRIAN_ROAD_STATUS) public static final IntAttributeKey PEDESTRIAN_ROAD_STATUS_KEY =
-			new IntAttributeKey(PEDESTRIAN_ROAD_STATUS);
-
-	/** Hidden key of the internal attribute {@code distance}. */
-	@attribute_key (
-			value = DISTANCE,
-			hidden = true) public static final FloatAttributeKey DISTANCE_KEY =
-					new FloatAttributeKey(DISTANCE, true);
-
-	private final AttributeSlot<IList> agentsOnSlot = attributeSlot(AGENTS_ON_KEY);
-	private final AttributeSlot<IList> linkedPedestrianRoadsSlot = attributeSlot(LINKED_PEDESTRIAN_ROADS_KEY);
-	private final AttributeSlot<IMap> exitNodesHubSlot = attributeSlot(EXIT_NODES_HUB_KEY);
-	private final AttributeSlot<IMap> intersectionAreasSlot = attributeSlot(INTERSECTION_AREAS_KEY);
-	private final AttributeSlot<IShape> freeSpaceSlot = attributeSlot(FREE_SPACE_KEY);
-	private final AttributeSlot<Integer> pedestrianRoadStatusSlot = attributeSlot(PEDESTRIAN_ROAD_STATUS_KEY);
-	private final AttributeSlot<Double> distanceSlot = attributeSlot(DISTANCE_KEY);
 
 	/** The Constant SIMPLE_STATUS. */
 	public final static int SIMPLE_STATUS = 0; // use simple goto operator on those road
@@ -170,14 +134,9 @@ public class PedestrianRoadSkill extends Skill {
 	 * @return the agents on
 	 */
 	@SuppressWarnings ("unchecked")
-	public static IList<IAgent> getAgentsOn(final IAgent agent) {
-		return (IList<IAgent>) agent.getAttribute(AGENTS_ON_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (AGENTS_ON)
-	public IList<IAgent> getAgentsOnForSpecies(final IAgent agent) {
-		return (IList<IAgent>) agentsOnSlot.get(agent);
+	public static IList<IAgent> getAgentsOn(final IAgent agent) {
+		return (IList<IAgent>) agent.getAttribute(agent.getScope(), AGENTS_ON);
 	}
 
 	/**
@@ -188,14 +147,9 @@ public class PedestrianRoadSkill extends Skill {
 	 * @return the linked pedestrian roads
 	 */
 	@SuppressWarnings ("unchecked")
-	public static IList<IAgent> getLinkedPedestrianRoads(final IAgent agent) {
-		return (IList<IAgent>) agent.getAttribute(LINKED_PEDESTRIAN_ROADS_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (LINKED_PEDESTRIAN_ROADS)
-	public IList<IAgent> getLinkedPedestrianRoadsForSpecies(final IAgent agent) {
-		return (IList<IAgent>) linkedPedestrianRoadsSlot.get(agent);
+	public static IList<IAgent> getLinkedPedestrianRoads(final IAgent agent) {
+		return (IList<IAgent>) agent.getAttribute(agent.getScope(), LINKED_PEDESTRIAN_ROADS);
 	}
 
 	/**
@@ -206,14 +160,9 @@ public class PedestrianRoadSkill extends Skill {
 	 * @return the exit nodes hub
 	 */
 	@SuppressWarnings ("unchecked")
-	public static IMap<IPoint, IList<IPoint>> getExitNodesHub(final IAgent agent) {
-		return (IMap<IPoint, IList<IPoint>>) agent.getAttribute(EXIT_NODES_HUB_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (EXIT_NODES_HUB)
-	public IMap<IPoint, IList<IPoint>> getExitNodesHubForSpecies(final IAgent agent) {
-		return (IMap<IPoint, IList<IPoint>>) exitNodesHubSlot.get(agent);
+	public static IMap<IPoint, IList<IPoint>> getExitNodesHub(final IAgent agent) {
+		return (IMap<IPoint, IList<IPoint>>) agent.getAttribute(agent.getScope(), EXIT_NODES_HUB);
 	}
 
 	/**
@@ -224,14 +173,9 @@ public class PedestrianRoadSkill extends Skill {
 	 * @param exitNodesHub
 	 *            the exit nodes hub
 	 */
-	public static void setExitNodesHub(final IAgent agent, final IMap<IPoint, IList<IPoint>> exitNodesHub) {
-		agent.setAttribute(EXIT_NODES_HUB_KEY, exitNodesHub);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (EXIT_NODES_HUB)
-	public void setExitNodesHubForSpecies(final IAgent agent, final IMap<IPoint, IList<IPoint>> exitNodesHub) {
-		exitNodesHubSlot.set(agent, exitNodesHub);
+	public static void setExitNodesHub(final IAgent agent, final IMap<IPoint, IList<IPoint>> exitNodesHub) {
+		agent.setAttribute(agent.getScope(), EXIT_NODES_HUB, exitNodesHub);
 	}
 
 	/**
@@ -242,14 +186,9 @@ public class PedestrianRoadSkill extends Skill {
 	 * @return the connected segments intersection
 	 */
 	@SuppressWarnings ("unchecked")
-	public static IMap<IAgent, IShape> getConnectedSegmentsIntersection(final IAgent agent) {
-		return (IMap<IAgent, IShape>) agent.getAttribute(INTERSECTION_AREAS_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (INTERSECTION_AREAS)
-	public IMap<IAgent, IShape> getConnectedSegmentsIntersectionForSpecies(final IAgent agent) {
-		return (IMap<IAgent, IShape>) intersectionAreasSlot.get(agent);
+	public static IMap<IAgent, IShape> getConnectedSegmentsIntersection(final IAgent agent) {
+		return (IMap<IAgent, IShape>) agent.getAttribute(agent.getScope(), INTERSECTION_AREAS);
 	}
 
 	/**
@@ -260,14 +199,9 @@ public class PedestrianRoadSkill extends Skill {
 	 * @param map
 	 *            the map
 	 */
-	public static void setConnectedSegmentsIntersection(final IAgent agent, final IMap<IAgent, IShape> map) {
-		agent.setAttribute(INTERSECTION_AREAS_KEY, map);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (INTERSECTION_AREAS)
-	public void setConnectedSegmentsIntersectionForSpecies(final IAgent agent, final IMap<IAgent, IShape> map) {
-		intersectionAreasSlot.set(agent, map);
+	public static void setConnectedSegmentsIntersection(final IAgent agent, final IMap<IAgent, IShape> map) {
+		agent.setAttribute(agent.getScope(), INTERSECTION_AREAS, map);
 	}
 
 	/**
@@ -277,14 +211,9 @@ public class PedestrianRoadSkill extends Skill {
 	 *            the agent
 	 * @return the pedestrian road status
 	 */
-	public static int getPedestrianRoadStatus(final IAgent agent) {
-		return agent.getInt(PEDESTRIAN_ROAD_STATUS_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (PEDESTRIAN_ROAD_STATUS)
-	public int getPedestrianRoadStatusForSpecies(final IAgent agent) {
-		return pedestrianRoadStatusSlot.getInt(agent);
+	public static int getPedestrianRoadStatus(final IAgent agent) {
+		return agent.getInt(agent.getScope(), PEDESTRIAN_ROAD_STATUS);
 	}
 
 	/**
@@ -295,14 +224,9 @@ public class PedestrianRoadSkill extends Skill {
 	 * @param status
 	 *            the status
 	 */
-	public static void setPedestrianRoadStatus(final IAgent agent, final int status) {
-		agent.setInt(PEDESTRIAN_ROAD_STATUS_KEY, status);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (PEDESTRIAN_ROAD_STATUS)
-	public void setPedestrianRoadStatusForSpecies(final IAgent agent, final int status) {
-		pedestrianRoadStatusSlot.setInt(agent, status);
+	public static void setPedestrianRoadStatus(final IAgent agent, final int status) {
+		agent.setInt(agent.getScope(), PEDESTRIAN_ROAD_STATUS, status);
 	}
 
 	/**
@@ -312,14 +236,9 @@ public class PedestrianRoadSkill extends Skill {
 	 *            the agent
 	 * @return the free space
 	 */
-	public static IShape getFreeSpace(final IAgent agent) {
-		return agent.getAttribute(FREE_SPACE_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
 	@getter (FREE_SPACE)
-	public IShape getFreeSpaceForSpecies(final IAgent agent) {
-		return freeSpaceSlot.get(agent);
+	public static IShape getFreeSpace(final IAgent agent) {
+		return (IShape) agent.getAttribute(agent.getScope(), FREE_SPACE);
 	}
 
 	/**
@@ -330,14 +249,9 @@ public class PedestrianRoadSkill extends Skill {
 	 * @param val
 	 *            the val
 	 */
-	public static void setFreeSpace(final IAgent agent, final IShape val) {
-		agent.setAttribute(FREE_SPACE_KEY, val);
-	}
-
-	/** Uses the slot bound to this species. */
 	@setter (FREE_SPACE)
-	public void setFreeSpaceForSpecies(final IAgent agent, final IShape val) {
-		freeSpaceSlot.set(agent, val);
+	public static void setFreeSpace(final IAgent agent, final IShape val) {
+		agent.setAttribute(agent.getScope(), FREE_SPACE, val);
 	}
 
 	/**
@@ -349,13 +263,7 @@ public class PedestrianRoadSkill extends Skill {
 	 *            the val
 	 */
 	public static void setDistance(final IAgent agent, final Double val) {
-		agent.setAttribute(DISTANCE_KEY, val);
-	}
-
-	/** Uses the slot bound to this species. */
-	@setter (DISTANCE)
-	public void setDistanceForSpecies(final IAgent agent, final Double val) {
-		distanceSlot.set(agent, val);
+		agent.setAttribute(agent.getScope(), DISTANCE, val);
 	}
 
 	/**
@@ -366,13 +274,7 @@ public class PedestrianRoadSkill extends Skill {
 	 * @return the distance
 	 */
 	public static Double getDistance(final IAgent agent) {
-		return agent.getAttribute(DISTANCE_KEY);
-	}
-
-	/** Uses the slot bound to this species. */
-	@getter (DISTANCE)
-	public Double getDistanceForSpecies(final IAgent agent) {
-		return distanceSlot.get(agent);
+		return agent.getFloat(agent.getScope(), DISTANCE);
 	}
 
 	/**
@@ -445,10 +347,10 @@ public class PedestrianRoadSkill extends Skill {
 		final IAgent agent = getCurrentAgent(scope);
 
 		int status = scope.hasArg("status") ? scope.getIntArg("status")
-				: agent.getGeometry().hasAttribute(PEDESTRIAN_ROAD_STATUS) ? GamaIntegerType.staticCast(scope,
-						agent.getGeometry().getAttribute(PEDESTRIAN_ROAD_STATUS), null, false)
+				: agent.getGeometry().hasAttribute(scope, PEDESTRIAN_ROAD_STATUS) ? GamaIntegerType.staticCast(scope,
+						agent.getGeometry().getAttribute(scope, PEDESTRIAN_ROAD_STATUS), null, false)
 				: 1;
-		setPedestrianRoadStatusForSpecies(agent, status);
+		setPedestrianRoadStatus(agent, status);
 		double distAdd = scope.hasArg("distance_extremity") ? scope.getFloatArg("distance_extremity") : 0.0;
 		IShape freeSpace = agent.getGeometry().copy(scope);
 		freeSpace = SpatialTransformations.scaled_by(scope, freeSpace,
@@ -456,7 +358,7 @@ public class PedestrianRoadSkill extends Skill {
 
 		if (status == COMPLEX_STATUS) {
 			double dist = scope.hasArg("distance") ? scope.getFloatArg("distance") : 0.0;
-			setDistanceForSpecies(agent, dist);
+			setDistance(agent, dist);
 
 			if (dist > 0) {
 				freeSpace = SpatialTransformations.enlarged_by(scope, freeSpace, dist,
@@ -537,7 +439,7 @@ public class PedestrianRoadSkill extends Skill {
 			}
 		}
 
-		setFreeSpaceForSpecies(agent, freeSpace);
+		setFreeSpace(agent, freeSpace);
 		return true;
 	}
 
@@ -563,38 +465,38 @@ public class PedestrianRoadSkill extends Skill {
 		final IAgent agent = getCurrentAgent(scope);
 		if (!agent.isInstanceOf(PEDESTRIAN_ROAD_SKILL, true)) throw GamaRuntimeException
 				.error("Trying to manipulate agent with " + PEDESTRIAN_ROAD_SKILL + " while being " + agent, scope);
-		IShape g = getFreeSpaceForSpecies(agent);
+		IShape g = PedestrianRoadSkill.getFreeSpace(agent);
 		@SuppressWarnings ("unchecked") final IGraph<IShape, IAgent> graph =
 				(IGraph<IShape, IAgent>) scope.getVarValue(PedestrianSkill.PEDESTRIAN_GRAPH);
 		IMap<IAgent, IShape> connectedComp = GamaMapFactory.create();
 		IShape target = graph.getEdgeTarget(agent);
 		IShape source = graph.getEdgeSource(agent);
-		IList<IAgent> connectedRoads = getLinkedPedestrianRoadsForSpecies(agent);
+		IList<IAgent> connectedRoads = getLinkedPedestrianRoads(agent);
 		for (Object obj : graph.outgoingEdgesOf(source)) {
 			IAgent ag = (IAgent) obj;
-			connectedComp.put(ag, SpatialOperators.inter(scope, g, getFreeSpaceForSpecies(ag)));
+			connectedComp.put(ag, SpatialOperators.inter(scope, g, PedestrianRoadSkill.getFreeSpace(ag)));
 		}
 		for (Object obj : graph.incomingEdgesOf(source)) {
 			IAgent ag = (IAgent) obj;
-			connectedComp.put(ag, SpatialOperators.inter(scope, g, getFreeSpaceForSpecies(ag)));
+			connectedComp.put(ag, SpatialOperators.inter(scope, g, PedestrianRoadSkill.getFreeSpace(ag)));
 		}
 
 		for (Object obj : graph.outgoingEdgesOf(target)) {
 			IAgent ag = (IAgent) obj;
-			connectedComp.put(ag, SpatialOperators.inter(scope, g, getFreeSpaceForSpecies(ag)));
+			connectedComp.put(ag, SpatialOperators.inter(scope, g, PedestrianRoadSkill.getFreeSpace(ag)));
 		}
 		for (Object obj : graph.incomingEdgesOf(target)) {
 			IAgent ag = (IAgent) obj;
-			connectedComp.put(ag, SpatialOperators.inter(scope, g, getFreeSpaceForSpecies(ag)));
+			connectedComp.put(ag, SpatialOperators.inter(scope, g, PedestrianRoadSkill.getFreeSpace(ag)));
 		}
 
 		connectedComp.remove(agent);
 		for (IAgent ag : agent.getSpecies().getPopulation(scope)) {
 			if (ag == agent) { continue; }
-			if (getFreeSpaceForSpecies(ag).intersects(g)) { connectedRoads.add(ag); }
+			if (getFreeSpace(ag).intersects(g)) { connectedRoads.add(ag); }
 		}
 
-		setConnectedSegmentsIntersectionForSpecies(agent, connectedComp);
+		PedestrianRoadSkill.setConnectedSegmentsIntersection(agent, connectedComp);
 		return true;
 	}
 
@@ -631,7 +533,7 @@ public class PedestrianRoadSkill extends Skill {
 
 		final Double dist = scope.getFloatArg("distance_between_targets");
 		@SuppressWarnings ("unchecked") IMap<IPoint, IList<IPoint>> exitHub = GamaMapFactory.create();
-		IShape bounds = SpatialTransformations.reduced_by(scope, getFreeSpaceForSpecies(agent), dist);
+		IShape bounds = SpatialTransformations.reduced_by(scope, getFreeSpace(agent), dist);
 		if (getRoadStatus(scope, agent) == SIMPLE_STATUS) {
 			// AD Note: getPoints() can be a very costly operation. It'd be better to call it once.
 			for (IPoint p : agent.getPoints()) {
@@ -647,7 +549,7 @@ public class PedestrianRoadSkill extends Skill {
 				exitHub.put(agent.getPoints().get(i), connectedRoads(scope, agent, dist, pt, pp, bounds));
 			}
 		}
-		setExitNodesHubForSpecies(agent, exitHub);
+		PedestrianRoadSkill.setExitNodesHub(agent, exitHub);
 		return true;
 	}
 
@@ -659,7 +561,7 @@ public class PedestrianRoadSkill extends Skill {
 	 * @return
 	 */
 	public static IShape getFreeSpace(final IScope scope, final IShape road) {
-		return (IShape) road.getAttribute(FREE_SPACE);
+		return (IShape) road.getAttribute(scope, FREE_SPACE);
 	}
 
 	/**
@@ -670,7 +572,7 @@ public class PedestrianRoadSkill extends Skill {
 	 * @return
 	 */
 	public static int getRoadStatus(final IScope scope, final IShape road) {
-		return (int) road.getAttribute(PEDESTRIAN_ROAD_STATUS);
+		return road.getInt(scope, PEDESTRIAN_ROAD_STATUS);
 	}
 
 	/**
@@ -682,9 +584,9 @@ public class PedestrianRoadSkill extends Skill {
 	 */
 	@SuppressWarnings ("unchecked")
 	public static IList<IPoint> getConnectedOutput(final IScope scope, final IShape currentRoad, final IPoint target) {
-		if (!currentRoad.hasAttribute(EXIT_NODES_HUB)) throw GamaRuntimeException
+		if (!currentRoad.hasAttribute(scope, EXIT_NODES_HUB)) throw GamaRuntimeException
 				.error("Looking for exit hub related to " + currentRoad + " but there is none", scope);
-		IMap<IPoint, IList<IPoint>> exitHub = (IMap<IPoint, IList<IPoint>>) currentRoad.getAttribute(EXIT_NODES_HUB);
+		IMap<IPoint, IList<IPoint>> exitHub = (IMap<IPoint, IList<IPoint>>) currentRoad.getAttribute(scope, EXIT_NODES_HUB);
 		if (exitHub.containsKey(target)) return exitHub.get(target);
 		return GamaListFactory.create(Types.POINT, Stream.of(target));
 	}
@@ -698,11 +600,12 @@ public class PedestrianRoadSkill extends Skill {
 	 */
 	@SuppressWarnings ("unchecked")
 	public static void register(final IScope scope, final IAgent road, final IAgent pedestrian) {
-		((IList<IAgent>) road.getAttribute(AGENTS_ON_KEY)).add(pedestrian);
+		((IList<IAgent>) road.getAttribute(scope, AGENTS_ON)).add(pedestrian);
 		if (!pedestrian.getLocation().intersects(getFreeSpace(road))) {
 			pedestrian.setLocation(SpatialPunctal._closest_point_to(pedestrian.getLocation(), getFreeSpace(road)));
 		}
-		pedestrian.setAttribute(MovingSkill.CURRENT_EDGE_KEY, road);
+		// current_edge is read-only in GAML: store it through the moving skill
+		MovingSkill.storeCurrentEdge(pedestrian, road);
 	}
 
 	/**
@@ -714,8 +617,8 @@ public class PedestrianRoadSkill extends Skill {
 	 */
 	@SuppressWarnings ("unchecked")
 	public static boolean unregister(final IScope scope, final IAgent road, final IAgent pedestrian) {
-		((IList<IAgent>) road.getAttribute(AGENTS_ON_KEY)).remove(pedestrian);
-		pedestrian.setAttribute(MovingSkill.CURRENT_EDGE_KEY, null);
+		((IList<IAgent>) road.getAttribute(scope, AGENTS_ON)).remove(pedestrian);
+		MovingSkill.storeCurrentEdge(pedestrian, null);
 		return true;
 	}
 
@@ -744,7 +647,7 @@ public class PedestrianRoadSkill extends Skill {
 			final IPoint lp, final IPoint pp, final IShape bounds) {
 		IList<IPoint> exitConnections = GamaListFactory.create();
 		exitConnections.add(lp.copy(scope));
-		double distR = getDistanceForSpecies(currentRoad);
+		double distR = getDistance(currentRoad);
 		if (distR <= 0 || bounds == null || bounds.getArea() <= 0.001) return exitConnections;
 
 		IPoint v = lp.minus(pp);

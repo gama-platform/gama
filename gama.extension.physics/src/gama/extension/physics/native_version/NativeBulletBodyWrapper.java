@@ -33,7 +33,6 @@ import gama.api.types.pair.GamaPairFactory;
 import gama.extension.physics.common.AbstractBodyWrapper;
 import gama.extension.physics.common.IBody;
 import gama.extension.physics.common.IShapeConverter;
-import gama.extension.physics.gaml.StaticBodySkill;
 
 /**
  * The Class NativeBulletBodyWrapper.
@@ -93,14 +92,14 @@ public class NativeBulletBodyWrapper
 		super(agent, gateway);
 		setLocation(agent.getLocation());
 		// We add the wrapper to both the body and the agent to enable their inter-communication
-		agent.setAttribute(StaticBodySkill.BODY_KEY, this);
+		agent.setAttribute(agent.getScope(), BODY, this);
 		body.setUserObject(this);
 	}
 
 	@Override
 	public PhysicsRigidBody createAndInitializeBody(final CollisionShape shape, final PhysicsSpace world) {
 		PhysicsRigidBody body = new PhysicsRigidBody(shape);
-		IBody previous = agent.getAttribute(StaticBodySkill.BODY_KEY);
+		IBody previous = (IBody) agent.getAttribute(agent.getScope(), BODY);
 		if (previous != null) {
 			body.setMass(previous.getMass());
 			body.setFriction(previous.getFriction());
@@ -218,11 +217,11 @@ public class NativeBulletBodyWrapper
 		if (mag > EPS) {
 			mag = Math.sqrt(mag);
 			double invMag = 1.0 / mag;
-			agent.setAttribute(StaticBodySkill.ROTATION_KEY,
+			agent.setAttribute(agent.getScope(), ROTATION,
 					GamaPairFactory.createWith(Math.toDegrees(2.0 * Math.atan2(mag, quatTransfer.getW())),
 							GamaPointFactory.create(qx * invMag, qy * invMag, qz * invMag), Types.FLOAT, Types.POINT));
 		} else {
-			agent.setAttribute(StaticBodySkill.ROTATION_KEY,
+			agent.setAttribute(agent.getScope(), ROTATION,
 					GamaPairFactory.createWith(0d, GamaPointFactory.create(0, 0, 1), Types.FLOAT, Types.POINT));
 		}
 	}

@@ -85,7 +85,9 @@ public interface SpeciesWizardContext {
 			var object = classParent("object");
 			if (object == null) return List.of();
 			List<InheritedAttribute> result = new ArrayList<>();
-			for (var variable : object.getAttributes()) result.add(attribute(variable, "object"));
+			for (var variable : object.getAttributes()) {
+				if (!gama.api.utils.interfaces.IAttributed.isInternalName(variable.getName())) { result.add(attribute(variable, "object")); }
+			}
 			return List.copyOf(result);
 		};
 	}
@@ -118,7 +120,9 @@ public interface SpeciesWizardContext {
 
 	private static void addSpecies(final List<InheritedAttribute> result, final String name, final String origin) {
 		var description = builtInParent(name);
-		if (description != null) for (var attribute : description.getAttributes()) result.add(attribute(attribute, origin));
+		if (description != null) for (var attribute : description.getAttributes()) {
+			if (!gama.api.utils.interfaces.IAttributed.isInternalName(attribute.getName())) { result.add(attribute(attribute, origin)); }
+		}
 	}
 
 	private static void addSkill(final List<InheritedAttribute> result, final String name, final String origin) {
@@ -128,6 +132,7 @@ public interface SpeciesWizardContext {
 	/** Skill attributes, including Java superclass/interface additions used by the species compiler. */
 	static List<InheritedAttribute> skillAttributes(final String name, final String origin) {
 		return GamaSkillRegistry.INSTANCE.getEffectiveVariablesForSkill(name).stream()
+				.filter(variable -> !gama.api.utils.interfaces.IAttributed.isInternalName(variable.getName()))
 				.map(variable -> attribute(variable, origin)).toList();
 	}
 }

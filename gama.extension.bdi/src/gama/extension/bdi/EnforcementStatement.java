@@ -217,7 +217,7 @@ public class EnforcementStatement extends AbstractStatement {
 				}
 				// If there's a law we look up for it in the base and check if it's been violated
 				if (law != null) {
-					double obedienceValue = scope.getAgent().getFloat(SimpleBdiArchitecture.OBEDIENCE_KEY);
+					double obedienceValue = scope.getAgent().getFloat(scope, "obedience");
 					for (final LawStatement tempLaw : BdiUtils.getLaws(scope)) {
 						if (tempLaw.getName().equals(law.value(scopeMySelf))) {
 							retour = applySanctionOrReward(scope, scopeMySelf, tempLaw, obedienceValue);

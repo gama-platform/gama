@@ -12,10 +12,8 @@ package gama.api.kernel.species;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.google.common.base.Objects;
@@ -70,6 +68,7 @@ import gama.api.types.map.IMap;
 import gama.api.types.matrix.IMatrix;
 import gama.api.types.misc.IContainer;
 import gama.api.ui.IExperimentDisplayable;
+import gama.api.utils.interfaces.IAttributed;
 import gama.api.utils.json.IJson;
 import gama.api.utils.json.IJsonValue;
 import gama.dev.DEBUG;
@@ -528,7 +527,7 @@ public class GamlSpecies extends Symbol implements ISpecies {
 			schedule = GAML.getExpressionFactory().createExpr(scope -> {
 				final IList<IAgent> agents = GamaListFactory.create();
 				for (final IAgent agent : getPopulation(scope)) {
-					final Object obj = agent.getDirectVarValue(scope, IKeyword.TARGET);
+					final Object obj = agent.getAttribute(scope, IKeyword.TARGET);
 					if (obj instanceof IAgent target && !target.dead()) { agents.add(agent); }
 
 				}
@@ -802,8 +801,11 @@ public class GamlSpecies extends Symbol implements ISpecies {
 		return variables.containsKey(name);
 	}
 
+	/** The public attribute names: internal {@code %%name%%} state is left out (see {@link IAttributed}). */
 	@Override
-	public Collection<String> getVarNames() { return getDescription().getAttributeNames(); }
+	public Collection<String> getVarNames() {
+		return IAttributed.withoutInternalNames(getDescription().getAttributeNames());
+	}
 
 	@Override
 	public Collection<IVariable> getVars() { return variables.values(); }
@@ -892,40 +894,10 @@ public class GamlSpecies extends Symbol implements ISpecies {
 			final ISpecies parent = getParent();
 			final gama.api.kernel.object.AttributeLayout parentLayout =
 					parent != null && parent != this ? parent.getAttributeLayout() : null;
-			layout = gama.api.kernel.object.AttributeLayout.build(parentLayout, variables.values(), attributeKeys());
-			bindSkillAttributeLayout(control, layout);
-			for (final ISkill skill : skillInstances.values()) { bindSkillAttributeLayout(skill, layout); }
+			layout = gama.api.kernel.object.AttributeLayout.build(parentLayout, variables.values());
 			attributeLayout = layout;
 			return layout;
 		}
-	}
-
-	/** Binds an owned skill instance after the species layout is available. */
-	private void bindSkillAttributeLayout(final ISkill skill,
-			final gama.api.kernel.object.AttributeLayout layout) {
-		if (skill == null) return;
-		skill.bindAttributeLayout(layout);
-		if (gama.api.kernel.object.AttributeStorageDiagnostics.ENABLED) {
-			gama.api.kernel.object.AttributeStorageDiagnostics.skillLayoutBound(this, skill, layout);
-		}
-	}
-
-	/**
-	 * Collects the typed attribute keys declared by the control architecture and the skills of this species and its
-	 * parents, which reserve slots in its layout (see {@link gama.api.kernel.object.AttributeKey}). Only the classes
-	 * are inspected: no skill is instantiated.
-	 */
-	private Collection<gama.api.kernel.object.AttributeKey<?>> attributeKeys() {
-		final Set<Class<?>> owners = new LinkedHashSet<>();
-		owners.add(control.getClass());
-		for (ISpeciesDescription sd = getDescription(); sd != null; sd = sd.getParent() == sd ? null : sd.getParent()) {
-			for (final ISkillDescription sk : sd.getSkills()) {
-				if (sk.getJavaBase() != null) { owners.add(sk.getJavaBase()); }
-			}
-		}
-		final Set<gama.api.kernel.object.AttributeKey<?>> keys = new LinkedHashSet<>();
-		for (final Class<?> owner : owners) { keys.addAll(gama.api.kernel.object.AttributeKey.declaredBy(owner)); }
-		return keys;
 	}
 
 	@Override
@@ -982,24 +954,10 @@ public class GamlSpecies extends Symbol implements ISpecies {
 
 	/** Disposes one skill or architecture owned by this species, logging any failure. */
 	private void disposeSkill(final ISkill skill) {
-		final boolean wasBound = skill.isAttributeLayoutBound();
-		boolean unbound = false;
 		try {
 			skill.dispose();
 		} catch (final RuntimeException e) {
 			DEBUG.ERR("Error in disposing skill " + skill.getName() + " of species " + getName(), e);
-		} finally {
-			try {
-				skill.bindAttributeLayout(null);
-				unbound = true;
-			} catch (final RuntimeException e) {
-				DEBUG.ERR("Error in unbinding skill " + skill.getName() + " of species " + getName(), e);
-			} finally {
-				if (gama.api.kernel.object.AttributeStorageDiagnostics.ENABLED) {
-					gama.api.kernel.object.AttributeStorageDiagnostics.skillLayoutUnbound(this, skill, wasBound,
-							unbound);
-				}
-			}
 		}
 	}
 
@@ -1171,13 +1129,7 @@ public class GamlSpecies extends Symbol implements ISpecies {
 		final ISkill existing = skillInstances.get(sk);
 		if (existing != null) return existing;
 		synchronized (this) {
-			return skillInstances.computeIfAbsent(sk, description -> {
-				final ISkill skill = description.createInstance();
-				final var layout = attributeLayout;
-				// Resolving an accessor can happen before the species has collected all its variables.
-				if (layout != null) { bindSkillAttributeLayout(skill, layout); }
-				return skill;
-			});
+			return skillInstances.computeIfAbsent(sk, ISkillDescription::createInstance);
 		}
 	}
 

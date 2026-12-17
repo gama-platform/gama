@@ -566,7 +566,8 @@ public class GamaMapFactory {
 		// TODO Should be removed to privilegiate from_json()
 		switch (obj) {
 			case IAgent ia -> {
-				return ia.getOrCreateAttributes();
+				// Live view without the internal %%name%% state (see IAttributed.isInternalName)
+				return ia.getPublicAttributes();
 			}
 			case IContainer ic -> {
 				return ic.mapValue(scope, keyType, contentsType, copy);

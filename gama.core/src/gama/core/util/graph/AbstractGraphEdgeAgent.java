@@ -91,8 +91,8 @@ public class AbstractGraphEdgeAgent extends GamlAgent implements IGraphAgent {
 	@Override
 	public Object _step_(final IScope scope) {
 		if (scope.interrupted() || dead()) return null;
-		final IAgent s = (IAgent) getAttribute(IKeyword.SOURCE);
-		final IAgent t = (IAgent) getAttribute(IKeyword.TARGET);
+		final IAgent s = (IAgent) getAttribute(scope, IKeyword.SOURCE);
+		final IAgent t = (IAgent) getAttribute(scope, IKeyword.TARGET);
 		if (s == null || s.dead() || t == null || t.dead()) return null;
 		setGeometry(GamaShapeFactory.buildLine(s.getLocation(scope), t.getLocation(scope)));
 		return super._step_(scope);

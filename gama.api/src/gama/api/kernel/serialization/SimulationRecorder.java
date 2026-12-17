@@ -93,10 +93,10 @@ public class SimulationRecorder implements ISimulationRecorder, ISerialisationCo
 	 * @date 22 oct. 2023
 	 */
 	private SimulationHistory getSimulationHistory(final ISimulationAgent sim) {
-		SimulationHistory history = (SimulationHistory) sim.getAttribute(SerialisedAgent.HISTORY_KEY);
+		SimulationHistory history = (SimulationHistory) sim.getAttribute(sim.getScope(), SerialisedAgent.HISTORY_KEY);
 		if (history == null) {
 			history = new SimulationHistory();
-			sim.setAttribute(SerialisedAgent.HISTORY_KEY, history);
+			sim.setAttribute(sim.getScope(), SerialisedAgent.HISTORY_KEY, history);
 		}
 		return history;
 	}

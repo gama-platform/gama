@@ -724,10 +724,15 @@ public interface IShape extends ILocated, IValue, IAttributed, IEnvelopeProvider
 	default IShape withAttributesOf(final IShape source) {
 		if (source == null) return this;
 		copyShapeAttributesFrom(source);
+		// Bulk copy of the stored attributes (without accessors), except the ones referring to the source itself and
+		// the internal %%name%% state of an agent source, which must not leak into the GAML-visible attributes of a
+		// geometry
+		final Map<String, Object> copied = new HashMap<>();
 		source.forEachAttribute((key, val) -> {
-			if (val != source) { setAttribute(key, val); }
+			if (val != source && !IAttributed.isInternalName(key)) { copied.put(key, val); }
 			return true;
 		});
+		if (!copied.isEmpty()) { setAttributes(copied); }
 		return this;
 	}
 

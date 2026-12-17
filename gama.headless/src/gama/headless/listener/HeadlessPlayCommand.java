@@ -37,7 +37,7 @@ public class HeadlessPlayCommand implements ISocketCommand {
 			return e.getResponse();
 		}
 		final boolean sync = map.get(SYNC) != null ? Boolean.parseBoolean("" + map.get(SYNC)) : false;
-		plan.getAgent().setAttribute("%%playCommand%%", map);
+		plan.getAgent().setAttribute(plan.getAgent().getScope(), "%%playCommand%%", map);
 		if (!plan.getController().processStart(true))
 			return new CommandResponse(MessageType.UnableToExecuteRequest, "Controller is full", map, false);
 		boolean hasEndCond = map.containsKey(UNTIL) && !map.get(UNTIL).toString().isBlank();

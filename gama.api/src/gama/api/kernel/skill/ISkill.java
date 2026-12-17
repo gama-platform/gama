@@ -12,7 +12,6 @@ package gama.api.kernel.skill;
 import gama.api.compilation.IVarAndActionSupport;
 import gama.api.compilation.descriptions.IGamlDescription;
 import gama.api.compilation.descriptions.ISkillDescription;
-import gama.api.kernel.object.AttributeLayout;
 import gama.api.utils.interfaces.IDisposable;
 
 /**
@@ -71,8 +70,8 @@ import gama.api.utils.interfaces.IDisposable;
  *     public void consumeEnergy(IScope scope) {
  *         IAgent agent = scope.getAgent();
  *         double amount = Cast.asFloat(scope, scope.getArg("amount"));
- *         double energy = Cast.asFloat(scope, agent.getAttribute("energy"));
- *         agent.setAttribute("energy", energy - amount);
+ *         double energy = agent.getFloat(scope, "energy");
+ *         agent.setFloat(scope, "energy", energy - amount);
  *     }
  * }
  * }</pre>
@@ -94,22 +93,6 @@ import gama.api.utils.interfaces.IDisposable;
  * @since GAMA 1.0
  */
 public interface ISkill extends IGamlDescription, IVarAndActionSupport, IDisposable {
-
-	/**
-	 * Binds this owned skill instance to its species' attribute layout. Shared registry instances remain unbound.
-	 * Implementations that cache per-layout slot handles should clear them when called with {@code null}.
-	 * Use the supplied layout; do not request the species layout again while it is being built.
-	 *
-	 * @param layout
-	 *            the layout to bind, or {@code null} to unbind
-	 */
-	default void bindAttributeLayout(final AttributeLayout layout) {}
-
-	/** Returns whether this instance currently holds a species layout binding. */
-	default boolean isAttributeLayoutBound() { return false; }
-
-	/** Returns whether this skill instance has a cached slot binding for {@code layout}. */
-	default boolean isAttributeLayoutBoundTo(final AttributeLayout layout) { return false; }
 
 	/**
 	 * Releases the resources held by this skill instance. Called once, by the species that owns the instance, when that

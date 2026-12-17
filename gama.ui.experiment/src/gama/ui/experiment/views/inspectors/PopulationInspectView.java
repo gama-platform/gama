@@ -269,7 +269,7 @@ public class PopulationInspectView extends GamaViewPart
 				selectedColumns.get(name).addAll(attributes.keySet());
 			} else if (getOutput().getValue() != null) {
 				if (species == null) return;
-				selectedColumns.get(name).addAll(species.getAttributeNames());
+				selectedColumns.get(name).addAll(gama.api.utils.interfaces.IAttributed.withoutInternalNames(species.getAttributeNames()));
 				selectedColumns.get(name).removeAll(DONT_INSPECT_BY_DEFAULT);
 			}
 			Collections.sort(selectedColumns.get(name));
@@ -345,7 +345,8 @@ public class PopulationInspectView extends GamaViewPart
 		final boolean hasPreviousSelection = selectedColumns.get(speciesName) != null;
 		final InspectDisplayOutput output = getOutput();
 		final ITypeDescription species = output.getSpeciesDescription();
-		final List<String> names = new ArrayList(getOutput().getAttributes() == null ? species.getAttributeNames()
+		final List<String> names = new ArrayList(getOutput().getAttributes() == null
+				? gama.api.utils.interfaces.IAttributed.withoutInternalNames(species.getAttributeNames())
 				: getOutput().getAttributes().keySet());
 		Collections.sort(names);
 		DEBUG.OUT("" + names);
@@ -568,8 +569,8 @@ public class PopulationInspectView extends GamaViewPart
 				if (ID_ATTRIBUTE.equals(title)) return String.valueOf(agent.getIndex());
 				// final Object value;
 				if (agent.getSpecies().hasVar(title))
-					return StringUtils.toGaml(getScope().getAgentVarValue(agent, title), false);
-				return StringUtils.toGaml(agent.getAttribute(title), false);
+					return StringUtils.toGaml(agent.getAttribute(getScope(), title), false);
+				return StringUtils.toGaml(agent.getAttribute(getScope(), title), false);
 			}
 		};
 	}
@@ -681,11 +682,12 @@ public class PopulationInspectView extends GamaViewPart
 				rc = p1.compareTo(p2);
 			} else {
 				try {
-					final Object v1 = myScope.getAgentVarValue(p1, attribute);
+					// Dead agents compare as null values (as the former scope-based access did)
+					final Object v1 = p1.dead() ? null : p1.getAttribute(myScope, attribute);
 					if (v1 == null) {
 						rc = -1;
 					} else {
-						final Object v2 = myScope.getAgentVarValue(p2, attribute);
+						final Object v2 = p2.dead() ? null : p2.getAttribute(myScope, attribute);
 						if (v2 == null) {
 							rc = 1;
 						} else {

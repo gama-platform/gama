@@ -486,37 +486,37 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 
 	@Override
 	public void acceptVisitor(final IAgent agent) {
-		agent.setAttribute(MovingSkill.CURRENT_PATH_KEY, this); // ???
+		MovingSkill.storeCurrentPath(agent, this); // ???
 	}
 
 	@Override
 	public void forgetVisitor(final IAgent agent) {
-		agent.setAttribute(MovingSkill.CURRENT_PATH_KEY, null); // ???
+		MovingSkill.storeCurrentPath(agent, null); // ???
 	}
 
 	@Override
 	public int indexOf(final IAgent a) {
-		return Cast.asInt(null, a.getAttribute(MovingSkill.INDEX_ON_PATH_KEY)); // ???
+		return Cast.asInt(null, a.getAttribute(a.getScope(), MovingSkill.INDEX_ON_PATH)); // ???
 	}
 
 	@Override
 	public int indexSegmentOf(final IAgent a) {
-		return Cast.asInt(null, a.getAttribute(MovingSkill.INDEX_ON_PATH_SEGMENT_KEY)); // ???
+		return Cast.asInt(null, a.getAttribute(a.getScope(), MovingSkill.INDEX_ON_PATH_SEGMENT)); // ???
 	}
 
 	@Override
 	public boolean isVisitor(final IAgent a) {
-		return a.getAttribute(MovingSkill.CURRENT_PATH_KEY) == this;
+		return a.getAttribute(a.getScope(), MovingSkill.CURRENT_PATH) == this;
 	}
 
 	@Override
 	public void setIndexOf(final IAgent a, final int index) {
-		a.setInt(MovingSkill.INDEX_ON_PATH_KEY, index);
+		a.setInt(a.getScope(), MovingSkill.INDEX_ON_PATH, index);
 	}
 
 	@Override
 	public void setIndexSegementOf(final IAgent a, final int indexSegement) {
-		a.setInt(MovingSkill.INDEX_ON_PATH_SEGMENT_KEY, indexSegement);
+		a.setInt(a.getScope(), MovingSkill.INDEX_ON_PATH_SEGMENT, indexSegement);
 	}
 
 	@Override

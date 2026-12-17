@@ -69,10 +69,10 @@ public class MultiThreadedArduinoReceiver extends Thread {
 				final String sentence = arduino.serialRead(1);
 
 				@SuppressWarnings ("unchecked") GamaMailbox<IMessage> mailbox =
-						(GamaMailbox<IMessage>) myAgent.getAttribute(MessagingSkill.MAILBOX_ATTRIBUTE);
+						(GamaMailbox<IMessage>) myAgent.getAttribute(myAgent.getScope(), MessagingSkill.MAILBOX_ATTRIBUTE);
 				if (mailbox == null) {
 					mailbox = new GamaMailbox<>();
-					myAgent.setAttribute(MessagingSkill.MAILBOX_ATTRIBUTE, mailbox);
+					myAgent.setAttribute(myAgent.getScope(), MessagingSkill.MAILBOX_ATTRIBUTE, mailbox);
 				}
 
 				// IList<ConnectorMessage> msgs = (IList<ConnectorMessage>) myAgent.getAttribute("messages" + myAgent);
