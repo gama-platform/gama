@@ -184,7 +184,7 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: token ${{ secrets.BOT_TOKEN }}" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            --data "{'ref': 'main', 'inputs': {'tag': '${TAG}'}}" \
+            --data "{\"ref\": \"main\", \"inputs\": {\"tag\": \"${TAG}\"}}" \
             https://api.github.com/repos/gama-platform/gama.ppa/actions/workflows/69865833/dispatches
         env:
           TAG: ${{ inputs.tag }}
