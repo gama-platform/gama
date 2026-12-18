@@ -13,6 +13,12 @@ The compiler runs only when all of the following allow it:
 
 `-Dgama.bytecode.verify=true` additionally verifies every generated class with `ClassFile.verify` before defining it.
 
+**Temporary instrumentation (local experiment, do not commit).** `-Dgama.bytecode.counters=true` enables
+`BytecodeCounters`, which counts interpreted fallback statement executions per GAML keyword and interpreted
+operator invocations per operator name, and prints both tables at JVM exit (after the run's own output). When
+the property is absent, the cost is one static boolean read per call. To remove the instrumentation, delete
+`BytecodeCounters.java` and the call sites marked `TEMPORARY instrumentation`.
+
 When comparing execution modes, compare checksums as well as timings and record the backend setting.
 
 ## What the backend runs
@@ -24,11 +30,11 @@ A compiled model can use generated JVM methods and ordinary GAMA statements in t
 | Agent members | Eligible actions, `init` blocks, aspects, task bodies, BDI plan bodies, user panels and their commands can have methods on the generated agent class. | The statement still binds arguments, checks guards and controls its scope. Draw-only aspects still call the graphics scope's draw operation. Selecting plans, waiting for user input and custom Java behavior are not compiled into the agent class. |
 | World cycle | The standard world with plain reflex control can dispatch ordered global updates, reflexes and live populations. | Global writes still go through their named setters. A custom step controls whether the built-in step runs. Clock, outputs, cancellation and population hooks remain runtime operations. |
 | Scheduling | Eligible `frequency:`, `schedules:` and `parallel:` expressions can run against the actual host, not the scheduled agent. Multi-reflex dispatch can run inside an architecture or on a worker scope. | Schedules are evaluated when needed, not frozen at compile time. Parallel partitioning, scope forking, joining and failure propagation remain with the executor. |
-| Java operators | Eligible processor-generated registrations identify the exact public Java overload. Generated code can invoke it with a typed method handle and retain proven primitive values at the call site. | Legacy and custom registrations, lazy operands and unsupported signatures retain their registered helpers. A typed call does not guarantee JIT inlining or a speedup. |
+| Java operators | Eligible processor-generated registrations identify the exact public Java overload. Generated code can invoke it with a typed method handle and retain proven primitive values at the call site. Primitive Java parameters (`int`, `double`, `boolean`, `long`) are linked through the same `Cast.asInt`/`asFloat`/`asBool` coercions the interpreted helpers apply, so `nil` operands still produce `0`, `0.0` or `false` instead of an exception. | Legacy and custom registrations, `short`/`float` parameters, instance methods, varargs, lazy operands and unsupported signatures retain their registered helpers. A typed call does not guarantee JIT inlining or a speedup. |
 
-Species methods require an eligible generated Java base and attribute layout. Member lookup checks the receiver, model, statement and command array; ordinary dispatch remains available for other receivers. GAML `@no_compilation`, tracing and benchmarking exclude the new fast paths where applicable. When comparing execution modes, compare checksums as well as timings and record the backend setting.
+Species methods require an eligible generated Java base and attribute layout. Member lookup checks the receiver, model, statement and command array; ordinary dispatch remains available for other receivers. The bare `die` statement (and `do die`) is compiled into the same primitive self-call the interpreter makes: the runtime still checks the species, runs `MinimalAgent.primDie` and applies the standard death flow, so `die` inside a compiled `loop`, `ask` or method terminates exactly as it would interpreted. Compilation of `die` is declined — and the statement interpreted — when the model redefines `die` with its own action, when the primitive's helper cannot be resolved, or when the receiver's species is not covered by the generated hierarchy. GAML `@no_compilation`, tracing and benchmarking exclude the new fast paths where applicable. When comparing execution modes, compare checksums as well as timings and record the backend setting.
 
-For plugin developers: existing operator registrations remain compatible. To opt eligible operators into direct dispatch, rebuild the annotation processor (including the Eclipse processor JAR if applicable) and regenerate the bundle's additions. The current specialization covers eager static methods with one to four reference operands; primitive Java parameters, instance methods and lazy operators are not certified. No manual edit to generated registrations is needed.
+For plugin developers: existing operator registrations remain compatible. To opt eligible operators into direct dispatch, rebuild the annotation processor (including the Eclipse processor JAR if applicable) and regenerate the bundle's additions. The current specialization covers eager static methods with one to four operands whose Java parameters are reference types or `int`, `double`, `boolean` or `long`; `short` and `float` parameters, instance methods and lazy operators are not certified. No manual edit to generated registrations is needed.
 
 ## Architecture
 
@@ -135,6 +141,14 @@ public class EnergySkill extends Skill {
 ```
 
 Both variables get slots. **Rule: write a Java `@getter` or `@setter` only when it implements behavior** (a side effect, a notification, a clamp or normalization not expressible in `@variable`, lazy initialization, or a value computed from other state). Never write a hook that only reads or writes the variable's own storage: without hooks, the variable is plain storage with a slot, initialized by `init:`, and read and written directly by GAML and by the scoped API. To make a variable read-only for models, declare it with `read_only = true` instead of writing a setter that ignores the value: GAML assignments are then compile errors, while the skill's Java code still writes it with `setAttribute`. Hooks are entry points for the framework only: Java code, including the skill's own actions, goes through the scoped API (`agent.setFloat(scope, IKeyword.HEADING, h)`, not `setHeading(agent, h)`), so the hook runs exactly once, and skills don't add Java wrappers such as `getSpeed(agent)` or `storeCurrentPath(agent, p)` around it. Subclasses change a variable's behavior by overriding its hook. Removing a setter that only stores and notifies means initialization writes no longer trigger `on_change:` or Java listeners; a redeclared skill variable without a setter also inherits the setter of the skill it redefines, so removing an override may restore the parent's behavior. For instance, a `@setter("energy")` that notifies a listener would run on `setFloat` from the action, and inside the setter `agent.setFloat(scope, "energy", v)` stores `v`.
+
+### Java expression results
+
+`IExpression<T>` describes what `value(scope)` returns in Java. For example,
+`createConst(42)` produces an `IExpression<Integer>`; compiling arbitrary GAML
+produces an `IExpression<?>`. `getGamlType()` still describes the GAML type, and
+evaluation can still return `nil` (`null`). The bytecode evaluator retains its
+erased `Object` return descriptor and existing primitive paths.
 
 ### Diagnosing attribute storage
 

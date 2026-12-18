@@ -31,6 +31,12 @@ public final class BytecodeCompilerActivator implements BundleActivator {
 			DEBUG.LOG("GAML bytecode compilation disabled by -Dgama.bytecode; models will be interpreted");
 			return;
 		}
+		// TEMPORARY instrumentation (do not commit): print fallback/operator counters at JVM exit when enabled;
+		// remove this block with BytecodeCounters.
+		if (BytecodeCounters.isEnabled()) {
+			DEBUG.LOG("GAML bytecode instrumentation enabled (-D" + BytecodeCounters.PROPERTY + "); counters print at JVM exit");
+			Runtime.getRuntime().addShutdownHook(new Thread(BytecodeCounters::dump, "gaml-bytecode-counters"));
+		}
 		ExecutionAcceleration.register(new BytecodeAccelerator());
 	}
 

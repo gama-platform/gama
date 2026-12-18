@@ -132,12 +132,12 @@ public final class GamlBytecodeCompiler {
 			ThreadLocal.withInitial(HashSet::new);
 
 	/** Compile-time resolved direct GAML-to-GAML action call shared by {@link BlockAnalyzer} and {@link Emitter}. */
-	record ResolvedActionCall(ActionStatement action, IClass targetSpecies, IExpression[] matchedArgs,
+	record ResolvedActionCall(ActionStatement action, IClass targetSpecies, IExpression<?>[] matchedArgs,
 			String[] formalNames, IType<?>[] formalTypes) {}
 
 	/** Compile-time resolved Stage 5D direct primitive/skill Java action call. */
 	record ResolvedPrimitiveCall(PrimitiveStatement prim, IClass targetSpecies, String actionName, String[] argNames,
-			IExpression[] argExprs) {}
+			IExpression<?>[] argExprs) {}
 
 	private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 	private static final AtomicLong CLASS_COUNTER = new AtomicLong();
@@ -185,6 +185,9 @@ public final class GamlBytecodeCompiler {
 	private static final MethodTypeDesc MTD_TYPE_DEFAULT = MethodTypeDesc.of(CD_Object, CD_ISCOPE);
 	private static final MethodTypeDesc MTD_SCOPE_GET_VAR = MethodTypeDesc.of(CD_Object, CD_String);
 	private static final MethodTypeDesc MTD_EXEC_FALLBACK = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_ISTMT);
+	// TEMPORARY instrumentation descriptor (do not commit): remove with BytecodeCounters.
+	private static final ClassDesc CD_COUNTERS = ClassDesc.of(BytecodeCounters.class.getName());
+	private static final MethodTypeDesc MTD_COUNTER_FALLBACK = MethodTypeDesc.of(CD_void, CD_String);
 	private static final MethodTypeDesc MTD_IS_EXEC_FAILED = MethodTypeDesc.of(CD_boolean, CD_Object);
 
 	private static final MethodTypeDesc MTD_BOX_INT = MethodTypeDesc.of(CD_Integer, CD_int);
@@ -375,7 +378,7 @@ public final class GamlBytecodeCompiler {
 	static IType<?>[] formalTypesOf(final ActionStatement action) {
 		final String[] names = action.getFormalNames();
 		if (names == null) return null;
-		final IExpression[] defaults = action.getFormalDefaultExprs();
+		final IExpression<?>[] defaults = action.getFormalDefaultExprs();
 		final Map<String, IType<?>> declared = new HashMap<>(names.length * 2);
 		if (action.getDescription() instanceof IStatementDescription sd) {
 			for (final IDescription arg : sd.getFormalArgs()) {
@@ -413,9 +416,9 @@ public final class GamlBytecodeCompiler {
 	}
 
 	/** Extracts the constant iterator variable name ({@code each} or custom alias) from a 3-arg iterator operator. */
-	static String extractIteratorEachName(final IOperator op) {
+	static String extractIteratorEachName(final IOperator<?> op) {
 		if (op == null) return null;
-		final IExpression arg0 = op.arg(0);
+		final IExpression<?> arg0 = op.arg(0);
 		if (arg0 == null || !arg0.isConst()) return null;
 		final Object val = arg0.getConstValue();
 		return val instanceof String s ? s : null;
@@ -425,7 +428,7 @@ public final class GamlBytecodeCompiler {
 	 * Classifies a 3-arg GAML iterator operator for Stage 4A bytecode compilation, or returns {@code null} when the
 	 * operator should fall back to {@code IExpression.value(scope)}.
 	 */
-	static IteratorKind resolveIteratorKind(final IOperator op, final IArtefact.Operator proto) {
+	static IteratorKind resolveIteratorKind(final IOperator<?> op, final IArtefact.Operator proto) {
 		if (op == null || proto == null || !proto.isIterator() || proto.getSignature() == null
 				|| proto.getSignature().size() != 3)
 			return null;
@@ -481,7 +484,7 @@ public final class GamlBytecodeCompiler {
 	 * whose {@link IVarExpression#getOwner()} returns a synthetic owner while {@link IVarExpression#getVar()} returns
 	 * {@code this}.
 	 */
-	public static boolean isDotVarAccess(final IVarExpression ve) {
+	public static boolean isDotVarAccess(final IVarExpression<?> ve) {
 		return ve != null && ve.getOwner() != null && ve.getVar() != null && ve.getVar() != ve;
 	}
 
@@ -489,10 +492,10 @@ public final class GamlBytecodeCompiler {
 	 * Returns true when an iterator body contains any fallback or lazy sub-expression that reads {@code eachName} from
 	 * {@link IScope#getEach(String)} rather than our compiled JVM local register.
 	 */
-	static boolean bodyNeedsScopeEach(final IExpression expr, final String eachName, final IClass ownerClass,
+	static boolean bodyNeedsScopeEach(final IExpression<?> expr, final String eachName, final IClass ownerClass,
 			final IClass modelSpecies) {
 		if (expr == null || isSafeCompileTimeConst(expr)) return false;
-		if (expr instanceof IVarExpression ve) {
+		if (expr instanceof IVarExpression<?> ve) {
 			if (ve.isEach()) return false;
 			if (isDotVarAccess(ve)) return bodyNeedsScopeEach(ve.getOwner(), eachName, ownerClass, modelSpecies);
 			return false;
@@ -502,26 +505,26 @@ public final class GamlBytecodeCompiler {
 						|| resolvePrimitiveActionCall(ac, ownerClass, modelSpecies) != null)) {
 			if (!ac.isTargetCurrent() && bodyNeedsScopeEach(ac.getTarget(), eachName, ownerClass, modelSpecies))
 				return true;
-			final IExpression[] args = ac.getArgExprs();
+			final IExpression<?>[] args = ac.getArgExprs();
 			if (args != null) {
-				for (final IExpression a : args) {
+				for (final IExpression<?> a : args) {
 					if (bodyNeedsScopeEach(a, eachName, ownerClass, modelSpecies)) return true;
 				}
 			}
 			return false;
 		}
 		if (expr instanceof IExpression.List listExpr) {
-			final IExpression[] elems = listExpr.getElements();
+			final IExpression<?>[] elems = listExpr.getElements();
 			if (elems != null && elems.length <= MAX_INLINED_LITERAL_ENTRIES) {
-				for (final IExpression e : elems) {
+				for (final IExpression<?> e : elems) {
 					if (bodyNeedsScopeEach(e, eachName, ownerClass, modelSpecies)) return true;
 				}
 				return false;
 			}
 		}
 		if (expr instanceof IExpression.Map mapExpr) {
-			final IExpression[] keys = mapExpr.getKeys();
-			final IExpression[] vals = mapExpr.getValues();
+			final IExpression<?>[] keys = mapExpr.getKeys();
+			final IExpression<?>[] vals = mapExpr.getValues();
 			if (keys != null && vals != null && keys.length == vals.length
 					&& keys.length <= MAX_INLINED_LITERAL_ENTRIES) {
 				for (int i = 0; i < keys.length; i++) {
@@ -532,10 +535,10 @@ public final class GamlBytecodeCompiler {
 				return false;
 			}
 		}
-		if (expr instanceof IOperator op && op.getPrototype() instanceof IArtefact.Operator proto) {
+		if (expr instanceof IOperator<?> op && op.getPrototype() instanceof IArtefact.Operator proto) {
 			final int arity = proto.getSignature() == null ? 0 : proto.getSignature().size();
 			final String opName = op.getName();
-			if ("?".equals(opName) && arity == 2 && op.arg(1) instanceof IOperator colonOp
+			if ("?".equals(opName) && arity == 2 && op.arg(1) instanceof IOperator<?> colonOp
 					&& ":".equals(colonOp.getName()))
 				return bodyNeedsScopeEach(op.arg(0), eachName, ownerClass, modelSpecies)
 						|| bodyNeedsScopeEach(colonOp.arg(0), eachName, ownerClass, modelSpecies)
@@ -553,7 +556,7 @@ public final class GamlBytecodeCompiler {
 			if (!proto.isIterator() && arity >= 1 && arity <= 4 && proto.getHelper() != null) {
 				final boolean[] lazy = proto.getLazyness();
 				for (int i = 0; i < arity; i++) {
-					final IExpression child = op.arg(i);
+					final IExpression<?> child = op.arg(i);
 					final boolean isLazy = lazy != null && i < lazy.length && lazy[i];
 					if (isLazy) {
 						if (containsEachRef(child, eachName)) return true;
@@ -565,9 +568,9 @@ public final class GamlBytecodeCompiler {
 		return containsEachRef(expr, eachName);
 	}
 
-	private static boolean containsEachRef(final IExpression expr, final String eachName) {
+	private static boolean containsEachRef(final IExpression<?> expr, final String eachName) {
 		if (expr == null) return false;
-		return expr.findAny(e -> e instanceof IVarExpression ve && ve.isEach() && eachName.equals(ve.getName()));
+		return expr.findAny(e -> e instanceof IVarExpression<?> ve && ve.isEach() && eachName.equals(ve.getName()));
 	}
 
 	/**
@@ -585,7 +588,7 @@ public final class GamlBytecodeCompiler {
 		if (ac.isTargetCurrent()) {
 			targetSpecies = ownerClass;
 		} else {
-			final IExpression targetExpr = ac.getTarget();
+			final IExpression<?> targetExpr = ac.getTarget();
 			if (targetExpr == null) return null;
 			targetSpecies = resolveSpeciesForType(targetExpr.getGamlType(), ownerClass, modelSpecies);
 		}
@@ -598,19 +601,19 @@ public final class GamlBytecodeCompiler {
 
 		final String[] formalNames = actionStmt.getFormalNames();
 		final IType<?>[] formalTypes = formalTypesOf(actionStmt);
-		final IExpression[] formalDefaults = actionStmt.getFormalDefaultExprs();
+		final IExpression<?>[] formalDefaults = actionStmt.getFormalDefaultExprs();
 		final int formalCount = formalNames == null ? 0 : formalNames.length;
 		if (formalCount > MAX_DIRECT_ACTION_ARGS) return null;
 
 		final String[] argNames = ac.getArgNames();
-		final IExpression[] argExprs = ac.getArgExprs();
+		final IExpression<?>[] argExprs = ac.getArgExprs();
 		final int passedCount = argNames == null ? 0 : argNames.length;
 		if (formalCount == 0) {
 			if (passedCount > 0) return null;
-			return new ResolvedActionCall(actionStmt, targetSpecies, new IExpression[0], new String[0], new IType<?>[0]);
+			return new ResolvedActionCall(actionStmt, targetSpecies, new IExpression<?>[0], new String[0], new IType<?>[0]);
 		}
 
-		final IExpression[] matched = new IExpression[formalCount];
+		final IExpression<?>[] matched = new IExpression<?>[formalCount];
 		for (int i = 0; i < passedCount; i++) {
 			final String passedName = argNames[i];
 			int idx = -1;
@@ -625,7 +628,7 @@ public final class GamlBytecodeCompiler {
 		}
 		for (int i = 0; i < formalCount; i++) {
 			if (matched[i] == null) {
-				final IExpression def = formalDefaults != null && i < formalDefaults.length ? formalDefaults[i] : null;
+				final IExpression<?> def = formalDefaults != null && i < formalDefaults.length ? formalDefaults[i] : null;
 				if (def != null && !isSafeCompileTimeConst(def)) return null;
 				matched[i] = def;
 			}
@@ -633,6 +636,19 @@ public final class GamlBytecodeCompiler {
 		final IType<?>[] types = formalTypes != null && formalTypes.length == formalCount ? formalTypes
 				: new IType<?>[formalCount];
 		return new ResolvedActionCall(actionStmt, targetSpecies, matched, formalNames, types);
+	}
+
+	/**
+	 * Whether a bare {@code die} statement in {@code ownerClass} can be compiled to a direct
+	 * {@link BytecodeRuntime#invokePrimitiveSelf} call. Requires the {@code die} action visible on the
+	 * species to be the built-in {@link PrimitiveStatement} (never a user redefinition of {@code die}),
+	 * with a Java helper and a simulation (non-loop) context — the same acceptance conditions as
+	 * {@link #resolvePrimitiveActionCall} for a self-targeted {@code do die} call.
+	 */
+	static boolean isNativeDieCompilable(final IClass ownerClass) {
+		if (ownerClass == null) return false;
+		final IStatement.WithArgs wa = ownerClass.getAction("die");
+		return wa instanceof PrimitiveStatement prim && prim.getHelper() != null && !prim.isSimulationContext();
 	}
 
 	/**
@@ -650,7 +666,7 @@ public final class GamlBytecodeCompiler {
 		if (ac.isTargetCurrent()) {
 			targetSpecies = ownerClass;
 		} else {
-			final IExpression targetExpr = ac.getTarget();
+			final IExpression<?> targetExpr = ac.getTarget();
 			if (targetExpr == null) return null;
 			targetSpecies = resolveSpeciesForType(targetExpr.getGamlType(), ownerClass, modelSpecies);
 		}
@@ -661,7 +677,7 @@ public final class GamlBytecodeCompiler {
 			return null;
 
 		final String[] argNames = ac.getArgNames();
-		final IExpression[] argExprs = ac.getArgExprs();
+		final IExpression<?>[] argExprs = ac.getArgExprs();
 		if ((argNames == null) != (argExprs == null)) return null;
 		if (argNames != null) {
 			if (argNames.length != argExprs.length) return null;
@@ -708,9 +724,9 @@ public final class GamlBytecodeCompiler {
 			final IType<?>[] rawTypes = formalTypesOf(action);
 			final IType<?>[] formalTypes = rawTypes != null && rawTypes.length == formalCount ? rawTypes
 					: new IType<?>[formalCount];
-			final IExpression[] rawDefaults = action.getFormalDefaultExprs();
-			final IExpression[] formalDefaults = rawDefaults != null && rawDefaults.length == formalCount ? rawDefaults
-					: new IExpression[formalCount];
+			final IExpression<?>[] rawDefaults = action.getFormalDefaultExprs();
+			final IExpression<?>[] formalDefaults = rawDefaults != null && rawDefaults.length == formalCount ? rawDefaults
+					: new IExpression<?>[formalCount];
 			final JvmKind[] formalKinds = new JvmKind[formalCount];
 			final Map<String, JvmKind> formalParamMap = new LinkedHashMap<>(formalCount * 2);
 			for (int i = 0; i < formalCount; i++) {
@@ -919,20 +935,20 @@ public final class GamlBytecodeCompiler {
 	 * checks (e.g. {@code 1/0}, {@code sqrt(-1)}, {@code ln(0)}) or evaluating scope-dependent {@code const: true}
 	 * global/agent variables (whose {@code getConstValue()} evaluates with a {@code null} scope).
 	 */
-	static boolean isSafeCompileTimeConst(final IExpression expr) {
-		return expr != null && expr.isConst() && !(expr instanceof IOperator) && !(expr instanceof IVarExpression);
+	static boolean isSafeCompileTimeConst(final IExpression<?> expr) {
+		return expr != null && expr.isConst() && !(expr instanceof IOperator<?>) && !(expr instanceof IVarExpression<?>);
 	}
 
 	/**
 	 * Compiles a standalone GAML expression (e.g. {@code update:} or {@code when:}) into a hidden class implementing
 	 * {@link ICompiledExpression}, or returns {@code null} when compiling would not improve on direct evaluation.
 	 */
-	public static ICompiledExpression compileExpression(final IExpression expr, final IClass ownerClass,
+	public static ICompiledExpression compileExpression(final IExpression<?> expr, final IClass ownerClass,
 			final IClass modelSpecies) {
 		if (expr == null || isSafeCompileTimeConst(expr) || !BytecodeRuntime.isEnabled(ownerClass, modelSpecies))
 			return null;
 		// Only worth compiling compound operators, slotted/dot variables, action calls, or list/map literals.
-		if (!(expr instanceof IOperator) && !(expr instanceof IVarExpression) && !(expr instanceof IExpression.List)
+		if (!(expr instanceof IOperator<?>) && !(expr instanceof IVarExpression<?>) && !(expr instanceof IExpression.List)
 				&& !(expr instanceof IExpression.Map) && !(expr instanceof IExpression.ActionCall))
 			return null;
 		try {
@@ -982,7 +998,7 @@ public final class GamlBytecodeCompiler {
 
 	/** Pre-compiled transition metadata for Stage 6B fused FSM batch stepping. */
 	private record CompiledFsmTransition(IStatement transStmt, ICompiledStatement compiledBody, boolean needsFrame,
-			boolean hasCommands, String targetName, IExpression whenExpr, boolean validTarget) {}
+			boolean hasCommands, String targetName, IExpression<?> whenExpr, boolean validTarget) {}
 
 	/** Pre-compiled state metadata for Stage 6B fused FSM batch stepping. */
 	private record CompiledFsmState(String name, IStatement stateStmt, boolean fallbackWholeState,
@@ -1152,7 +1168,7 @@ public final class GamlBytecodeCompiler {
 					tHasCmds = true;
 				}
 				final String targetName = st.transitionTargets()[ti];
-				final IExpression whenExpr = st.transitionWhens()[ti];
+				final IExpression<?> whenExpr = st.transitionWhens()[ti];
 				cTrans[ti] = new CompiledFsmTransition(ts, ctBody, tNeedsFrame, tHasCmds, targetName, whenExpr,
 						targetName != null && knownStates.contains(targetName));
 			}
@@ -1415,7 +1431,7 @@ public final class GamlBytecodeCompiler {
 		if (!isInlineCompiledKeyword(kw)) { precompileStatementFacets(stmt, ownerClass, modelSpecies); }
 		if (stmt instanceof IStatement.Ask ask && ask.getSequence() != null) {
 			IClass remoteOwner = null;
-			final IExpression t = ask.getTarget();
+			final IExpression<?> t = ask.getTarget();
 			if (t != null && t.getGamlType() != null) {
 				final IType<?> elemType = t.getGamlType().isContainer() ? t.getGamlType().getContentType()
 						: t.getGamlType();
@@ -1458,7 +1474,7 @@ public final class GamlBytecodeCompiler {
 		if (desc == null) return;
 		desc.visitFacets((name, expDesc) -> {
 			if (expDesc != null) {
-				final IExpression exp = expDesc.getExpression();
+				final IExpression<?> exp = expDesc.getExpression();
 				if (exp != null) { LoweringRules.precompile(exp, ownerClass, modelSpecies); }
 			}
 			return true;
@@ -1468,7 +1484,7 @@ public final class GamlBytecodeCompiler {
 			if (passed != null) {
 				passed.forEachFacet((name, expDesc) -> {
 					if (expDesc != null) {
-						final IExpression exp = expDesc.getExpression();
+						final IExpression<?> exp = expDesc.getExpression();
 						if (exp != null) { LoweringRules.precompile(exp, ownerClass, modelSpecies); }
 					}
 					return true;
@@ -1503,7 +1519,7 @@ public final class GamlBytecodeCompiler {
 		private int nextLocalSlot;
 		private Label actionExitLabel;
 		private int actionRetSlot = -1;
-		private IExpression rootCompiledExpr;
+		private IExpression<?> rootCompiledExpr;
 		private boolean rootExprFellBack;
 		private ClassDesc inlineAgentClass;
 		private ClassDesc inlineAgentBase;
@@ -1689,7 +1705,7 @@ public final class GamlBytecodeCompiler {
 				// 1. Fused updatable variables
 				for (final IVariable v : vars) {
 					stepIdx++;
-					final IExpression updateExpr = v == null ? null : v.getUpdateExpression();
+					final IExpression<?> updateExpr = v == null ? null : v.getUpdateExpression();
 					if (updateExpr != null) { emitSpeciesVarUpdate(tryCb, v, updateExpr); }
 					if (stepIdx < totalSteps) {
 						tryCb.aload(agentSlot);
@@ -1707,7 +1723,7 @@ public final class GamlBytecodeCompiler {
 					final IStatement reflex = reflexes[ri];
 					final ICompiledStatement compiledReflex = compiledReflexes[ri];
 					// A full ReflexStatement fallback evaluates its own guard, which may advance the RNG.
-					final IExpression whenExpr = compiledReflex == null ? null : reflex.getFacet(IKeyword.WHEN);
+					final IExpression<?> whenExpr = compiledReflex == null ? null : reflex.getFacet(IKeyword.WHEN);
 					final Label nextReflex = tryCb.newLabel();
 					if (whenExpr != null) {
 						emitExprAs(tryCb, whenExpr, JvmKind.BOOL);
@@ -1875,7 +1891,7 @@ public final class GamlBytecodeCompiler {
 			cb.ifne(afterBody);
 		}
 
-		private void emitSpeciesVarUpdate(final CodeBuilder cb, final IVariable v, final IExpression updateExpr) {
+		private void emitSpeciesVarUpdate(final CodeBuilder cb, final IVariable v, final IExpression<?> updateExpr) {
 			final byte sk = v.getSlotKind();
 			if (v.isDirectSlotWritable() && sk != AttributeLayout.SLOT_NONE) {
 				final int idx = v.getSlotIndex();
@@ -1942,8 +1958,8 @@ public final class GamlBytecodeCompiler {
 			if (v.isInlineClampedSlotWritable()) {
 				final int idx = v.getSlotIndex();
 				final int bit = v.getSlotBitIndex();
-				final IExpression minExpr = v.getMinExpression();
-				final IExpression maxExpr = v.getMaxExpression();
+				final IExpression<?> minExpr = v.getMinExpression();
+				final IExpression<?> maxExpr = v.getMaxExpression();
 				if (sk == AttributeLayout.SLOT_INT) {
 					final int tmp = allocLocal(JvmKind.INT);
 					emitExprAs(cb, updateExpr, JvmKind.INT);
@@ -2007,7 +2023,7 @@ public final class GamlBytecodeCompiler {
 		}
 
 		private boolean emitInlinePrimitiveUpdate(final CodeBuilder cb, final IVariable variable,
-				final IExpression updateExpr) {
+				final IExpression<?> updateExpr) {
 			if (inlineAgentClass == null) return false;
 			final AttributeLayout.Slot slot = ownerClass.getAttributeLayout().get(variable.getName());
 			if (slot == null || slot.kind() != variable.getSlotKind() || slot.typedIndex() != variable.getSlotIndex()
@@ -2176,15 +2192,18 @@ public final class GamlBytecodeCompiler {
 				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> emitContainerMutation(cb, stmt, needResult);
 				case IKeyword.TRY -> emitTry(cb, stmt, needResult);
 				case IKeyword.SWITCH -> emitSwitch(cb, stmt, needResult);
+				// Bare `die` (no IKeyword constant: parsed as a generic statement with keyword "die").
+				// `do die` never reaches this switch: it goes through emitDo / the primitive-call path.
+				case "die" -> emitDieStatement(cb, stmt, needResult);
 				default -> emitFallbackStatement(cb, stmt);
 			}
 		}
 
 		private void emitAssign(final CodeBuilder cb, final IStatement stmt, final boolean isLet,
 				final boolean needResult) {
-			final IExpression nameExpr = stmt.getFacet(IKeyword.NAME);
-			final IExpression valExpr = stmt.getFacet(IKeyword.VALUE);
-			if (!(nameExpr instanceof IVarExpression varExpr)) {
+			final IExpression<?> nameExpr = stmt.getFacet(IKeyword.NAME);
+			final IExpression<?> valExpr = stmt.getFacet(IKeyword.VALUE);
+			if (!(nameExpr instanceof IVarExpression<?> varExpr)) {
 				emitFallbackStatement(cb, stmt);
 				return;
 			}
@@ -2387,10 +2406,10 @@ public final class GamlBytecodeCompiler {
 			emitVarExprSetVal(cb, varExpr, valExpr, isLet, needResult);
 		}
 
-		private void emitDotAssign(final CodeBuilder cb, final IVarExpression varExpr, final IExpression valExpr,
+		private void emitDotAssign(final CodeBuilder cb, final IVarExpression<?> varExpr, final IExpression<?> valExpr,
 				final boolean needResult) {
-			final IExpression ownerExpr = varExpr.getOwner();
-			final IExpression attrExpr = varExpr.getVar();
+			final IExpression<?> ownerExpr = varExpr.getOwner();
+			final IExpression<?> attrExpr = varExpr.getVar();
 			final String attrName = attrExpr.literalValue();
 			final int targetSlot = allocLocal(JvmKind.REF);
 			emitExprAs(cb, ownerExpr, JvmKind.REF);
@@ -2531,7 +2550,7 @@ public final class GamlBytecodeCompiler {
 			}
 		}
 
-		private void emitVarExprSetVal(final CodeBuilder cb, final IVarExpression varExpr, final IExpression valExpr,
+		private void emitVarExprSetVal(final CodeBuilder cb, final IVarExpression<?> varExpr, final IExpression<?> valExpr,
 				final boolean isLet, final boolean needResult) {
 			final int tmpVal = allocLocal(JvmKind.REF);
 			if (valExpr == null) {
@@ -2569,7 +2588,7 @@ public final class GamlBytecodeCompiler {
 				emitFallbackStatement(cb, stmt);
 				return;
 			}
-			final IExpression cond = stmt.getFacet(IKeyword.CONDITION);
+			final IExpression<?> cond = stmt.getFacet(IKeyword.CONDITION);
 			final Label elseLabel = cb.newLabel();
 			final Label endLabel = cb.newLabel();
 
@@ -2597,8 +2616,8 @@ public final class GamlBytecodeCompiler {
 			for (final IStatement s : commands) {
 				if (s == null) { continue; }
 				if (IKeyword.LET.equals(s.getKeyword())) {
-					final IExpression n = s.getFacet(IKeyword.NAME);
-					if (!(n instanceof IVarExpression ve) || !jvmLocals.containsKey(ve.getName())) return true;
+					final IExpression<?> n = s.getFacet(IKeyword.NAME);
+					if (!(n instanceof IVarExpression<?> ve) || !jvmLocals.containsKey(ve.getName())) return true;
 				}
 			}
 			return false;
@@ -2609,12 +2628,12 @@ public final class GamlBytecodeCompiler {
 				emitFallbackStatement(cb, stmt);
 				return;
 			}
-			final IExpression times = stmt.getFacet(IKeyword.TIMES);
-			final IExpression whileCond = stmt.getFacet(IKeyword.WHILE);
-			final IExpression over = stmt.getFacet(IKeyword.OVER);
-			final IExpression from = stmt.getFacet(IKeyword.FROM);
-			final IExpression to = stmt.getFacet(IKeyword.TO);
-			final IExpression step = stmt.getFacet(IKeyword.STEP);
+			final IExpression<?> times = stmt.getFacet(IKeyword.TIMES);
+			final IExpression<?> whileCond = stmt.getFacet(IKeyword.WHILE);
+			final IExpression<?> over = stmt.getFacet(IKeyword.OVER);
+			final IExpression<?> from = stmt.getFacet(IKeyword.FROM);
+			final IExpression<?> to = stmt.getFacet(IKeyword.TO);
+			final IExpression<?> step = stmt.getFacet(IKeyword.STEP);
 			final String varName = BlockAnalyzer.extractLoopVarName(stmt);
 
 			// If this loop's body has escaped locals or fallback statements, we fall back to LoopStatement itself so
@@ -2660,15 +2679,15 @@ public final class GamlBytecodeCompiler {
 				if (kw == null) return true;
 				switch (kw) {
 					case IKeyword.LET -> {
-						final IExpression n = s.getFacet(IKeyword.NAME);
-						if (!(n instanceof IVarExpression ve) || !jvmLocals.containsKey(ve.getName())) return true;
+						final IExpression<?> n = s.getFacet(IKeyword.NAME);
+						if (!(n instanceof IVarExpression<?> ve) || !jvmLocals.containsKey(ve.getName())) return true;
 					}
 					case IKeyword.SET, IKeyword.BREAK, IKeyword.CONTINUE, IKeyword.RETURN -> {}
 					case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
 						if (!(s instanceof AbstractContainerStatement acs) || !LoweringRules.isCompilableContainer(acs)) return true;
 					}
 					case IKeyword.DO -> {
-						final IExpression fn = s.getFacet(IInternalFacets.INTERNAL_FUNCTION);
+						final IExpression<?> fn = s.getFacet(IInternalFacets.INTERNAL_FUNCTION);
 						if (!(fn instanceof IExpression.ActionCall ac)
 								|| (resolveDirectActionCall(ac, ownerClass, modelSpecies) == null
 										&& resolvePrimitiveActionCall(ac, ownerClass, modelSpecies) == null))
@@ -2729,7 +2748,7 @@ public final class GamlBytecodeCompiler {
 			return false;
 		}
 
-		private void emitLoopTimes(final CodeBuilder cb, final IExpression times, final LocalSlot varSlot,
+		private void emitLoopTimes(final CodeBuilder cb, final IExpression<?> times, final LocalSlot varSlot,
 				final IStatement[] body, final boolean needResult) {
 			final int maxSlot = allocLocal(JvmKind.INT);
 			final int idxSlot = allocLocal(JvmKind.INT);
@@ -2760,7 +2779,7 @@ public final class GamlBytecodeCompiler {
 			cb.labelBinding(exit);
 		}
 
-		private void emitLoopWhile(final CodeBuilder cb, final IExpression cond, final LocalSlot varSlot,
+		private void emitLoopWhile(final CodeBuilder cb, final IExpression<?> cond, final LocalSlot varSlot,
 				final IStatement[] body, final boolean needResult) {
 			final Label head = cb.newLabel();
 			final Label exit = cb.newLabel();
@@ -2780,8 +2799,8 @@ public final class GamlBytecodeCompiler {
 			cb.labelBinding(exit);
 		}
 
-		private void emitLoopIntBounded(final CodeBuilder cb, final IExpression fromExpr, final IExpression toExpr,
-				final IExpression stepExpr, final LocalSlot varSlot, final IStatement[] body,
+		private void emitLoopIntBounded(final CodeBuilder cb, final IExpression<?> fromExpr, final IExpression<?> toExpr,
+				final IExpression<?> stepExpr, final LocalSlot varSlot, final IStatement[] body,
 				final boolean needResult) {
 			final int fromSlot = allocLocal(JvmKind.INT);
 			final int toSlot = allocLocal(JvmKind.INT);
@@ -2909,8 +2928,8 @@ public final class GamlBytecodeCompiler {
 			cb.labelBinding(exit);
 		}
 
-		private void emitLoopFloatBounded(final CodeBuilder cb, final IExpression fromExpr, final IExpression toExpr,
-				final IExpression stepExpr, final LocalSlot varSlot, final IStatement[] body,
+		private void emitLoopFloatBounded(final CodeBuilder cb, final IExpression<?> fromExpr, final IExpression<?> toExpr,
+				final IExpression<?> stepExpr, final LocalSlot varSlot, final IStatement[] body,
 				final boolean needResult) {
 			final int fromSlot = allocLocal(JvmKind.DOUBLE);
 			final int toSlot = allocLocal(JvmKind.DOUBLE);
@@ -3037,7 +3056,7 @@ public final class GamlBytecodeCompiler {
 			cb.labelBinding(exit);
 		}
 
-		private void emitLoopOver(final CodeBuilder cb, final IExpression overExpr, final LocalSlot varSlot,
+		private void emitLoopOver(final CodeBuilder cb, final IExpression<?> overExpr, final LocalSlot varSlot,
 				final IStatement[] body, final boolean needResult) {
 			final int objSlot = allocLocal(JvmKind.REF);
 			final int arrSlot = allocLocal(JvmKind.REF);
@@ -3228,7 +3247,7 @@ public final class GamlBytecodeCompiler {
 		}
 
 		private void emitReturn(final CodeBuilder cb, final IStatement stmt) {
-			final IExpression val = stmt.getFacet(IKeyword.VALUE);
+			final IExpression<?> val = stmt.getFacet(IKeyword.VALUE);
 			if (directAction != null) {
 				if (actionNeedsFrame) {
 					if (val == null) {
@@ -3262,7 +3281,7 @@ public final class GamlBytecodeCompiler {
 		}
 
 		private void emitDo(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
-			final IExpression fn = stmt.getFacet(IInternalFacets.INTERNAL_FUNCTION);
+			final IExpression<?> fn = stmt.getFacet(IInternalFacets.INTERNAL_FUNCTION);
 			if (fn instanceof IExpression.ActionCall ac) {
 				JvmKind kind = tryEmitDirectActionCall(cb, ac);
 				if (kind == null) { kind = tryEmitPrimitiveActionCall(cb, ac); }
@@ -3283,6 +3302,41 @@ public final class GamlBytecodeCompiler {
 				}
 			}
 			emitFallbackStatement(cb, stmt);
+		}
+
+		/**
+		 * Native compilation of the bare {@code die} statement: the self-targeted form of {@code do die},
+		 * routed through the exact same {@link BytecodeRuntime#invokePrimitiveSelf} helper (including its
+		 * monomorphic-self decline path, which falls back to interpreted action dispatch at runtime).
+		 * {@code primDie} sets the scope death status, so {@code scope.interrupted()} becomes true and the
+		 * early-exit tail below terminates compiled loop/ask/method exactly as the interpreted path does.
+		 */
+		private void emitDieStatement(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
+			final IClass selfSpecies = ownerClass;
+			if (!isNativeDieCompilable(selfSpecies)) {
+				emitFallbackStatement(cb, stmt);
+				return;
+			}
+			final PrimitiveStatement prim = (PrimitiveStatement) selfSpecies.getAction("die");
+			cb.aload(SCOPE_SLOT);
+			cb.aload(SELF_SLOT);
+			emitLoadConst(cb, selfSpecies, CD_ICLASS);
+			emitLoadConst(cb, prim, CD_PRIM_STMT);
+			cb.loadConstant("die");
+			cb.aconst_null();
+			cb.aconst_null();
+			cb.invokestatic(CD_RUNTIME, "invokePrimitiveSelf", MTD_INVOKE_PRIM_SELF);
+			if (needResult) {
+				cb.astore(LAST_RESULT_SLOT);
+			} else {
+				cb.pop();
+			}
+			final Label noFlow = cb.newLabel();
+			cb.aload(SCOPE_SLOT);
+			cb.invokeinterface(CD_ISCOPE, "interrupted", MTD_SCOPE_BOOL);
+			cb.ifeq(noFlow);
+			emitEarlyExit(cb);
+			cb.labelBinding(noFlow);
 		}
 
 		private void emitAsk(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
@@ -3434,7 +3488,7 @@ public final class GamlBytecodeCompiler {
 						final AbstractStatementSequence mSeq = (AbstractStatementSequence) m;
 						final Label nextCase = cb.newLabel();
 						if (IKeyword.MATCH.equals(m.getKeyword())) {
-							final IExpression mv = m.getFacet(IKeyword.VALUE);
+							final IExpression<?> mv = m.getFacet(IKeyword.VALUE);
 							emitExprAs(cb, mv, JvmKind.REF);
 							cb.aload(swValSlot);
 							cb.invokestatic(CD_RUNTIME, "matchEquals", MTD_MATCH_EQUALS);
@@ -3465,6 +3519,11 @@ public final class GamlBytecodeCompiler {
 		}
 
 		private void emitFallbackStatement(final CodeBuilder cb, final IStatement stmt) {
+			// TEMPORARY instrumentation (do not commit): count fallback executions per keyword, remove with
+			// BytecodeCounters.
+			final String fallbackKeyword = stmt.getKeyword();
+			cb.loadConstant(fallbackKeyword == null ? "?" : fallbackKeyword);
+			cb.invokestatic(CD_COUNTERS, "fallback", MTD_COUNTER_FALLBACK);
 			final int resSlot = allocLocal(JvmKind.REF);
 			cb.aload(SCOPE_SLOT);
 			emitLoadConst(cb, stmt, CD_ISTMT);
@@ -3491,9 +3550,9 @@ public final class GamlBytecodeCompiler {
 		// Expression emission (unboxed JVM primitives wherever statically known)
 		// =====================================================================
 
-		private JvmKind inferExprKind(final IExpression expr) {
+		private JvmKind inferExprKind(final IExpression<?> expr) {
 			if (expr == null) return JvmKind.REF;
-			if (expr instanceof IVarExpression ve && ve.getCategory() == IVarExpression.Category.TEMP) {
+			if (expr instanceof IVarExpression<?> ve && ve.getCategory() == IVarExpression.Category.TEMP) {
 				final LocalSlot slot = jvmLocals.get(ve.getName());
 				if (slot != null) return slot.kind;
 			}
@@ -3504,10 +3563,10 @@ public final class GamlBytecodeCompiler {
 		 * Returns true when {@code expr} is guaranteed not to evaluate to {@code nil} at runtime, making primitive
 		 * equality/inequality exact without risking {@code nil = 0} collapsing to {@code true}.
 		 */
-		private boolean isGuaranteedNonNull(final IExpression expr) {
+		private boolean isGuaranteedNonNull(final IExpression<?> expr) {
 			if (expr == null) return false;
 			if (isSafeCompileTimeConst(expr)) return expr.getConstValue() != null;
-			if (expr instanceof IVarExpression ve) {
+			if (expr instanceof IVarExpression<?> ve) {
 				if (isDotVarAccess(ve)) {
 					final IClass targetSpecies =
 							resolveSpeciesForType(ve.getOwner().getGamlType(), ownerClass, modelSpecies);
@@ -3544,7 +3603,7 @@ public final class GamlBytecodeCompiler {
 				}
 				return false;
 			}
-			if (expr instanceof IOperator op) {
+			if (expr instanceof IOperator<?> op) {
 				final String n = op.getName();
 				return IKeyword.PLUS.equals(n) || IKeyword.MINUS.equals(n) || IKeyword.MULTIPLY.equals(n)
 						|| IKeyword.DIVIDE.equals(n) || "div".equals(n) || "mod".equals(n) || "^".equals(n)
@@ -3558,12 +3617,12 @@ public final class GamlBytecodeCompiler {
 			return false;
 		}
 
-		void emitExprAs(final CodeBuilder cb, final IExpression expr, final JvmKind targetKind) {
+		void emitExprAs(final CodeBuilder cb, final IExpression<?> expr, final JvmKind targetKind) {
 			final JvmKind actual = emitExpr(cb, expr, targetKind);
 			convertKind(cb, actual, targetKind);
 		}
 
-		private JvmKind emitExpr(final CodeBuilder cb, final IExpression expr, final JvmKind preferred) {
+		private JvmKind emitExpr(final CodeBuilder cb, final IExpression<?> expr, final JvmKind preferred) {
 			if (expr == null) {
 				cb.aconst_null();
 				return JvmKind.REF;
@@ -3598,7 +3657,7 @@ public final class GamlBytecodeCompiler {
 			}
 
 			// 2. Variable expressions
-			if (expr instanceof IVarExpression ve) {
+			if (expr instanceof IVarExpression<?> ve) {
 				if (ve.isEach()) {
 					final EachBinding binding = findEachBinding(ve.getName());
 					if (binding != null) {
@@ -3691,14 +3750,14 @@ public final class GamlBytecodeCompiler {
 			// 4. List & Map literal expressions (must precede IOperator since ListExpression/MapExpression implement
 			//    IOperator).
 			if (expr instanceof IExpression.List listExpr) {
-				final IExpression[] elems = listExpr.getElements();
+				final IExpression<?>[] elems = listExpr.getElements();
 				if (elems != null && elems.length <= MAX_INLINED_LITERAL_ENTRIES) {
 					return emitListLiteral(cb, listExpr, elems);
 				}
 			}
 			if (expr instanceof IExpression.Map mapExpr) {
-				final IExpression[] keys = mapExpr.getKeys();
-				final IExpression[] vals = mapExpr.getValues();
+				final IExpression<?>[] keys = mapExpr.getKeys();
+				final IExpression<?>[] vals = mapExpr.getValues();
 				if (keys != null && vals != null && keys.length == vals.length
 						&& keys.length <= MAX_INLINED_LITERAL_ENTRIES) {
 					return emitMapLiteral(cb, mapExpr, keys, vals);
@@ -3707,7 +3766,7 @@ public final class GamlBytecodeCompiler {
 
 			// 5. Operators (inlined primitive opcodes + Stage 4A/5 specialized iterators + Stage 6A generic compiled-
 			//    body iterators + direct IGamaGetter fallback)
-			if (expr instanceof IOperator op && op.getPrototype() instanceof IArtefact.Operator proto) {
+			if (expr instanceof IOperator<?> op && op.getPrototype() instanceof IArtefact.Operator proto) {
 				final JvmKind inlined = tryEmitInlinedOperator(cb, op, proto, preferred);
 				if (inlined != null) return inlined;
 				if (proto.isIterator()) {
@@ -3733,13 +3792,13 @@ public final class GamlBytecodeCompiler {
 		}
 
 		/** Emits a Stage 4A compiled dot-attribute read ({@code owner.attr}) with monomorphic slot fast path. */
-		private JvmKind emitDotRead(final CodeBuilder cb, final IVarExpression ve) {
-			final IExpression ownerExpr = ve.getOwner();
-			final IExpression attrExpr = ve.getVar();
+		private JvmKind emitDotRead(final CodeBuilder cb, final IVarExpression<?> ve) {
+			final IExpression<?> ownerExpr = ve.getOwner();
+			final IExpression<?> attrExpr = ve.getVar();
 			final int targetSlot;
 			// Fast path: when owner is a compiled 'each' variable, read elemSlot directly without coerceEach()
 			// since readDot*Slot / readDotFallback already verify the runtime species/interface.
-			if (ownerExpr instanceof IVarExpression ove && ove.isEach()) {
+			if (ownerExpr instanceof IVarExpression<?> ove && ove.isEach()) {
 				final EachBinding binding = findEachBinding(ove.getName());
 				if (binding != null) {
 					targetSlot = binding.elemSlot;
@@ -3829,13 +3888,13 @@ public final class GamlBytecodeCompiler {
 		}
 
 		private JvmKind emitListLiteral(final CodeBuilder cb, final IExpression.List listExpr,
-				final IExpression[] elems) {
+				final IExpression<?>[] elems) {
 			final int listSlot = allocLocal(JvmKind.REF);
 			emitLoadConst(cb, listExpr.getGamlType(), CD_ITYPE);
 			cb.loadConstant(elems.length);
 			cb.invokestatic(CD_RUNTIME, "createListWithType", MTD_CREATE_TYPED_LIST);
 			cb.astore(listSlot);
-			for (final IExpression e : elems) {
+			for (final IExpression<?> e : elems) {
 				if (e == null) { continue; }
 				cb.aload(listSlot);
 				emitExprAs(cb, e, JvmKind.REF);
@@ -3846,8 +3905,8 @@ public final class GamlBytecodeCompiler {
 			return JvmKind.REF;
 		}
 
-		private JvmKind emitMapLiteral(final CodeBuilder cb, final IExpression.Map mapExpr, final IExpression[] keys,
-				final IExpression[] vals) {
+		private JvmKind emitMapLiteral(final CodeBuilder cb, final IExpression.Map mapExpr, final IExpression<?>[] keys,
+				final IExpression<?>[] vals) {
 			final int mapSlot = allocLocal(JvmKind.REF);
 			emitLoadConst(cb, mapExpr.getGamlType(), CD_ITYPE);
 			cb.loadConstant(keys.length);
@@ -3876,13 +3935,13 @@ public final class GamlBytecodeCompiler {
 		 * {@code with_max_of}, {@code with_min_of}). Keeps {@code each} in a pure JVM local slot unless a fallback
 		 * sub-expression inside the body requires {@code scope.setEach(eachName, elem)}.
 		 */
-		private JvmKind tryEmitIteratorOperator(final CodeBuilder cb, final IOperator op,
+		private JvmKind tryEmitIteratorOperator(final CodeBuilder cb, final IOperator<?> op,
 				final IArtefact.Operator proto) {
 			final IteratorKind kind = resolveIteratorKind(op, proto);
 			if (kind == null) return null;
 			final String eachName = extractIteratorEachName(op);
-			final IExpression containerExpr = op.arg(1);
-			final IExpression bodyExpr = op.arg(2);
+			final IExpression<?> containerExpr = op.arg(1);
+			final IExpression<?> bodyExpr = op.arg(2);
 			final boolean syncScopeEach = bodyNeedsScopeEach(bodyExpr, eachName, ownerClass, modelSpecies);
 
 			// Evaluate and null-check source container
@@ -4405,7 +4464,7 @@ public final class GamlBytecodeCompiler {
 				final JvmKind k = ca != null ? ca.formalKinds()[i] : JvmKind.ofType(formalType);
 				final LocalSlot slot = new LocalSlot(allocLocal(k), k);
 				argSlots[i] = slot;
-				final IExpression argExpr = rac.matchedArgs()[i];
+				final IExpression<?> argExpr = rac.matchedArgs()[i];
 				if (argExpr == null) {
 					emitDefaultForLocal(cb, formalType, slot);
 				} else {
@@ -4594,7 +4653,7 @@ public final class GamlBytecodeCompiler {
 			cb.invokestatic(CD_RUNTIME, "invokeActionFallback", MTD_INVOKE_ACTION_FB);
 		}
 
-		private JvmKind emitDirectBuiltinRead(final CodeBuilder cb, final byte kind, final IExpression fallback) {
+		private JvmKind emitDirectBuiltinRead(final CodeBuilder cb, final byte kind, final IExpression<?> fallback) {
 			cb.aload(SCOPE_SLOT);
 			cb.aload(SELF_SLOT);
 			emitLoadConst(cb, fallback, CD_IEXPR);
@@ -4629,7 +4688,7 @@ public final class GamlBytecodeCompiler {
 		}
 
 		private JvmKind emitSlottedAgentRead(final CodeBuilder cb, final IClass cls, final byte sk, final int idx,
-				final int bit, final IExpression fallback) {
+				final int bit, final IExpression<?> fallback) {
 			cb.aload(SCOPE_SLOT);
 			cb.aload(SELF_SLOT);
 			emitLoadConst(cb, cls, CD_ICLASS);
@@ -4657,7 +4716,7 @@ public final class GamlBytecodeCompiler {
 		}
 
 		private JvmKind emitSlottedGlobalRead(final CodeBuilder cb, final IClass cls, final byte sk, final int idx,
-				final int bit, final IExpression fallback) {
+				final int bit, final IExpression<?> fallback) {
 			cb.aload(SCOPE_SLOT);
 			emitLoadConst(cb, cls, CD_ICLASS);
 			cb.loadConstant(idx);
@@ -4683,7 +4742,7 @@ public final class GamlBytecodeCompiler {
 			};
 		}
 
-		private JvmKind tryEmitInlinedOperator(final CodeBuilder cb, final IOperator op,
+		private JvmKind tryEmitInlinedOperator(final CodeBuilder cb, final IOperator<?> op,
 				final IArtefact.Operator proto, final JvmKind preferred) {
 			final String name = op.getName();
 			if (name == null || proto.getSignature() == null) return null;
@@ -4694,8 +4753,8 @@ public final class GamlBytecodeCompiler {
 			return null;
 		}
 
-		private JvmKind tryEmitUnaryOp(final CodeBuilder cb, final IOperator op, final String name) {
-			final IExpression a0 = op.arg(0);
+		private JvmKind tryEmitUnaryOp(final CodeBuilder cb, final IOperator<?> op, final String name) {
+			final IExpression<?> a0 = op.arg(0);
 			final JvmKind k0 = inferExprKind(a0);
 			final int retId = op.getGamlType().id();
 			final boolean isNum0 = k0 == JvmKind.INT || k0 == JvmKind.DOUBLE;
@@ -4884,10 +4943,10 @@ public final class GamlBytecodeCompiler {
 			return null;
 		}
 
-		private JvmKind tryEmitBinaryOp(final CodeBuilder cb, final IOperator op, final String name,
+		private JvmKind tryEmitBinaryOp(final CodeBuilder cb, final IOperator<?> op, final String name,
 				final JvmKind preferred) {
-			final IExpression a0 = op.arg(0);
-			final IExpression a1 = op.arg(1);
+			final IExpression<?> a0 = op.arg(0);
+			final IExpression<?> a1 = op.arg(1);
 			final JvmKind k0 = inferExprKind(a0);
 			final JvmKind k1 = inferExprKind(a1);
 			final int retId = op.getGamlType().id();
@@ -5067,9 +5126,9 @@ public final class GamlBytecodeCompiler {
 				}
 				case "?" -> {
 					// Ternary operator: a0 ? (a1 is ':' with trueExpr, falseExpr)
-					if (a1 instanceof IOperator colonOp && ":".equals(colonOp.getName())) {
-						final IExpression trueExpr = colonOp.arg(0);
-						final IExpression falseExpr = colonOp.arg(1);
+					if (a1 instanceof IOperator<?> colonOp && ":".equals(colonOp.getName())) {
+						final IExpression<?> trueExpr = colonOp.arg(0);
+						final IExpression<?> falseExpr = colonOp.arg(1);
 						final JvmKind resKind = JvmKind.ofType(op.getGamlType());
 						final Label elseLabel = cb.newLabel();
 						final Label done = cb.newLabel();
@@ -5085,7 +5144,7 @@ public final class GamlBytecodeCompiler {
 				}
 				case "internal_at" -> {
 					if (a1 instanceof IExpression.List idxList && a0.getGamlType() != null) {
-						final IExpression[] elems = idxList.getElements();
+						final IExpression<?>[] elems = idxList.getElements();
 						final int contId = a0.getGamlType().id();
 						if (elems != null && elems.length == 1 && elems[0] != null) {
 							if (contId == IType.LIST && elems[0].getGamlType() != null
@@ -5140,8 +5199,8 @@ public final class GamlBytecodeCompiler {
 			return null;
 		}
 
-		private JvmKind emitNumericComparison(final CodeBuilder cb, final String op, final IExpression a0,
-				final IExpression a1, final boolean bothInt) {
+		private JvmKind emitNumericComparison(final CodeBuilder cb, final String op, final IExpression<?> a0,
+				final IExpression<?> a1, final boolean bothInt) {
 			final Label trueLabel = cb.newLabel();
 			final Label done = cb.newLabel();
 			if (bothInt) {
@@ -5186,7 +5245,7 @@ public final class GamlBytecodeCompiler {
 			return JvmKind.BOOL;
 		}
 
-		private JvmKind emitIntEquality(final CodeBuilder cb, final IExpression a0, final IExpression a1,
+		private JvmKind emitIntEquality(final CodeBuilder cb, final IExpression<?> a0, final IExpression<?> a1,
 				final boolean invert) {
 			final Label trueLabel = cb.newLabel();
 			final Label done = cb.newLabel();
@@ -5205,7 +5264,7 @@ public final class GamlBytecodeCompiler {
 		 * Prefer the selected Java overload only for certified eager registrations. All other calls retain their
 		 * registered helper, including any lazy operands it evaluates itself.
 		 */
-		private JvmKind tryEmitDirectGetterOperator(final CodeBuilder cb, final IOperator op,
+		private JvmKind tryEmitDirectGetterOperator(final CodeBuilder cb, final IOperator<?> op,
 				final IArtefact.Operator proto) {
 			final IGamaGetter<?> helper = proto.getHelper();
 			if (helper == null || proto.getSignature() == null) return null;
@@ -5222,7 +5281,7 @@ public final class GamlBytecodeCompiler {
 			emitLoadConst(cb, helper, CD_IGAMA_GETTER);
 			cb.loadConstant(op.literalValue());
 			for (int i = 0; i < arity; i++) {
-				final IExpression child = op.arg(i);
+				final IExpression<?> child = op.arg(i);
 				if (lazy != null && i < lazy.length && lazy[i]) {
 					if (child != null) { LoweringRules.precompile(child, ownerClass, modelSpecies); }
 					emitLoadConst(cb, child, CD_Object);
@@ -5240,14 +5299,14 @@ public final class GamlBytecodeCompiler {
 			return JvmKind.REF;
 		}
 
-		private JvmKind tryEmitJavaOperator(final CodeBuilder cb, final IOperator op, final Method method,
+		private JvmKind tryEmitJavaOperator(final CodeBuilder cb, final IOperator<?> op, final Method method,
 				final int arity, final boolean[] lazy) {
 			final Class<?>[] inputs = new Class<?>[arity];
 			final LocalSlot[] slots = new LocalSlot[arity];
 			for (int i = 0; i < arity; i++) {
 				if (lazy != null && i < lazy.length && lazy[i]) return null;
 				// Only the physical JVM slot proves an exact primitive; the expression's GAML type may allow nil.
-				if (op.arg(i) instanceof IVarExpression v && !v.isEach() && !isDotVarAccess(v)
+				if (op.arg(i) instanceof IVarExpression<?> v && !v.isEach() && !isDotVarAccess(v)
 						&& v.getCategory() == IVarExpression.Category.TEMP) {
 					slots[i] = jvmLocals.get(v.getName());
 				}
@@ -5277,17 +5336,17 @@ public final class GamlBytecodeCompiler {
 		 * matrix {@code collect}, plugin iterators, etc.): compiles the container expression inline in bytecode AND
 		 * pre-compiles/wraps the per-element lazy body expression into JVM bytecode.
 		 */
-		private JvmKind tryEmitGenericIteratorOperator(final CodeBuilder cb, final IOperator op,
+		private JvmKind tryEmitGenericIteratorOperator(final CodeBuilder cb, final IOperator<?> op,
 				final IArtefact.Operator proto) {
 			final IGamaGetter<?> helper = proto.getHelper();
 			if (helper == null || proto.getSignature() == null || proto.getSignature().size() != 3) return null;
 			final String eachName = extractIteratorEachName(op);
-			final IExpression containerExpr = op.arg(1);
-			final IExpression bodyExpr = op.arg(2);
+			final IExpression<?> containerExpr = op.arg(1);
+			final IExpression<?> bodyExpr = op.arg(2);
 			if (eachName == null || containerExpr == null || bodyExpr == null) return null;
 
-			IExpression compiledBodyArg = bodyExpr;
-			if (bodyExpr instanceof IOperator pairOp && "::".equals(pairOp.getName())) {
+			IExpression<?> compiledBodyArg = bodyExpr;
+			if (bodyExpr instanceof IOperator<?> pairOp && "::".equals(pairOp.getName())) {
 				// Operators like as_map inspect (body instanceof IOperator && "::".equals(name)) directly, so preserve
 				// the pair AST node and pre-compile its key and value sub-expressions in place.
 				LoweringRules.precompile(pairOp.arg(0), ownerClass, modelSpecies);
@@ -5310,7 +5369,7 @@ public final class GamlBytecodeCompiler {
 			return JvmKind.REF;
 		}
 
-		private JvmKind emitFallbackExpr(final CodeBuilder cb, final IExpression expr) {
+		private JvmKind emitFallbackExpr(final CodeBuilder cb, final IExpression<?> expr) {
 			if (expr == rootCompiledExpr) { rootExprFellBack = true; }
 			emitLoadConst(cb, expr, CD_IEXPR);
 			cb.aload(SCOPE_SLOT);

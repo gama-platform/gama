@@ -252,35 +252,35 @@ public final class BytecodeRuntime {
 	// -------------------------------------------------------------------------
 
 	public static int readIntSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
-			final int typedIndex, final int bitIndex, final IExpression fallback) {
+			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
 			return self.getIntSlot(typedIndex);
 		return toInt(scope, fallback.evaluateInterpreted(scope));
 	}
 
 	public static double readDoubleSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
-			final int typedIndex, final int bitIndex, final IExpression fallback) {
+			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
 			return self.getDoubleSlot(typedIndex);
 		return toDouble(scope, fallback.evaluateInterpreted(scope));
 	}
 
 	public static boolean readBoolSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
-			final int typedIndex, final int bitIndex, final IExpression fallback) {
+			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
 			return self.getBoolSlot(typedIndex);
 		return toBool(scope, fallback.evaluateInterpreted(scope));
 	}
 
 	public static Object readObjSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
-			final int typedIndex, final int bitIndex, final IExpression fallback) {
+			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
 			return self.getObjSlot(typedIndex);
 		return fallback.evaluateInterpreted(scope);
 	}
 
 	public static void writeIntSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
-			final int typedIndex, final int bitIndex, final int value, final IVarExpression fallback) {
+			final int typedIndex, final int bitIndex, final int value, final IVarExpression<?> fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.hasSlottedStorage()) {
 			self.setIntSlot(typedIndex, bitIndex, value);
 			return;
@@ -289,7 +289,7 @@ public final class BytecodeRuntime {
 	}
 
 	public static void writeDoubleSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
-			final int typedIndex, final int bitIndex, final double value, final IVarExpression fallback) {
+			final int typedIndex, final int bitIndex, final double value, final IVarExpression<?> fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.hasSlottedStorage()) {
 			self.setDoubleSlot(typedIndex, bitIndex, value);
 			return;
@@ -298,7 +298,7 @@ public final class BytecodeRuntime {
 	}
 
 	public static void writeBoolSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
-			final int typedIndex, final int bitIndex, final boolean value, final IVarExpression fallback) {
+			final int typedIndex, final int bitIndex, final boolean value, final IVarExpression<?> fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.hasSlottedStorage()) {
 			self.setBoolSlot(typedIndex, bitIndex, value);
 			return;
@@ -308,7 +308,7 @@ public final class BytecodeRuntime {
 
 	public static void writeObjSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final Object value, final IType<?> type,
-			final IVarExpression fallback) {
+			final IVarExpression<?> fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.hasSlottedStorage()) {
 			self.setObjSlot(typedIndex, bitIndex, castLocal(scope, type, value));
 			return;
@@ -321,7 +321,7 @@ public final class BytecodeRuntime {
 	// -------------------------------------------------------------------------
 
 	public static int readGlobalInt(final IScope scope, final IClass modelSpecies, final int typedIndex,
-			final int bitIndex, final IExpression fallback) {
+			final int bitIndex, final IExpression<?> fallback) {
 		final ISimulationAgent sim = scope.getSimulation();
 		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
 			return sim.getIntSlot(typedIndex);
@@ -329,7 +329,7 @@ public final class BytecodeRuntime {
 	}
 
 	public static double readGlobalDouble(final IScope scope, final IClass modelSpecies, final int typedIndex,
-			final int bitIndex, final IExpression fallback) {
+			final int bitIndex, final IExpression<?> fallback) {
 		final ISimulationAgent sim = scope.getSimulation();
 		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
 			return sim.getDoubleSlot(typedIndex);
@@ -337,7 +337,7 @@ public final class BytecodeRuntime {
 	}
 
 	public static boolean readGlobalBool(final IScope scope, final IClass modelSpecies, final int typedIndex,
-			final int bitIndex, final IExpression fallback) {
+			final int bitIndex, final IExpression<?> fallback) {
 		final ISimulationAgent sim = scope.getSimulation();
 		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
 			return sim.getBoolSlot(typedIndex);
@@ -345,7 +345,7 @@ public final class BytecodeRuntime {
 	}
 
 	public static Object readGlobalObj(final IScope scope, final IClass modelSpecies, final int typedIndex,
-			final int bitIndex, final IExpression fallback) {
+			final int bitIndex, final IExpression<?> fallback) {
 		final ISimulationAgent sim = scope.getSimulation();
 		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
 			return sim.getObjSlot(typedIndex);
@@ -353,7 +353,7 @@ public final class BytecodeRuntime {
 	}
 
 	public static void writeGlobalInt(final IScope scope, final IClass modelSpecies, final int typedIndex,
-			final int bitIndex, final int value, final IVarExpression fallback) {
+			final int bitIndex, final int value, final IVarExpression<?> fallback) {
 		final ISimulationAgent sim = scope.getSimulation();
 		if (sim != null && sim.getSpecies() == modelSpecies && sim.hasSlottedStorage()) {
 			sim.setIntSlot(typedIndex, bitIndex, value);
@@ -363,7 +363,7 @@ public final class BytecodeRuntime {
 	}
 
 	public static void writeGlobalDouble(final IScope scope, final IClass modelSpecies, final int typedIndex,
-			final int bitIndex, final double value, final IVarExpression fallback) {
+			final int bitIndex, final double value, final IVarExpression<?> fallback) {
 		final ISimulationAgent sim = scope.getSimulation();
 		if (sim != null && sim.getSpecies() == modelSpecies && sim.hasSlottedStorage()) {
 			sim.setDoubleSlot(typedIndex, bitIndex, value);
@@ -373,7 +373,7 @@ public final class BytecodeRuntime {
 	}
 
 	public static void writeGlobalBool(final IScope scope, final IClass modelSpecies, final int typedIndex,
-			final int bitIndex, final boolean value, final IVarExpression fallback) {
+			final int bitIndex, final boolean value, final IVarExpression<?> fallback) {
 		final ISimulationAgent sim = scope.getSimulation();
 		if (sim != null && sim.getSpecies() == modelSpecies && sim.hasSlottedStorage()) {
 			sim.setBoolSlot(typedIndex, bitIndex, value);
@@ -386,23 +386,23 @@ public final class BytecodeRuntime {
 	// Built-in direct agent attribute readers
 	// -------------------------------------------------------------------------
 
-	public static Object readLocation(final IScope scope, final IObject self, final IExpression fallback) {
+	public static Object readLocation(final IScope scope, final IObject self, final IExpression<?> fallback) {
 		return self instanceof IAgent a ? a.getLocation(scope) : fallback.value(scope);
 	}
 
-	public static Object readShape(final IScope scope, final IObject self, final IExpression fallback) {
+	public static Object readShape(final IScope scope, final IObject self, final IExpression<?> fallback) {
 		return self instanceof IAgent a ? a.getGeometry(scope) : fallback.value(scope);
 	}
 
-	public static int readIndex(final IScope scope, final IObject self, final IExpression fallback) {
+	public static int readIndex(final IScope scope, final IObject self, final IExpression<?> fallback) {
 		return self instanceof IAgent a ? a.getIndex() : toInt(scope, fallback.value(scope));
 	}
 
-	public static Object readName(final IScope scope, final IObject self, final IExpression fallback) {
+	public static Object readName(final IScope scope, final IObject self, final IExpression<?> fallback) {
 		return self instanceof IAgent a ? a.getName() : fallback.value(scope);
 	}
 
-	public static Object readHost(final IScope scope, final IObject self, final IExpression fallback) {
+	public static Object readHost(final IScope scope, final IObject self, final IExpression<?> fallback) {
 		return self instanceof IAgent a ? a.getHost() : fallback.value(scope);
 	}
 
@@ -425,6 +425,7 @@ public final class BytecodeRuntime {
 	}
 
 	public static Object callUnary(final IScope scope, final IGamaGetter helper, final String opName, final Object a) {
+		BytecodeCounters.operator("unary", opName); // TEMPORARY instrumentation (do not commit)
 		try {
 			return helper.getUnary(scope, a);
 		} catch (final Throwable ex) {
@@ -434,6 +435,7 @@ public final class BytecodeRuntime {
 
 	public static Object callBinary(final IScope scope, final IGamaGetter helper, final String opName, final Object a,
 			final Object b) {
+		BytecodeCounters.operator("binary", opName); // TEMPORARY instrumentation (do not commit)
 		try {
 			return helper.getBinary(scope, a, b);
 		} catch (final Throwable ex) {
@@ -443,6 +445,7 @@ public final class BytecodeRuntime {
 
 	public static Object callTernary(final IScope scope, final IGamaGetter helper, final String opName, final Object a,
 			final Object b, final Object c) {
+		BytecodeCounters.operator("ternary", opName); // TEMPORARY instrumentation (do not commit)
 		try {
 			return helper.getTernary(scope, a, b, c);
 		} catch (final Throwable ex) {
@@ -452,6 +455,7 @@ public final class BytecodeRuntime {
 
 	public static Object callQuaternary(final IScope scope, final IGamaGetter helper, final String opName,
 			final Object a, final Object b, final Object c, final Object d) {
+		BytecodeCounters.operator("quaternary", opName); // TEMPORARY instrumentation (do not commit)
 		try {
 			return helper.getQuaternary(scope, a, b, c, d);
 		} catch (final Throwable ex) {
@@ -612,7 +616,7 @@ public final class BytecodeRuntime {
 	 * Fallback for {@code targetObj.attr} matching {@code System.opGetValue} semantics (nil/dead agent warnings and
 	 * polymorphic or getter-backed attributes) without re-evaluating the owner expression.
 	 */
-	public static Object readDotFallback(final IScope scope, final Object targetObj, final IExpression attrExpr) {
+	public static Object readDotFallback(final IScope scope, final Object targetObj, final IExpression<?> attrExpr) {
 		if (targetObj == null) {
 			if (!scope.interrupted()) throw GamaRuntimeException
 					.warning("Cannot evaluate " + attrExpr.serializeToGaml(false) + " as the target agent is nil",
@@ -627,12 +631,12 @@ public final class BytecodeRuntime {
 		}
 		if (!(targetObj instanceof IObject obj))
 			throw GamaRuntimeException.error("Invalid object : " + targetObj, scope);
-		if (attrExpr instanceof IVarExpression.Agent attr) return attr.valueOn(scope, obj);
+		if (attrExpr instanceof IVarExpression.Agent<?> attr) return attr.valueOn(scope, obj);
 		return scope.evaluateValue(attrExpr, obj);
 	}
 
 	public static int readDotIntSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
-			final int typedIndex, final int bitIndex, final IExpression attrExpr) {
+			final int typedIndex, final int bitIndex, final IExpression<?> attrExpr) {
 		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
 				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
 			return o.getIntSlot(typedIndex);
@@ -640,7 +644,7 @@ public final class BytecodeRuntime {
 	}
 
 	public static double readDotDoubleSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
-			final int typedIndex, final int bitIndex, final IExpression attrExpr) {
+			final int typedIndex, final int bitIndex, final IExpression<?> attrExpr) {
 		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
 				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
 			return o.getDoubleSlot(typedIndex);
@@ -648,7 +652,7 @@ public final class BytecodeRuntime {
 	}
 
 	public static boolean readDotBoolSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
-			final int typedIndex, final int bitIndex, final IExpression attrExpr) {
+			final int typedIndex, final int bitIndex, final IExpression<?> attrExpr) {
 		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
 				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
 			return o.getBoolSlot(typedIndex);
@@ -656,34 +660,34 @@ public final class BytecodeRuntime {
 	}
 
 	public static Object readDotObjSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
-			final int typedIndex, final int bitIndex, final IExpression attrExpr) {
+			final int typedIndex, final int bitIndex, final IExpression<?> attrExpr) {
 		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
 				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
 			return o.getObjSlot(typedIndex);
 		return readDotFallback(scope, targetObj, attrExpr);
 	}
 
-	public static Object readDotLocation(final IScope scope, final Object targetObj, final IExpression attrExpr) {
+	public static Object readDotLocation(final IScope scope, final Object targetObj, final IExpression<?> attrExpr) {
 		if (targetObj instanceof IAgent a && !a.dead()) return a.getLocation(scope);
 		return readDotFallback(scope, targetObj, attrExpr);
 	}
 
-	public static Object readDotShape(final IScope scope, final Object targetObj, final IExpression attrExpr) {
+	public static Object readDotShape(final IScope scope, final Object targetObj, final IExpression<?> attrExpr) {
 		if (targetObj instanceof IAgent a && !a.dead()) return a.getGeometry(scope);
 		return readDotFallback(scope, targetObj, attrExpr);
 	}
 
-	public static int readDotIndex(final IScope scope, final Object targetObj, final IExpression attrExpr) {
+	public static int readDotIndex(final IScope scope, final Object targetObj, final IExpression<?> attrExpr) {
 		if (targetObj instanceof IAgent a && !a.dead()) return a.getIndex();
 		return toInt(scope, readDotFallback(scope, targetObj, attrExpr));
 	}
 
-	public static Object readDotName(final IScope scope, final Object targetObj, final IExpression attrExpr) {
+	public static Object readDotName(final IScope scope, final Object targetObj, final IExpression<?> attrExpr) {
 		if (targetObj instanceof IAgent a && !a.dead()) return a.getName();
 		return readDotFallback(scope, targetObj, attrExpr);
 	}
 
-	public static Object readDotHost(final IScope scope, final Object targetObj, final IExpression attrExpr) {
+	public static Object readDotHost(final IScope scope, final Object targetObj, final IExpression<?> attrExpr) {
 		if (targetObj instanceof IAgent a && !a.dead()) return a.getHost();
 		return readDotFallback(scope, targetObj, attrExpr);
 	}
@@ -1113,11 +1117,11 @@ public final class BytecodeRuntime {
 	 * GAML and plugin iterator operators (e.g. {@code sort_by}, {@code group_by}, {@code index_by}, {@code as_map},
 	 * {@code accumulate}) to evaluate their per-element closure in compiled bytecode automatically.
 	 */
-	public static final class CompiledBodyExpression implements IExpression {
-		private final IExpression delegate;
+	public static final class CompiledBodyExpression implements IExpression<Object> {
+		private final IExpression<?> delegate;
 		private final ICompiledExpression compiled;
 
-		public CompiledBodyExpression(final IExpression delegate, final ICompiledExpression compiled) {
+		public CompiledBodyExpression(final IExpression<?> delegate, final ICompiledExpression compiled) {
 			this.delegate = delegate;
 			this.compiled = compiled;
 		}
@@ -1157,7 +1161,7 @@ public final class BytecodeRuntime {
 		}
 
 		@Override
-		public boolean findAny(final java.util.function.Predicate<IExpression> predicate) {
+		public boolean findAny(final java.util.function.Predicate<IExpression<?>> predicate) {
 			return delegate.findAny(predicate);
 		}
 	}

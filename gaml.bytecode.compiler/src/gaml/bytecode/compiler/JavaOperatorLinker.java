@@ -43,16 +43,49 @@ final class JavaOperatorLinker {
 			final int[] reorder = new int[offset + arity * 2];
 			for (int i = arity - 1; i >= 0; i--) {
 				final Class<?> param = params[offset + i], input = inputs[i];
-				if (param.isPrimitive() || IExpression.class.isAssignableFrom(param)) return null;
-				final String cast = param == Integer.class ? "asInt" : param == Double.class ? "asFloat"
-						: param == Boolean.class ? "asBool" : null;
 				final MethodHandle filter;
-				if (cast == null || input.isPrimitive() && methodType(input).wrap().returnType() == param) {
+				if (param == input) {
+					// Exact physical match (e.g. an int JVM local feeding an int parameter): pass the value
+					// through unboxed, without any coercion.
 					filter = MethodHandles.dropArguments(MethodHandles.identity(param).asType(methodType(param, input)),
 							0, IScope.class);
-				} else {
-					filter = lookup.findStatic(Cast.class, cast, methodType(param, IScope.class, Object.class))
+				} else if (param == int.class || param == double.class || param == boolean.class
+						|| param == long.class) {
+					// Primitive Java parameter fed with an object that may be nil: use the same null-tolerant
+					// Cast coercion the annotation processor emits in the interpreted helper (int/long ->
+					// asInt, double -> asFloat, boolean -> asBool), then unbox its never-null result. An
+					// input whose physical kind differs from the parameter (e.g. an int local feeding a
+					// double parameter) is adapted by asType; any adaptation no asType can express throws
+					// here, which the catch below turns into a declined link.
+					final String cast;
+					final Class<?> boxed;
+					if (param == double.class) {
+						cast = "asFloat";
+						boxed = Double.class;
+					} else if (param == boolean.class) {
+						cast = "asBool";
+						boxed = Boolean.class;
+					} else {
+						// int and long: the processor maps both to an Integer coercion, long then widens.
+						cast = "asInt";
+						boxed = Integer.class;
+					}
+					filter = lookup.findStatic(Cast.class, cast, methodType(boxed, IScope.class, Object.class))
 							.asType(methodType(param, IScope.class, input));
+				} else if (param.isPrimitive() || IExpression.class.isAssignableFrom(param)) {
+					// short/float parameters stay declined: their interpreted helpers coerce to
+					// Integer/Double without a narrowing cast, which no asType adaptation can reproduce.
+					return null;
+				} else {
+					final String cast = param == Integer.class ? "asInt" : param == Double.class ? "asFloat"
+							: param == Boolean.class ? "asBool" : null;
+					if (cast == null || input.isPrimitive() && methodType(input).wrap().returnType() == param) {
+						filter = MethodHandles.dropArguments(
+								MethodHandles.identity(param).asType(methodType(param, input)), 0, IScope.class);
+					} else {
+						filter = lookup.findStatic(Cast.class, cast, methodType(param, IScope.class, Object.class))
+								.asType(methodType(param, IScope.class, input));
+					}
 				}
 				target = MethodHandles.collectArguments(target, offset + i, filter);
 				reorder[offset + 2 * i + 1] = i + 1;

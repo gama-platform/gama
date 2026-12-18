@@ -264,8 +264,8 @@ final class BlockAnalyzer {
 		for (final IStatement s : commands) {
 			if (s == null) { continue; }
 			if (IKeyword.LET.equals(s.getKeyword())) {
-				final IExpression n = s.getFacet(IKeyword.NAME);
-				if (!(n instanceof IVarExpression ve) || !isJvmLocal(ve.getName())) return true;
+				final IExpression<?> n = s.getFacet(IKeyword.NAME);
+				if (!(n instanceof IVarExpression<?> ve) || !isJvmLocal(ve.getName())) return true;
 			}
 		}
 		return false;
@@ -290,20 +290,25 @@ final class BlockAnalyzer {
 			if (kw == null) return true;
 			switch (kw) {
 				case IKeyword.LET -> {
-					final IExpression n = s.getFacet(IKeyword.NAME);
-					if (!(n instanceof IVarExpression ve) || !isJvmLocal(ve.getName())) return true;
+					final IExpression<?> n = s.getFacet(IKeyword.NAME);
+					if (!(n instanceof IVarExpression<?> ve) || !isJvmLocal(ve.getName())) return true;
 				}
 				case IKeyword.SET, IKeyword.BREAK, IKeyword.CONTINUE, IKeyword.RETURN -> {}
 				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
 					if (!(s instanceof AbstractContainerStatement acs) || !LoweringRules.isCompilableContainer(acs)) return true;
 				}
 				case IKeyword.DO -> {
-					final IExpression fn = s.getFacet(IInternalFacets.INTERNAL_FUNCTION);
+					final IExpression<?> fn = s.getFacet(IInternalFacets.INTERNAL_FUNCTION);
 					if (!(fn instanceof IExpression.ActionCall ac)
 							|| (GamlBytecodeCompiler.resolveDirectActionCall(ac, ownerClass, modelSpecies) == null
 									&& GamlBytecodeCompiler.resolvePrimitiveActionCall(ac, ownerClass,
 											modelSpecies) == null))
 						return true;
+				}
+				case "die" -> {
+					// A compilable bare `die` is emitted natively with an early-exit tail; a non-compilable
+					// one stays a fallback statement and may transfer control out of the block.
+					if (!GamlBytecodeCompiler.isNativeDieCompilable(ownerClass)) return true;
 				}
 				case IKeyword.IF -> {
 					if (s instanceof AbstractStatementSequence seq) {
@@ -362,10 +367,10 @@ final class BlockAnalyzer {
 		switch (kw) {
 			case IKeyword.LET -> {
 				hasCompilableWork = true;
-				final IExpression nameExpr = stmt.getFacet(IKeyword.NAME);
-				final IExpression valExpr = stmt.getFacet(IKeyword.VALUE);
+				final IExpression<?> nameExpr = stmt.getFacet(IKeyword.NAME);
+				final IExpression<?> valExpr = stmt.getFacet(IKeyword.VALUE);
 				if (valExpr != null) { visitExpression(valExpr, false); }
-				if (nameExpr instanceof IVarExpression ve && ve.getCategory() == IVarExpression.Category.TEMP) {
+				if (nameExpr instanceof IVarExpression<?> ve && ve.getCategory() == IVarExpression.Category.TEMP) {
 					declareLocal(ve.getName(), JvmKind.ofType(ve.getGamlType()));
 				} else if (nameExpr != null) {
 					visitExpression(nameExpr, true);
@@ -373,10 +378,10 @@ final class BlockAnalyzer {
 			}
 			case IKeyword.SET -> {
 				hasCompilableWork = true;
-				final IExpression nameExpr = stmt.getFacet(IKeyword.NAME);
-				final IExpression valExpr = stmt.getFacet(IKeyword.VALUE);
+				final IExpression<?> nameExpr = stmt.getFacet(IKeyword.NAME);
+				final IExpression<?> valExpr = stmt.getFacet(IKeyword.VALUE);
 				if (valExpr != null) { visitExpression(valExpr, false); }
-				if (nameExpr instanceof IVarExpression ve) {
+				if (nameExpr instanceof IVarExpression<?> ve) {
 					if (GamlBytecodeCompiler.isDotVarAccess(ve)) {
 						// Compiled dot-attribute write: owner expression is evaluated in bytecode.
 						visitExpression(ve.getOwner(), false);
@@ -392,7 +397,7 @@ final class BlockAnalyzer {
 			case IKeyword.IF -> {
 				hasCompilableWork = true;
 				ifStatements.add(stmt);
-				final IExpression cond = stmt.getFacet(IKeyword.CONDITION);
+				final IExpression<?> cond = stmt.getFacet(IKeyword.CONDITION);
 				if (cond != null) { visitExpression(cond, false); }
 				if (stmt instanceof AbstractStatementSequence seq) {
 					final Set<String> beforeThen = new HashSet<>(activeLexicalScope);
@@ -411,12 +416,12 @@ final class BlockAnalyzer {
 			case IKeyword.LOOP -> {
 				hasCompilableWork = true;
 				loopStatements.add(stmt);
-				final IExpression times = stmt.getFacet(IKeyword.TIMES);
-				final IExpression cond = stmt.getFacet(IKeyword.WHILE);
-				final IExpression over = stmt.getFacet(IKeyword.OVER);
-				final IExpression from = stmt.getFacet(IKeyword.FROM);
-				final IExpression to = stmt.getFacet(IKeyword.TO);
-				final IExpression step = stmt.getFacet(IKeyword.STEP);
+				final IExpression<?> times = stmt.getFacet(IKeyword.TIMES);
+				final IExpression<?> cond = stmt.getFacet(IKeyword.WHILE);
+				final IExpression<?> over = stmt.getFacet(IKeyword.OVER);
+				final IExpression<?> from = stmt.getFacet(IKeyword.FROM);
+				final IExpression<?> to = stmt.getFacet(IKeyword.TO);
+				final IExpression<?> step = stmt.getFacet(IKeyword.STEP);
 				if (times != null) { visitExpression(times, false); }
 				if (cond != null) { visitExpression(cond, false); }
 				if (over != null) { visitExpression(over, false); }
@@ -446,11 +451,11 @@ final class BlockAnalyzer {
 			case IKeyword.BREAK, IKeyword.CONTINUE -> hasCompilableWork = true;
 			case IKeyword.RETURN -> {
 				hasCompilableWork = true;
-				final IExpression val = stmt.getFacet(IKeyword.VALUE);
+				final IExpression<?> val = stmt.getFacet(IKeyword.VALUE);
 				if (val != null) { visitExpression(val, false); }
 			}
 			case IKeyword.DO -> {
-				final IExpression fn = stmt.getFacet(IInternalFacets.INTERNAL_FUNCTION);
+				final IExpression<?> fn = stmt.getFacet(IInternalFacets.INTERNAL_FUNCTION);
 				if (fn instanceof IExpression.ActionCall ac
 						&& (GamlBytecodeCompiler.resolveDirectActionCall(ac, ownerClass, modelSpecies) != null
 								|| GamlBytecodeCompiler.resolvePrimitiveActionCall(ac, ownerClass,
@@ -510,7 +515,7 @@ final class BlockAnalyzer {
 						if (matches != null) {
 							for (final IStatement m : matches) {
 								if (m instanceof AbstractStatementSequence mSeq && m instanceof IStatement.Match) {
-									final IExpression mv = m.getFacet(IKeyword.VALUE);
+									final IExpression<?> mv = m.getFacet(IKeyword.VALUE);
 									if (mv != null) {
 										if (IKeyword.MATCH.equals(m.getKeyword())) {
 											visitExpression(mv, false);
@@ -538,6 +543,15 @@ final class BlockAnalyzer {
 						markFallbackStatement(stmt);
 					}
 				}
+				case "die" -> {
+					// Keep the analysis aligned with GamlBytecodeCompiler.emitStatement: a bare `die`
+					// is native only when the species' `die` is the built-in PrimitiveStatement.
+					if (GamlBytecodeCompiler.isNativeDieCompilable(ownerClass)) {
+						hasCompilableWork = true;
+					} else {
+						markFallbackStatement(stmt);
+					}
+				}
 				default -> markFallbackStatement(stmt);
 		}
 	}
@@ -546,9 +560,9 @@ final class BlockAnalyzer {
 		if (!ac.isTargetCurrent() && ac.getTarget() != null) {
 			visitExpression(ac.getTarget(), false);
 		}
-		final IExpression[] argExprs = ac.getArgExprs();
+		final IExpression<?>[] argExprs = ac.getArgExprs();
 		if (argExprs != null) {
-			for (final IExpression e : argExprs) {
+			for (final IExpression<?> e : argExprs) {
 				if (e != null) { visitExpression(e, false); }
 			}
 		}
@@ -566,15 +580,15 @@ final class BlockAnalyzer {
 		escapeAllTempsInDescription(stmt.getDescription());
 		// Also walk runtime facets and sub-statements directly (covers synthetic/mock statements without descriptions
 		// as well as AskStatement/CreateStatement/TryStatement/IfStatement branches).
-		final IExpression nameFacet = stmt.getFacet(IKeyword.NAME);
-		final IExpression valFacet = stmt.getFacet(IKeyword.VALUE);
-		final IExpression condFacet = stmt.getFacet(IKeyword.CONDITION);
-		final IExpression fromFacet = stmt.getFacet(IKeyword.FROM);
-		final IExpression toFacet = stmt.getFacet(IKeyword.TO);
-		final IExpression stepFacet = stmt.getFacet(IKeyword.STEP);
-		final IExpression timesFacet = stmt.getFacet(IKeyword.TIMES);
-		final IExpression whileFacet = stmt.getFacet(IKeyword.WHILE);
-		final IExpression overFacet = stmt.getFacet(IKeyword.OVER);
+		final IExpression<?> nameFacet = stmt.getFacet(IKeyword.NAME);
+		final IExpression<?> valFacet = stmt.getFacet(IKeyword.VALUE);
+		final IExpression<?> condFacet = stmt.getFacet(IKeyword.CONDITION);
+		final IExpression<?> fromFacet = stmt.getFacet(IKeyword.FROM);
+		final IExpression<?> toFacet = stmt.getFacet(IKeyword.TO);
+		final IExpression<?> stepFacet = stmt.getFacet(IKeyword.STEP);
+		final IExpression<?> timesFacet = stmt.getFacet(IKeyword.TIMES);
+		final IExpression<?> whileFacet = stmt.getFacet(IKeyword.WHILE);
+		final IExpression<?> overFacet = stmt.getFacet(IKeyword.OVER);
 		if (nameFacet != null) { escapeAllTempsInExpression(nameFacet); }
 		if (valFacet != null) { escapeAllTempsInExpression(valFacet); }
 		if (condFacet != null) { escapeAllTempsInExpression(condFacet); }
@@ -620,13 +634,13 @@ final class BlockAnalyzer {
 		});
 	}
 
-	private void escapeAllTempsInExpression(final IExpression expr) {
+	private void escapeAllTempsInExpression(final IExpression<?> expr) {
 		if (expr == null) return;
 		// Walk via findAny first so ActionCallOperator (which also implements IOperator with a non-Operator
 		// prototype), BinaryVarOperator, AbstractNAryOperator, UnaryOperator, ListExpression, and MapExpression all
 		// expose every nested temp variable uniformly.
 		expr.findAny(e -> {
-			if (e instanceof IVarExpression ve) {
+			if (e instanceof IVarExpression<?> ve) {
 				final IVarExpression.Category cat = ve.getCategory();
 				if (cat == IVarExpression.Category.TEMP) {
 					escapedLocals.add(ve.getName());
@@ -636,35 +650,35 @@ final class BlockAnalyzer {
 			}
 			return false;
 		});
-		if (expr instanceof IOperator op && op.getPrototype() instanceof IArtefact.Operator opProto
+		if (expr instanceof IOperator<?> op && op.getPrototype() instanceof IArtefact.Operator opProto
 				&& opProto.getSignature() != null) {
 			final int arity = opProto.getSignature().size();
 			for (int i = 0; i < arity; i++) {
 				try {
-					final IExpression child = op.arg(i);
+					final IExpression<?> child = op.arg(i);
 					if (child != null && child != expr) { escapeAllTempsInExpression(child); }
 				} catch (final IndexOutOfBoundsException ignored) {
 					break;
 				}
 			}
 		} else if (expr instanceof IExpression.List listExpr) {
-			for (final IExpression e : listExpr.getElements()) { escapeAllTempsInExpression(e); }
+			for (final IExpression<?> e : listExpr.getElements()) { escapeAllTempsInExpression(e); }
 		} else if (expr instanceof IExpression.Map mapExpr) {
-			for (final Map.Entry<IExpression, IExpression> e : mapExpr.getElements().entrySet()) {
+			for (final Map.Entry<IExpression<?>, IExpression<?>> e : mapExpr.getElements().entrySet()) {
 				escapeAllTempsInExpression(e.getKey());
 				escapeAllTempsInExpression(e.getValue());
 			}
 		}
 	}
 
-	private void visitExpression(final IExpression expr, final boolean forceEscape) {
+	private void visitExpression(final IExpression<?> expr, final boolean forceEscape) {
 		if (expr == null) return;
 		if (forceEscape) {
 			escapeAllTempsInExpression(expr);
 			return;
 		}
 		if (GamlBytecodeCompiler.isSafeCompileTimeConst(expr)) return;
-		if (expr instanceof IVarExpression ve) {
+		if (expr instanceof IVarExpression<?> ve) {
 			if (ve.isEach()) return;
 			if (GamlBytecodeCompiler.isDotVarAccess(ve)) {
 				// Dot-attribute read (obj.attr) is compiled directly in bytecode; only owner is evaluated.
@@ -693,9 +707,9 @@ final class BlockAnalyzer {
 			return;
 		}
 		if (expr instanceof IExpression.List listExpr) {
-			final IExpression[] elems = listExpr.getElements();
+			final IExpression<?>[] elems = listExpr.getElements();
 			if (elems != null && elems.length <= GamlBytecodeCompiler.MAX_INLINED_LITERAL_ENTRIES) {
-				for (final IExpression e : elems) {
+				for (final IExpression<?> e : elems) {
 					if (e != null) { visitExpression(e, false); }
 				}
 				return;
@@ -704,8 +718,8 @@ final class BlockAnalyzer {
 			return;
 		}
 		if (expr instanceof IExpression.Map mapExpr) {
-			final IExpression[] keys = mapExpr.getKeys();
-			final IExpression[] vals = mapExpr.getValues();
+			final IExpression<?>[] keys = mapExpr.getKeys();
+			final IExpression<?>[] vals = mapExpr.getValues();
 			if (keys != null && vals != null && keys.length == vals.length
 					&& keys.length <= GamlBytecodeCompiler.MAX_INLINED_LITERAL_ENTRIES) {
 				for (int i = 0; i < keys.length; i++) {
@@ -717,11 +731,11 @@ final class BlockAnalyzer {
 			escapeAllTempsInExpression(expr);
 			return;
 		}
-		if (expr instanceof IOperator op && op.getPrototype() instanceof IArtefact.Operator proto) {
+		if (expr instanceof IOperator<?> op && op.getPrototype() instanceof IArtefact.Operator proto) {
 			final int arity = proto.getSignature() == null ? 0 : proto.getSignature().size();
 			final String opName = op.getName();
 			// Short-circuit ternary and boolean operators compiled directly in bytecode:
-			if ("?".equals(opName) && arity == 2 && op.arg(1) instanceof IOperator colonOp
+			if ("?".equals(opName) && arity == 2 && op.arg(1) instanceof IOperator<?> colonOp
 					&& ":".equals(colonOp.getName())) {
 				visitExpression(op.arg(0), false);
 				visitExpression(colonOp.arg(0), false);
@@ -757,7 +771,7 @@ final class BlockAnalyzer {
 			}
 			final boolean[] lazy = proto.getLazyness();
 			for (int i = 0; i < arity; i++) {
-				final IExpression child = op.arg(i);
+				final IExpression<?> child = op.arg(i);
 				final boolean childLazy = lazy != null && i < lazy.length && lazy[i];
 				visitExpression(child, childLazy);
 			}
