@@ -40,7 +40,7 @@ import gaml.compiler.expressions.PersistentVariableExpression;
 public class StatementWithChildrenDescription extends StatementDescription {
 
 	/** The temps. */
-	protected Map<String, IVarExpression> temps;
+	protected Map<String, IVarExpression<?>> temps;
 
 	/** The children. */
 	protected List<IDescription> children;
@@ -127,7 +127,7 @@ public class StatementWithChildrenDescription extends StatementDescription {
 	}
 
 	@Override
-	public IExpression getVarExpr(final String name, final boolean asField) {
+	public IExpression<?> getVarExpr(final String name, final boolean asField) {
 		if (temps != null) return temps.get(name);
 		return null;
 	}
@@ -171,7 +171,7 @@ public class StatementWithChildrenDescription extends StatementDescription {
 	 *            the type
 	 * @return the i expression
 	 */
-	public IExpression addTemp(final IDescription declaration, final String facet, final String name,
+	public IExpression<?> addTemp(final IDescription declaration, final String facet, final String name,
 			final IType<?> type) {
 		IDescription enclosing = getEnclosingDescription();
 		if (!getArtefact().hasScope()) return enclosing instanceof StatementWithChildrenDescription sc
@@ -179,7 +179,7 @@ public class StatementWithChildrenDescription extends StatementDescription {
 		// final String kw = getKeyword();
 		if (temps == null) { temps = new LinkedHashMap<>(); }
 		boolean isMyself = IKeyword.MYSELF.equals(name);
-		if (hasPersistentVariables() && temps.get(name) instanceof IVarExpression.Persistent existing
+		if (hasPersistentVariables() && temps.get(name) instanceof IVarExpression.Persistent<?> existing
 				&& existing.getDefinitionDescription() == this) {
 			declaration.error("Local variable " + name + " is declared twice in this " + getKeyword(),
 					IGamlIssue.DUPLICATE_NAME, facet);
@@ -202,11 +202,11 @@ public class StatementWithChildrenDescription extends StatementDescription {
 			}
 		}
 
-		final IExpression result = hasPersistentVariables() && !isMyself
+		final IExpression<?> result = hasPersistentVariables() && !isMyself
 				? new PersistentVariableExpression(name, type, this)
 				: getExpressionFactory().createVar(name, type, false,
 						isMyself ? IVarExpression.Category.MYSELF : IVarExpression.Category.TEMP, this);
-		temps.put(name, (IVarExpression) result);
+		temps.put(name, (IVarExpression<?>) result);
 		return result;
 	}
 
@@ -248,10 +248,10 @@ public class StatementWithChildrenDescription extends StatementDescription {
 	}
 
 	@Override
-	public IVarExpression addNewTempIfNecessary(final String facetName, final IType type) {
+	public IVarExpression<?> addNewTempIfNecessary(final String facetName, final IType type) {
 		if (IKeyword.LOOP.equals(getKeyword()) && IKeyword.NAME.equals(facetName))
 			// Case of loops: the variable is inside the loop
-			return (IVarExpression) addTemp(this, facetName, getLitteral(facetName), type);
+			return (IVarExpression<?>) addTemp(this, facetName, getLitteral(facetName), type);
 		return super.addNewTempIfNecessary(facetName, type);
 	}
 

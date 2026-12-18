@@ -166,7 +166,7 @@ public abstract class Symbol implements ISymbol {
 	 * @return the expression of the first matching facet, or null if none found or no description
 	 */
 	@Override
-	public final IExpression getFacet(final String... keys) {
+	public final IExpression<?> getFacet(final String... keys) {
 		if (description == null) return null;
 		return description.getFacetExpr(keys);
 	}
@@ -214,7 +214,7 @@ public abstract class Symbol implements ISymbol {
 	@SuppressWarnings ("unchecked")
 	public final <T> T getFacetValue(final IScope scope, final String key, final T defaultValue)
 			throws GamaRuntimeException {
-		final IExpression exp = getFacet(key);
+		final IExpression<?> exp = getFacet(key);
 		return (T) (exp == null ? defaultValue : exp.value(scope));
 	}
 
@@ -244,7 +244,7 @@ public abstract class Symbol implements ISymbol {
 	 * @return the literal value, or the default if facet is not present
 	 */
 	public String getLiteral(final String key, final String defaultValue) {
-		final IExpression exp = getFacet(key);
+		final IExpression<?> exp = getFacet(key);
 		return exp == null ? defaultValue : exp.literalValue();
 	}
 
@@ -328,7 +328,7 @@ public abstract class Symbol implements ISymbol {
 					final String n = getFacet(IKeyword.NAME).literalValue();
 					if (n.startsWith(IInternalFacets.INTERNAL)) return true;
 				}
-				IExpression expr = null;
+				IExpression<?> expr = null;
 				if (ed != null) { expr = ed.getExpression(); }
 				final String exprString = expr == null ? "N/A" : expr.serializeToGaml(false);
 				final String exprValue = expr == null ? "nil" : StringUtils.toGaml(expr.value(scope), false);

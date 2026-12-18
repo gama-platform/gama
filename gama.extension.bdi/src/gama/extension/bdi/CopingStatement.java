@@ -391,124 +391,124 @@ public class CopingStatement extends AbstractStatementSequence{
 	public static final String THRESHOLD = "threshold";
 
 	/** The when. */
-	final IExpression when;
+	final IExpression<?> when;
 	
 	/** The parallel. */
-	final IExpression parallel;
+	final IExpression<?> parallel;
 	
 	/** The belief. */
-	final IExpression belief;
+	final IExpression<?> belief;
 	
 	/** The desire. */
-	final IExpression desire;
+	final IExpression<?> desire;
 	
 	/** The emotion. */
-	final IExpression emotion;
+	final IExpression<?> emotion;
 	
 	/** The uncertainty. */
-	final IExpression uncertainty;
+	final IExpression<?> uncertainty;
 	
 	/** The ideal. */
-	final IExpression ideal;
+	final IExpression<?> ideal;
 	
 	/** The obligation. */
-	final IExpression obligation;
+	final IExpression<?> obligation;
 	
 	/** The beliefs. */
-	final IExpression beliefs;
+	final IExpression<?> beliefs;
 	
 	/** The desires. */
-	final IExpression desires;
+	final IExpression<?> desires;
 	
 	/** The emotions. */
-	final IExpression emotions;
+	final IExpression<?> emotions;
 	
 	/** The uncertainties. */
-	final IExpression uncertainties;
+	final IExpression<?> uncertainties;
 	
 	/** The ideals. */
-	final IExpression ideals;
+	final IExpression<?> ideals;
 	
 	/** The obligations. */
-	final IExpression obligations;
+	final IExpression<?> obligations;
 	
 	/** The new belief. */
-	final IExpression newBelief;
+	final IExpression<?> newBelief;
 	
 	/** The new desire. */
-	final IExpression newDesire;
+	final IExpression<?> newDesire;
 	
 	/** The new emotion. */
-	final IExpression newEmotion;
+	final IExpression<?> newEmotion;
 	
 	/** The new uncertainty. */
-	final IExpression newUncertainty;
+	final IExpression<?> newUncertainty;
 	
 	/** The new ideal. */
-	final IExpression newIdeal;
+	final IExpression<?> newIdeal;
 	
 	/** The remove belief. */
-	final IExpression removeBelief;
+	final IExpression<?> removeBelief;
 	
 	/** The remove desire. */
-	final IExpression removeDesire;
+	final IExpression<?> removeDesire;
 	
 	/** The remove intention. */
-	final IExpression removeIntention;
+	final IExpression<?> removeIntention;
 	
 	/** The remove emotion. */
-	final IExpression removeEmotion;
+	final IExpression<?> removeEmotion;
 	
 	/** The remove uncertainty. */
-	final IExpression removeUncertainty;
+	final IExpression<?> removeUncertainty;
 	
 	/** The remove ideal. */
-	final IExpression removeIdeal;
+	final IExpression<?> removeIdeal;
 	
 	/** The remove obligation. */
-	final IExpression removeObligation;
+	final IExpression<?> removeObligation;
 	
 	/** The new beliefs. */
-	final IExpression newBeliefs;
+	final IExpression<?> newBeliefs;
 	
 	/** The new desires. */
-	final IExpression newDesires;
+	final IExpression<?> newDesires;
 	
 	/** The new emotions. */
-	final IExpression newEmotions;
+	final IExpression<?> newEmotions;
 	
 	/** The new uncertainties. */
-	final IExpression newUncertainties;
+	final IExpression<?> newUncertainties;
 	
 	/** The new ideals. */
-	final IExpression newIdeals;
+	final IExpression<?> newIdeals;
 	
 	/** The remove beliefs. */
-	final IExpression removeBeliefs;
+	final IExpression<?> removeBeliefs;
 	
 	/** The remove desires. */
-	final IExpression removeDesires;
+	final IExpression<?> removeDesires;
 	
 	/** The remove emotions. */
-	final IExpression removeEmotions;
+	final IExpression<?> removeEmotions;
 	
 	/** The remove uncertainties. */
-	final IExpression removeUncertainties;
+	final IExpression<?> removeUncertainties;
 	
 	/** The remove ideals. */
-	final IExpression removeIdeals;
+	final IExpression<?> removeIdeals;
 	
 	/** The remove obligations. */
-	final IExpression removeObligations;
+	final IExpression<?> removeObligations;
 	
 	/** The strength. */
-	final IExpression strength;
+	final IExpression<?> strength;
 	
 	/** The threshold. */
-	final IExpression threshold;
+	final IExpression<?> threshold;
 	
 	/** The lifetime. */
-	final IExpression lifetime;
+	final IExpression<?> lifetime;
 
 	private final BdiStatementSupport operations;
 	
@@ -699,7 +699,7 @@ public class CopingStatement extends AbstractStatementSequence{
 	 *
 	 * @return the parallel
 	 */
-	public IExpression getParallel() {
+	public IExpression<?> getParallel() {
 		return parallel;
 	}
 	

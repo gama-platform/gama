@@ -41,7 +41,7 @@ public class AspectDrawer implements IDrawDelegate {
 	public AspectDrawer() {}
 
 	@Override
-	public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression... items)
+	public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression<?>... items)
 			throws GamaRuntimeException {
 		IAgent agent = scope.getAgent();
 		if (agent == null) return null;
@@ -57,7 +57,7 @@ public class AspectDrawer implements IDrawDelegate {
 	}
 
 	@Override
-	public void validate(final IDescription currentDrawStatement, final IExpression item) {
+	public void validate(final IDescription currentDrawStatement, final IExpression<?> item) {
 		String name = item.literalValue();
 		IDescription aspect = currentDrawStatement.getParentWithKeyword(IKeyword.ASPECT);
 		if (aspect == null) return;

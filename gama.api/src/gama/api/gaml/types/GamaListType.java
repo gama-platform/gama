@@ -224,7 +224,7 @@ public class GamaListType extends GamaContainerType<IList> {
 	 * @return the content type for the resulting list
 	 */
 	@Override
-	public IType contentsTypeIfCasting(final IExpression expr) {
+	public IType contentsTypeIfCasting(final IExpression<?> expr) {
 		switch (expr.getGamlType().id()) {
 			case COLOR:
 			case DATE:

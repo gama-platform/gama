@@ -121,10 +121,10 @@ public class UserInputStatement extends AbstractPlaceHolderStatement implements 
 	Object initialValue, currentValue;
 
 	/** The slider. */
-	IExpression min, max, among, init, slider;
+	IExpression<?> min, max, among, init, slider;
 
 	/** The returns. */
-	final IVarExpression returns;
+	final IVarExpression<?> returns;
 
 	/** The temp var. */
 	String tempVar;
@@ -143,7 +143,7 @@ public class UserInputStatement extends AbstractPlaceHolderStatement implements 
 		max = getFacet(IKeyword.MAX);
 		among = getFacet(IKeyword.AMONG);
 		slider = getFacet("slider");
-		returns = (IVarExpression) getFacet(IKeyword.RETURNS);
+		returns = (IVarExpression<?>) getFacet(IKeyword.RETURNS);
 		tempVar = getLiteral(IKeyword.RETURNS);
 	}
 
@@ -198,8 +198,8 @@ public class UserInputStatement extends AbstractPlaceHolderStatement implements 
 	@Override
 	protected Object privateExecuteIn(final IScope scope) {
 		if (returns != null) {
-			final boolean create = !(returns instanceof IVarExpression.Agent)
-					&& !(returns instanceof IVarExpression.Persistent) && scope.getExecutionContext() != null
+			final boolean create = !(returns instanceof IVarExpression.Agent<?>)
+					&& !(returns instanceof IVarExpression.Persistent<?>) && scope.getExecutionContext() != null
 					&& !scope.getExecutionContext().hasTempVar(returns.getName());
 			returns.setVal(scope, currentValue, create);
 		} else {

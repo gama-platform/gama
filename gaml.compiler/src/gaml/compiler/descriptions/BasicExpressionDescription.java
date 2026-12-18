@@ -38,7 +38,7 @@ public class BasicExpressionDescription implements IExpressionDescription {
 	}
 
 	/** The expression. */
-	protected IExpression expression;
+	protected IExpression<?> expression;
 
 	/** The target. */
 	protected EObject target;
@@ -49,7 +49,7 @@ public class BasicExpressionDescription implements IExpressionDescription {
 	 * @param expr
 	 *            the expr
 	 */
-	public BasicExpressionDescription(final IExpression expr) {
+	public BasicExpressionDescription(final IExpression<?> expr) {
 		expression = expr;
 	}
 
@@ -91,7 +91,7 @@ public class BasicExpressionDescription implements IExpressionDescription {
 	}
 
 	@Override
-	public IExpression getExpression() { return expression; }
+	public IExpression<?> getExpression() { return expression; }
 
 	@Override
 	public void dispose() {
@@ -100,10 +100,10 @@ public class BasicExpressionDescription implements IExpressionDescription {
 	}
 
 	@Override
-	public void setExpression(final IExpression expr) { expression = expr; }
+	public void setExpression(final IExpression<?> expr) { expression = expr; }
 
 	@Override
-	public IExpression compile(final IDescription context) {
+	public IExpression<?> compile(final IDescription context) {
 		if (expression == null) { expression = GAML.getExpressionFactory().createExpr(this, context); }
 		return expression;
 	}
@@ -156,7 +156,7 @@ public class BasicExpressionDescription implements IExpressionDescription {
 
 	@Override
 	public IExpressionDescription cleanCopy() {
-		if (expression != null && expression.findAny(e -> e instanceof IVarExpression.Persistent)) {
+		if (expression != null && expression.findAny(e -> e instanceof IVarExpression.Persistent<?>)) {
 			// Rebind inherited expressions to the copy's lexical declarations rather than the original instance.
 			return target == null ? new StringBasedExpressionDescription(expression.serializeToGaml(false))
 					: new BasicExpressionDescription(target);
@@ -173,7 +173,7 @@ public class BasicExpressionDescription implements IExpressionDescription {
 		if (expression instanceof TypeExpression te) return te.getDenotedType();
 		IType type = expression.getGamlType();
 		// A resolved variable's contextual type must not be replaced by a type with the same spelling.
-		if (expression instanceof IVarExpression) return type;
+		if (expression instanceof IVarExpression<?>) return type;
 		IModelDescription md = context.getModelDescription();
 		if (md != null) {
 			final ITypesManager tm = md.getTypesManager();

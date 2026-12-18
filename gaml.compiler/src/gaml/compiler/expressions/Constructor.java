@@ -24,6 +24,7 @@ import gama.api.gaml.expressions.IOperator;
 import gama.api.gaml.symbols.Arguments;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.object.IClass;
+import gama.api.kernel.object.IObject;
 import gama.api.runtime.scope.IScope;
 import gama.api.utils.StringUtils;
 import gama.api.utils.collections.ICollector;
@@ -34,7 +35,7 @@ import gama.api.utils.collections.ICollector;
  * @author drogoul 4 sept. 07
  */
 
-public class Constructor implements IOperator {
+public class Constructor implements IOperator<IObject> {
 
 	/** The target. */
 	final ITypeDescription target;
@@ -62,7 +63,7 @@ public class Constructor implements IOperator {
 	public String getName() { return target.getName(); }
 
 	@Override
-	public Object value(final IScope scope) throws GamaRuntimeException {
+	public IObject value(final IScope scope) throws GamaRuntimeException {
 		if (!computed) {
 			targetClass =
 					target.isClass() ? scope.getModel().getClass(getName()) : scope.getModel().getSpecies(getName());
@@ -157,7 +158,7 @@ public class Constructor implements IOperator {
 		if (vd != null) { result.add(vd); }
 		if (parameters != null) {
 			parameters.forEachFacet((name, exp) -> {
-				final IExpression expression = exp.getExpression();
+				final IExpression<?> expression = exp.getExpression();
 				if (expression != null) { expression.collectUsedVarsOf(species, alreadyProcessed, result); }
 				return true;
 			});
@@ -181,7 +182,7 @@ public class Constructor implements IOperator {
 	}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<?> resolveAgainst(final IScope scope) {
 		return new Constructor(target, parameters == null ? null : parameters.resolveAgainst(scope));
 	}
 
@@ -194,8 +195,8 @@ public class Constructor implements IOperator {
 	public void visitSuboperators(final IOperatorVisitor visitor) {
 		if (parameters != null) {
 			parameters.forEachFacet((name, exp) -> {
-				final IExpression expr = exp.getExpression();
-				if (expr instanceof IOperator io) { visitor.visit(io); }
+				final IExpression<?> expr = exp.getExpression();
+				if (expr instanceof IOperator<?> io) { visitor.visit(io); }
 				return true;
 			});
 		}
@@ -204,7 +205,7 @@ public class Constructor implements IOperator {
 
 	// TODO The arguments are not ordered...
 	@Override
-	public IExpression arg(final int i) {
+	public IExpression<?> arg(final int i) {
 		if (i < 0 || i > parameters.size()) return null;
 		return parameters.getExpr(i);
 	}

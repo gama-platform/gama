@@ -44,7 +44,7 @@ public abstract class ALocalSearchAlgorithm extends AOptimizationAlgorithm {
 	protected ParametersSet solutionInit;
 
 	/** The init sol expression. */
-	protected IExpression initSolExpression;
+	protected IExpression<?> initSolExpression;
 
 	/**
 	 * Instantiates a new a local search algorithm.

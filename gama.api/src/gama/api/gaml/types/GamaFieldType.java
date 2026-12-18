@@ -105,7 +105,7 @@ public class GamaFieldType extends GamaMatrixType {
 	 * @return the FLOAT type
 	 */
 	@Override
-	public IType contentsTypeIfCasting(final IExpression exp) {
+	public IType contentsTypeIfCasting(final IExpression<?> exp) {
 		return Types.FLOAT;
 	}
 

@@ -85,7 +85,7 @@ public interface IExpressionCompiler<T> {
 	 *            the description context providing scope and validation information
 	 * @return the compiled executable expression, or null if compilation fails
 	 */
-	IExpression compile(final IExpressionDescription s, final IDescription parsingContext);
+	IExpression<?> compile(final IExpressionDescription s, final IDescription parsingContext);
 
 	/**
 	 * Compiles a string expression into an executable expression within the specified contexts. This method parses the
@@ -110,7 +110,7 @@ public interface IExpressionCompiler<T> {
 	 *            the temporary execution context for runtime information and error reporting
 	 * @return the compiled executable expression, or null if compilation fails
 	 */
-	IExpression compile(final String expression, final IDescription parsingContext, IExecutionContext tempContext);
+	IExpression<?> compile(final String expression, final IDescription parsingContext, IExecutionContext tempContext);
 
 	/**
 	 * Parses and validates arguments for action calls from various AST node formats. This method extracts argument
@@ -151,6 +151,6 @@ public interface IExpressionCompiler<T> {
 	 *            the parsing context
 	 * @return the i expression
 	 */
-	IExpression compileActionCall(final EObject ownerExpr, final EObject fieldExpr, final IDescription parsingContext);
+	IExpression<?> compileActionCall(final EObject ownerExpr, final EObject fieldExpr, final IDescription parsingContext);
 
 }

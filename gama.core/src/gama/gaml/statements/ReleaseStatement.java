@@ -139,16 +139,16 @@ import gama.annotations.support.ITypeProvider;
 public class ReleaseStatement extends AbstractStatementSequence {
 
 	/** The target. */
-	private final IExpression target;
+	private final IExpression<?> target;
 
 	/** The as expr. */
-	private final IExpression asExpr;
+	private final IExpression<?> asExpr;
 
 	/** The in expr. */
-	private final IExpression inExpr;
+	private final IExpression<?> inExpr;
 
 	/** The returns. */
-	private final IVarExpression returns;
+	private final IVarExpression<?> returns;
 
 	/**
 	 * The sequence of statements to execute on each released agent.
@@ -171,13 +171,13 @@ public class ReleaseStatement extends AbstractStatementSequence {
 		target = getFacet(IKeyword.TARGET);
 		asExpr = getFacet(IKeyword.AS);
 		inExpr = getFacet(IKeyword.IN);
-		returns = (IVarExpression) getFacet(IKeyword.RETURNS);
+		returns = (IVarExpression<?>) getFacet(IKeyword.RETURNS);
 	}
 
 	@Override
 	public void enterScope(final IScope stack) {
-		if (returns != null && !(returns instanceof IVarExpression.Agent)
-				&& !(returns instanceof IVarExpression.Persistent) && stack.getExecutionContext() != null
+		if (returns != null && !(returns instanceof IVarExpression.Agent<?>)
+				&& !(returns instanceof IVarExpression.Persistent<?>) && stack.getExecutionContext() != null
 				&& !stack.getExecutionContext().hasTempVar(returns.getName())) {
 			stack.addVarWithValue(returns.getName(), null);
 		}

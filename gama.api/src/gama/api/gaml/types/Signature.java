@@ -81,7 +81,7 @@ public record Signature(IType... list) implements Iterable<IType> {
 	 * @param args the expressions to infer types from
 	 * @return a non-parametric signature mirroring the argument order
 	 */
-	public static Signature createSimplified(final IExpression... args) {
+	public static Signature createSimplified(final IExpression<?>... args) {
 		IType[] copy = new IType[args.length];
 		for (int i = 0; i < args.length; i++) { copy[i] = args[i].getGamlType().getGamlType(); }
 		return new Signature(copy);
@@ -162,10 +162,10 @@ public record Signature(IType... list) implements Iterable<IType> {
 	 * @param objects
 	 *            expressions that provide types
 	 */
-	public Signature(final IExpression... objects) {
+	public Signature(final IExpression<?>... objects) {
 		this(new IType[objects.length]);
 		for (int i = 0; i < list.length; i++) {
-			final IExpression o = objects[i];
+			final IExpression<?> o = objects[i];
 			list[i] = o == null ? Types.NO_TYPE : o.getGamlType();
 		}
 	}
@@ -176,10 +176,10 @@ public record Signature(IType... list) implements Iterable<IType> {
 	 * @param objects
 	 *            expressions that provide types
 	 */
-	public Signature(final List<IExpression> objects) {
+	public Signature(final List<? extends IExpression<?>> objects) {
 		this(new IType[objects.size()]);
 		for (int i = 0; i < list.length; i++) {
-			final IExpression o = objects.get(i);
+			final IExpression<?> o = objects.get(i);
 			list[i] = o == null ? Types.NO_TYPE : o.getGamlType();
 		}
 	}

@@ -51,10 +51,10 @@ import gama.api.utils.collections.ICollector;
  * @author drogoul 23 august 07
  */
 @SuppressWarnings ({ "rawtypes" })
-public abstract class AbstractNAryOperator extends AbstractExpression implements IOperator {
+public abstract class AbstractNAryOperator extends AbstractExpression<Object> implements IOperator<Object> {
 
 	/** The exprs. */
-	public final IExpression[] exprs;
+	public final IExpression<?>[] exprs;
 
 	/** The prototype. */
 	protected IArtefact.Operator prototype;
@@ -72,7 +72,7 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 	 *            the expressions
 	 * @see #copy()
 	 */
-	public AbstractNAryOperator(final IArtefact.Operator proto, final IExpression... expressions) {
+	public AbstractNAryOperator(final IArtefact.Operator proto, final IExpression<?>... expressions) {
 		if (expressions.length == 0 || expressions[0] == null) {
 			exprs = null;
 		} else {
@@ -92,7 +92,7 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 	@Override
 	public void collectMetaInformation(final GamlProperties meta) {
 		prototype.collectMetaInformation(meta);
-		if (exprs != null) { for (IExpression expr : exprs) { expr.collectMetaInformation(meta); } }
+		if (exprs != null) { for (IExpression<?> expr : exprs) { expr.collectMetaInformation(meta); } }
 	}
 
 	@Override
@@ -201,7 +201,7 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 			kindOfIndex = GamaType.PAIR_OF_TYPES;
 		}
 		if (index > -1 && index < exprs.length) {
-			final IExpression expr = exprs[index];
+			final IExpression<?> expr = exprs[index];
 			switch (kindOfIndex) {
 				case GamaType.TYPE:
 					result = expr.getGamlType();
@@ -241,7 +241,7 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 	protected abstract AbstractNAryOperator copy();
 
 	@Override
-	public IOperator resolveAgainst(final IScope scope) {
+	public IOperator<?> resolveAgainst(final IScope scope) {
 		final AbstractNAryOperator copy = copy();
 		if (exprs != null) {
 			for (int i = 0; i < exprs.length; i++) { copy.exprs[i] = exprs[i].resolveAgainst(scope); }
@@ -252,7 +252,7 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 	@Override
 	public boolean isConst() {
 		if (!prototype.canBeConst()) return false;
-		if (exprs != null) { for (final IExpression expr : exprs) { if (!expr.isConst()) return false; } }
+		if (exprs != null) { for (final IExpression<?> expr : exprs) { if (!expr.isConst()) return false; } }
 		return true;
 	}
 
@@ -289,7 +289,7 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 	}
 
 	@Override
-	public IExpression arg(final int i) {
+	public IExpression<?> arg(final int i) {
 		if (exprs == null || i >= exprs.length) return null;
 		return exprs[i];
 	}
@@ -303,7 +303,7 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 		if (prototype != null) {
 			sb.append(prototype.documentSignature(exprs));
 		} else if (exprs != null) {
-			for (final IExpression expr : exprs) {
+			for (final IExpression<?> expr : exprs) {
 				sb.append(expr == null ? "nil" : expr.getGamlType().getName());
 				sb.append(',');
 			}
@@ -341,7 +341,7 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 		alreadyProcessed.add(this);
 		prototype.collectUsedVarsOf(species, alreadyProcessed, result);
 		if (exprs != null) {
-			for (final IExpression e : exprs) {
+			for (final IExpression<?> e : exprs) {
 				if (e != null) { e.collectUsedVarsOf(species, alreadyProcessed, result); }
 			}
 		}
@@ -350,7 +350,7 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 	@Override
 	public boolean isContextIndependant() {
 		if (exprs != null) {
-			for (final IExpression e : exprs) { if (e != null && !e.isContextIndependant()) return false; }
+			for (final IExpression<?> e : exprs) { if (e != null && !e.isContextIndependant()) return false; }
 		}
 		return true;
 	}
@@ -358,7 +358,7 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 	@Override
 	public boolean isAllowedInParameters() {
 		if (exprs != null) {
-			for (final IExpression e : exprs) { if (e != null && !e.isAllowedInParameters()) return false; }
+			for (final IExpression<?> e : exprs) { if (e != null && !e.isAllowedInParameters()) return false; }
 		}
 		return true;
 	}
@@ -366,7 +366,7 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 	@Override
 	public void visitSuboperators(final IOperatorVisitor visitor) {
 		if (exprs != null) {
-			for (final IExpression e : exprs) { if (e instanceof IOperator) { visitor.visit((IOperator) e); } }
+			for (final IExpression<?> e : exprs) { if (e instanceof IOperator<?>) { visitor.visit((IOperator<?>) e); } }
 		}
 
 	}
@@ -428,9 +428,9 @@ public abstract class AbstractNAryOperator extends AbstractExpression implements
 	}
 
 	@Override
-	public boolean findAny(final Predicate<IExpression> predicate) {
+	public boolean findAny(final Predicate<IExpression<?>> predicate) {
 		if (predicate.test(this)) return true;
-		if (exprs != null) { for (final IExpression e : exprs) { if (e.findAny(predicate)) return true; } }
+		if (exprs != null) { for (final IExpression<?> e : exprs) { if (e.findAny(predicate)) return true; } }
 		return false;
 	}
 }

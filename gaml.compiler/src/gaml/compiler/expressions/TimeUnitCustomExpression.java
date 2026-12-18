@@ -24,7 +24,7 @@ import gama.api.types.date.IDate;
  * @since 22 avr. 2014
  *
  */
-public class TimeUnitCustomExpression extends UnitConstantExpression {
+public class TimeUnitCustomExpression extends UnitConstantExpression<Object> {
 
 	/**
 	 * Approximal query.

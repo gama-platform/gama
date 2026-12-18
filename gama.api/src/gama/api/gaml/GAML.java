@@ -159,7 +159,7 @@ public class GAML {
 	 * runtime.
 	 * </p>
 	 */
-	private static final Map<String, IExpression.Unit> UNITS = new ConcurrentHashMap<>();
+	private static final Map<String, IExpression.Unit<?>> UNITS = new ConcurrentHashMap<>();
 
 	/**
 	 * Thread-safe registry of symbol description factories indexed by their kind.
@@ -421,7 +421,7 @@ public class GAML {
 			if (UNITS.containsKey(name)) return false;
 			// DEBUG.LOG("Added constant " + name);
 			final IType t = GamaType.of(value);
-			final IExpression.Unit exp = getExpressionFactory().createUnit(value, t, name, doc, deprec, isTime, names);
+			final IExpression.Unit<?> exp = getExpressionFactory().createUnit(value, t, name, doc, deprec, isTime, names);
 			UNITS.put(name, exp);
 			if (names != null) { for (final String s : names) { UNITS.put(s, exp); } }
 			return true;
@@ -452,7 +452,7 @@ public class GAML {
 		if (a == null) return null;
 		if (expression == null || expression.isEmpty())
 			throw GamaRuntimeException.error("Enter a valid expression", a.getScope());
-		final IExpression expr = compileExpression(expression, a, true);
+		final IExpression<?> expr = compileExpression(expression, a, true);
 		if (expr == null) return null;
 		try (IScope scope = a.getScope().copy("in temporary expression evaluator")) {
 			return scope.evaluate(expr, a).getValue();
@@ -477,7 +477,7 @@ public class GAML {
 	 * @throws GamaRuntimeException
 	 *             if the agent is null or the string cannot be compiled
 	 */
-	public static IExpression compileExpression(final String expression, final IAgent agent,
+	public static IExpression<?> compileExpression(final String expression, final IAgent agent,
 			final boolean onlyExpression) throws GamaRuntimeException {
 		if (agent == null) throw GamaRuntimeException.error("Agent is nil", GAMA.getRuntimeScope());
 		final IExecutionContext tempContext = agent.getScope().getExecutionContext();
@@ -506,11 +506,11 @@ public class GAML {
 	 * @throws GamaRuntimeException
 	 *             if the agent is null or the string cannot be compiled as either an expression or a statement
 	 */
-	public static IExpression compileExpression(final String expression, final IAgent agent,
+	public static IExpression<?> compileExpression(final String expression, final IAgent agent,
 			final IExecutionContext tempContext, final boolean onlyExpression) throws GamaRuntimeException {
 		if (agent == null) throw GamaRuntimeException.error("Agent is nil", tempContext.getScope());
 		final IDescription context = agent.getSpecies().getDescription();
-		IExpression result = null;
+		IExpression<?> result = null;
 		Throwable error = null;
 		try {
 			result = getExpressionFactory().createExpr(expression, context, tempContext);
@@ -750,7 +750,7 @@ public class GAML {
 	 *
 	 * @return an unmodifiable map of unit names to {@link IExpression.Unit} instances; never null
 	 */
-	public static Map<String, IExpression.Unit> getUnits() { return Collections.unmodifiableMap(UNITS); }
+	public static Map<String, IExpression.Unit<?>> getUnits() { return Collections.unmodifiableMap(UNITS); }
 
 	/**
 	 * Returns the unit expression registered under the given name.
@@ -759,7 +759,7 @@ public class GAML {
 	 *            the unit name to look up (e.g., {@code "m"}, {@code "km"}, {@code "s"})
 	 * @return the corresponding {@link IExpression.Unit}, or {@code null} if no such unit is registered
 	 */
-	public static IExpression.Unit getUnit(final String name) {
+	public static IExpression.Unit<?> getUnit(final String name) {
 		return UNITS.get(name);
 	}
 

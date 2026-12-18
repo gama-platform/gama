@@ -154,7 +154,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	class MirrorPopulationManagement implements IExecutable {
 
 		/** The list of target agents. */
-		final IExpression listOfTargetAgents;
+		final IExpression<?> listOfTargetAgents;
 
 		/**
 		 * Instantiates a new mirror population management.
@@ -162,7 +162,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 		 * @param exp
 		 *            the exp
 		 */
-		MirrorPopulationManagement(final IExpression exp) {
+		MirrorPopulationManagement(final IExpression<?> exp) {
 			listOfTargetAgents = exp;
 		}
 
@@ -447,7 +447,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 
 	@Override
 	protected void computeTopology(final IScope scope) throws GamaRuntimeException {
-		final IExpression expr = species.getFacet(IKeyword.TOPOLOGY);
+		final IExpression<?> expr = species.getFacet(IKeyword.TOPOLOGY);
 		final boolean isGraph = species.isGraph();
 		if (expr != null) {
 			if (!isGraph) {
@@ -467,7 +467,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 				topology = new ContinuousTopology(scope, this.getHost());
 				return;
 			}
-			final IExpression spec = species.getFacet(EDGE_SPECIES);
+			final IExpression<?> spec = species.getFacet(EDGE_SPECIES);
 			final String edgeName = spec == null ? "base_edge" : spec.literalValue();
 			final ISpecies edgeSpecies = scope.getModel().getSpecies(edgeName);
 			final IType<?> edgeType = scope.getType(edgeName);

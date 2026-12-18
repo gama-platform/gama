@@ -45,10 +45,10 @@ import gama.api.utils.collections.ICollector;
  * The Class UnaryOperator.
  */
 @SuppressWarnings ({ "rawtypes" })
-public class UnaryOperator extends AbstractExpression implements IOperator {
+public class UnaryOperator extends AbstractExpression<Object> implements IOperator<Object> {
 
 	/** The child. */
-	final protected IExpression child;
+	final protected IExpression<?> child;
 
 	/** The prototype. */
 	protected final IArtefact.Operator prototype;
@@ -68,8 +68,8 @@ public class UnaryOperator extends AbstractExpression implements IOperator {
 	 *            the child
 	 * @return the i expression
 	 */
-	public static IExpression create(final IArtefact.Operator proto, final IDescription context,
-			final IExpression child) {
+	public static IExpression<?> create(final IArtefact.Operator proto, final IDescription context,
+			final IExpression<?> child) {
 		return new UnaryOperator(proto, context, child).optimized();
 	}
 
@@ -89,7 +89,7 @@ public class UnaryOperator extends AbstractExpression implements IOperator {
 	 * @param child
 	 *            the child
 	 */
-	public UnaryOperator(final IArtefact.Operator proto, final IDescription context, final IExpression... child) {
+	public UnaryOperator(final IArtefact.Operator proto, final IDescription context, final IExpression<?>... child) {
 		this.child = child[0];
 		this.prototype = proto;
 		if (proto != null) {
@@ -174,14 +174,14 @@ public class UnaryOperator extends AbstractExpression implements IOperator {
 				break;
 			case FIRST_ELEMENT_CONTENT_TYPE:
 				if (child instanceof ListExpression) {
-					final IExpression[] array = ((ListExpression) child).getElements();
+					final IExpression<?>[] array = ((ListExpression) child).getElements();
 					if (array.length == 0) {
 						result = Types.NO_TYPE;
 					} else {
 						result = array[0].getGamlType().getContentType();
 					}
 				} else if (child instanceof MapExpression) {
-					final IExpression[] array = ((MapExpression) child).getValues();
+					final IExpression<?>[] array = ((MapExpression) child).getValues();
 					if (array.length == 0) {
 						result = Types.NO_TYPE;
 					} else {
@@ -244,7 +244,7 @@ public class UnaryOperator extends AbstractExpression implements IOperator {
 	}
 
 	@Override
-	public IOperator resolveAgainst(final IScope scope) {
+	public IOperator<?> resolveAgainst(final IScope scope) {
 		return new UnaryOperator(prototype, null, child.resolveAgainst(scope));
 	}
 
@@ -252,7 +252,7 @@ public class UnaryOperator extends AbstractExpression implements IOperator {
 	public String getName() { return prototype.getName(); }
 
 	@Override
-	public IExpression arg(final int i) {
+	public IExpression<?> arg(final int i) {
 		return i == 0 ? child : null;
 	}
 
@@ -282,12 +282,12 @@ public class UnaryOperator extends AbstractExpression implements IOperator {
 
 	@Override
 	public void visitSuboperators(final IOperatorVisitor visitor) {
-		if (child instanceof IOperator) { visitor.visit((IOperator) child); }
+		if (child instanceof IOperator<?>) { visitor.visit((IOperator<?>) child); }
 
 	}
 
 	@Override
-	public boolean findAny(final Predicate<IExpression> predicate) {
+	public boolean findAny(final Predicate<IExpression<?>> predicate) {
 		if (predicate.test(this)) return true;
 		return child != null && child.findAny(predicate);
 	}

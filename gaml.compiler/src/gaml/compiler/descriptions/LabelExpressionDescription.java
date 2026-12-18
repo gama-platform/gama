@@ -31,7 +31,7 @@ import gama.api.utils.StringUtils;
  * @since 31 mars 2012
  *
  */
-public class LabelExpressionDescription extends BasicExpressionDescription implements IExpression {
+public class LabelExpressionDescription extends BasicExpressionDescription implements IExpression<String> {
 
 	@Override
 	public IType<?> getDenotedType(final IDescription context) {
@@ -48,7 +48,7 @@ public class LabelExpressionDescription extends BasicExpressionDescription imple
 	 *            the label
 	 */
 	public LabelExpressionDescription(final String label) {
-		super((IExpression) null);
+		super((IExpression<?>) null);
 		value = StringUtils.unescapeJava(label);
 	}
 
@@ -74,13 +74,13 @@ public class LabelExpressionDescription extends BasicExpressionDescription imple
 	}
 
 	@Override
-	public IExpression getExpression() {
+	public IExpression<?> getExpression() {
 		if (expression == null) { expression = this; }
 		return expression;
 	}
 
 	@Override
-	public IExpression compile(final IDescription context) {
+	public IExpression<?> compile(final IDescription context) {
 		return getExpression();
 	}
 
@@ -138,7 +138,7 @@ public class LabelExpressionDescription extends BasicExpressionDescription imple
 	public IType<String> getGamlType() { return Types.STRING; }
 
 	@Override
-	public Object value(final IScope scope) throws GamaRuntimeException {
+	public String value(final IScope scope) throws GamaRuntimeException {
 		return value;
 	}
 
@@ -151,7 +151,7 @@ public class LabelExpressionDescription extends BasicExpressionDescription imple
 	}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<String> resolveAgainst(final IScope scope) {
 		return this;
 	}
 

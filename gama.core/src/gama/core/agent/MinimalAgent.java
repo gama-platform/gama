@@ -87,7 +87,10 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	/** Flag avoiding an {@code "attached_graph"} attribute-map lookup on every agent move when unset. */
 	private boolean hasAttachedGraph;
 
-	/** Direct O(1) slot index inside {@link gama.core.population.GamaPopulation} (avoids IdentityHashMap + Integer boxing). */
+	/**
+	 * Direct O(1) slot index inside {@link gama.core.population.GamaPopulation} (avoids IdentityHashMap + Integer
+	 * boxing).
+	 */
 	private int populationSlot = -1;
 
 	/** The dead. */
@@ -117,8 +120,8 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 
 	static {
 		try {
-			ATTRIBUTES_HANDLE = java.lang.invoke.MethodHandles.lookup().findVarHandle(MinimalAgent.class, "attributes",
-					IMap.class);
+			ATTRIBUTES_HANDLE =
+					java.lang.invoke.MethodHandles.lookup().findVarHandle(MinimalAgent.class, "attributes", IMap.class);
 		} catch (final ReflectiveOperationException e) {
 			throw new ExceptionInInitializerError(e);
 		}
@@ -383,11 +386,15 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 * @warning This method should NOT be overridden (except for some rare occasions like in SimulationAgent). Always
 	 *          override _step_(IScope) instead.
 	 */
-	/** Returns this agent's current slot inside its owning {@code GamaPopulation}, or {@code -1} if unindexed. */
-	public int getPopulationSlot() { return populationSlot; }
+		/** Returns this agent's current slot inside its owning {@code GamaPopulation}, or {@code -1} if unindexed. */
+	public int getPopulationSlot() {
+		return populationSlot;
+	}
 
 	/** Updates this agent's slot inside its owning {@code GamaPopulation} (caller holds population monitor). */
-	public void setPopulationSlot(final int slot) { this.populationSlot = slot; }
+	public void setPopulationSlot(final int slot) {
+		this.populationSlot = slot;
+	}
 
 	@Override
 	public boolean hasStandardStep() {
@@ -519,9 +526,9 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 
 			})
 	public final Object primDebug(final IScope scope) throws GamaRuntimeException {
-		final String message = (String) scope.getArg("message", IType.STRING);
-		final String end = scope.getTypedArgIfExists("end", IType.STRING, StringUtils.LN);
-		final String separator = scope.getTypedArgIfExists("separator", IType.STRING, StringUtils.LN);
+		final String message = scope.getStringArg("message");
+		final String end = scope.getStringArg("end", StringUtils.LN);
+		final String separator = scope.getStringArg("separator", StringUtils.LN);
 		scope.getGui().getConsole().debugConsole(scope.getClock().getCycle(),
 				message + separator + "sender: " + GamaMapFactory.castToMap(scope, this) + end, scope.getRoot());
 		return message;
@@ -563,8 +570,8 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 							type = IType.BOOL,
 							doc = @doc ("Should the name of the agent that uses the action be displayed?")) })
 	public final Object primTell(final IScope scope) throws GamaRuntimeException {
-		boolean addName = !scope.hasArg("add_name") || Cast.asBool(scope, scope.getArg("add_name", IType.BOOL));
-		final String s = (addName ? getName() + " says : " : "") + scope.getArg("msg", IType.STRING);
+		boolean addName = !scope.hasArg("add_name") || Cast.asBool(scope, scope.getArg("add_name", Types.BOOL));
+		final String s = (addName ? getName() + " says : " : "") + scope.getArg("msg", Types.STRING);
 		scope.getGui().getDialogFactory().inform(scope, s);
 		return s;
 	}
@@ -585,7 +592,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 					type = IType.STRING,
 					doc = @doc ("The message to display")) })
 	public final Object primError(final IScope scope) throws GamaRuntimeException {
-		final String error = (String) scope.getArg("message", IType.STRING);
+		final String error = scope.getStringArg("message");
 		scope.getGui().getDialogFactory().error(scope, error);
 		return error;
 	}
@@ -841,9 +848,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 
 	private boolean hasAnyInitializedSlot() {
 		if (initMask != 0L) return true;
-		if (extraInitMask != null) {
-			for (final long w : extraInitMask) { if (w != 0L) return true; }
-		}
+		if (extraInitMask != null) { for (final long w : extraInitMask) { if (w != 0L) return true; } }
 		return false;
 	}
 
@@ -851,7 +856,9 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	public AttributeLayout getAttributeLayout() { return attributeLayout; }
 
 	@Override
-	public boolean hasSlottedStorage() { return !attributeLayout.isEmpty(); }
+	public boolean hasSlottedStorage() {
+		return !attributeLayout.isEmpty();
+	}
 
 	@Override
 	public boolean isSlotInitialized(final int bitIndex) {
@@ -860,7 +867,9 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	@Override
-	public int getIntSlot(final int idx) { return intSlots[idx]; }
+	public int getIntSlot(final int idx) {
+		return intSlots[idx];
+	}
 
 	@Override
 	public void setIntSlot(final int idx, final int bitIndex, final int value) {
@@ -869,7 +878,9 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	@Override
-	public double getDoubleSlot(final int idx) { return doubleSlots[idx]; }
+	public double getDoubleSlot(final int idx) {
+		return doubleSlots[idx];
+	}
 
 	@Override
 	public void setDoubleSlot(final int idx, final int bitIndex, final double value) {
@@ -878,7 +889,9 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	@Override
-	public boolean getBoolSlot(final int idx) { return boolSlots[idx]; }
+	public boolean getBoolSlot(final int idx) {
+		return boolSlots[idx];
+	}
 
 	@Override
 	public void setBoolSlot(final int idx, final int bitIndex, final boolean value) {
@@ -887,7 +900,9 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	@Override
-	public Object getObjSlot(final int idx) { return objSlots[idx]; }
+	public Object getObjSlot(final int idx) {
+		return objSlots[idx];
+	}
 
 	@Override
 	public void setObjSlot(final int idx, final int bitIndex, final Object value) {
@@ -1129,8 +1144,8 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		initMask = 0L;
 		if (extraInitMask != null) { Arrays.fill(extraInitMask, 0L); }
 		if (objSlots != null) { Arrays.fill(objSlots, null); }
-		@SuppressWarnings ("unchecked")
-		final IMap<String, Object> attrs = (IMap<String, Object>) ATTRIBUTES_HANDLE.getAndSet(this, null);
+		@SuppressWarnings ("unchecked") final IMap<String, Object> attrs =
+				(IMap<String, Object>) ATTRIBUTES_HANDLE.getAndSet(this, null);
 		if (attrs != null) { attrs.clear(); }
 		BufferingUtils.getInstance().flushSaveFilesOfAgent(this);
 		BufferingUtils.getInstance().flushWriteOfAgent(this);

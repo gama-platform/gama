@@ -103,7 +103,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	}
 
 	/** The stop condition. */
-	protected final IExpression stopCondition;
+	protected final IExpression<?> stopCondition;
 
 	private final AtomicBoolean cancellationRequested = new AtomicBoolean();
 	private final AtomicBoolean cancellationRegistered = new AtomicBoolean();
@@ -184,7 +184,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 		} else {
 			reset();
 		}
-		IExpression condition = getSpecies().getStopCondition();
+		IExpression<?> condition = getSpecies().getStopCondition();
 		stopCondition = condition == null ? defaultStopCondition() : condition;
 	}
 
@@ -193,7 +193,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	 *
 	 * @return the i expression
 	 */
-	protected IExpression defaultStopCondition() {
+	protected IExpression<?> defaultStopCondition() {
 		return GAML.getExpressionFactory().getFalse();
 	}
 
@@ -416,7 +416,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	private void tryToRecordSimulations() {
 		if (isRecord()) {
 			SimulationPopulation sp = getSimulationPopulation();
-			IExpression shouldRecord = getSpecies().shouldRecord();
+			IExpression<?> shouldRecord = getSpecies().shouldRecord();
 			if (sp != null && shouldRecord != null) {
 				List<ISimulationAgent> sims = new ArrayList<>(sp);
 				for (ISimulationAgent sim : sims) {
@@ -967,7 +967,7 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 					doc = @doc ("Required. true runs an output-manager step, respecting output refresh conditions; false only refreshes presentation. Recomputing can have side effects in output expressions and trigger autosave.")) })
 
 	public Object updateDisplays(final IScope scope) {
-		final Boolean force = scope.getBoolArg("recompute");
+		final boolean force = scope.getBoolArg("recompute", false);
 		if (force) {
 			getSpecies().recomputeAndRefreshAllOutputs();
 		} else {
@@ -1467,9 +1467,9 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 	public boolean isExperiment() { return true; }
 
 	@Override
-	public IExpression getStopCondition() {
+	public IExpression<?> getStopCondition() {
 		// Read from the species, which may set it after the agent has been built (gama-server does so when loading).
-		final IExpression fromSpecies = getSpecies().getStopCondition();
+		final IExpression<?> fromSpecies = getSpecies().getStopCondition();
 		return fromSpecies == null ? stopCondition : fromSpecies;
 	}
 

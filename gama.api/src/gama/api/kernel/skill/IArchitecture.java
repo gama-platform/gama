@@ -302,7 +302,7 @@ public interface IArchitecture extends ISkill, IStatement {
 	/** Read-only description of a single FSM state for compiled whole-species stepping. */
 	record FsmStateSpec(String name, IStatement stateStmt, IStatement enterStmt, IStatement exitStmt,
 			IStatement[] transitions, String[] transitionTargets,
-			gama.api.gaml.expressions.IExpression[] transitionWhens, boolean hasLocals) {}
+			gama.api.gaml.expressions.IExpression<?>[] transitionWhens, boolean hasLocals) {}
 
 	/** Read-only description of an exact {@code FsmArchitecture} for compiled whole-species stepping. */
 	record FsmSpec(IStatement[] reflexes, FsmStateSpec[] states) {}

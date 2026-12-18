@@ -309,8 +309,8 @@ public class GamaPointType extends GamaType<IPoint> {
 		 * @return true if all arguments are numeric, false otherwise
 		 */
 		@Override
-		public boolean validate(final IDescription context, final EObject emfContext, final IExpression... arguments) {
-			for (final IExpression expr : arguments) {
+		public boolean validate(final IDescription context, final EObject emfContext, final IExpression<?>... arguments) {
+			for (final IExpression<?> expr : arguments) {
 				if (!expr.getGamlType().isNumber()) {
 					context.error("Points can only be built with int or float coordinates", WRONG_TYPE, emfContext);
 					return false;

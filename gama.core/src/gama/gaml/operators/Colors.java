@@ -958,7 +958,7 @@ public class Colors {
 	public static class BrewerValidator implements IOperatorValidator {
 
 		@Override
-		public boolean validate(final IDescription context, final EObject emfContext, final IExpression... arguments) {
+		public boolean validate(final IDescription context, final EObject emfContext, final IExpression<?>... arguments) {
 			if (arguments[0].isConst()) {
 				final Object palette = arguments[0].getConstValue();
 				if (palette instanceof final String p) {
@@ -968,7 +968,7 @@ public class Colors {
 						return false;
 					}
 					if (arguments.length > 1) {
-						final IExpression exp = arguments[1];
+						final IExpression<?> exp = arguments[1];
 						if (exp.isConst()) {
 							final Object number = exp.getConstValue();
 							if (number instanceof Integer) {

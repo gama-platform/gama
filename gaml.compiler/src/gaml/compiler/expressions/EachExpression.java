@@ -22,7 +22,7 @@ import gama.api.types.geometry.IPoint;
 /**
  * The Class EachExpression.
  */
-public class EachExpression extends VariableExpression {
+public class EachExpression extends VariableExpression<Object> {
 
 	/** Cached type id and species name to avoid repeated virtual dispatch in tight container iterations. */
 	private final int typeId;
@@ -86,7 +86,7 @@ public class EachExpression extends VariableExpression {
 	public boolean isEach() { return true; }
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<?> resolveAgainst(final IScope scope) {
 		return this;
 	}
 

@@ -30,7 +30,7 @@ import gama.api.ui.displays.IChartDataSource;
  */
 public class ChartJFreeChartOutputRadar extends ChartJFreeChartOutput {
 
-	public ChartJFreeChartOutputRadar(final IScope scope, final String name, final IExpression typeexp) {
+	public ChartJFreeChartOutputRadar(final IScope scope, final String name, final IExpression<?> typeexp) {
 		super(scope, name, typeexp);
 	}
 

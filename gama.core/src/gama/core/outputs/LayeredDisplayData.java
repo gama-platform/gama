@@ -554,7 +554,7 @@ public class LayeredDisplayData implements IDisplayData {
 		setEnvHeight(env.getHeight());
 
 		updateAutoSave(scope, facets.getExpr(IKeyword.AUTOSAVE));
-		final IExpression toolbar = facets.getExpr(IKeyword.TOOLBAR);
+		final IExpression<?> toolbar = facets.getExpr(IKeyword.TOOLBAR);
 		if (toolbar != null) {
 			if (toolbar.getGamlType() == Types.BOOL) {
 				setToolbarVisible(Cast.asBool(scope, toolbar.value(scope)));
@@ -563,24 +563,24 @@ public class LayeredDisplayData implements IDisplayData {
 				toolbarColor = GamaColorFactory.castToColor(scope, toolbar.value(scope));
 			}
 		}
-		final IExpression fps = facets.getExpr("show_fps");
+		final IExpression<?> fps = facets.getExpr("show_fps");
 		if (fps != null) { setShowfps(Cast.asBool(scope, fps.value(scope))); }
 
-		final IExpression nZ = facets.getExpr("z_near");
+		final IExpression<?> nZ = facets.getExpr("z_near");
 		if (nZ != null) { setZNear(Cast.asFloat(scope, nZ.value(scope))); }
 
-		final IExpression fZ = facets.getExpr("z_far");
+		final IExpression<?> fZ = facets.getExpr("z_far");
 		if (fZ != null) { setZFar(Cast.asFloat(scope, fZ.value(scope))); }
-		final IExpression denv = facets.getExpr("draw_env", "axes");
+		final IExpression<?> denv = facets.getExpr("draw_env", "axes");
 		if (denv != null) { setDrawEnv(Cast.asBool(scope, denv.value(scope))); }
 
-		final IExpression ortho = facets.getExpr(IKeyword.ORTHOGRAPHIC_PROJECTION);
+		final IExpression<?> ortho = facets.getExpr(IKeyword.ORTHOGRAPHIC_PROJECTION);
 		if (ortho != null) { setOrtho(Cast.asBool(scope, ortho.value(scope))); }
 
-		final IExpression mapOrderExpression = facets.getExpr("map_order");
+		final IExpression<?> mapOrderExpression = facets.getExpr("map_order");
 		mapOrder = mapOrderExpression == null ? null : Cast.asBool(scope, mapOrderExpression.value(scope));
 
-		final IExpression keystone_exp = facets.getExpr(IKeyword.KEYSTONE);
+		final IExpression<?> keystone_exp = facets.getExpr(IKeyword.KEYSTONE);
 		if (keystone_exp != null) {
 			@SuppressWarnings ("unchecked") final List<IPoint> val = GamaListFactory.create(scope, Types.POINT,
 					GamaListFactory.castToList(scope, keystone_exp.value(scope)));
@@ -589,7 +589,7 @@ public class LayeredDisplayData implements IDisplayData {
 
 		initRotationFacets(scope, facets);
 
-		final IExpression lightOn = facets.getExpr(IKeyword.IS_LIGHT_ON);
+		final IExpression<?> lightOn = facets.getExpr(IKeyword.IS_LIGHT_ON);
 		if (lightOn != null) { setLightOn(Cast.asBool(scope, lightOn.value(scope))); }
 
 		initializePresetCameraDefinitions();
@@ -597,7 +597,7 @@ public class LayeredDisplayData implements IDisplayData {
 		setCameraNameFromGaml(cameraNameExpression != null ? Cast.asString(scope, cameraNameExpression.value(scope))
 				: IKeyword.DEFAULT);
 
-		final IExpression fs = facets.getExpr(IKeyword.FULLSCREEN);
+		final IExpression<?> fs = facets.getExpr(IKeyword.FULLSCREEN);
 		if (fs != null) {
 			int monitor;
 			if (fs.getGamlType() == Types.BOOL) {
@@ -613,13 +613,13 @@ public class LayeredDisplayData implements IDisplayData {
 		// this.useShader = Cast.asBool(scope, use_shader.value(scope));
 		// }
 
-		final IExpression color = facets.getExpr(IKeyword.BACKGROUND);
+		final IExpression<?> color = facets.getExpr(IKeyword.BACKGROUND);
 		if (color != null) {
 			setBackgroundColor(GamaColorFactory.castToColor(scope, color.value(scope)));
 			constantBackground = color.isConst();
 		}
 
-		final IExpression light = facets.getExpr("ambient_light");
+		final IExpression<?> light = facets.getExpr("ambient_light");
 		if (light != null) {
 			IColor intensity;
 			if (light.getGamlType().equals(Types.COLOR)) {
@@ -631,10 +631,10 @@ public class LayeredDisplayData implements IDisplayData {
 			lights.put(ILightDefinition.ambient, new GenericLightDefinition(ILightDefinition.ambient, -1, intensity));
 		}
 
-		final IExpression antialias = facets.getExpr("antialias");
+		final IExpression<?> antialias = facets.getExpr("antialias");
 		if (antialias != null) { setAntialias(Cast.asBool(scope, antialias.value(scope))); }
 
-		final IExpression locked = facets.getExpr("locked");
+		final IExpression<?> locked = facets.getExpr("locked");
 		if (locked != null) { setCameraLocked(Cast.asBool(scope, locked.value(scope))); }
 
 		if (camera != null) { camera.refresh(scope); }
@@ -652,7 +652,7 @@ public class LayeredDisplayData implements IDisplayData {
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
-	private void updateAutoSave(final IScope scope, final IExpression auto) throws GamaRuntimeException {
+	private void updateAutoSave(final IScope scope, final IExpression<?> auto) throws GamaRuntimeException {
 		if (auto == null) return;
 		if (auto.getGamlType().equals(Types.POINT)) {
 			IPoint result = GamaPointFactory.castToPoint(scope, auto.value(scope));
@@ -701,7 +701,7 @@ public class LayeredDisplayData implements IDisplayData {
 		if (!constantBackground || cameraNameExpression != null || camera != null || rotation != null
 				|| !lights.isEmpty()) return true;
 		if (facets == null) return false;
-		final IExpression mapOrderExpression = facets.getExpr("map_order");
+		final IExpression<?> mapOrderExpression = facets.getExpr("map_order");
 		if (mapOrderExpression != null && !mapOrderExpression.isConst()) return true;
 		return facets.getExpr(IKeyword.AUTOSAVE) != null;
 	}
@@ -709,7 +709,7 @@ public class LayeredDisplayData implements IDisplayData {
 	@Override
 	public void update(final IScope scope, final Facets facets) {
 
-		final IExpression mapOrderExpression = facets.getExpr("map_order");
+		final IExpression<?> mapOrderExpression = facets.getExpr("map_order");
 		if (mapOrderExpression != null && !mapOrderExpression.isConst()) {
 			mapOrder = Cast.asBool(scope, mapOrderExpression.value(scope));
 		}
@@ -732,7 +732,7 @@ public class LayeredDisplayData implements IDisplayData {
 
 		if (!constantBackground) {
 
-			final IExpression color = facets.getExpr(IKeyword.BACKGROUND);
+			final IExpression<?> color = facets.getExpr(IKeyword.BACKGROUND);
 			if (color != null) { setBackgroundColor(GamaColorFactory.castToColor(scope, color.value(scope))); }
 
 		}
@@ -778,7 +778,7 @@ public class LayeredDisplayData implements IDisplayData {
 	private ICameraDefinition camera;
 
 	/** The camera name expression. */
-	private IExpression cameraNameExpression;
+	private IExpression<?> cameraNameExpression;
 
 	/**
 	 * Adds the camera definition.
@@ -975,7 +975,7 @@ public class LayeredDisplayData implements IDisplayData {
 	 *            the facets
 	 */
 	private void initRotationFacets(final IScope scope, final Facets facets) {
-		final IExpression rotate_exp = facets.getExpr(IKeyword.ROTATE);
+		final IExpression<?> rotate_exp = facets.getExpr(IKeyword.ROTATE);
 		if (rotate_exp != null) {
 			final double val = Cast.asFloat(scope, rotate_exp.value(scope));
 			setRotationAngle(val);

@@ -107,7 +107,7 @@ public class GamlExpressionCompiler implements IExpressionCompiler<Expression> {
 	 * eviction (LRU when cache exceeds MAX_CACHE_SIZE) - Time-based eviction (entries expire after CACHE_EXPIRE_MINUTES
 	 * of inactivity) - Thread-safe concurrent access - Automatic cache statistics and monitoring
 	 */
-	private static final Cache<String, IExpression> CONSTANT_SYNTHETIC_EXPRESSIONS = CacheBuilder.newBuilder()
+	private static final Cache<String, IExpression<?>> CONSTANT_SYNTHETIC_EXPRESSIONS = CacheBuilder.newBuilder()
 			.maximumSize(MAX_CACHE_SIZE).expireAfterAccess(CACHE_EXPIRE_MINUTES, TimeUnit.MINUTES).build();
 
 	/** Singleton instance of the stateless compiler */
@@ -126,7 +126,7 @@ public class GamlExpressionCompiler implements IExpressionCompiler<Expression> {
 	public static GamlExpressionCompiler getInstance() { return INSTANCE; }
 
 	@Override
-	public IExpression compile(final IExpressionDescription s, final IDescription parsingContext) {
+	public IExpression<?> compile(final IExpressionDescription s, final IDescription parsingContext) {
 		try (ExpressionCompilationContext ctx = new ExpressionCompilationContext(parsingContext)) {
 			// Cf. Issue 782. Returns the expression if an expression needs its
 			// compiled version to be compiled.
@@ -168,11 +168,11 @@ public class GamlExpressionCompiler implements IExpressionCompiler<Expression> {
 	 * @return the compiled expression, or null if compilation fails
 	 */
 	@Override
-	public IExpression compile(final String expression, final IDescription parsingContext,
+	public IExpression<?> compile(final String expression, final IDescription parsingContext,
 			final IExecutionContext tempContext) {
 		try {
 			// Check cache first for performance
-			IExpression result = CONSTANT_SYNTHETIC_EXPRESSIONS.getIfPresent(expression);
+			IExpression<?> result = CONSTANT_SYNTHETIC_EXPRESSIONS.getIfPresent(expression);
 			if (result != null) return result;
 			final EObject o = GamlSyntheticResourcesServices.getEObjectOf(expression, tempContext, parsingContext);
 			// If the execution context also acts as a variable-description provider (e.g. the
@@ -207,7 +207,7 @@ public class GamlExpressionCompiler implements IExpressionCompiler<Expression> {
 	 *            the compilation context
 	 * @return the compiled expression, or null if compilation fails
 	 */
-	private IExpression compile(final EObject s, final ExpressionCompilationContext ctx) {
+	private IExpression<?> compile(final EObject s, final ExpressionCompilationContext ctx) {
 		// Create a switch instance with the context and delegate to it
 		final ExpressionCompilationSwitch compilationSwitch = new ExpressionCompilationSwitch(ctx);
 		return compilationSwitch.compile(s);
@@ -243,7 +243,7 @@ public class GamlExpressionCompiler implements IExpressionCompiler<Expression> {
 	 * @return the i expression
 	 */
 	@Override
-	public IExpression compileActionCall(final EObject owner, final EObject field, final IDescription parsingContext) {
+	public IExpression<?> compileActionCall(final EObject owner, final EObject field, final IDescription parsingContext) {
 		if (owner instanceof Expression ownerExpr && field instanceof Expression fieldExpr) {
 			try (final ExpressionCompilationContext ctx = new ExpressionCompilationContext(parsingContext)) {
 				return new ExpressionCompilationSwitch(ctx).compileFieldAccess(ownerExpr, fieldExpr, null);
@@ -272,7 +272,7 @@ public class GamlExpressionCompiler implements IExpressionCompiler<Expression> {
 	 *            the description providing the compilation context
 	 * @return the compiled {@link ActionCallOperator}, or {@code null} on failure
 	 */
-	public IExpression compileActionCall(final IExpression owner, final EObject field,
+	public IExpression<?> compileActionCall(final IExpression<?> owner, final EObject field,
 			final IDescription parsingContext) {
 		if (field instanceof Expression fieldExpr) {
 			try (final ExpressionCompilationContext ctx = new ExpressionCompilationContext(parsingContext)) {
@@ -312,7 +312,7 @@ public class GamlExpressionCompiler implements IExpressionCompiler<Expression> {
 	 *            the description providing the compilation context
 	 * @return the compiled {@link ActionCallOperator}, or {@code null} on failure
 	 */
-	public IExpression compileActionCallFromFacets(final Expression nameExpr, final EList<Facet> facets,
+	public IExpression<?> compileActionCallFromFacets(final Expression nameExpr, final EList<Facet> facets,
 			final IDescription parsingContext) {
 		if (nameExpr == null) return null;
 		try (final ExpressionCompilationContext ctx = new ExpressionCompilationContext(parsingContext)) {
@@ -320,7 +320,7 @@ public class GamlExpressionCompiler implements IExpressionCompiler<Expression> {
 			final boolean isSuper =
 					parsingContext instanceof gaml.compiler.descriptions.DoDescription dd && dd.isSuperInvocation();
 			// Compile the implicit self/super target using the action-name node as the EMF anchor.
-			final IExpression target = sw.caseVar(isSuper ? "super" : "self", nameExpr);
+			final IExpression<?> target = sw.caseVar(isSuper ? "super" : "self", nameExpr);
 			if (target == null) return null;
 			final gama.api.compilation.descriptions.ITypeDescription species = parsingContext.getTypeContext();
 			if (species == null) return null;

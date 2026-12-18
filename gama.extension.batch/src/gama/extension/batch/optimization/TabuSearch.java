@@ -223,12 +223,12 @@ public class TabuSearch extends ALocalSearchAlgorithm {
 
 	@Override
 	public void initParams(final IScope scope) {
-		final IExpression maxIt = getFacet(ITER_MAX);
+		final IExpression<?> maxIt = getFacet(ITER_MAX);
 		if (maxIt != null) {
 			iterMax = Cast.asInt(scope, maxIt.value(scope));
 			stoppingCriterion = new StoppingCriterionMaxIt(iterMax);
 		}
-		final IExpression listsize = getFacet(LIST_SIZE);
+		final IExpression<?> listsize = getFacet(LIST_SIZE);
 		if (listsize != null) { tabuListSize = Cast.asInt(scope, listsize.value(scope)); }
 	}
 

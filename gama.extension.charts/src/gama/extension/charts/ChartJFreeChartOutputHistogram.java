@@ -72,7 +72,7 @@ public class ChartJFreeChartOutputHistogram extends ChartJFreeChartOutput {
 		}
 	}
 
-	public ChartJFreeChartOutputHistogram(final IScope scope, final String name, final IExpression typeexp) {
+	public ChartJFreeChartOutputHistogram(final IScope scope, final String name, final IExpression<?> typeexp) {
 		super(scope, name, typeexp);
 	}
 

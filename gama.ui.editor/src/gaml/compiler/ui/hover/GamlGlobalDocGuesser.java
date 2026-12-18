@@ -581,7 +581,7 @@ public class GamlGlobalDocGuesser {
 				&& decontextualized.delegate() instanceof IArtefact.Operator operator)
 			return operator;
 		if (current instanceof DocumentationNode node && node.operator() != null) return node.operator();
-		if (current instanceof IOperator compiled && compiled.getPrototype() instanceof IArtefact.Operator operator)
+		if (current instanceof IOperator<?> compiled && compiled.getPrototype() instanceof IArtefact.Operator operator)
 			return operator;
 		for (final IArtefact.Operator operator : operators) {
 			if (operator.getTitle().equals(current.getTitle())) return operator;
@@ -758,7 +758,7 @@ public class GamlGlobalDocGuesser {
 			if (type.startsWith(w) && !matchingTypes.contains(type)) { matchingTypes.add(type); }
 		}
 
-		IExpression.Unit unit = GAML.getUnit(w);
+		IExpression.Unit<?> unit = GAML.getUnit(w);
 
 		if (!matchingStmts.isEmpty() || !matchingTypes.isEmpty() || unit != null) {
 			StringBuilder doc = new StringBuilder();

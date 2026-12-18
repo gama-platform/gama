@@ -19,7 +19,7 @@ import gama.api.runtime.scope.IScope;
 /**
  * The Class DenotedActionExpression.
  */
-public class DenotedActionExpression extends VariableExpression {
+public class DenotedActionExpression extends VariableExpression<IDescription> {
 
 	/**
 	 * Instantiates a new denoted action expression.
@@ -32,7 +32,7 @@ public class DenotedActionExpression extends VariableExpression {
 	}
 
 	@Override
-	public Object _value(final IScope scope) {
+	public IDescription _value(final IScope scope) {
 		return getDefinitionDescription();
 	}
 
@@ -49,7 +49,7 @@ public class DenotedActionExpression extends VariableExpression {
 	public void setVal(final IScope scope, final Object v, final boolean create) {}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<IDescription> resolveAgainst(final IScope scope) {
 		return this;
 	}
 

@@ -571,7 +571,7 @@ public interface IDescription
 	 *            one or more facet names to test, in priority order
 	 * @return the first compiled expression, or {@code null}
 	 */
-	IExpression getFacetExpr(final String... names);
+	IExpression<?> getFacetExpr(final String... names);
 
 	/**
 	 * Returns the literal string value of the facet with the given name (as written in the source model), or
@@ -611,7 +611,7 @@ public interface IDescription
 	 * @param exp
 	 *            the compiled expression; must not be {@code null}
 	 */
-	void setFacet(String name, IExpression exp);
+	void setFacet(String name, IExpression<?> exp);
 
 	/**
 	 * Removes one or more facets from this description. Has no effect for facet names that are not present.
@@ -700,7 +700,7 @@ public interface IDescription
 		if (alreadyProcessed.contains(this)) return;
 		alreadyProcessed.add(this);
 		this.visitFacets((name, exp) -> {
-			final IExpression expression = exp.getExpression();
+			final IExpression<?> expression = exp.getExpression();
 			if (expression != null) { expression.collectUsedVarsOf(species, alreadyProcessed, result); }
 			return true;
 		});

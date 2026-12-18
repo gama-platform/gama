@@ -146,7 +146,9 @@ public interface IScope extends Closeable, IBenchmarkable {
 	void setTrace(boolean trace);
 
 	/** Returns true when statement execution tracing is currently active on this scope. */
-	default boolean isTracing() { return false; }
+	default boolean isTracing() {
+		return false;
+	}
 
 	/**
 	 * Returns the name of this scope, which is typically used for identification and debugging purposes.
@@ -168,9 +170,9 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * Creates a new scope that is a copy of this one, with an additional name component, that can be used by another
 	 * thread. If the current thread is the one executing in this scope, the copy shares its local variables (whose
 	 * accesses become synchronized) and its agent stack, like a {@link #fork(String)}. Otherwise, as this scope can be
-	 * in use by its own thread, the copy only shares its root agent and services (topology, gui...).
-	 * Copies should be cleared (e.g. with try-with-resources or {@code GAMA.releaseScope()}) when no longer used: the
-	 * frames they share remain retained (and their accesses synchronized) until then.
+	 * in use by its own thread, the copy only shares its root agent and services (topology, gui...). Copies should be
+	 * cleared (e.g. with try-with-resources or {@code GAMA.releaseScope()}) when no longer used: the frames they share
+	 * remain retained (and their accesses synchronized) until then.
 	 *
 	 * @param additionalName
 	 *            Name to append to the current scope name
@@ -180,11 +182,11 @@ public interface IScope extends Closeable, IBenchmarkable {
 
 	/**
 	 * Creates a new scope that shares the local variables (whose accesses become synchronized) and the agent stack of
-	 * this one, whatever the current thread. Used for the parallel execution of agents, where the forks are executed
-	 * by other threads while the thread executing in this scope waits for them. Must not be used if this scope can be
-	 * concurrently used by another thread.
-	 * The fork must be cleared after its execution and all its child tasks have finished; this releases the enclosing
-	 * frames so that they no longer require synchronization when no other fork or copy uses them.
+	 * this one, whatever the current thread. Used for the parallel execution of agents, where the forks are executed by
+	 * other threads while the thread executing in this scope waits for them. Must not be used if this scope can be
+	 * concurrently used by another thread. The fork must be cleared after its execution and all its child tasks have
+	 * finished; this releases the enclosing frames so that they no longer require synchronization when no other fork or
+	 * copy uses them.
 	 *
 	 * @param additionalName
 	 *            Name to append to the current scope name
@@ -195,9 +197,9 @@ public interface IScope extends Closeable, IBenchmarkable {
 	}
 
 	/**
-	 * Creates a new scope that shares neither the local variables nor the agent stack of this one, whatever the
-	 * current thread: only its root agent and services (topology, gui...). To be used for long-lived copies, which
-	 * would otherwise retain (and synchronize the accesses to) the frames of this scope until they are cleared.
+	 * Creates a new scope that shares neither the local variables nor the agent stack of this one, whatever the current
+	 * thread: only its root agent and services (topology, gui...). To be used for long-lived copies, which would
+	 * otherwise retain (and synchronize the accesses to) the frames of this scope until they are cleared.
 	 *
 	 * @param additionalName
 	 *            Name to append to the current scope name
@@ -511,14 +513,17 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             If an error occurs during evaluation
 	 */
-	IExecutionResult evaluate(IExpression expr, IObject agent) throws GamaRuntimeException;
+	IExecutionResult evaluate(IExpression<?> expr, IObject agent) throws GamaRuntimeException;
 
 	/**
 	 * Evaluates an expression in the context of the specified target and returns the raw value directly without
-	 * allocating an {@link IExecutionResult} wrapper.
+	 * allocating an {@link IExecutionResult} wrapper in the runtime scope. Returns {@code null} for {@code nil} or when
+	 * evaluation fails; use {@link #evaluate(IExpression, IObject)} to distinguish the two.
 	 */
-	default Object evaluateValue(final IExpression expr, final IObject agent) throws GamaRuntimeException {
-		return evaluate(expr, agent).getValue();
+	@SuppressWarnings ("unchecked") // evaluate() wraps the result of expr.value() in a non-generic execution result.
+	default <T> T evaluateValue(final IExpression<T> expr, final IObject agent) throws GamaRuntimeException {
+		final IExecutionResult result = evaluate(expr, agent);
+		return result.passed() ? (T) result.getValue() : null;
 	}
 
 	/**
@@ -627,8 +632,8 @@ public interface IScope extends Closeable, IBenchmarkable {
 	}
 
 	/**
-	 * Sets the value of a local or temporary variable of the current execution context, with control over the frame
-	 * in which it is set.
+	 * Sets the value of a local or temporary variable of the current execution context, with control over the frame in
+	 * which it is set.
 	 *
 	 * @param varName
 	 *            The name of the variable
@@ -664,161 +669,186 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 */
 	void addVarWithValue(String varName, Object val);
 
+	/*
+	 * Argument getters. Only the arguments actually supplied by the caller are stacked, so an optional argument may be
+	 * missing. All the getters below follow the same rules: a missing argument yields the default value passed by the
+	 * caller, or null when there is none; a supplied argument (including an explicit nil) is converted with the GAML
+	 * conversion of the requested type, whose exceptions are propagated. Use hasArg(String) to distinguish a missing
+	 * argument from an explicit nil. Callers that unbox the result into a primitive must therefore provide a default.
+	 */
+
 	/**
-	 * Returns the value of an argument, casting it to the specified type. Arguments are typically passed to actions or
-	 * statements during execution.
+	 * Returns the value of an argument, converted to the given GAML type.
 	 *
 	 * @param string
-	 *            The name of the argument
+	 *            the name of the argument
 	 * @param type
-	 *            The GAML type ID to cast the value to
-	 * @return The value of the argument cast to the specified type
+	 *            the GAML type to convert the value to
+	 * @return the converted value, or null if the argument has not been supplied
 	 * @throws GamaRuntimeException
-	 *             If the argument doesn't exist or cannot be cast
+	 *             if the supplied value cannot be converted
 	 */
-	Object getArg(String string, int type) throws GamaRuntimeException;
+	<T> T getArg(String string, IType<T> type) throws GamaRuntimeException;
 
 	/**
-	 * Returns the value of an argument if it exists, or null if it doesn't.
+	 * Returns the raw value of an argument, without any conversion.
 	 *
 	 * @param string
-	 *            The name of the argument
-	 * @param type
-	 *            The GAML type ID to cast the value to
-	 * @return The value of the argument cast to the specified type, or null
+	 *            the name of the argument
+	 * @return the supplied value, or null if the argument has not been supplied
 	 */
-	default Object getArgIfExists(final String string, final int type) {
-		if (hasArg(string)) return getArg(string, type);
-		return null;
-	}
+	Object getArg(String string);
 
 	/**
-	 * Returns the value of an argument cast to the specified Java type.
+	 * Returns the value of an argument converted to the GAML type of the default value ({@link gama.api.gaml.types.GamaType#of(Object)}),
+	 * or the default value if the argument has not been supplied. A null default leaves the value unconverted. Note
+	 * that an {@code int} passed here is a default value, not a type id: use {@link #getArg(String, IType)} to convert to
+	 * a type.
 	 *
-	 * @param <T>
-	 *            The Java type to cast the value to
 	 * @param string
-	 *            The name of the argument
-	 * @param type
-	 *            The GAML type ID to cast the value to
-	 * @return The value of the argument cast to the specified Java type
+	 *            the name of the argument
+	 * @param def
+	 *            the value to return if the argument has not been supplied
+	 * @return the converted value, or {@code def}
+	 * @throws GamaRuntimeException
+	 *             if the supplied value cannot be converted
 	 */
-	@SuppressWarnings ("unchecked")
-	default <T> T getTypedArg(final String string, final int type) {
-		return (T) getArg(string, type);
-	}
+	<T> T getArg(String string, T def) throws GamaRuntimeException;
 
 	/**
-	 * Returns the value of an argument cast to the specified Java type if it exists, or null if it doesn't.
+	 * Returns the value of an argument converted to the given GAML type, or the default value if the argument has not
+	 * been supplied.
 	 *
-	 * @param <T>
-	 *            The Java type to cast the value to
 	 * @param string
-	 *            The name of the argument
+	 *            the name of the argument
 	 * @param type
-	 *            The GAML type ID to cast the value to
-	 * @return The value of the argument cast to the specified Java type, or null
-	 */
-	default <T> T getTypedArgIfExists(final String string, final int type) {
-		return getTypedArgIfExists(string, type, null);
-	}
-
-	/**
-	 * Returns the value of an argument cast to the specified Java type if it exists, or a default value if it doesn't.
-	 *
-	 * @param <T>
-	 *            The Java type to cast the value to
-	 * @param string
-	 *            The name of the argument
-	 * @param type
-	 *            The GAML type ID to cast the value to
+	 *            the GAML type to convert the value to
 	 * @param defaultValue
-	 *            The value to return if the argument doesn't exist
-	 * @return The value of the argument cast to the specified Java type, or the default value
+	 *            the value to return if the argument has not been supplied
+	 * @return the converted value, or {@code defaultValue}
+	 * @throws GamaRuntimeException
+	 *             if the supplied value cannot be converted
 	 */
-	@SuppressWarnings ("unchecked")
-	default <T> T getTypedArgIfExists(final String string, final int type, final T defaultValue) {
-		if (hasArg(string)) return (T) getArg(string, type);
+	default <T> T getArg(final String string, final IType<T> type, final T defaultValue) {
+		if (hasArg(string)) return getArg(string, type);
 		return defaultValue;
 	}
 
 	/**
-	 * Returns the value of an argument as an Integer.
+	 * Returns the value of an argument converted to an int.
 	 *
 	 * @param string
-	 *            The name of the argument
-	 * @return The value of the argument as an Integer
+	 *            the name of the argument
+	 * @return the converted value (0 for an explicit nil), or null if the argument has not been supplied
 	 * @throws GamaRuntimeException
-	 *             If the argument doesn't exist or cannot be cast
+	 *             if the supplied value cannot be converted
 	 */
 	Integer getIntArg(String string) throws GamaRuntimeException;
 
 	/**
-	 * Returns the value of an argument as a Double.
+	 * Returns the value of an argument converted to an int, or the default value if it has not been supplied.
 	 *
 	 * @param string
-	 *            The name of the argument
-	 * @return The value of the argument as a Double
+	 *            the name of the argument
+	 * @param def
+	 *            the value to return if the argument has not been supplied
+	 * @return the converted value (0 for an explicit nil), or {@code def}
 	 * @throws GamaRuntimeException
-	 *             If the argument doesn't exist or cannot be cast
+	 *             if the supplied value cannot be converted
+	 */
+	Integer getIntArg(String string, Integer def) throws GamaRuntimeException;
+
+	/**
+	 * Returns the value of an argument converted to a float.
+	 *
+	 * @param string
+	 *            the name of the argument
+	 * @return the converted value (0.0 for an explicit nil), or null if the argument has not been supplied
+	 * @throws GamaRuntimeException
+	 *             if the supplied value cannot be converted
 	 */
 	Double getFloatArg(String string) throws GamaRuntimeException;
 
 	/**
-	 * Returns the value of an argument as a list of the specified type.
+	 * Returns the value of an argument converted to a float, or the default value if it has not been supplied.
+	 *
+	 * @param string
+	 *            the name of the argument
+	 * @param def
+	 *            the value to return if the argument has not been supplied
+	 * @return the converted value (0.0 for an explicit nil), or {@code def}
+	 * @throws GamaRuntimeException
+	 *             if the supplied value cannot be converted
+	 */
+	Double getFloatArg(String string, Double def) throws GamaRuntimeException;
+
+	/**
+	 * Returns the value of an argument converted to a list.
 	 *
 	 * @param <T>
-	 *            The Java type of the list elements
+	 *            the Java type of the list elements
 	 * @param string
-	 *            The name of the argument
-	 * @return The value of the argument as a list
+	 *            the name of the argument
+	 * @return the converted value (null for an explicit nil), or null if the argument has not been supplied
 	 * @throws GamaRuntimeException
-	 *             If the argument doesn't exist or cannot be cast
+	 *             if the supplied value cannot be converted
 	 */
 	<T> IList<T> getListArg(String string) throws GamaRuntimeException;
 
 	/**
-	 * Returns the value of an argument as a String.
+	 * Returns the value of an argument converted to a string.
 	 *
 	 * @param string
-	 *            The name of the argument
-	 * @return The value of the argument as a String
+	 *            the name of the argument
+	 * @return the converted value (null for an explicit nil), or null if the argument has not been supplied
 	 * @throws GamaRuntimeException
-	 *             If the argument doesn't exist or cannot be cast
+	 *             if the supplied value cannot be converted
 	 */
 	String getStringArg(String string) throws GamaRuntimeException;
 
 	/**
-	 * Returns the value of an argument as a Boolean.
+	 * Returns the value of an argument converted to a string, or the default value if it has not been supplied.
 	 *
 	 * @param string
-	 *            The name of the argument
-	 * @return The value of the argument as a Boolean
+	 *            the name of the argument
+	 * @param def
+	 *            the value to return if the argument has not been supplied
+	 * @return the converted value (null for an explicit nil), or {@code def}
 	 * @throws GamaRuntimeException
-	 *             If the argument doesn't exist or cannot be cast
+	 *             if the supplied value cannot be converted
+	 */
+	String getStringArg(String string, String def) throws GamaRuntimeException;
+
+	/**
+	 * Returns the value of an argument converted to a bool.
+	 *
+	 * @param string
+	 *            the name of the argument
+	 * @return the converted value (false for an explicit nil), or null if the argument has not been supplied
+	 * @throws GamaRuntimeException
+	 *             if the supplied value cannot be converted
 	 */
 	Boolean getBoolArg(String string) throws GamaRuntimeException;
 
 	/**
-	 * Returns the value of an argument as a boolean if it exists, or a default value if it doesn't.
+	 * Returns the value of an argument converted to a bool, or the default value if it has not been supplied.
 	 *
 	 * @param string
-	 *            The name of the argument
-	 * @param ifNotExist
-	 *            The value to return if the argument doesn't exist
-	 * @return The value of the argument as a boolean, or the default value
+	 *            the name of the argument
+	 * @param def
+	 *            the value to return if the argument has not been supplied
+	 * @return the converted value (false for an explicit nil), or {@code def}
+	 * @throws GamaRuntimeException
+	 *             if the supplied value cannot be converted
 	 */
-	default boolean getBoolArgIfExists(final String string, final boolean ifNotExist) {
-		if (hasArg(string)) return getBoolArg(string);
-		return ifNotExist;
-	}
+	Boolean getBoolArg(String string, Boolean def) throws GamaRuntimeException;
 
 	/**
-	 * Checks if an argument with the specified name exists.
+	 * Checks whether an argument has been supplied, possibly with an explicit nil value.
 	 *
 	 * @param string
-	 *            The name of the argument
-	 * @return true if the argument exists, false otherwise
+	 *            the name of the argument
+	 * @return true if the argument has been supplied, false otherwise
 	 */
 	boolean hasArg(String string);
 

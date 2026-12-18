@@ -193,7 +193,7 @@ public class IfStatement extends AbstractStatementSequence {
 	public volatile IStatement alt;
 
 	/** The cond. */
-	final IExpression cond;
+	final IExpression<?> cond;
 
 	/**
 	 * The Constructor.

@@ -43,7 +43,7 @@ public class GraphSaver extends AbstractSaver {
 	 */
 	@Override
 	@SuppressWarnings ("unchecked")
-	public void save(final IScope scope, final IExpression item, final File file, final SaveOptions saveOptions) {
+	public void save(final IScope scope, final IExpression<?> item, final File file, final SaveOptions saveOptions) {
 		GraphExporter<?, ?> exp = GraphExporters.getGraphWriter(saveOptions.type());
 		final var g = GamaGraphFactory.castToGraph(scope, item, null, false);
 		if (g != null) {

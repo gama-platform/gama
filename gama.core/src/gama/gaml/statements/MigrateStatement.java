@@ -125,13 +125,13 @@ public class MigrateStatement extends AbstractStatementSequence {
 	}
 
 	/** The source. */
-	private final IExpression source;
+	private final IExpression<?> source;
 
 	/** The target. */
 	private final String target;
 
 	/** The returns. */
-	private final IVarExpression returns;
+	private final IVarExpression<?> returns;
 
 	/**
 	 * The sequence of statements to execute on each migrated agent.
@@ -156,13 +156,13 @@ public class MigrateStatement extends AbstractStatementSequence {
 
 		target = getLiteral(IKeyword.TARGET);
 
-		returns = (IVarExpression) getFacet(IKeyword.RETURNS);
+		returns = (IVarExpression<?>) getFacet(IKeyword.RETURNS);
 	}
 
 	@Override
 	public void enterScope(final IScope stack) {
-		if (returns != null && !(returns instanceof IVarExpression.Agent)
-				&& !(returns instanceof IVarExpression.Persistent) && stack.getExecutionContext() != null
+		if (returns != null && !(returns instanceof IVarExpression.Agent<?>)
+				&& !(returns instanceof IVarExpression.Persistent<?>) && stack.getExecutionContext() != null
 				&& !stack.getExecutionContext().hasTempVar(returns.getName())) {
 			stack.addVarWithValue(returns.getName(), null);
 		}

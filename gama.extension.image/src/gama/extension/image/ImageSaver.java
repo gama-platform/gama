@@ -56,13 +56,13 @@ public class ImageSaver extends AbstractSaver {
 	 *             Signals that an I/O exception has occurred.
 	 */
 	@Override
-	public void save(final IScope scope, final IExpression item, final File file, final SaveOptions options)
+	public void save(final IScope scope, final IExpression<?> item, final File file, final SaveOptions options)
 			throws IOException {
 		save(scope, item, item.value(scope), file, options);
 	}
 
 	@Override
-	public void save(final IScope scope, final IExpression item, final Object value, final File file,
+	public void save(final IScope scope, final IExpression<?> item, final Object value, final File file,
 			final SaveOptions options) throws IOException {
 		if (value == null) return;
 		String t = "image".equals(options.type()) ? "png" : "jpeg".equals(options.type()) ? "jpg" : options.type();

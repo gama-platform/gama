@@ -44,7 +44,7 @@ final class OutputLocalVariables {
 		}
 		final Set<IDescription> owners = new HashSet<>();
 		for (final LetStatement declaration : declarations) {
-			if (!(declaration.getFacet(IKeyword.NAME) instanceof IVarExpression.Persistent variable))
+			if (!(declaration.getFacet(IKeyword.NAME) instanceof IVarExpression.Persistent<?> variable))
 				throw GamaRuntimeException.error("An output declaration must have persistent lexical storage.", scope);
 			final IDescription description = variable.getDefinitionDescription();
 			if (owners.add(description)) { PersistentLocalVariables.push(scope, description); }

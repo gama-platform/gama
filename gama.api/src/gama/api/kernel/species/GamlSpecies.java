@@ -410,9 +410,9 @@ public class GamlSpecies extends Symbol implements ISpecies {
 		 *            the species description
 		 * @return the neighbors expression, or null if not specified
 		 */
-		private IExpression processNeighbors(final ISpeciesDescription sd) {
+		private IExpression<?> processNeighbors(final ISpeciesDescription sd) {
 
-			final IExpression neighbours = sd.getFacetExpr(IKeyword.NEIGHBORS);
+			final IExpression<?> neighbours = sd.getFacetExpr(IKeyword.NEIGHBORS);
 			if (neighbours != null) { sd.setFacet(NEIGHBORS, neighbours); }
 			return neighbours;
 		}
@@ -429,7 +429,7 @@ public class GamlSpecies extends Symbol implements ISpecies {
 		 *            the species description
 		 */
 		private void verifyFrequency(final ISpeciesDescription sd) {
-			final IExpression freq = sd.getFacetExpr(FREQUENCY);
+			final IExpression<?> freq = sd.getFacetExpr(FREQUENCY);
 			if (freq != null && freq.isConst() && Integer.valueOf(0).equals(freq.getConstValue())) {
 				for (final IVariableDescription vd : sd.getAttributes()) {
 					if (vd.getFacet(UPDATE, VALUE) != null) {
@@ -447,13 +447,13 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	}
 
 	/** Expression defining the level of concurrency for agent execution (boolean or integer threshold). */
-	protected IExpression concurrency;
+	protected IExpression<?> concurrency;
 
 	/** Expression defining which agents should be scheduled for execution. */
-	private final IExpression schedule;
+	private final IExpression<?> schedule;
 
 	/** Expression defining how often this species should be scheduled (in cycles). */
-	private final IExpression frequency;
+	private final IExpression<?> frequency;
 
 	/** Indicates whether this species represents a grid (spatial lattice of agents). */
 	protected final boolean isGrid;
@@ -1158,13 +1158,13 @@ public class GamlSpecies extends Symbol implements ISpecies {
 	public String getArchitectureName() { return getLiteral(IKeyword.CONTROL); }
 
 	@Override
-	public IExpression getFrequency() { return frequency; }
+	public IExpression<?> getFrequency() { return frequency; }
 
 	@Override
-	public IExpression getSchedule() { return schedule; }
+	public IExpression<?> getSchedule() { return schedule; }
 
 	@Override
-	public IExpression getConcurrency() { return concurrency; }
+	public IExpression<?> getConcurrency() { return concurrency; }
 
 	/**
 	 * Method getSpecies()

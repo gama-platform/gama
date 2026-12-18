@@ -193,24 +193,24 @@ public class TabuSearchReactive extends ALocalSearchAlgorithm {
 
 	@Override
 	public void initParams(final IScope scope) {
-		final IExpression maxIt = getFacet(ITER_MAX);
+		final IExpression<?> maxIt = getFacet(ITER_MAX);
 		if (maxIt != null) {
 			iterMax = Cast.asInt(scope, maxIt.value(scope));
 			stoppingCriterion = new StoppingCriterionMaxIt(iterMax);
 		}
-		final IExpression listSizeInit = getFacet(LIST_SIZE_INIT);
+		final IExpression<?> listSizeInit = getFacet(LIST_SIZE_INIT);
 		if (listSizeInit != null) { tabuListSizeInit = Cast.asInt(scope, listSizeInit.value(scope)); }
-		final IExpression listSizeMax = getFacet(LIST_SIZE_MAX);
+		final IExpression<?> listSizeMax = getFacet(LIST_SIZE_MAX);
 		if (listSizeMax != null) { tabuListSizeMax = Cast.asInt(scope, listSizeMax.value(scope)); }
-		final IExpression listSizeMin = getFacet(LIST_SIZE_MIN);
+		final IExpression<?> listSizeMin = getFacet(LIST_SIZE_MIN);
 		if (listSizeMin != null) { tabuListSizeMin = Cast.asInt(scope, listSizeMin.value(scope)); }
-		final IExpression nbTestWtoutColMax = getFacet(NB_TESTS_MAX);
+		final IExpression<?> nbTestWtoutColMax = getFacet(NB_TESTS_MAX);
 		if (nbTestWtoutColMax != null) {
 			nbTestWithoutCollisionMax = Cast.asInt(scope, nbTestWtoutColMax.value(scope));
 		}
-		final IExpression cycleMax = getFacet(CYCLE_SIZE_MAX);
+		final IExpression<?> cycleMax = getFacet(CYCLE_SIZE_MAX);
 		if (cycleMax != null) { cycleSizeMax = Cast.asInt(scope, cycleMax.value(scope)); }
-		final IExpression cycleMin = getFacet(CYCLE_SIZE_MIN);
+		final IExpression<?> cycleMin = getFacet(CYCLE_SIZE_MIN);
 		if (cycleMin != null) { cycleSizeMin = Cast.asInt(scope, cycleMin.value(scope)); }
 	}
 

@@ -292,7 +292,7 @@ public abstract class AbstractOutputManager extends Symbol implements IOutputMan
 	}
 
 	/** The autosave. */
-	final IExpression autosave;
+	final IExpression<?> autosave;
 
 	/** The in init phase. */
 	volatile boolean inInitPhase;

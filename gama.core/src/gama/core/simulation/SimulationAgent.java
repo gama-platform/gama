@@ -353,7 +353,7 @@ public class SimulationAgent extends GamlAgent implements ISimulationAgent {
 		if (topology != null) {
 			topology.updateEnvironment(scope, shape, parallel);
 		} else {
-			final IExpression expr = getSpecies().getFacet(IKeyword.TORUS);
+			final IExpression<?> expr = getSpecies().getFacet(IKeyword.TORUS);
 			final boolean torus = expr != null && Cast.asBool(scope, expr.value(scope));
 			setTopology(new RootTopology(scope, shape, torus, parallel));
 		}
@@ -382,7 +382,7 @@ public class SimulationAgent extends GamlAgent implements ISimulationAgent {
 			}
 		}
 		if (caller != Caller.NONE || IKeyword.ASK.equals(description.getKeyword())) {
-			final IExpression parallel = description.getFacetExpr(IKeyword.PARALLEL);
+			final IExpression<?> parallel = description.getFacetExpr(IKeyword.PARALLEL);
 			if (parallel != null && !parallel.isConst()
 					|| GamaExecutorService.getParallelism(scope, parallel, caller) > 0)
 				return true;
@@ -790,7 +790,7 @@ public class SimulationAgent extends GamlAgent implements ISimulationAgent {
 			doc = @doc (
 					value = "Waits for the specified duration by blocking the current execution thread. Ex: ask simulation {do sleep (duration: 1#s);}"))
 	public final Object primSleep(final IScope scope) throws GamaRuntimeException {
-		final double duration = scope.getFloatArg("duration");
+		final double duration = scope.getFloatArg("duration", 0d);
 		if (!Double.isFinite(duration) || duration < 0 || duration > Long.MAX_VALUE / 1000d) throw GamaRuntimeException
 				.error("The sleep duration must be a finite, non-negative value within range", scope);
 		try {

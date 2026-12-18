@@ -165,46 +165,46 @@ public class FocusStatement extends AbstractStatement {
 	public static final String ISUNCERTAIN = "is_uncertain";
 
 	/** The name expression. */
-	final IExpression nameExpression;
+	final IExpression<?> nameExpression;
 	
 	/** The variable. */
-	final IExpression variable;
+	final IExpression<?> variable;
 	
 	/** The expression. */
-	final IExpression expression;
+	final IExpression<?> expression;
 	
 	/** The belief. */
-	final IExpression belief;
+	final IExpression<?> belief;
 	
 	/** The desire. */
-	final IExpression desire;
+	final IExpression<?> desire;
 	
 	/** The uncertainty. */
-	final IExpression uncertainty;
+	final IExpression<?> uncertainty;
 	
 	/** The ideal. */
-	final IExpression ideal;
+	final IExpression<?> ideal;
 	
 	/** The emotion. */
-	final IExpression emotion;
+	final IExpression<?> emotion;
 	
 	/** The when. */
-	final IExpression when;
+	final IExpression<?> when;
 	
 	/** The strength. */
-	final IExpression strength;
+	final IExpression<?> strength;
 	
 	/** The lifetime. */
-	final IExpression lifetime;
+	final IExpression<?> lifetime;
 	
 	/** The truth. */
-	final IExpression truth;
+	final IExpression<?> truth;
 	
 	/** The agent cause. */
-	final IExpression agentCause;
+	final IExpression<?> agentCause;
 	
 	/** The is uncertain. */
-	final IExpression isUncertain;
+	final IExpression<?> isUncertain;
 
 	/**
 	 * Instantiates a new focus statement.

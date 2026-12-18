@@ -23,23 +23,23 @@ import gama.api.utils.GamlProperties;
 import gama.api.utils.collections.ICollector;
 
 /** A typed attribute snapshot, and a checked species-wide assignment on writes. */
-public class SpeciesAttributeExpression extends VariableExpression {
+public class SpeciesAttributeExpression extends VariableExpression<Object> {
 
-	public static final class Assignment extends SpeciesAttributeExpression implements IVarExpression.SpeciesAttribute {
+	public static final class Assignment extends SpeciesAttributeExpression implements IVarExpression.SpeciesAttribute<Object> {
 
-		public Assignment(final IExpression species, final IVarExpression attribute) {
+		public Assignment(final IExpression<?> species, final IVarExpression<?> attribute) {
 			super(species, attribute);
 		}
 	}
 
-	private final IExpression species;
-	private final IVarExpression attribute;
+	private final IExpression<?> species;
+	private final IVarExpression<?> attribute;
 	private final boolean spatial;
 
-	public SpeciesAttributeExpression(final IExpression species, final IVarExpression attribute) {
+	public SpeciesAttributeExpression(final IExpression<?> species, final IVarExpression<?> attribute) {
 		super(attribute.getName(), (species.getGamlType().isGridSpecies() ? Types.MATRIX : Types.LIST)
 				.of(attribute.getGamlType()), attribute.isNotModifiable(),
-				attribute instanceof IVarExpression.Agent agent ? agent.getDefinitionDescription() : null);
+				attribute instanceof IVarExpression.Agent<?> agent ? agent.getDefinitionDescription() : null);
 		this.species = species;
 		this.attribute = attribute;
 		spatial = species.getGamlType().isGridSpecies();
@@ -56,7 +56,7 @@ public class SpeciesAttributeExpression extends VariableExpression {
 	}
 
 	@Override
-	public IExpression getOwner() { return species; }
+	public IExpression<?> getOwner() { return species; }
 
 	@Override
 	public IGamlDocumentation getDocumentation() { return attribute.getDocumentation(); }

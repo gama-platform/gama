@@ -35,7 +35,7 @@ import gama.api.utils.GamlProperties;
  * @since 22 avr. 2014
  *
  */
-public class UnitConstantExpression extends ConstantExpression implements IExpression.Unit {
+public class UnitConstantExpression<T> extends ConstantExpression<T> implements IExpression.Unit<T> {
 
 	/** The name. */
 	String name;
@@ -63,7 +63,7 @@ public class UnitConstantExpression extends ConstantExpression implements IExpre
 	 * @param names
 	 *            the names
 	 */
-	public UnitConstantExpression(final Object val, final IType<?> t, final String name, final String doc,
+	public UnitConstantExpression(final T val, final IType<?> t, final String name, final String doc,
 			final String[] names) {
 		super(val, t);
 		this.name = name;
@@ -113,15 +113,15 @@ public class UnitConstantExpression extends ConstantExpression implements IExpre
 	}
 
 	@Override
-	public void setExpression(final IExpression expr) {}
+	public void setExpression(final IExpression<?> expr) {}
 
 	@Override
-	public IExpression compile(final IDescription context) {
+	public IExpression<T> compile(final IDescription context) {
 		return getExpression();
 	}
 
 	@Override
-	public IExpression getExpression() { return this; }
+	public IExpression<T> getExpression() { return this; }
 
 	@Override
 	public IExpressionDescription compileAsLabel() {
@@ -174,7 +174,7 @@ public class UnitConstantExpression extends ConstantExpression implements IExpre
 	public boolean isDeprecated() { return isDeprecated; }
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<T> resolveAgainst(final IScope scope) {
 		return getExpression();
 	}
 

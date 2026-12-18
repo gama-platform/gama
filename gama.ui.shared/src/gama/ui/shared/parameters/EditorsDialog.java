@@ -119,7 +119,7 @@ public class EditorsDialog extends Dialog {
 				values.put(param.getName(), newValue);
 			};
 			if (param.isExpression()) {
-				EditorFactory.createExpression(scope, composite, param.getName(), (IExpression) param.value(scope),
+				EditorFactory.createExpression(scope, composite, param.getName(), (IExpression<?>) param.value(scope),
 						listener, param.getType());
 			} else {
 				EditorFactory.create(scope, composite, param, listener, false);

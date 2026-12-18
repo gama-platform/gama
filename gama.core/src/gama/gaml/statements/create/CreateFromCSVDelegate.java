@@ -60,7 +60,7 @@ public class CreateFromCSVDelegate implements ICreateDelegate {
 	public boolean createFrom(final IScope scope, final List<Map<String, Object>> inits, final Integer max,
 			final Object input, final Arguments init, final IStatement.Create statement) {
 		final GamaCSVFile source = (GamaCSVFile) input;
-		final IExpression header = statement.getHeader();
+		final IExpression<?> header = statement.getHeader();
 		if (header != null) { source.forceHeader(Cast.asBool(scope, header.value(scope))); }
 		final boolean hasHeader = source.hasHeader(scope);
 		final IMatrix<?> mat = source.getContents(scope);

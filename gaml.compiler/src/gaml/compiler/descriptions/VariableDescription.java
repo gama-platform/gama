@@ -270,7 +270,7 @@ public class VariableDescription extends SymbolDescription implements IVariableD
 					return Types.get(IKeyword.EXPERIMENT);
 				case ITypeProvider.MIRROR_TYPE:
 					if (getEnclosingDescription() == null) return null;
-					final IExpression mirrors = getEnclosingDescription().getFacetExpr(MIRRORS);
+					final IExpression<?> mirrors = getEnclosingDescription().getFacetExpr(MIRRORS);
 					if (mirrors != null) {
 						// We try to change the type of the 'target' variable if the
 						// expression contains only agents from the
@@ -320,7 +320,7 @@ public class VariableDescription extends SymbolDescription implements IVariableD
 
 		final ITypeDescription speciesContext = getTypeContext();
 		this.visitFacets(facetsToVisit, (fName, exp) -> {
-			final IExpression expression = exp.getExpression();
+			final IExpression<?> expression = exp.getExpression();
 			if (expression != null) { expression.collectUsedVarsOf(speciesContext, alreadyProcessed, result); }
 			return true;
 		});
@@ -346,7 +346,7 @@ public class VariableDescription extends SymbolDescription implements IVariableD
 	 */
 	// If asField is true, should not try to build a GlobalVarExpr
 	@Override
-	public IExpression getVarExpr(final boolean asField) {
+	public IExpression<?> getVarExpr(final boolean asField) {
 		final boolean asGlobal = isGlobal() && !asField;
 
 		return GAML.getExpressionFactory().createVar(getName(), getGamlType(), isUnmodifiable(),

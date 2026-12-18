@@ -22,6 +22,7 @@ import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.IType;
+import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.GamaShapeFactory;
@@ -189,7 +190,7 @@ public class MovingSkill3D extends MovingSkill {
 			agent.setFloat(scope, IKeyword.PITCH, -pitch);
 		} else {
 			/*
-			 * final Object bounds = scope.getArg(IKeyword.BOUNDS, IType.NONE); if ( bounds != null ) { final IShape
+			 * final Object bounds = scope.getArg(IKeyword.BOUNDS); if ( bounds != null ) { final IShape
 			 * geom = GamaGeometryType.staticCast(scope, bounds, null); if ( geom != null && geom.getInnerGeometry() !=
 			 * null ) { loc = computeLocationForward(scope, dist, loc, geom.getInnerGeometry()); } }
 			 */
@@ -213,7 +214,7 @@ public class MovingSkill3D extends MovingSkill {
 			agent.setFloat(scope, IKeyword.HEADING, heading - 180);
 			agent.setFloat(scope, IKeyword.PITCH, -pitch);
 		} else {
-			final Object on = scope.getArg(IKeyword.ON, IType.GRAPH);
+			final Object on = scope.getArg(IKeyword.ON, Types.GRAPH);
 			Double newHeading = null;
 			if (on instanceof final GamaSpatialGraph graph) {
 				IMap<IShape, Double> probaDeplacement = null;
@@ -234,7 +235,7 @@ public class MovingSkill3D extends MovingSkill {
 				}
 				return true;
 			}
-			final Object bounds = scope.getArg(IKeyword.BOUNDS, IType.NONE);
+			final Object bounds = scope.getArg(IKeyword.BOUNDS);
 			if (bounds != null) {
 				IShape geom = GamaShapeFactory.castToShape(scope, bounds, false);
 
@@ -281,7 +282,7 @@ public class MovingSkill3D extends MovingSkill {
 		// dans laquelle seraient mis les calculs effectués ci-dessous sur le heading et
 		// le pitch, et cette méthode serait ainsi appelée par super.primGoto()
 
-		final Object target = scope.getArg("target", IType.NONE);
+		final Object target = scope.getArg("target");
 		if (target == null) return null;
 		final IAgent agent = getCurrentAgent(scope);
 		final IPoint oldLocation = agent.getLocation();

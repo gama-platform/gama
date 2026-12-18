@@ -571,7 +571,7 @@ public class GamaListFactory {
 	 *            whether filling should be done in parallel.
 	 * @return the created {@link IList}.
 	 */
-	public static IList create(final IScope scope, final IExpression fillExpr, final Integer size,
+	public static IList create(final IScope scope, final IExpression<?> fillExpr, final Integer size,
 			final boolean parallel) {
 		if (fillExpr == null) return create(Types.NO_TYPE, size);
 		if (size <= 0) return create(fillExpr.getGamlType(), 0);

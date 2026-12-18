@@ -154,7 +154,7 @@ public class Facets extends HashMap<String, IExpressionDescription> implements I
 	 *            the key
 	 * @return the expression, or null if not found
 	 */
-	public IExpression getExpr(final String key) {
+	public IExpression<?> getExpr(final String key) {
 		return getExpr(key, null);
 	}
 
@@ -165,10 +165,10 @@ public class Facets extends HashMap<String, IExpressionDescription> implements I
 	 *            the keys to search
 	 * @return the first found expression, or null
 	 */
-	public IExpression getExpr(final String... keys) {
+	public IExpression<?> getExpr(final String... keys) {
 		if (keys == null || keys.length == 0) return null;
 		for (final String s : keys) {
-			final IExpression expr = getExpr(s);
+			final IExpression<?> expr = getExpr(s);
 			if (expr != null) return expr;
 		}
 		return null;
@@ -183,7 +183,7 @@ public class Facets extends HashMap<String, IExpressionDescription> implements I
 	 *            the fallback expression
 	 * @return the expression or fallback
 	 */
-	public IExpression getExpr(final String key, final IExpression ifAbsent) {
+	public IExpression<?> getExpr(final String key, final IExpression<?> ifAbsent) {
 		final IExpressionDescription f = get(key);
 		return f == null ? ifAbsent : f.getExpression();
 	}
@@ -208,7 +208,7 @@ public class Facets extends HashMap<String, IExpressionDescription> implements I
 	 * @param expr
 	 *            the expression
 	 */
-	public void putExpression(final String key, final IExpression expr) {
+	public void putExpression(final String key, final IExpression<?> expr) {
 		final IExpressionDescription result = get(key);
 		if (result != null) {
 			result.setExpression(expr);

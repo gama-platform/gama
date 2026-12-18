@@ -82,7 +82,7 @@ public class SpatialCommon {
 					equals = "the closest agent to self (the caller) in the continuous topology of the world",
 					test = false) })
 	@no_test // comment="See Topology.experiment in test models"
-	public static Object using(final IScope scope, final IExpression expression, final ITopology topology) {
+	public static Object using(final IScope scope, final IExpression<?> expression, final ITopology topology) {
 		if (topology == null) return expression.value(scope);
 		final ITopology oldTopo = scope.setTopology(topology);
 		try {

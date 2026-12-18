@@ -185,16 +185,16 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	private final IMap<Integer, IPair<IAgent, SingleEquationStatement>> equations = GamaMapFactory.create();
 
 	/** The variables diff. */
-	private final IMap<Integer, IPair<IAgent, IExpression>> variables_diff = GamaMapFactory.create();
+	private final IMap<Integer, IPair<IAgent, IExpression<?>>> variables_diff = GamaMapFactory.create();
 
 	/** The variable time. */
-	public IExpression variable_time = null;
+	public IExpression<?> variable_time = null;
 
 	/** The current scope. */
 	private IScope currentScope;
 
 	/** The simultan. */
-	IExpression simultan = null;
+	IExpression<?> simultan = null;
 
 	/**
 	 * Instantiates a new system of equations statement.
@@ -252,7 +252,7 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 			if (s instanceof SingleEquationStatement s2) {
 				s2.establishVar();
 				for (int i = 0; i < s2.getVars().size(); i++) {
-					final IExpression v = s2.getVar(i);
+					final IExpression<?> v = s2.getVar(i);
 					if (s2.getOrder() > 0) {
 						final IPair p1 = GamaPairFactory.createWith(null, s2, Types.AGENT, Types.NO_TYPE);
 						equations.put(equations.size(), p1);
@@ -288,7 +288,7 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 		// final List<IExpression> variableValues = new
 		// ArrayList<IExpression>(variables_diff.values());
 		final IMap<Integer, IPair<IAgent, SingleEquationStatement>> myEQ = getEquations(currentScope.getAgent());
-		final IMap<Integer, IPair<IAgent, IExpression>> myVar = getVariableDiff(scope.getAgent());
+		final IMap<Integer, IPair<IAgent, IExpression<?>>> myVar = getVariableDiff(scope.getAgent());
 		for (int i = 0, n = myEQ.size(); i < n; i++) {
 
 			final IPair<IAgent, SingleEquationStatement> s = myEQ.get(i);
@@ -299,13 +299,13 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 			if (null != remoteAgent && !remoteAgent.dead()) {
 				pushed = scope.push(remoteAgent);
 				try {
-					if (s.value().getVarTime() instanceof IVarExpression) {
-						((IVarExpression) s.value().getVarTime()).setVal(scope, time, false);
+					if (s.value().getVarTime() instanceof IVarExpression<?>) {
+						((IVarExpression<?>) s.value().getVarTime()).setVal(scope, time, false);
 					}
-					if (myVar.get(i).value() instanceof IVarExpression) {
+					if (myVar.get(i).value() instanceof IVarExpression<?>) {
 						// if (OWN_DEBUG)
 						// DEBUG.LOG(remoteAgent + " assign " + myVar.get(i).value() + " " + y[i]);
-						((IVarExpression) myVar.get(i).value()).setVal(scope, y[i], false);
+						((IVarExpression<?>) myVar.get(i).value()).setVal(scope, y[i], false);
 					}
 				} catch (final Throwable ex1) {
 					GAMA.reportAndThrowIfNeeded(scope, GamaRuntimeException.create(ex1, scope), true);
@@ -319,7 +319,7 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 		for (int i = 0, n = myEQ.size(); i < n; i++) {
 			final IPair<IAgent, SingleEquationStatement> s = myEQ.get(i);
 			if (s.value().getOrder() == 0) {
-				final IExpression tmp = ((UnaryOperator) s.value().getFunction()).arg(0);
+				final IExpression<?> tmp = ((UnaryOperator) s.value().getFunction()).arg(0);
 				final Object v = s.value().getExpression().value(currentScope);
 				if (tmp instanceof TypeAttributeExpression) {
 					((TypeAttributeExpression) tmp).setVal(currentScope, v, false);
@@ -448,10 +448,10 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	 *            the agt
 	 * @return the variable diff
 	 */
-	public IMap<Integer, IPair<IAgent, IExpression>> getVariableDiff(final IAgent agt) {
+	public IMap<Integer, IPair<IAgent, IExpression<?>>> getVariableDiff(final IAgent agt) {
 		if (agt == null) return GamaMapFactory.create();
-		IMap<Integer, IPair<IAgent, IExpression>> result =
-				(IMap<Integer, IPair<IAgent, IExpression>>) agt.getAttribute(agt.getScope(), ___variables_diff);
+		IMap<Integer, IPair<IAgent, IExpression<?>>> result =
+				(IMap<Integer, IPair<IAgent, IExpression<?>>>) agt.getAttribute(agt.getScope(), ___variables_diff);
 		if (result == null) {
 			result = GamaMapFactory.create();
 			currentScope.getAgent().setAttribute(currentScope, ___variables_diff, result);
@@ -467,7 +467,7 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	 * @param var
 	 *            the var
 	 */
-	public void setVariableDiff(final IAgent agt, final IMap<Integer, IPair<IAgent, IExpression>> var) {
+	public void setVariableDiff(final IAgent agt, final IMap<Integer, IPair<IAgent, IExpression<?>>> var) {
 		if (agt == null) return;
 		agt.setAttribute(agt.getScope(), ___variables_diff, var);
 	}
@@ -603,7 +603,7 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	 */
 	private void addEquationsOf(final IAgent remoteAgent) {
 		final IMap<Integer, IPair<IAgent, SingleEquationStatement>> myEQ = getEquations(currentScope.getAgent());
-		final IMap<Integer, IPair<IAgent, IExpression>> myVar = getVariableDiff(currentScope.getAgent());
+		final IMap<Integer, IPair<IAgent, IExpression<?>>> myVar = getVariableDiff(currentScope.getAgent());
 		// if (remoteAgent.equals(currentScope.getAgent())) {
 		for (final IPair<IAgent, SingleEquationStatement> e : myEQ.values()) {
 			if (e.key().equals(remoteAgent)) return;
@@ -626,9 +626,9 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 				final IPair p1 = GamaPairFactory.createWith(remoteAgent, eq, Types.AGENT, Types.NO_TYPE);
 				myEQ.put(myEQ.size(), p1);
 			}
-			for (final IPair<IAgent, IExpression> s : ses.variables_diff.values()) {
+			for (final IPair<IAgent, IExpression<?>> s : ses.variables_diff.values()) {
 				// final String name = remoteAgent.getName() + s.key();
-				final IExpression v = s.value();
+				final IExpression<?> v = s.value();
 				// if (OWN_DEBUG)
 				// DEBUG.LOG("v " + v);
 				final IPair p1 = GamaPairFactory.createWith(remoteAgent, v, Types.AGENT, Types.NO_TYPE);
@@ -677,7 +677,7 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	 */
 	private void removeEquationsOf(final IAgent remoteAgent) {
 		final IMap<Integer, IPair<IAgent, SingleEquationStatement>> myEQ = getEquations(currentScope.getAgent());
-		final IMap<Integer, IPair<IAgent, IExpression>> myVar = getVariableDiff(currentScope.getAgent());
+		final IMap<Integer, IPair<IAgent, IExpression<?>>> myVar = getVariableDiff(currentScope.getAgent());
 
 		// final SystemOfEquationsStatement ses =
 		// remoteAgent.getSpecies().getStatement(SystemOfEquationsStatement.class,
@@ -719,8 +719,8 @@ public class SystemOfEquationsStatement extends AbstractStatementSequence implem
 	 *            the external agents
 	 */
 	private void addExternalAgents(final IScope scope, final Object toAdd, final Set<IAgent> externalAgents) {
-		if (toAdd instanceof IExpression) {
-			addExternalAgents(scope, ((IExpression) toAdd).value(scope), externalAgents);
+		if (toAdd instanceof IExpression<?>) {
+			addExternalAgents(scope, ((IExpression<?>) toAdd).value(scope), externalAgents);
 		} else if (toAdd instanceof IAgent && !toAdd.equals(scope.getAgent()) && !((IAgent) toAdd).dead()) {
 			externalAgents.add((IAgent) toAdd);
 		} else if (toAdd instanceof GamlSpecies) {

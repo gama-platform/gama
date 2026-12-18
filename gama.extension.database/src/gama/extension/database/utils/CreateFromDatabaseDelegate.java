@@ -74,7 +74,7 @@ public class CreateFromDatabaseDelegate implements ICreateDelegate {
 			final Arguments init) throws GamaRuntimeException {
 		if (init == null) return;
 		init.forEachArgument((s, e) -> {
-			final IExpression valueExpr = e.getExpression();
+			final IExpression<?> valueExpr = e.getExpression();
 			final String columnName = valueExpr.value(scope).toString().toUpperCase();
 			if (!df.getColumns().contains(columnName)) throw GamaRuntimeException.error(
 					"Create from DB: " + columnName + " is not a correct column name in the DB query results", scope);

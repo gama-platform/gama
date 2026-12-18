@@ -44,7 +44,7 @@ public class ChartJFreeChartOutputBoxAndWhiskerCategory extends ChartJFreeChartO
 	private boolean useSubAxis = false;
 	private boolean useMainAxisLabel = true;
 
-	public ChartJFreeChartOutputBoxAndWhiskerCategory(final IScope scope, final String name, final IExpression typeexp) {
+	public ChartJFreeChartOutputBoxAndWhiskerCategory(final IScope scope, final String name, final IExpression<?> typeexp) {
 		super(scope, name, typeexp);
 	}
 

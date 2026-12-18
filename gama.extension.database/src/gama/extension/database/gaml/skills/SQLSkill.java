@@ -99,7 +99,8 @@ public class SQLSkill extends Skill {
 	/*
 	 * Execute an SQL update statement.
 	 *
-	 * @syntax: do executeUpdate(params: PARAMS, updateComm: "SQL statement string with question marks", values: values);
+	 * @syntax: do executeUpdate(params: PARAMS, updateComm: "SQL statement string with question marks", values:
+	 * values);
 	 */
 	@action (
 			name = "executeUpdate",
@@ -129,8 +130,8 @@ public class SQLSkill extends Skill {
 							@example ("do executeUpdate(params: PARAMS, updateComm: \"INSERT INTO registration \" + \"VALUES(?, ?, ?, ?);\", values: [101, 'Mr', 'Mme', 45]);") }))
 	public int executeUpdate_QM(final IScope scope) throws GamaRuntimeException {
 
-		final String updateComm = (String) scope.getArg("updateComm", IType.STRING);
-		final IList<Object> values = (IList<Object>) scope.getArg("values", IType.LIST);
+		final String updateComm = scope.getStringArg("updateComm");
+		final IList<Object> values = scope.getListArg("values");
 		int row_count = -1;
 		try (final SqlConnection sqlConn = SqlUtils.createConnectionObject(scope);) {
 			if (values != null && !values.isEmpty()) {
@@ -191,8 +192,8 @@ public class SQLSkill extends Skill {
 							@example ("do insert(params: PARAMS, into: \"registration\", data: [\"id\"::105, \"first\"::\"Zara\", \"last\"::\"Ali\"]);") }))
 	public int insert(final IScope scope) throws GamaRuntimeException {
 
-		final String table_name = (String) scope.getArg("into", IType.STRING);
-		final Object data = scope.getArg("data", IType.NONE);
+		final String table_name = scope.getStringArg("into");
+		final Object data = scope.getArg("data");
 		try (final SqlConnection sqlConn = SqlUtils.createConnectionObject(scope);) {
 			return insertData(scope, sqlConn, table_name, data);
 		} catch (final Exception e) {
@@ -269,8 +270,8 @@ public class SQLSkill extends Skill {
 					examples = { @example ("dataframe t <- select(PARAMS, \"SELECT * FROM registration\");") }))
 	public IDataFrame select_QM(final IScope scope) throws GamaRuntimeException {
 
-		final String selectComm = (String) scope.getArg("select", IType.STRING);
-		final IList<Object> values = (IList<Object>) scope.getArg("values", IType.LIST);
+		final String selectComm = scope.getStringArg("select");
+		final IList<Object> values = scope.getListArg("values");
 
 		try (final SqlConnection sqlConn = SqlUtils.createConnectionObject(scope);) {
 			return values != null && !values.isEmpty() ? sqlConn.executeQueryDB(scope, selectComm, values)

@@ -155,7 +155,7 @@ public class InternalTopologyFactory implements ITopologyFactory {
 	 */
 	@Override
 	public ITopology createGrid(final IScope scope, final ISpecies species, final IAgent host) {
-		IExpression exp = species.getFacet(WIDTH);
+		IExpression<?> exp = species.getFacet(WIDTH);
 		final IEnvelope env = scope.getSimulation().getGeometry().getEnvelope();
 		final int rows = exp == null
 				? species.hasFacet(CELL_WIDTH)

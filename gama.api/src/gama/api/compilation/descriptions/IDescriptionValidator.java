@@ -202,7 +202,7 @@ public interface IDescriptionValidator<T extends IDescription> extends IValidato
 	 */
 	@SuppressWarnings ("unchecked")
 	@Override
-	default boolean validate(final IDescription description, final EObject emfContext, final IExpression... arguments) {
+	default boolean validate(final IDescription description, final EObject emfContext, final IExpression<?>... arguments) {
 		validate((T) description);
 		return true;
 	}

@@ -23,7 +23,7 @@ import gama.api.runtime.scope.IScope;
 /**
  * The Class TempVariableExpression.
  */
-public class TempVariableExpression extends VariableExpression {
+public class TempVariableExpression extends VariableExpression<Object> {
 
 	/** Cached type id to fast-path exact runtime matches in {@link #setVal}. */
 	private final int typeId;
@@ -83,7 +83,7 @@ public class TempVariableExpression extends VariableExpression {
 	}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<?> resolveAgainst(final IScope scope) {
 		return GAML.getExpressionFactory().createConst(value(scope), type, name);
 	}
 }

@@ -196,7 +196,7 @@ public class DiffusionStatement extends AbstractStatement {
 		@Override
 		public void validate(final IStatementDescription desc) {
 			// final String kw = desc.getKeyword();
-			IExpression spec = desc.getFacetExpr(IKeyword.ON);
+			IExpression<?> spec = desc.getFacetExpr(IKeyword.ON);
 			IType type = spec.getGamlType();
 			ITypeDescription td = type.getSpecies();
 			if (type.isAgentType() && td instanceof ISpeciesDescription sd && !sd.isGrid()) {

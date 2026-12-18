@@ -123,7 +123,7 @@ public class PlatformSpeciesDescription extends SpeciesDescription implements IS
 	 *            the key
 	 * @return the fake pref expression
 	 */
-	public IExpression getFakePrefExpression(final String key) {
+	public IExpression<?> getFakePrefExpression(final String key) {
 		final VariableDescription var = (VariableDescription) GAML.getDescriptionFactory().create(IKeyword.UNKNOWN,
 				PlatformSpeciesDescription.this, IKeyword.NAME, key);
 		PREF_DEFINITIONS.put(key, "This preference is not available in the current configuration of GAMA");

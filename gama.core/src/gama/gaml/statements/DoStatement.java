@@ -193,7 +193,7 @@ public class DoStatement extends AbstractStatementSequence {
 		protected void serializeArgs(final IDescription s, final StringBuilder sb, final boolean includingBuiltIn) {
 			final IExpressionDescription functionFacet = s.getFacet(IInternalFacets.INTERNAL_FUNCTION);
 			if (functionFacet != null) {
-				final IExpression compiled = functionFacet.getExpression();
+				final IExpression<?> compiled = functionFacet.getExpression();
 				if (compiled instanceof IExpression.ActionCall aco) {
 					final StringBuilder argsBuf = new StringBuilder();
 					aco.argsToGaml(argsBuf, includingBuiltIn);
@@ -233,7 +233,7 @@ public class DoStatement extends AbstractStatementSequence {
 	 * Immutable after construction (set in the constructor from the description's {@code INTERNAL_FUNCTION} facet).
 	 * </p>
 	 */
-	final IExpression function;
+	final IExpression<?> function;
 
 	/**
 	 * Constructs a {@code DoStatement} from its compile-time description.

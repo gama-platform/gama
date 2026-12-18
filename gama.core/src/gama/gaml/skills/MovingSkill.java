@@ -312,7 +312,8 @@ public class MovingSkill extends Skill {
 	 */
 	protected double computeHeadingFromAmplitude(final IScope scope, final IAgent agent) throws GamaRuntimeException {
 		final double ampl = scope.hasArg("amplitude") ? scope.getFloatArg("amplitude") : 359;
-		agent.setFloat(scope, IKeyword.HEADING, agent.getFloat(scope, IKeyword.HEADING) + scope.getRandom().between(-ampl / 2.0, ampl / 2.0));
+		agent.setFloat(scope, IKeyword.HEADING,
+				agent.getFloat(scope, IKeyword.HEADING) + scope.getRandom().between(-ampl / 2.0, ampl / 2.0));
 		return agent.getFloat(scope, IKeyword.HEADING);
 	}
 
@@ -351,7 +352,8 @@ public class MovingSkill extends Skill {
 	protected Double computeDistance(final IScope scope, final IAgent agent) throws GamaRuntimeException {
 		// We do not change the speed of the agent anymore. Only the current
 		// primitive is affected
-		Double s = scope.hasArg(IKeyword.SPEED) ? scope.getFloatArg(IKeyword.SPEED) : agent.getFloat(scope, IKeyword.SPEED);
+		Double s = scope.hasArg(IKeyword.SPEED) ? scope.getFloatArg(IKeyword.SPEED)
+				: agent.getFloat(scope, IKeyword.SPEED);
 		// 20/1/2012 Change : The speed of the agent is multiplied by the
 		// timestep in order to
 		// obtain the maximal distance it can cover in one step.
@@ -371,7 +373,7 @@ public class MovingSkill extends Skill {
 	 *             if target extraction fails
 	 */
 	protected IShape computeTarget(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		final Object target = scope.getArg("target", IType.NONE);
+		final Object target = scope.getArg("target");
 		IShape result = null;
 		if (target instanceof IShape) { result = (IShape) target; }
 		return result;
@@ -390,7 +392,7 @@ public class MovingSkill extends Skill {
 	 *             if topology computation fails
 	 */
 	protected ITopology computeTopology(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		final Object on = scope.getArg("on", IType.NONE);
+		final Object on = scope.getArg("on");
 		final ITopology topo = GamaTopologyFactory.castToTopology(scope, on, false);
 		if (topo == null) return scope.getTopology();
 		return topo;
@@ -407,7 +409,7 @@ public class MovingSkill extends Skill {
 	 *             if weight extraction fails
 	 */
 	protected Map computeMoveWeights(final IScope scope) throws GamaRuntimeException {
-		return scope.hasArg("move_weights") ? (Map) scope.getArg("move_weights", IType.MAP) : null;
+		return scope.hasArg("move_weights") ? scope.getArg("move_weights", Types.MAP) : null;
 	}
 
 	/**
@@ -487,7 +489,7 @@ public class MovingSkill extends Skill {
 			agent.setFloat(scope, IKeyword.HEADING, heading - 180);
 			// pathFollowed = null;
 		} else {
-			final Object on = scope.getArg(IKeyword.ON, IType.GRAPH);
+			final Object on = scope.getArg(IKeyword.ON, Types.GRAPH);
 			Double newHeading = null;
 			if (on instanceof GamaSpatialGraph graph) {
 				IMap<IShape, Double> probaDeplacement = null;
@@ -497,7 +499,8 @@ public class MovingSkill extends Skill {
 				PathMovementHelper.MovementResult result =
 						PathMovementHelper.moveAlongGraph(scope, agent, graph, dist, probaDeplacement);
 				if (result != null) {
-					agent.setFloat(scope, IKeyword.REAL_SPEED, result.travelledDistance / scope.getClock().getStepInSeconds());
+					agent.setFloat(scope, IKeyword.REAL_SPEED,
+							result.travelledDistance / scope.getClock().getStepInSeconds());
 					agent.setInt(scope, INDEX_ON_PATH, result.finalIndex);
 					agent.setAttribute(scope, CURRENT_EDGE, result.finalEdge);
 					agent.setInt(scope, INDEX_ON_PATH_SEGMENT, result.finalIndexSegment);
@@ -507,7 +510,7 @@ public class MovingSkill extends Skill {
 				}
 				return true;
 			}
-			final Object bounds = scope.getArg(IKeyword.BOUNDS, IType.NONE);
+			final Object bounds = scope.getArg(IKeyword.BOUNDS);
 			if (bounds != null) {
 				IShape geom = GamaShapeFactory.castToShape(scope, bounds, false);
 
@@ -531,7 +534,8 @@ public class MovingSkill extends Skill {
 			// Enable to use wander in 3D space. An agent will wander in the
 			// plan define by its z value.
 			loc.setZ(agent.getLocation().getZ());
-			agent.setFloat(scope, IKeyword.REAL_SPEED, loc.euclidianDistanceTo(location) / scope.getClock().getStepInSeconds());
+			agent.setFloat(scope, IKeyword.REAL_SPEED,
+					loc.euclidianDistanceTo(location) / scope.getClock().getStepInSeconds());
 
 			agent.setAttribute(scope, IKeyword.LOCATION, loc);
 			if (newHeading != null) {
@@ -607,7 +611,7 @@ public class MovingSkill extends Skill {
 		if (loc == null) {
 			agent.setFloat(scope, IKeyword.HEADING, heading - 180);
 		} else {
-			final Object bounds = scope.getArg(IKeyword.BOUNDS, IType.NONE);
+			final Object bounds = scope.getArg(IKeyword.BOUNDS);
 			if (bounds != null) {
 				final IShape geom = GamaShapeFactory.castToShape(scope, bounds, false);
 				if (geom != null && geom.getInnerGeometry() != null) {
@@ -617,7 +621,8 @@ public class MovingSkill extends Skill {
 			agent.setAttribute(scope, IKeyword.LOCATION, loc);
 		}
 		if (loc != null) {
-			agent.setFloat(scope, IKeyword.REAL_SPEED, loc.euclidianDistanceTo(location) / scope.getClock().getStepInSeconds());
+			agent.setFloat(scope, IKeyword.REAL_SPEED,
+					loc.euclidianDistanceTo(location) / scope.getClock().getStepInSeconds());
 		} else {
 			agent.setFloat(scope, IKeyword.REAL_SPEED, 0.0);
 		}
@@ -691,7 +696,7 @@ public class MovingSkill extends Skill {
 		final double dist = computeDistance(scope, agent);
 		final Boolean returnPath = scope.getBoolArg("return_path");
 		final IMap weigths = (IMap) computeMoveWeights(scope);
-		final GamaPath path = scope.hasArg("path") ? (GamaPath) scope.getArg("path", IType.PATH) : null;
+		final IPath path = scope.hasArg("path") ? scope.getArg("path", Types.PATH) : null;
 		if (path != null && !path.getEdgeList().isEmpty()) {
 			PathMovementHelper.MovementResult result = PathMovementHelper.moveAlongPath(scope, agent, path, dist,
 					weigths, returnPath != null && returnPath);
@@ -807,11 +812,10 @@ public class MovingSkill extends Skill {
 		final IPoint source = agent.getLocation().copy(scope);
 		final double maxDist = computeDistance(scope, agent);
 		IShape goal = computeTarget(scope, agent);
-		final Boolean returnPath =
-				scope.hasArg("return_path") ? (Boolean) scope.getArg("return_path", IType.NONE) : false;
+		final Boolean returnPath = scope.hasArg("return_path") ? scope.getBoolArg("return_path") : false;
 		IContainer on = null;
 
-		Object onV = scope.getArg("on", IType.NONE);
+		Object onV = scope.getArg("on");
 		Object rt;
 		if (onV instanceof IShape && ((IShape) onV).isLine()) {
 			rt = onV;
@@ -859,7 +863,7 @@ public class MovingSkill extends Skill {
 			return null;
 		}
 
-		Boolean recomputePath = (Boolean) scope.getArg("recompute_path", IType.NONE);
+		Boolean recomputePath = scope.getBoolArg("recompute_path");
 		if (recomputePath == null) { recomputePath = true; }
 		IPath path = (GamaPath) agent.getAttribute(scope, CURRENT_PATH);
 		if (recomputePath && topo instanceof GridTopology) {

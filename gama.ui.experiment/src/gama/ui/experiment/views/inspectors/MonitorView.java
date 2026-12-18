@@ -88,7 +88,7 @@ public class MonitorView extends ExpandableItemsView<MonitorOutput> implements I
 					update(output);
 				}).getEditor();
 
-		IExpression expr;
+		IExpression<?> expr;
 		try {
 			expr = GAML.compileExpression(output.getExpressionText(), output.getScope().getSimulation(), true);
 		} catch (GamaRuntimeException e1) {
@@ -98,7 +98,7 @@ public class MonitorView extends ExpandableItemsView<MonitorOutput> implements I
 
 		final Text c = (Text) EditorFactory.createExpression(output.getScope(), compo, "Expression:",
 				output.getValue() == null ? GAML.getExpressionFactory().getNil() : expr, newValue -> {
-					output.setNewExpression((IExpression) newValue);
+					output.setNewExpression((IExpression<?>) newValue);
 					update(output);
 				}, Types.NO_TYPE).getEditor();
 
@@ -236,7 +236,7 @@ public class MonitorView extends ExpandableItemsView<MonitorOutput> implements I
 	@Override
 	public Map<String, Runnable> handleMenu(final MonitorOutput data, final int x, final int y) {
 		final Map<String, Runnable> menu = new HashMap();
-		final IExpression exp = data.getValue();
+		final IExpression<?> exp = data.getValue();
 		if (exp == null) return null;
 		final IType<?> type = exp.getGamlType();
 		menu.put("Copy to clipboard", () -> { WorkbenchHelper.copy(getValueAsString(data)); });

@@ -35,7 +35,7 @@ import gama.gaml.statements.draw.ShapeDrawingAttributes;
 public class GisLayer extends AbstractLayer {
 
 	/** The color expression. */
-	IExpression gisExpression, colorExpression;
+	IExpression<?> gisExpression, colorExpression;
 
 	/**
 	 * Instantiates a new gis layer.

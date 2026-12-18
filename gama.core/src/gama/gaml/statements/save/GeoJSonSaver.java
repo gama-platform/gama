@@ -40,7 +40,7 @@ public class GeoJSonSaver extends AbstractShapeSaver {
 	// AD 2/1/16 Replace IAgent by IShape so as to be able to save geometries
 	@Override
 	protected void internalSave(final IScope scope, final OutputStream os, final List<? extends IShape> agents,
-			final String specs, final String geomType, final Map<String, IExpression> attributes, final IProjection gis,
+			final String specs, final String geomType, final Map<String, IExpression<?>> attributes, final IProjection gis,
 			final String epsgCode) throws IOException, SchemaException, GamaRuntimeException {
 		// AD 11/02/15 Added to allow saving to new directories
 		if (agents == null || agents.isEmpty()) return;
@@ -52,7 +52,7 @@ public class GeoJSonSaver extends AbstractShapeSaver {
 		final DefaultFeatureCollection featureCollection = new DefaultFeatureCollection();
 
 		// AD Builds once the list of agent attributes to evaluate
-		final Collection<IExpression> attributeValues =
+		final Collection<IExpression<?>> attributeValues =
 				attributes == null ? Collections.emptyList() : attributes.values();
 		int i = 0;
 		for (final IShape ag : agents) {

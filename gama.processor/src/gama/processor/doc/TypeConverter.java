@@ -461,6 +461,8 @@ public class TypeConverter {
 		if (splitByLeftBracket.length != 2)
 			throw new IllegalArgumentException("getProperType has a not appropriate input");
 		final String leftElement = getProperType(splitByLeftBracket[0]);
+		// The Java expression result parameter is not a GAML operand type.
+		if ("any expression".equals(leftElement)) return leftElement;
 
 		final String lastString = splitByLeftBracket[1];
 		splitByLeftBracket[1] = lastString.substring(0, lastString.length() - 1);

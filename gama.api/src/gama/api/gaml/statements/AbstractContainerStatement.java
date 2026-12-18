@@ -124,10 +124,10 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 		@Override
 		public void validate(final IDescription cd) {
 
-			final IExpression item = findItem(cd);
-			final IExpression list = findList(cd);
-			final IExpression index = findIndex(cd);
-			final IExpression whole = findAll(cd);
+			final IExpression<?> item = findItem(cd);
+			final IExpression<?> list = findList(cd);
+			final IExpression<?> index = findIndex(cd);
+			final IExpression<?> whole = findAll(cd);
 
 			/**
 			 * After these operations, the statement should be provided with: ITEM: the object to add/remove/put ALL: a
@@ -194,11 +194,11 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 		 *            the statement description
 		 * @return the normalized 'all:' expression
 		 */
-		private IExpression findAll(final IDescription cd) {
+		private IExpression<?> findAll(final IDescription cd) {
 			// If a container/value is passed to ALL, then it is copied to ITEM
 			// and ALL is set to "true"
 			final IExpressionDescription wholeDesc = cd.getFacet(ALL);
-			final IExpression whole = wholeDesc == null ? null : wholeDesc.getExpression();
+			final IExpression<?> whole = wholeDesc == null ? null : wholeDesc.getExpression();
 			if (whole != null && whole.getGamlType().id() != IType.BOOL) {
 				cd.setFacetExprDescription(ITEM, wholeDesc);
 				cd.removeFacets(ALL);
@@ -218,9 +218,9 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 		 *            the statement description
 		 * @return the normalized index expression
 		 */
-		private IExpression findIndex(final IDescription cd) {
+		private IExpression<?> findIndex(final IDescription cd) {
 			final IExpressionDescription indexDesc = cd.getFacet(AT, KEY, INDEX);
-			final IExpression index = indexDesc == null ? null : indexDesc.getExpression();
+			final IExpression<?> index = indexDesc == null ? null : indexDesc.getExpression();
 			if (index != null) {
 				cd.setFacetExprDescription(AT, indexDesc);
 				cd.removeFacets(KEY, INDEX);
@@ -239,9 +239,9 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 		 *            the statement description
 		 * @return the normalized container expression
 		 */
-		private IExpression findList(final IDescription cd) {
+		private IExpression<?> findList(final IDescription cd) {
 			final IExpressionDescription listDesc = cd.getFacet(TO, FROM, IN);
-			final IExpression list = listDesc == null ? null : listDesc.getExpression();
+			final IExpression<?> list = listDesc == null ? null : listDesc.getExpression();
 			if (list != null) {
 				cd.setFacetExprDescription(TO, listDesc);
 				cd.removeFacets(FROM, IN);
@@ -265,11 +265,11 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 		 *            the statement description
 		 * @return the normalized item expression
 		 */
-		private IExpression findItem(final IDescription cd) {
+		private IExpression<?> findItem(final IDescription cd) {
 			// 17/02/14: We change the facets to simplify the writing of
 			// statements. EDGE and VERTEX are removed
 			final IExpressionDescription itemDesc = cd.getFacet(ITEM, EDGE, VERTEX, NODE);
-			IExpression item = itemDesc == null ? null : itemDesc.getExpression();
+			IExpression<?> item = itemDesc == null ? null : itemDesc.getExpression();
 			if (item != null) {
 				if (cd.hasFacet(EDGE)) {
 					if (cd.hasFacet(WEIGHT)) {
@@ -305,12 +305,12 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 		 * @param whole
 		 */
 		public void validateIndexAndContentTypes(final String keyword, final IDescription cd, final boolean all) {
-			final IExpression item = cd.getFacetExpr(ITEM);
-			final IExpression list = cd.getFacetExpr(TO);
+			final IExpression<?> item = cd.getFacetExpr(ITEM);
+			final IExpression<?> list = cd.getFacetExpr(TO);
 			// IExpression whole = cd.getFacets().getExpr(ALL);
-			final IExpression index = cd.getFacetExpr(AT);
+			final IExpression<?> index = cd.getFacetExpr(AT);
 
-			if (list instanceof IOperator bo && "internal_between".equals(bo.getName())) {
+			if (list instanceof IOperator<?> bo && "internal_between".equals(bo.getName())) {
 				// Corresponds to a wrong usage of the range with add, remove operators
 				cd.error("Ranges of indices can only be used in conjunction with `put` or `<-`",
 						IGamlIssue.CONFLICTING_FACETS, IKeyword.AT);
@@ -370,16 +370,16 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 	}
 
 	/** Expression for the item(s) to add/remove/put. */
-	protected IExpression item;
+	protected IExpression<?> item;
 
 	/** Expression for the index/key where to perform the operation. */
-	protected IExpression index;
+	protected IExpression<?> index;
 
 	/** Expression for the container to modify. */
-	protected IExpression list;
+	protected IExpression<?> list;
 
 	/** Expression indicating batch operation mode. */
-	protected IExpression all;
+	protected IExpression<?> all;
 
 	/** Indicates if all items from a container should be processed (true when all: receives a container). */
 	protected final boolean asAll;
@@ -424,13 +424,13 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 	}
 
 	/** Returns the target container expression ({@code to:}/{@code from:}/{@code in:}). */
-	public IExpression getContainerExpr() { return list; }
+	public IExpression<?> getContainerExpr() { return list; }
 
 	/** Returns the optional index/key expression ({@code at:}/{@code key:}/{@code index:}), or {@code null}. */
-	public IExpression getIndexExpr() { return index; }
+	public IExpression<?> getIndexExpr() { return index; }
 
 	/** Returns the optional item expression ({@code item:}), or {@code null}. */
-	public IExpression getItemExpr() { return item; }
+	public IExpression<?> getItemExpr() { return item; }
 
 	/**
 	 * Executes this container statement using already-evaluated container, position, and item values, so compiled
@@ -459,8 +459,8 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 			}
 		}
 		apply(scope, object, position, container);
-		if (isDirect && list instanceof IVarExpression.Agent) {
-			((IVarExpression) list).setVal(scope, container, false);
+		if (isDirect && list instanceof IVarExpression.Agent<?>) {
+			((IVarExpression<?>) list).setVal(scope, container, false);
 		}
 		return container;
 	}
@@ -476,8 +476,8 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 		apply(scope, object, position, container);
 		// Added fix for Issue 1048 (dont change the value of temp variables
 		// If the list is an attribute of an agent, we change its value
-		if (isDirect && list instanceof IVarExpression.Agent) {
-			((IVarExpression) list).setVal(scope, container, false);
+		if (isDirect && list instanceof IVarExpression.Agent<?>) {
+			((IVarExpression<?>) list).setVal(scope, container, false);
 		}
 		// The defaut return value is the changed container
 		return container;

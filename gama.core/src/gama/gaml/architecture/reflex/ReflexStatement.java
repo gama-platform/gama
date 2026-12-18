@@ -84,7 +84,7 @@ import gama.annotations.support.ISymbolKind;
 public class ReflexStatement extends AbstractStatementSequence {
 
 	/** The when. */
-	private final IExpression when;
+	private final IExpression<?> when;
 
 	/** Compiled form of {@link #when}. */
 	private final CompiledDelegate<ICompiledExpression> compiledWhen = new CompiledDelegate<>();

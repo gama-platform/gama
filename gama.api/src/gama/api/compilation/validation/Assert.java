@@ -113,7 +113,7 @@ import gama.api.gaml.types.Types;
 public class Assert implements gama.annotations.constants.IKeyword {
 
 	/** Checks a statically known population access without rejecting species used as values. */
-	public static void populationIsAccessible(final IDescription context, final IExpression expression,
+	public static void populationIsAccessible(final IDescription context, final IExpression<?> expression,
 			final EObject source) {
 		if (expression instanceof IExpression.Species) {
 			populationIsAccessible(context, expression.getGamlType().getDenotedSpecies(), source);
@@ -181,7 +181,7 @@ public class Assert implements gama.annotations.constants.IKeyword {
 	public static void typesAreCompatibleForAssignment(final String facetName, final IDescription context,
 			final String receiverDescription, final IType<?> receiverType, final IExpressionDescription assigned) {
 		if (assigned == null) return;
-		final IExpression value = assigned.getExpression();
+		final IExpression<?> value = assigned.getExpression();
 		if (value == null) return;
 		final IType assignedType = value.getGamlType();
 		if (receiverType.isContainer() && receiverType.id() != IType.SPECIES
@@ -255,7 +255,7 @@ public class Assert implements gama.annotations.constants.IKeyword {
 	 */
 	private static void verifyIntFloatAndEmptyContainers(final String facetName, final IDescription context,
 			final String receiverDescription, final IType<?> receiverType, final IExpressionDescription assigned,
-			final IExpression value, final IType assignedType) {
+			final IExpression<?> value, final IType assignedType) {
 		// AD: 6/9/13 special case for int and float (see Issue 590) and for
 		// empty lists and maps
 		final boolean isUnknownCast = assignedType == Types.NO_TYPE && receiverType != Types.NO_TYPE;
@@ -365,7 +365,7 @@ public class Assert implements gama.annotations.constants.IKeyword {
 	 * @return true if species are incompatible (error reported), false if compatible or not a species case
 	 */
 	private static boolean speciesAreIncompatible(final IDescription context, final IType<?> receiverType,
-			final IExpressionDescription assigned, final IExpression expr2, final IType receiverContentType,
+			final IExpressionDescription assigned, final IExpression<?> expr2, final IType receiverContentType,
 			final IType<?> contentType) {
 		// AD: 28/4/14 special case for variables of type species<xxx>
 		if (expr2 != GAML.getExpressionFactory().getNil() && receiverType.getGamlType().id() == IType.SPECIES

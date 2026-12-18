@@ -23,6 +23,7 @@ import gama.api.gaml.symbols.Arguments;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Signature;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.skill.ISkill;
 import gama.api.runtime.scope.IExecutionContext;
 import gama.api.runtime.scope.InScope;
 
@@ -64,7 +65,7 @@ public interface IExpressionFactory {
 	 *            the constant value to wrap in an expression
 	 * @return a new ConstantExpression containing the given value
 	 */
-	IExpression createConst(final Object val);
+	<T> IExpression<T> createConst(final T val);
 
 	/**
 	 * Creates a constant expression with the specified value and type. This is a convenience method that calls
@@ -78,7 +79,7 @@ public interface IExpressionFactory {
 	 * @throws GamaRuntimeException
 	 *             if the value cannot be converted to the specified type
 	 */
-	IExpression createConst(final Object val, final IType type) throws GamaRuntimeException;
+	IExpression<?> createConst(final Object val, final IType type) throws GamaRuntimeException;
 
 	/**
 	 * Creates a constant expression with the specified value, type, and optional name. This method handles special
@@ -94,7 +95,7 @@ public interface IExpressionFactory {
 	 * @throws GamaRuntimeException
 	 *             if the value cannot be converted to the specified type
 	 */
-	IExpression createConst(final Object val, final IType type, String name) throws GamaRuntimeException;
+	IExpression<?> createConst(final Object val, final IType type, String name) throws GamaRuntimeException;
 
 	/**
 	 * Creates a species constant expression for the given type. Species constants represent references to agent species
@@ -104,13 +105,13 @@ public interface IExpressionFactory {
 	 *            the species type, must have SPECIES as its GAML type
 	 * @return a new SpeciesConstantExpression or null if type is invalid
 	 */
-	IExpression createSpeciesConstant(final IType type);
+	IExpression.Species createSpeciesConstant(final IType type);
 
 	/**
 	 * @param name
 	 * @return
 	 */
-	IExpression createSkillConstant(String name);
+	IExpression<ISkill> createSkillConstant(String name);
 
 	/**
 	 * Creates an expression from an expression description within a given context. This method delegates to the parser
@@ -122,7 +123,7 @@ public interface IExpressionFactory {
 	 *            the compilation context providing variable scope and type information
 	 * @return the compiled expression, or null if compilation fails
 	 */
-	IExpression createExpr(final IExpressionDescription s, final IDescription context);
+	IExpression<?> createExpr(final IExpressionDescription s, final IDescription context);
 
 	/**
 	 * Creates an expression from a functional interface that executes within a scope. This method allows creating
@@ -137,7 +138,7 @@ public interface IExpressionFactory {
 	 *            the GAML type that this expression will return
 	 * @return a new anonymous expression that executes the provided function
 	 */
-	<T> IExpression createExpr(final InScope<T> exp, final IType type);
+	<T> IExpression<T> createExpr(final InScope<T> exp, final IType type);
 
 	/**
 	 * Creates an expression from a string representation within a given context. The string is first wrapped in a
@@ -149,7 +150,7 @@ public interface IExpressionFactory {
 	 *            the compilation context providing variable scope and type information
 	 * @return the compiled expression, or null if the string is null/empty or compilation fails
 	 */
-	IExpression createExpr(final String s, IDescription context);
+	IExpression<?> createExpr(final String s, IDescription context);
 
 	/**
 	 * Creates an expression from a string with additional execution context. This overload allows providing runtime
@@ -163,7 +164,7 @@ public interface IExpressionFactory {
 	 *            additional execution context for runtime information
 	 * @return the compiled expression, or null if the string is null/empty or compilation fails
 	 */
-	IExpression createExpr(final String s, final IDescription context, final IExecutionContext additionalContext);
+	IExpression<?> createExpr(final String s, final IDescription context, final IExecutionContext additionalContext);
 
 	// /**
 	// * Creates an argument map for action calls by parsing expression descriptions. This method processes the
@@ -200,7 +201,7 @@ public interface IExpressionFactory {
 	 *            the description context where the variable is defined
 	 * @return a new variable expression appropriate for the specified scope, or null for unknown scope
 	 */
-	IExpression createVar(String name, IType type, boolean isConst, IVarExpression.Category scope,
+	IExpression<?> createVar(String name, IType type, boolean isConst, IVarExpression.Category scope,
 			IDescription definitionDescription);
 
 	/**
@@ -211,7 +212,7 @@ public interface IExpressionFactory {
 	 *            the collection of expressions to include in the list, may be null or empty
 	 * @return a new ListExpression containing all provided expressions
 	 */
-	IExpression createList(final Iterable<? extends IExpression> elements);
+	IExpression.List createList(final Iterable<? extends IExpression<?>> elements);
 
 	/**
 	 * Creates a map expression from an iterable collection of expressions. The elements should contain key-value pairs
@@ -221,7 +222,7 @@ public interface IExpressionFactory {
 	 *            the collection of expressions representing key-value pairs, may be null or empty
 	 * @return a new MapExpression that will evaluate to a GAML map
 	 */
-	IExpression createMap(final Iterable<? extends IExpression> elements);
+	IExpression.Map createMap(final Iterable<? extends IExpression<?>> elements);
 
 	/**
 	 * Creates an operator expression with automatic type coercion and signature matching. This is the main method for
@@ -242,7 +243,7 @@ public interface IExpressionFactory {
 	 *            the array of argument expressions, must not be null or contain null elements
 	 * @return a new operator expression, or null if no suitable operator found or error occurred
 	 */
-	IExpression createOperator(String op, IDescription context, EObject currentEObject, IExpression... args);
+	IExpression<?> createOperator(String op, IDescription context, EObject currentEObject, IExpression<?>... args);
 
 	/**
 	 * Creates an operator expression from a prototype and expressions. This method handles the actual instantiation of
@@ -261,8 +262,8 @@ public interface IExpressionFactory {
 	 *            the argument expressions for the operator
 	 * @return a new operator expression of the appropriate type, or null if validation fails
 	 */
-	IExpression createOperator(final IArtefact proto, final IDescription context, final EObject currentEObject,
-			final IExpression... exprs);
+	IExpression<?> createOperator(final IArtefact proto, final IDescription context, final EObject currentEObject,
+			final IExpression<?>... exprs);
 
 	/**
 	 * Creates a type expression that represents a GAML type as an expression. Type expressions are used in casting
@@ -272,7 +273,7 @@ public interface IExpressionFactory {
 	 *            the GAML type to create an expression for, must not be null
 	 * @return a TypeExpression representing the given type, never null
 	 */
-	IExpression createTypeExpression(IType type);
+	IExpression<IType<?>> createTypeExpression(IType<?> type);
 
 	/**
 	 * Creates a unit constant expression with the specified parameters. Unit expressions represent measurement units in
@@ -294,7 +295,7 @@ public interface IExpressionFactory {
 	 *            alternative names for the unit
 	 * @return a new UnitConstantExpression, never null
 	 */
-	IExpression.Unit createUnit(Object value, IType t, String name, String doc, String deprecated, boolean isTime,
+	IExpression.Unit<?> createUnit(Object value, IType t, String name, String doc, String deprecated, boolean isTime,
 			String[] names);
 
 	/**
@@ -313,7 +314,7 @@ public interface IExpressionFactory {
 	 *            the arguments to pass to the action
 	 * @return a new PrimitiveOperator expression for the action call, or null if argument verification fails
 	 */
-	IExpression createAction(String op, IDescription callerContext, IActionDescription action, IExpression call,
+	IExpression.ActionCall createAction(String op, IDescription callerContext, IActionDescription action, IExpression<?> call,
 			Arguments arguments);
 
 	/**
@@ -329,7 +330,7 @@ public interface IExpressionFactory {
 	 *            the execution context for compilation and variable resolution
 	 * @return an expression that calls the compiled temporary action, or null if compilation fails
 	 */
-	IExpression createTemporaryActionForAgent(IAgent agent, String expression, IExecutionContext tempContext);
+	IExpression<?> createTemporaryActionForAgent(IAgent agent, String expression, IExecutionContext tempContext);
 
 	/**
 	 * Checks whether an exact operator exists for the given operator name and argument. The type must exactly
@@ -342,7 +343,7 @@ public interface IExpressionFactory {
 	 *            the compiled argument expression to match against
 	 * @return true if an exact operator exists for the given signature, false otherwise
 	 */
-	boolean hasExactOperator(String op, IExpression compiledArg);
+	boolean hasExactOperator(String op, IExpression<?> compiledArg);
 
 	/**
 	 * Creates a type casting expression that converts the first expression to the type specified by the second
@@ -356,7 +357,7 @@ public interface IExpressionFactory {
 	 *            the expression that evaluates to the target type for casting
 	 * @return a new casting expression, or null if the casting operation cannot be created
 	 */
-	IExpression createAs(IDescription context, IExpression toCast, IExpression createTypeExpression);
+	IExpression<?> createAs(IDescription context, IExpression<?> toCast, IExpression<?> createTypeExpression);
 
 	/**
 	 * Creates a type casting expression using a direct type instead of a type expression. This is a convenience method
@@ -370,7 +371,7 @@ public interface IExpressionFactory {
 	 *            the target type for casting
 	 * @return a new casting expression, or null if the casting operation cannot be created
 	 */
-	default IExpression createAs(final IDescription context, final IExpression toCast, final IType<?> type) {
+	default IExpression<?> createAs(final IDescription context, final IExpression<?> toCast, final IType<?> type) {
 		return createAs(context, toCast, createTypeExpression(type));
 	}
 
@@ -393,7 +394,7 @@ public interface IExpressionFactory {
 	 *
 	 * @return the constant expression representing null/nil, never null
 	 */
-	IExpression getNil();
+	IExpression<Void> getNil();
 
 	/**
 	 * Returns the shared constant expression for the boolean value 'false'. This method provides access to a singleton
@@ -401,7 +402,7 @@ public interface IExpressionFactory {
 	 *
 	 * @return the constant expression representing 'false', never null
 	 */
-	IExpression getFalse();
+	IExpression<Boolean> getFalse();
 
 	/**
 	 * Returns the shared constant expression for the boolean value 'true'. This method provides access to a singleton
@@ -409,7 +410,7 @@ public interface IExpressionFactory {
 	 *
 	 * @return the constant expression representing 'true', never null
 	 */
-	IExpression getTrue();
+	IExpression<Boolean> getTrue();
 
 	/**
 	 * Creates an expression that denotes (refers to) a description object. This is typically used for creating
@@ -419,7 +420,7 @@ public interface IExpressionFactory {
 	 *            the description object to create an expression for
 	 * @return a new DenotedActionExpression that references the given description
 	 */
-	IExpression getExpressionDenoting(final IDescription desc);
+	IExpression<IDescription> getExpressionDenoting(final IDescription desc);
 
 	/**
 	 *

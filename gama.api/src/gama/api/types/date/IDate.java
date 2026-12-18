@@ -241,7 +241,7 @@ public interface IDate extends IValue, Temporal, Comparable<IDate> {
 	 *            the expression defining the period
 	 * @return true if the interval has been reached
 	 */
-	boolean isIntervalReachedOptimized(IScope scope, IExpression period);
+	boolean isIntervalReachedOptimized(IScope scope, IExpression<?> period);
 
 	/**
 	 * Checks if this date is after the specified date.
@@ -305,7 +305,7 @@ public interface IDate extends IValue, Temporal, Comparable<IDate> {
 	 *            the expression defining the period to add
 	 * @return a new IDate with the period added
 	 */
-	IDate plus(final IScope scope, final IExpression period);
+	IDate plus(final IScope scope, final IExpression<?> period);
 
 	/**
 	 * Checks if a periodic interval has been reached.
@@ -321,7 +321,7 @@ public interface IDate extends IValue, Temporal, Comparable<IDate> {
 	 *            the expression defining the period
 	 * @return true if the interval has been reached
 	 */
-	boolean isIntervalReached(final IScope scope, final IExpression period);
+	boolean isIntervalReached(final IScope scope, final IExpression<?> period);
 
 	/**
 	 * Subtracts milliseconds from this date.

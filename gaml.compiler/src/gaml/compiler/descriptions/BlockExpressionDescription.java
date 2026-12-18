@@ -42,7 +42,7 @@ public class BlockExpressionDescription extends EcoreBasedExpressionDescription 
 	}
 
 	@Override
-	public IExpression compile(final IDescription context) {
+	public IExpression<?> compile(final IDescription context) {
 		final ITypeDescription sd = context.getTypeContext();
 		// if (sd.isExperiment())
 		// sd = sd.getModelDescription();

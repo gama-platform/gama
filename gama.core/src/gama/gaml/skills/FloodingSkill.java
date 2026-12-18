@@ -30,6 +30,7 @@ import gama.annotations.support.IConcept;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
+import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.skill.Skill;
 import gama.api.runtime.scope.IScope;
@@ -372,18 +373,18 @@ public class FloodingSkill extends Skill {
 							isExecutable = false) }))
 	public Boolean initializeFlooding(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
-		final IField dem = (IField) scope.getArg("dem", IType.FIELD);
+		final IField dem = (IField) scope.getArg("dem", Types.FIELD);
 		if (dem == null) throw GamaRuntimeException.error("initialize_flooding: the DEM is nil", scope);
 		final int cols = dem.getCols(scope);
 		final int rows = dem.getRows(scope);
 		final Envelope world = scope.getSimulation().getGeometry().getInnerGeometry().getEnvelopeInternal();
 		final FloodingEngine engine = new FloodingEngine(cols, rows, dem.getMatrix(), dem.getNoData(scope),
 				world.getMinX(), world.getMinY(), world.getWidth() / cols, world.getHeight() / rows);
-		for (final Geometry g : geometries(scope, scope.getArg("dykes", IType.NONE))) { engine.addDyke(g); }
-		for (final Geometry g : geometries(scope, scope.getArg("rivers", IType.NONE))) { engine.addRiver(g); }
-		for (final Geometry g : geometries(scope, scope.getArg("buildings", IType.NONE))) { engine.addBuilding(g); }
+		for (final Geometry g : geometries(scope, scope.getArg("dykes"))) { engine.addDyke(g); }
+		for (final Geometry g : geometries(scope, scope.getArg("rivers"))) { engine.addRiver(g); }
+		for (final Geometry g : geometries(scope, scope.getArg("buildings"))) { engine.addBuilding(g); }
 		final double lakeDepth = scope.hasArg("lake_depth") ? scope.getFloatArg("lake_depth") : 0.5;
-		for (final Geometry g : geometries(scope, scope.getArg("lakes", IType.NONE))) { engine.addLake(g, lakeDepth); }
+		for (final Geometry g : geometries(scope, scope.getArg("lakes"))) { engine.addLake(g, lakeDepth); }
 		engine.finishSetup();
 		engine.computeFields(agent.getFloat(scope, FRONT_CELERITY));
 		final State state = new State(scope, engine, scope.getClock().getTimeElapsedInSeconds());
@@ -496,7 +497,7 @@ public class FloodingSkill extends Skill {
 							isExecutable = false) }))
 	public Integer openBreach(final IScope scope) throws GamaRuntimeException {
 		final State state = state(scope);
-		final IShape dyke = (IShape) scope.getArg("dyke", IType.GEOMETRY);
+		final IShape dyke = scope.getArg("dyke", Types.GEOMETRY);
 		if (dyke == null) return 0;
 		return state.engine.openBreach(dyke.getInnerGeometry(), floatArg(scope, "search_radius", 300),
 				floatArg(scope, "freeboard", 0.2), floatArg(scope, "floor_min", 2.0),

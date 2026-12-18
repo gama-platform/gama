@@ -154,7 +154,7 @@ import gama.api.annotations.validator;
 public class OverlayStatement extends GraphicLayerStatement {
 
 	/** The color. */
-	final IExpression color;
+	final IExpression<?> color;
 
 	/** The center value. */
 	String leftValue, rightValue, centerValue;
@@ -181,7 +181,7 @@ public class OverlayStatement extends GraphicLayerStatement {
 		final boolean[] adaptive = { false };
 		desc.visitOwnChildrenRecursively(child -> {
 			if (!child.getKeyword().startsWith("ui_")) return true;
-			final IExpression foreground = child.getFacetExpr(IKeyword.COLOR);
+			final IExpression<?> foreground = child.getFacetExpr(IKeyword.COLOR);
 			adaptive[0] |= foreground == null || !foreground.isConst()
 					|| foreground.getConstValue() == AdaptiveColor.INSTANCE;
 			return true;

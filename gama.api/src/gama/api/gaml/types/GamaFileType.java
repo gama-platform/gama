@@ -331,7 +331,7 @@ public class GamaFileType extends GamaContainerType<IGamaFile> {
 	 * @return the specific ParametricFileType if determinable, otherwise the generic file type
 	 */
 	@Override
-	public IContainerType typeIfCasting(final IExpression exp) {
+	public IContainerType typeIfCasting(final IExpression<?> exp) {
 		if (exp.isConst() && exp.isContextIndependant()) {
 			final String s = Cast.asString(null, exp.getConstValue());
 			return getTypeFromFileName(s);

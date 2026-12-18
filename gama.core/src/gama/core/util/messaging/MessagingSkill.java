@@ -109,9 +109,9 @@ public class MessagingSkill extends Skill {
 							@example ("do send(to: dest, contents: \"This message is sent by \" + name + \" to \" + dest);") }))
 	public IMessage primSendMessage(final IScope scope) throws GamaRuntimeException {
 		final IAgent sender = scope.getAgent();
-		Object receiver = scope.getArg("to", IType.NONE);
+		Object receiver = scope.getArg("to");
 		if (receiver == null) { receiver = sender; }
-		final Object contents = effectiveContents(scope, scope.getArg(IMessage.CONTENTS, IType.NONE));
+		final Object contents = effectiveContents(scope, scope.getArg(IMessage.CONTENTS));
 		if (contents == null) return null;
 		final IMessage message = GamaMessageFactory.create(scope, sender, receiver, contents);
 		effectiveSend(scope, message, receiver);

@@ -73,28 +73,28 @@ public class SocializeStatement extends AbstractStatement{
 	public static final String AGENT = "agent";
 	
 	/** The name. */
-	final IExpression name;
+	final IExpression<?> name;
 	
 	/** The appreciation. */
-	final IExpression appreciation;
+	final IExpression<?> appreciation;
 	
 	/** The dominance. */
-	final IExpression dominance;
+	final IExpression<?> dominance;
 	
 	/** The when. */
-	final IExpression when;
+	final IExpression<?> when;
 	
 	/** The solidarity. */
-	final IExpression solidarity;
+	final IExpression<?> solidarity;
 	
 	/** The familiarity. */
-	final IExpression familiarity;
+	final IExpression<?> familiarity;
 	
 	/** The trust. */
-	final IExpression trust;
+	final IExpression<?> trust;
 	
 	/** The agent. */
-	final IExpression agent;
+	final IExpression<?> agent;
 	
 	/**
 	 * Instantiates a new socialize statement.

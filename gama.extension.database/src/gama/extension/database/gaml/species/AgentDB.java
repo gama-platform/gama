@@ -19,6 +19,7 @@ import gama.annotations.doc;
 import gama.annotations.species;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.IType;
+import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IPopulation;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.GamaListFactory;
@@ -135,8 +136,8 @@ public class AgentDB extends GamlAgent {
 	/*
 	 * Make a connection to BDMS
 	 *
-	 * @syntax: do connect(params: ["dbtype"::"SQLSERVER", "url"::"host address", "port"::
-	 * "port number", "database"::"database name", "user"::"user name", "passwd"::"password"]);
+	 * @syntax: do connect(params: ["dbtype"::"SQLSERVER", "url"::"host address", "port":: "port number",
+	 * "database"::"database name", "user"::"user name", "passwd"::"password"]);
 	 */
 	@action (
 			name = "connect",
@@ -152,7 +153,7 @@ public class AgentDB extends GamlAgent {
 					returns = "Returns null if connection to the server was successfully established, otherwise, it returns an error."))
 	public Object connectDB(final IScope scope) throws GamaRuntimeException {
 
-		params = (java.util.Map<String, String>) scope.getArg("params", IType.MAP);
+		params = scope.getArg("params", Types.MAP);
 
 		if (isConnection)
 			throw GamaRuntimeException.error("AgentDB.connection error: a connection is already opened", scope);
@@ -216,8 +217,8 @@ public class AgentDB extends GamlAgent {
 	/*
 	 * Make a connection to BDMS and execute the select statement
 	 *
-	 * @syntax: do select(select: "select string with question marks", values: values); // values is the list of
-	 * values that replace the question marks.
+	 * @syntax: do select(select: "select string with question marks", values: values); // values is the list of values
+	 * that replace the question marks.
 	 *
 	 * @return IList<IList<Object>>
 	 */
@@ -240,8 +241,8 @@ public class AgentDB extends GamlAgent {
 	public IDataFrame select(final IScope scope) throws GamaRuntimeException {
 
 		if (!isConnection) throw GamaRuntimeException.error("AgentDB.select: Connection was not established ", scope);
-		final String selectComm = (String) scope.getArg("select", IType.STRING);
-		final IList<Object> values = (IList<Object>) scope.getArg("values", IType.LIST);
+		final String selectComm = scope.getStringArg("select");
+		final IList<Object> values = scope.getListArg("values");
 		try {
 			return values != null && !values.isEmpty() ? sqlConn.executeQueryDB(scope, conn, selectComm, values)
 					: sqlConn.selectDB(scope, conn, selectComm);
@@ -263,8 +264,8 @@ public class AgentDB extends GamlAgent {
 	 * - Make a connection to BDMS - Executes the SQL statement in this PreparedStatement object, which must be an SQL
 	 * INSERT, UPDATE or DELETE statement; or an SQL statement that returns nothing, such as a DDL statement.
 	 *
-	 * @syntax: do executeUpdate(updateComm: "SQL statement string with question marks", values: values); // values is the list of
-	 * values that replace the question marks.
+	 * @syntax: do executeUpdate(updateComm: "SQL statement string with question marks", values: values); // values is
+	 * the list of values that replace the question marks.
 	 */
 	@action (
 			name = "executeUpdate",
@@ -286,8 +287,8 @@ public class AgentDB extends GamlAgent {
 	public int executeUpdate(final IScope scope) throws GamaRuntimeException {
 
 		if (!isConnection) throw GamaRuntimeException.error("AgentDB.select: Connection was not established ", scope);
-		final String updateComm = (String) scope.getArg("updateComm", IType.STRING);
-		final IList<Object> values = (IList<Object>) scope.getArg("values", IType.LIST);
+		final String updateComm = scope.getStringArg("updateComm");
+		final IList<Object> values = scope.getListArg("values");
 
 		int row_count = -1;
 		// get data
@@ -349,7 +350,7 @@ public class AgentDB extends GamlAgent {
 					value = "Sets the parameters to use in order to make a connection to the DBMS (dbtype, url, port, database, user and passwd).",
 					returns = "null. "))
 	public Object setParameter(final IScope scope) throws GamaRuntimeException {
-		params = (java.util.Map<String, String>) scope.getArg("params", IType.MAP);
+		params = scope.getArg("params", Types.MAP);
 
 		if (isConnection) {
 			try {
@@ -397,8 +398,8 @@ public class AgentDB extends GamlAgent {
 	public int insert(final IScope scope) throws GamaRuntimeException {
 
 		if (!isConnection) throw GamaRuntimeException.error("AgentDB.insert: Connection was not established ", scope);
-		final String table_name = (String) scope.getArg("into", IType.STRING);
-		final Object data = scope.getArg("data", IType.NONE);
+		final String table_name = scope.getStringArg("into");
+		final Object data = scope.getArg("data");
 		return switch (data) {
 			case IDataFrame df -> sqlConn.insertDB(scope, conn, table_name, df);
 			case IMap map -> {

@@ -19,7 +19,7 @@ import gama.api.runtime.scope.IScope;
 import gama.api.runtime.scope.PersistentLocalVariables;
 
 /** An output-local binding keeps its declaring lexical scope when the execution target changes. */
-public final class PersistentVariableExpression extends TempVariableExpression implements IVarExpression.Persistent {
+public final class PersistentVariableExpression extends TempVariableExpression implements IVarExpression.Persistent<Object> {
 
 	public PersistentVariableExpression(final String name, final IType<?> type, final IDescription owner) {
 		super(name, type, owner);
@@ -51,5 +51,5 @@ public final class PersistentVariableExpression extends TempVariableExpression i
 	}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) { return this; }
+	public IExpression<?> resolveAgainst(final IScope scope) { return this; }
 }

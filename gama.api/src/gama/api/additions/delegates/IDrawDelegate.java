@@ -74,7 +74,7 @@ public interface IDrawDelegate {
 	 * @return the bounding rectangle of the drawn content
 	 * @throws GamaRuntimeException if an error occurs during rendering
 	 */
-	Rectangle2D executeOn(IGraphicsScope scope, DrawingData data, IExpression... items) throws GamaRuntimeException;
+	Rectangle2D executeOn(IGraphicsScope scope, DrawingData data, IExpression<?>... items) throws GamaRuntimeException;
 
 	/**
 	 * Returns the GAML type that this delegate can draw.
@@ -102,6 +102,6 @@ public interface IDrawDelegate {
 	 * @param currentDrawStatement the description of the draw statement being validated
 	 * @param item the expression being drawn
 	 */
-	default void validate(final IDescription currentDrawStatement, final IExpression item) {}
+	default void validate(final IDescription currentDrawStatement, final IExpression<?> item) {}
 
 }

@@ -391,7 +391,7 @@ public class Dates {
 							isExecutable = false) })
 	@validator (EveryValidator.class)
 	@no_test
-	public static Boolean every(final IScope scope, final IExpression period) {
+	public static Boolean every(final IScope scope, final IExpression<?> period) {
 		return scope.getClock().getStartingDate().isIntervalReachedOptimized(scope, period);
 	}
 
@@ -419,7 +419,7 @@ public class Dates {
 					isExecutable = false) })
 	@validator (EveryValidator.class)
 	@no_test
-	public static Boolean every(final IScope scope, final IExpression period, final boolean optimized) {
+	public static Boolean every(final IScope scope, final IExpression<?> period, final boolean optimized) {
 		if (optimized) return scope.getClock().getStartingDate().isIntervalReachedOptimized(scope, period);
 		return scope.getClock().getStartingDate().isIntervalReached(scope, period);
 	}
@@ -430,9 +430,9 @@ public class Dates {
 	public static class EveryValidator implements IOperatorValidator {
 
 		@Override
-		public boolean validate(final IDescription context, final EObject emfContext, final IExpression... arguments) {
+		public boolean validate(final IDescription context, final EObject emfContext, final IExpression<?>... arguments) {
 			if (arguments == null || arguments.length == 0) return false;
-			IExpression expr = arguments[arguments.length - 1];
+			IExpression<?> expr = arguments[arguments.length - 1];
 			if (expr instanceof ConstantExpression && expr.getGamlType() == Types.INT) {
 				context.warning(
 						"No unit provided. If this frequency concerns cycles, please use the #cycle unit. Otherwise use one of the temporal unit (#ms, #s, #mn, #h, #day, #week, #month, #year)",
@@ -478,7 +478,7 @@ public class Dates {
 					value = "(date('2000-01-01') to date('2010-01-01')) every (#day) // builds an interval between these two dates which contains all the days starting from the beginning of the interval",
 					isExecutable = false) })
 	@test ("list((date('2001-01-01') to date('2001-1-02')) every(#day)) collect each = [date ('2001-01-01 00:00:00')]")
-	public static IList<IDate> every(final IScope scope, final GamaDateInterval interval, final IExpression period) {
+	public static IList<IDate> every(final IScope scope, final GamaDateInterval interval, final IExpression<?> period) {
 		return interval.step(Cast.asFloat(scope, period.value(scope)));
 	}
 
@@ -702,7 +702,7 @@ public class Dates {
 			doc = @doc ("Returns true if the first operand is true and the current date is equal to or after the second operand"),
 			concept = { IConcept.DATE })
 	@no_test
-	public static boolean since(final IScope scope, final IExpression expression, final IDate date) {
+	public static boolean since(final IScope scope, final IExpression<?> expression, final IDate date) {
 		return since(scope, date) && Cast.asBool(scope, expression.value(scope));
 	}
 
@@ -735,7 +735,7 @@ public class Dates {
 			category = { IOperatorCategory.DATE },
 			concept = { IConcept.DATE })
 	@no_test
-	public static boolean after(final IScope scope, final IExpression expression, final IDate date) {
+	public static boolean after(final IScope scope, final IExpression<?> expression, final IDate date) {
 		return after(scope, date) && Cast.asBool(scope, expression.value(scope));
 	}
 
@@ -768,7 +768,7 @@ public class Dates {
 			doc = @doc ("Returns true if the first operand is true and the current date is situated strictly before the second operand"),
 			concept = { IConcept.DATE })
 	@no_test
-	public static boolean before(final IScope scope, final IExpression expression, final IDate date) {
+	public static boolean before(final IScope scope, final IExpression<?> expression, final IDate date) {
 		return before(scope, date) && Cast.asBool(scope, expression.value(scope));
 	}
 
@@ -802,7 +802,7 @@ public class Dates {
 			category = { IOperatorCategory.DATE },
 			concept = { IConcept.DATE })
 	@no_test
-	public static boolean until(final IScope scope, final IExpression expression, final IDate date) {
+	public static boolean until(final IScope scope, final IExpression<?> expression, final IDate date) {
 		return until(scope, date) && Cast.asBool(scope, expression.value(scope));
 	}
 
@@ -839,7 +839,7 @@ public class Dates {
 			doc = @doc ("Returns true if the first operand is true and the current date is situated strictly after the second operand and before the third one"),
 			concept = { IConcept.DATE })
 	@no_test
-	public static boolean between(final IScope scope, final IExpression expression, final IDate start,
+	public static boolean between(final IScope scope, final IExpression<?> expression, final IDate start,
 			final IDate stop) {
 		return between(scope, scope.getClock().getCurrentDate(), start, stop) && (boolean) expression.value(scope);
 	}

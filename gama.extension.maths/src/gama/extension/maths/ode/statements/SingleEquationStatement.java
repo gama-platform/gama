@@ -152,17 +152,17 @@ public class SingleEquationStatement extends AbstractStatement {
 		public void validate(final IDescription d) {
 
 			final IExpressionDescription fDesc = d.getFacet(EQUATION_LEFT);
-			final IExpression func = fDesc.getExpression();
+			final IExpression<?> func = fDesc.getExpression();
 			final IExpressionDescription eDesc = d.getFacet(EQUATION_RIGHT);
-			final IExpression expr = eDesc.getExpression();
-			final boolean isFunction = func instanceof IOperator && orderNames.containsKey(func.getName());
+			final IExpression<?> expr = eDesc.getExpression();
+			final boolean isFunction = func instanceof IOperator<?> && orderNames.containsKey(func.getName());
 			if (!isFunction) {
 				d.error("The left-hand member of an equation should be a variable or a call to the diff() or diff2() operators",
 						IGamlIssue.UNKNOWN_OPERATOR, fDesc.getTarget());
 				return;
 			}
 
-			final IType<?> type = ((IOperator) func).arg(0).getGamlType();
+			final IType<?> type = ((IOperator<?>) func).arg(0).getGamlType();
 			if (!type.isTranslatableInto(Types.FLOAT)) {
 				d.error("The variable of the left-hand member of an equation is expected to be of type float",
 						IGamlIssue.WRONG_TYPE, fDesc.getTarget());
@@ -177,20 +177,20 @@ public class SingleEquationStatement extends AbstractStatement {
 	}
 
 	/** The expression. */
-	private IExpression function, expression;
+	private IExpression<?> function, expression;
 
 	/** The var. */
-	private final List<IExpression> var = new ArrayList<>();
+	private final List<IExpression<?>> var = new ArrayList<>();
 
 	/** The var t. */
-	private IExpression var_t;
+	private IExpression<?> var_t;
 
 	/**
 	 * Gets the function.
 	 *
 	 * @return the function
 	 */
-	public IExpression getFunction() { return function; }
+	public IExpression<?> getFunction() { return function; }
 
 	/**
 	 * Sets the function.
@@ -198,14 +198,14 @@ public class SingleEquationStatement extends AbstractStatement {
 	 * @param function
 	 *            the new function
 	 */
-	public void setFunction(final IExpression function) { this.function = function; }
+	public void setFunction(final IExpression<?> function) { this.function = function; }
 
 	/**
 	 * Gets the expression.
 	 *
 	 * @return the expression
 	 */
-	public IExpression getExpression() { return expression; }
+	public IExpression<?> getExpression() { return expression; }
 
 	/**
 	 * Sets the expression.
@@ -213,21 +213,21 @@ public class SingleEquationStatement extends AbstractStatement {
 	 * @param expression
 	 *            the new expression
 	 */
-	public void setExpression(final IExpression expression) { this.expression = expression; }
+	public void setExpression(final IExpression<?> expression) { this.expression = expression; }
 
 	/**
 	 * Gets the vars.
 	 *
 	 * @return the vars
 	 */
-	public List<IExpression> getVars() { return var; }
+	public List<IExpression<?>> getVars() { return var; }
 
 	/**
 	 * Gets the var time.
 	 *
 	 * @return the var time
 	 */
-	public IExpression getVarTime() { return var_t; }
+	public IExpression<?> getVarTime() { return var_t; }
 
 	/**
 	 * Gets the var.
@@ -236,7 +236,7 @@ public class SingleEquationStatement extends AbstractStatement {
 	 *            the index
 	 * @return the var
 	 */
-	public IExpression getVar(final int index) {
+	public IExpression<?> getVar(final int index) {
 		return var.get(index);
 	}
 
@@ -246,7 +246,7 @@ public class SingleEquationStatement extends AbstractStatement {
 	 * @param vt
 	 *            the new var t
 	 */
-	public void setVar_t(final IVarExpression vt) { this.var_t = vt; }
+	public void setVar_t(final IVarExpression<?> vt) { this.var_t = vt; }
 
 	/**
 	 * Instantiates a new single equation statement.
@@ -267,7 +267,7 @@ public class SingleEquationStatement extends AbstractStatement {
 		if (getOrder() == 0) return;
 		int i = 0;
 		for (i = 0; i < ((AbstractNAryOperator) function).numArg() - 1; i++) {
-			final IExpression tmp = ((AbstractNAryOperator) function).arg(i);
+			final IExpression<?> tmp = ((AbstractNAryOperator) function).arg(i);
 			var.add(i, tmp);
 		}
 		var_t = ((AbstractNAryOperator) function).arg(i);
@@ -364,7 +364,7 @@ public class SingleEquationStatement extends AbstractStatement {
 			value = "An internal placeholder function")
 	@no_test (Reason.IMPOSSIBLE_TO_TEST)
 
-	public static Double f(final IScope scope, final IExpression var) {
+	public static Double f(final IScope scope, final IExpression<?> var) {
 		return Double.NaN;
 	}
 

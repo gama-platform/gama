@@ -30,7 +30,7 @@ import gama.api.utils.files.SaveOptions;
 public class JsonSaver extends AbstractSaver {
 
 	@Override
-	public void save(final IScope scope, final IExpression item, final File file, final SaveOptions saveOptions)
+	public void save(final IScope scope, final IExpression<?> item, final File file, final SaveOptions saveOptions)
 			throws GamaRuntimeException {
 
 		try (Writer fw = new FileWriter(file, StandardCharsets.UTF_8, !saveOptions.rewrite())) {

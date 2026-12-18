@@ -18,13 +18,14 @@ import gama.api.compilation.documentation.IGamlDocumentation;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.types.Types;
+import gama.api.kernel.simulation.IExperimentAgent;
 import gama.api.runtime.scope.IScope;
 import gaml.compiler.descriptions.StatementRemoteWithChildrenDescription;
 
 /**
  * The Class MyselfExpression.
  */
-public class CurrentExperimentExpression extends VariableExpression {
+public class CurrentExperimentExpression extends VariableExpression<IExperimentAgent> {
 
 	/** The instance. */
 	static CurrentExperimentExpression INSTANCE;
@@ -46,7 +47,7 @@ public class CurrentExperimentExpression extends VariableExpression {
 	}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<IExperimentAgent> resolveAgainst(final IScope scope) {
 		return this;
 	}
 
@@ -60,7 +61,7 @@ public class CurrentExperimentExpression extends VariableExpression {
 	public IGamlDocumentation getDocumentation() { return new GamlConstantDocumentation("Represents and gives acces to the current experiment"); }
 
 	@Override
-	protected Object _value(final IScope scope) {
+	protected IExperimentAgent _value(final IScope scope) {
 		return scope == null ? null : scope.getExperiment();
 	}
 
@@ -71,13 +72,13 @@ public class CurrentExperimentExpression extends VariableExpression {
 	* @return the i expression
 	* @date 25 janv. 2024
 	*/
-	public static IExpression create() {
+	public static IExpression<IExperimentAgent> create() {
 	    if (INSTANCE == null) { INSTANCE = new CurrentExperimentExpression(); }
 	    return INSTANCE;
 	}
 
 	/** Keeps the declaring experiment's type in simulation-facing outputs, parameters and inline callbacks. */
-	public static IExpression create(final IDescription context) {
+	public static IExpression<IExperimentAgent> create(final IDescription context) {
 		for (IDescription current = context; current != null;) {
 			if (current instanceof IExperimentDescription experiment)
 				return new CurrentExperimentExpression(experiment);

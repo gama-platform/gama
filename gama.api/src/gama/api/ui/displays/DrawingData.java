@@ -130,7 +130,7 @@ public class DrawingData extends AttributeHolder {
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
-	private IPoint castSize(final IScope scope, final IExpression exp) throws GamaRuntimeException {
+	private IPoint castSize(final IScope scope, final IExpression<?> exp) throws GamaRuntimeException {
 		if (exp.getGamlType().isNumber()) {
 			final double val = Cast.asFloat(scope, exp.value(scope));
 			// We do not consider the z ordinate -- see Issue #1539
@@ -150,7 +150,7 @@ public class DrawingData extends AttributeHolder {
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
-	private AxisAngle castRotation(final IScope scope, final IExpression exp) throws GamaRuntimeException {
+	private AxisAngle castRotation(final IScope scope, final IExpression<?> exp) throws GamaRuntimeException {
 		if (exp.getGamlType().getGamlType() == Types.PAIR) {
 			final IPair currentRotation = GamaPairFactory.castToPair(scope, exp.value(scope), true);
 			return new AxisAngle(GamaPointFactory.castToPoint(scope, currentRotation.value()),
@@ -170,7 +170,7 @@ public class DrawingData extends AttributeHolder {
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
-	private IPoint castAnchor(final IScope scope, final IExpression exp) throws GamaRuntimeException {
+	private IPoint castAnchor(final IScope scope, final IExpression<?> exp) throws GamaRuntimeException {
 		final IPoint p = GamaPointFactory.create(GamaPointFactory.castToPoint(scope, exp.value(scope)));
 		p.setX(Math.min(1d, Math.max(p.getX(), 0d)));
 		p.setY(Math.min(1d, Math.max(p.getY(), 0d)));
@@ -188,7 +188,7 @@ public class DrawingData extends AttributeHolder {
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
-	private IList castTexture(final IScope scope, final IExpression exp) throws GamaRuntimeException {
+	private IList castTexture(final IScope scope, final IExpression<?> exp) throws GamaRuntimeException {
 		if (exp.getGamlType().getGamlType() == Types.LIST)
 			return GamaListFactory.castToList(scope, exp.value(scope), Types.STRING, false);
 		return GamaListFactory.wrap(Types.NO_TYPE, exp.value(scope));
@@ -203,7 +203,7 @@ public class DrawingData extends AttributeHolder {
 	 *            the exp
 	 * @return the gama color
 	 */
-	private IColor castColor(final IScope scope, final IExpression exp) {
+	private IColor castColor(final IScope scope, final IExpression<?> exp) {
 		return switch (exp.getGamlType().id()) {
 			case IType.COLOR -> GamaColorFactory.castToColor(scope, exp.value(scope));
 			default -> null;
@@ -219,7 +219,7 @@ public class DrawingData extends AttributeHolder {
 	 *            the exp
 	 * @return the gama color
 	 */
-	private IColor castBorder(final IScope scope, final IExpression exp) {
+	private IColor castBorder(final IScope scope, final IExpression<?> exp) {
 		if (exp.getGamlType() != Types.BOOL) return (IColor) exp.value(scope);
 		final boolean hasBorder = Cast.asBool(scope, exp.value(scope));
 		if (hasBorder) return DEFAULT_BORDER_COLOR;

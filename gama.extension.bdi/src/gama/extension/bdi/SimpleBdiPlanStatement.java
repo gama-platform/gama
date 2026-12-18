@@ -118,74 +118,74 @@ public class SimpleBdiPlanStatement extends AbstractStatementSequence {
 	public static final String THRESHOLD = "threshold";
 
 	/** The when. */
-	final IExpression _when;
+	final IExpression<?> _when;
 
 	/** The priority. */
-	final IExpression _priority;
+	final IExpression<?> _priority;
 
 	/** The executedwhen. */
-	final IExpression _executedwhen;
+	final IExpression<?> _executedwhen;
 
 	/** The instantaneous. */
-	final IExpression _instantaneous;
+	final IExpression<?> _instantaneous;
 
 	/** The intention. */
-	final IExpression _intention;
+	final IExpression<?> _intention;
 
 	/** The emotion. */
-	final IExpression _emotion;
+	final IExpression<?> _emotion;
 
 	/** The threshold. */
-	final IExpression _threshold;
+	final IExpression<?> _threshold;
 
 	/**
 	 * Gets the priority expression.
 	 *
 	 * @return the priority expression
 	 */
-	public IExpression getPriorityExpression() { return _priority; }
+	public IExpression<?> getPriorityExpression() { return _priority; }
 
 	/**
 	 * Gets the context expression.
 	 *
 	 * @return the context expression
 	 */
-	public IExpression getContextExpression() { return _when; }
+	public IExpression<?> getContextExpression() { return _when; }
 
 	/**
 	 * Gets the executed expression.
 	 *
 	 * @return the executed expression
 	 */
-	public IExpression getExecutedExpression() { return _executedwhen; }
+	public IExpression<?> getExecutedExpression() { return _executedwhen; }
 
 	/**
 	 * Gets the instantaneous expression.
 	 *
 	 * @return the instantaneous expression
 	 */
-	public IExpression getInstantaneousExpression() { return _instantaneous; }
+	public IExpression<?> getInstantaneousExpression() { return _instantaneous; }
 
 	/**
 	 * Gets the intention expression.
 	 *
 	 * @return the intention expression
 	 */
-	public IExpression getIntentionExpression() { return _intention; }
+	public IExpression<?> getIntentionExpression() { return _intention; }
 
 	/**
 	 * Gets the emotion expression.
 	 *
 	 * @return the emotion expression
 	 */
-	public IExpression getEmotionExpression() { return _emotion; }
+	public IExpression<?> getEmotionExpression() { return _emotion; }
 
 	/**
 	 * Gets the threshold.
 	 *
 	 * @return the threshold
 	 */
-	public IExpression getThreshold() { return _threshold; }
+	public IExpression<?> getThreshold() { return _threshold; }
 
 	/**
 	 * Instantiates a new simple bdi plan statement.

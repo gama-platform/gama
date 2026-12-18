@@ -110,7 +110,7 @@ public interface IMatrixFactory {
 	 * @throws GamaRuntimeException
 	 *             if an error occurs during evaluation
 	 */
-	IMatrix createWith(final IScope scope, final IExpression val, final IPoint p, final boolean parallel)
+	IMatrix createWith(final IScope scope, final IExpression<?> val, final IPoint p, final boolean parallel)
 			throws GamaRuntimeException;
 
 	/**
@@ -128,7 +128,7 @@ public interface IMatrixFactory {
 	 *            whether evaluation should happen in parallel
 	 * @return the created matrix
 	 */
-	IMatrix createWith(final IScope scope, final IExpression fillExpr, final int cols, final int rows,
+	IMatrix createWith(final IScope scope, final IExpression<?> fillExpr, final int cols, final int rows,
 			final boolean parallel);
 
 	/**
@@ -182,7 +182,7 @@ public interface IMatrixFactory {
 	 *            the initialization expression
 	 * @return the created matrix
 	 */
-	IMatrix createWith(final IScope scope, final String eachName, final IPoint size, final IExpression init);
+	IMatrix createWith(final IScope scope, final String eachName, final IPoint size, final IExpression<?> init);
 
 	/**
 	 * Creates an empty matrix of specific dimensions and type.

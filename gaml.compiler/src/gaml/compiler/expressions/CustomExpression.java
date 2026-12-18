@@ -12,7 +12,7 @@ import gama.api.runtime.scope.IScope;
 /**
  *
  */
-public class CustomExpression<T> extends UnitConstantExpression {
+public class CustomExpression<T> extends UnitConstantExpression<T> {
 
 	/** The function. */
 	final Function<IScope, T> function;

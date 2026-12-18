@@ -185,7 +185,7 @@ public class UserCommandStatement extends AbstractStatementSequence implements I
 	volatile String category;
 
 	/** The when. */
-	final IExpression when;
+	final IExpression<?> when;
 
 	/** The inputs. */
 	List<UserInputStatement> inputs = new ArrayList<>();
@@ -285,7 +285,7 @@ public class UserCommandStatement extends AbstractStatementSequence implements I
 		return target;
 	}
 
-	private Object evaluateFacet(final IScope scope, final IExpression expression) {
+	private Object evaluateFacet(final IScope scope, final IExpression<?> expression) {
 		if (!declaredInExperiment || expression.isConst()) return expression.value(scope);
 		final ITopLevelAgent target = getExecutionTarget(scope);
 		if (scope.getRoot() == target && scope.getAgent() == target) return expression.value(scope);
@@ -318,7 +318,7 @@ public class UserCommandStatement extends AbstractStatementSequence implements I
 	 */
 	@Override
 	public IColor getColor(final IScope scope) {
-		final IExpression exp = getFacet(IKeyword.COLOR);
+		final IExpression<?> exp = getFacet(IKeyword.COLOR);
 		if (exp == null) return null;
 		if (declaredInExperiment && !exp.isConst()) {
 			final ITopLevelAgent target = owner(scope);
@@ -335,7 +335,7 @@ public class UserCommandStatement extends AbstractStatementSequence implements I
 	 * @return true, if is continue
 	 */
 	public boolean isContinue(final IScope scope) {
-		final IExpression exp = getFacet(IKeyword.CONTINUE);
+		final IExpression<?> exp = getFacet(IKeyword.CONTINUE);
 		if (exp == null) return false;
 		if (declaredInExperiment && !exp.isConst()) {
 			final ITopLevelAgent target = owner(scope);

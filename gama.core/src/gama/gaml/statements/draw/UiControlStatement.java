@@ -98,13 +98,13 @@ public class UiControlStatement extends AbstractStatementSequence {
 	private final AdaptiveColor.Contrast valueContrast = new AdaptiveColor.Contrast();
 	private final String kind;
 	private final boolean toggle;
-	private final IExpression binding, value, handler;
+	private final IExpression<?> binding, value, handler;
 	private final IExecutable compiledHandler;
 
 	public UiControlStatement(final IDescription description) {
 		super(description);
 		kind = description.getKeyword();
-		final IExpression toggleMode = getFacet("toggle");
+		final IExpression<?> toggleMode = getFacet("toggle");
 		toggle = "ui_button".equals(kind) && toggleMode != null && Boolean.TRUE.equals(toggleMode.getConstValue());
 		binding = getFacet("var");
 		value = getFacet("value");
@@ -121,7 +121,7 @@ public class UiControlStatement extends AbstractStatementSequence {
 					&& (d.hasFacet("image") || d.hasFacet("image_pressed")
 							|| d.hasFacet("image_hover") || d.hasFacet("image_checked"));
 			for (final String facet : imageButton ? new String[0] : new String[] { "accent", "background", "border" }) {
-				final IExpression expression = d.getFacetExpr(facet);
+				final IExpression<?> expression = d.getFacetExpr(facet);
 				if (expression != null && expression.isConst() && expression.getConstValue() == AdaptiveColor.INSTANCE) {
 					d.error("#adaptive is only supported as the text color: of controls.");
 				}
@@ -130,7 +130,7 @@ public class UiControlStatement extends AbstractStatementSequence {
 			final boolean radio = "ui_radio".equals(d.getKeyword());
 			if (radio) {
 				if (!d.hasFacet("group")) d.error("ui_radio requires group:.");
-				final IExpression group = d.getFacetExpr("group");
+				final IExpression<?> group = d.getFacetExpr("group");
 				if (group != null && group.isConst()
 						&& (!(group.getConstValue() instanceof String name) || name.isBlank())) {
 					d.error("ui_radio group: must be a non-empty string.");
@@ -138,7 +138,7 @@ public class UiControlStatement extends AbstractStatementSequence {
 			} else if (d.hasFacet("group")) {
 				d.error("group: is only supported by ui_radio.");
 			}
-			final IExpression toggleMode = d.getFacetExpr("toggle");
+			final IExpression<?> toggleMode = d.getFacetExpr("toggle");
 			final boolean toggle = buttonKind && toggleMode != null && Boolean.TRUE.equals(toggleMode.getConstValue());
 			final boolean button = buttonKind && !toggle;
 			if (toggleMode != null && (!buttonKind || !toggleMode.isConst())) {
@@ -157,7 +157,7 @@ public class UiControlStatement extends AbstractStatementSequence {
 					|| d.hasFacet("step") || d.hasFacet("continuous"))) {
 				d.error("min:, max:, step: and continuous: are slider facets.");
 			}
-			final IExpression callback = d.getFacetExpr(button ? "action" : "on_change");
+			final IExpression<?> callback = d.getFacetExpr(button ? "action" : "on_change");
 			if (callback != null && callback.getConstValue() instanceof IActionDescription action
 					&& !action.getArgNames().isEmpty()) {
 				d.error("UI handler actions must be argument-free.");
@@ -177,10 +177,10 @@ public class UiControlStatement extends AbstractStatementSequence {
 				d.error("value: is read-only; provide a change handler or use var:.");
 			}
 			if (d.hasFacet("var")) {
-				final IExpression e = d.getFacetExpr("var");
-				if (!(e instanceof IVarExpression v) || v.isNotModifiable()) d.error("var: must be a writable variable.");
+				final IExpression<?> e = d.getFacetExpr("var");
+				if (!(e instanceof IVarExpression<?> v) || v.isNotModifiable()) d.error("var: must be a writable variable.");
 			}
-			final IExpression e = d.getFacetExpr("var", "value");
+			final IExpression<?> e = d.getFacetExpr("var", "value");
 			if (e != null && !button) {
 				if (("ui_switch".equals(d.getKeyword()) || radio || toggle) && e.getGamlType().id() != IType.BOOL) {
 					d.error("Switches, radios and toggle buttons require a boolean value.");
@@ -192,7 +192,7 @@ public class UiControlStatement extends AbstractStatementSequence {
 			for (IDescription parent = d.getEnclosingDescription(); parent != null; parent = parent.getEnclosingDescription()) {
 				if (!"overlay".equals(parent.getKeyword())) continue;
 				for (final String facet : new String[] { "coordinates", "referential" }) {
-					final IExpression mode = parent.getFacetExpr(facet);
+					final IExpression<?> mode = parent.getFacetExpr(facet);
 					if (mode != null && !"screen".equals(String.valueOf(mode.getConstValue()))) {
 						d.error("UI controls require a screen overlay with screen contents.");
 					}
@@ -203,7 +203,7 @@ public class UiControlStatement extends AbstractStatementSequence {
 	}
 
 	private Object evaluate(final IScope scope, final String facet, final Object fallback) {
-		final IExpression expression = getFacet(facet);
+		final IExpression<?> expression = getFacet(facet);
 		return expression == null ? fallback : expression.value(scope);
 	}
 
@@ -505,7 +505,7 @@ public class UiControlStatement extends AbstractStatementSequence {
 	public Object getBoundValue(final IScope scope) { return binding.value(scope); }
 
 	public void setBoundValue(final IScope scope, final Object newValue) {
-		if (binding instanceof IVarExpression variable) {
+		if (binding instanceof IVarExpression<?> variable) {
 			variable.setVal(scope, variable.getGamlType().cast(scope, newValue, null, false), false);
 		}
 	}

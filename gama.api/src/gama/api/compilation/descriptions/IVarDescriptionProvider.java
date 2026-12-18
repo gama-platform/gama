@@ -124,7 +124,7 @@ public interface IVarDescriptionProvider {
 	 * @param asField if true, return a field access expression; if false, may return a global variable expression
 	 * @return an expression for accessing the variable, or null if the variable doesn't exist
 	 */
-	IExpression getVarExpr(final String name, boolean asField);
+	IExpression<?> getVarExpr(final String name, boolean asField);
 
 	/**
 	 * Checks if this provider has an attribute with the given name.

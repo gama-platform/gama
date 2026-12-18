@@ -122,7 +122,7 @@ public interface IExperiment {
 	 *            the expression
 	 * @return the i expression
 	 */
-	IExpression compileExpression(final String expression);
+	IExpression<?> compileExpression(final String expression);
 
 	/**
 	 * Evaluate expression.
@@ -131,7 +131,7 @@ public interface IExperiment {
 	 *            the exp
 	 * @return the object
 	 */
-	Object evaluateExpression(IExpression exp);
+	Object evaluateExpression(IExpression<?> exp);
 
 	/**
 	 * Evaluate expression.

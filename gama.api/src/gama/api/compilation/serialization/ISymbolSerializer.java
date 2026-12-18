@@ -357,7 +357,7 @@ public interface ISymbolSerializer extends IKeyword {
 			final GamlProperties plugins) {
 		// final IExpressionDescription ed = desc.getFacet(key);
 		// if (ed == null) return;
-		IExpression e = desc.getFacetExpr(key);
+		IExpression<?> e = desc.getFacetExpr(key);
 		if (e != null) { e.collectMetaInformation(plugins); }
 	}
 

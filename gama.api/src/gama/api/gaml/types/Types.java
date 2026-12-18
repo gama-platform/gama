@@ -62,7 +62,11 @@ public class Types {
 	public final static IType NO_TYPE = new GamaNoType(BUILT_IN_TYPES);
 
 	/** Static references to common built-in types for fast access. */
-	public static IType AGENT, PATH, FONT, SKILL, DATE, ACTION, TYPE;
+	public static IType FONT, SKILL, DATE, ACTION, TYPE;
+
+	public static GamaPathType PATH;
+
+	public static GamaGenericAgentType AGENT;
 
 	/** The singleton instance of the Integer type. */
 	public static GamaIntegerType INT;
@@ -94,8 +98,12 @@ public class Types {
 	/** The singleton instance of the Field type. */
 	public static GamaFieldType FIELD;
 
+	public static GamaMapType MAP;
+
+	public static GamaMatrixType MATRIX;
+
 	/** Static references to common container types. */
-	public static IContainerType LIST, MATRIX, MAP, GRAPH, FILE, PAIR, CONTAINER, SPECIES;
+	public static IContainerType LIST, GRAPH, FILE, PAIR, CONTAINER, SPECIES;
 
 	/** A thread-safe cache mapping Java classes to their corresponding GAML type names. */
 	private static final Map<Class, String> CLASSES_TYPES_CORRESPONDANCE = new ConcurrentHashMap<>();
@@ -188,10 +196,10 @@ public class Types {
 				PAIR = (IContainerType) instance;
 				break;
 			case IType.AGENT:
-				AGENT = instance;
+				AGENT = (GamaGenericAgentType) instance;
 				break;
 			case IType.PATH:
-				PATH = instance;
+				PATH = (GamaPathType) instance;
 				break;
 			case IType.MATRIX:
 				MATRIX = (GamaMatrixType) instance;
@@ -505,17 +513,18 @@ public class Types {
 	 *            the expression being assigned (must be a container expression)
 	 * @return true if the expression is an empty container compatible with the receiver type
 	 */
-	public static boolean isEmptyContainerCase(final IType receiverType, final IExpression expr2) {
+	public static boolean isEmptyContainerCase(final IType receiverType, final IExpression<?> expr2) {
 		final IType receiver = receiverType.getGamlType();
 		final boolean result = (receiver == MAP || receiver == LIST) && expr2.isEmpty();
 		if (result) return true;
-		if (receiver == MAP && expr2 instanceof IOperator op && IKeyword.AS.equals(op.getName())
+		if (receiver == MAP && expr2 instanceof IOperator<?> op && IKeyword.AS.equals(op.getName())
 				&& expr2.getGamlType().getGamlType() == MAP && op.arg(0) instanceof IExpression.List list
-				&& list.isEmpty()) return true;
+				&& list.isEmpty())
+			return true;
 		// One last chance if receiverType is a list of lists/maps and expr2 is a list expression containing empty
 		// lists. This case is treated recursively in case of complex data structures
 		if (expr2 instanceof IExpression.List) {
-			for (final IExpression subExpr : ((IExpression.List) expr2).getElements()) {
+			for (final IExpression<?> subExpr : ((IExpression.List) expr2).getElements()) {
 				if (!isEmptyContainerCase(receiverType.getContentType(), subExpr)) return false;
 			}
 			return true;
@@ -635,8 +644,8 @@ public class Types {
 	}
 
 	/** Fixed-arity variant for container type creation, avoiding a manager array on every lookup. */
-	public static ITypesManager findMoreSpecificTypesManagerAmong(final ITypesManager first,
-			final ITypesManager second, final ITypesManager third, final ITypesManager fourth) {
+	public static ITypesManager findMoreSpecificTypesManagerAmong(final ITypesManager first, final ITypesManager second,
+			final ITypesManager third, final ITypesManager fourth) {
 		if (first != BUILT_IN_TYPES) return first;
 		if (second != BUILT_IN_TYPES) return second;
 		if (third != BUILT_IN_TYPES) return third;

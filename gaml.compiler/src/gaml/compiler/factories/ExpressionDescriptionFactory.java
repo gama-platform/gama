@@ -65,10 +65,10 @@ public class ExpressionDescriptionFactory extends GamlSwitch<IExpressionDescript
 	private final static int MAX_INT = 1000;
 
 	/** Pre-computed integer descriptions for performance optimization. */
-	private static ConstantExpressionDescription[] INT_DESCRIPTIONS;
+	private static ConstantExpressionDescription<?>[] INT_DESCRIPTIONS;
 
 	/** General cache for constant expression descriptions. */
-	private final static Cache<Object, ConstantExpressionDescription> CACHE = newBuilder().maximumSize(5000).build();
+	private final static Cache<Object, ConstantExpressionDescription<?>> CACHE = newBuilder().maximumSize(5000).build();
 
 	/**
 	 * Singleton instance representing null constant expression descriptions.
@@ -78,13 +78,13 @@ public class ExpressionDescriptionFactory extends GamlSwitch<IExpressionDescript
 	 * initialized in {@link #getNull()}.
 	 * </p>
 	 */
-	private static ConstantExpressionDescription NULL_EXPR_DESCRIPTION;
+	private static ConstantExpressionDescription<Void> NULL_EXPR_DESCRIPTION;
 
 	/** Singleton instance for the boolean true constant expression description. */
-	private static ConstantExpressionDescription TRUE_EXPR_DESCRIPTION;
+	private static ConstantExpressionDescription<Boolean> TRUE_EXPR_DESCRIPTION;
 
 	/** Singleton instance for the boolean false constant expression description. */
-	private static ConstantExpressionDescription FALSE_EXPR_DESCRIPTION;
+	private static ConstantExpressionDescription<Boolean> FALSE_EXPR_DESCRIPTION;
 
 	/**
 	 * Gets the single INSTANCE of ExpressionDescriptionFactory.
@@ -108,10 +108,10 @@ public class ExpressionDescriptionFactory extends GamlSwitch<IExpressionDescript
 	 * @return a ConstantExpressionDescription wrapping the parsed integer value
 	 */
 	@Override
-	public ConstantExpressionDescription caseIntLiteral(final IntLiteral object) {
+	public ConstantExpressionDescription<?> caseIntLiteral(final IntLiteral object) {
 		if (object == null) return createConstant(0);
 
-		ConstantExpressionDescription ed;
+		ConstantExpressionDescription<?> ed;
 		try {
 			final String operand = object.getOp();
 			ed = createConstant(operand != null ? Integer.parseInt(operand) : 0);
@@ -136,9 +136,9 @@ public class ExpressionDescriptionFactory extends GamlSwitch<IExpressionDescript
 	 * @return a ConstantExpressionDescription wrapping the parsed double value
 	 */
 	@Override
-	public ConstantExpressionDescription caseDoubleLiteral(final DoubleLiteral object) {
+	public ConstantExpressionDescription<?> caseDoubleLiteral(final DoubleLiteral object) {
 		if (object == null) return createConstant(0.0);
-		ConstantExpressionDescription ed;
+		ConstantExpressionDescription<?> ed;
 		try {
 			final String operand = object.getOp();
 			ed = createConstant(operand != null ? Double.parseDouble(operand) : 0.0);
@@ -161,11 +161,11 @@ public class ExpressionDescriptionFactory extends GamlSwitch<IExpressionDescript
 	 * @return a ConstantExpressionDescription wrapping the boolean value, defaulting to false if object is null
 	 */
 	@Override
-	public ConstantExpressionDescription caseBooleanLiteral(final BooleanLiteral object) {
+	public ConstantExpressionDescription<?> caseBooleanLiteral(final BooleanLiteral object) {
 		if (object == null) return createConstant(false);
 		final String operand = object.getOp();
 		final boolean boolValue = IKeyword.TRUE.equals(operand);
-		final ConstantExpressionDescription ed = createConstant(boolValue);
+		final ConstantExpressionDescription<?> ed = createConstant(boolValue);
 		Resource r = object.eResource();
 		if (r != null) {
 			GamlResourceServices.getResourceDocumenter().setGamlDocumentation(r.getURI(), object, ed.getExpression());
@@ -181,11 +181,11 @@ public class ExpressionDescriptionFactory extends GamlSwitch<IExpressionDescript
 	 * @return a ConstantExpressionDescription wrapping the string value, or empty string if object is null
 	 */
 	@Override
-	public ConstantExpressionDescription caseStringLiteral(final StringLiteral object) {
+	public ConstantExpressionDescription<?> caseStringLiteral(final StringLiteral object) {
 		if (object == null) return createConstant("");
 
 		final String operand = object.getOp();
-		final ConstantExpressionDescription ed = createConstant(operand != null ? operand : "");
+		final ConstantExpressionDescription<?> ed = createConstant(operand != null ? operand : "");
 		Resource r = object.eResource();
 		if (r != null) {
 			GamlResourceServices.getResourceDocumenter().setGamlDocumentation(r.getURI(), object, ed.getExpression());
@@ -298,8 +298,8 @@ public class ExpressionDescriptionFactory extends GamlSwitch<IExpressionDescript
 	 * @return the singleton ConstantExpressionDescription representing null values
 	 */
 	@Override
-	public ConstantExpressionDescription getNull() {
-		if (NULL_EXPR_DESCRIPTION == null) { NULL_EXPR_DESCRIPTION = new ConstantExpressionDescription(null); }
+	public ConstantExpressionDescription<Void> getNull() {
+		if (NULL_EXPR_DESCRIPTION == null) { NULL_EXPR_DESCRIPTION = new ConstantExpressionDescription<>(null); }
 		return NULL_EXPR_DESCRIPTION;
 	}
 
@@ -309,8 +309,8 @@ public class ExpressionDescriptionFactory extends GamlSwitch<IExpressionDescript
 	 * @return the singleton ConstantExpressionDescription representing boolean true value
 	 */
 	@Override
-	public ConstantExpressionDescription getTrue() {
-		if (TRUE_EXPR_DESCRIPTION == null) { TRUE_EXPR_DESCRIPTION = new ConstantExpressionDescription(true); }
+	public ConstantExpressionDescription<Boolean> getTrue() {
+		if (TRUE_EXPR_DESCRIPTION == null) { TRUE_EXPR_DESCRIPTION = new ConstantExpressionDescription<>(true); }
 		return TRUE_EXPR_DESCRIPTION;
 	}
 
@@ -320,28 +320,28 @@ public class ExpressionDescriptionFactory extends GamlSwitch<IExpressionDescript
 	 * @return the singleton ConstantExpressionDescription representing boolean false value
 	 */
 	@Override
-	public ConstantExpressionDescription getFalse() {
-		if (FALSE_EXPR_DESCRIPTION == null) { FALSE_EXPR_DESCRIPTION = new ConstantExpressionDescription(false); }
+	public ConstantExpressionDescription<Boolean> getFalse() {
+		if (FALSE_EXPR_DESCRIPTION == null) { FALSE_EXPR_DESCRIPTION = new ConstantExpressionDescription<>(false); }
 		return FALSE_EXPR_DESCRIPTION;
 	}
 
 	@Override
-	public ConstantExpressionDescription createConstant(final Object val) {
+	public ConstantExpressionDescription<?> createConstant(final Object val) {
 		if (val == null) return getNull();
 		try {
-			return CACHE.get(val, () -> new ConstantExpressionDescription(val));
+			return CACHE.get(val, () -> new ConstantExpressionDescription<>(val));
 		} catch (final ExecutionException e) {
 			return null;
 		}
 	}
 
 	@Override
-	public ConstantExpressionDescription createConstant(final Integer val) {
+	public ConstantExpressionDescription<?> createConstant(final Integer val) {
 		if (val == null) return getNull();
 		initIntDescriptions();
 		if (val >= MIN_INT && val < MAX_INT) return INT_DESCRIPTIONS[val - MIN_INT];
 		try {
-			return CACHE.get(val, () -> new ConstantExpressionDescription(val, Types.INT));
+			return CACHE.get(val, () -> new ConstantExpressionDescription<>(val, Types.INT));
 		} catch (final ExecutionException e) {
 			return null;
 		}
@@ -352,29 +352,29 @@ public class ExpressionDescriptionFactory extends GamlSwitch<IExpressionDescript
 	 */
 	private void initIntDescriptions() {
 		if (INT_DESCRIPTIONS == null) {
-			INT_DESCRIPTIONS = range(MIN_INT, MAX_INT).mapToObj(i -> new ConstantExpressionDescription(i, Types.INT))
-					.toArray(ConstantExpressionDescription.class);
+			INT_DESCRIPTIONS = range(MIN_INT, MAX_INT).mapToObj(i -> new ConstantExpressionDescription<>(i, Types.INT))
+					.toArray(ConstantExpressionDescription<?>[]::new);
 		}
 	}
 
 	@Override
-	public ConstantExpressionDescription createConstant(final Double val) {
+	public ConstantExpressionDescription<?> createConstant(final Double val) {
 		if (val == null) return getNull();
 		try {
-			return CACHE.get(val, () -> new ConstantExpressionDescription(val, Types.FLOAT));
+			return CACHE.get(val, () -> new ConstantExpressionDescription<>(val, Types.FLOAT));
 		} catch (final ExecutionException e) {
 			return null;
 		}
 	}
 
 	@Override
-	public ConstantExpressionDescription createConstant(final Boolean val) {
+	public ConstantExpressionDescription<?> createConstant(final Boolean val) {
 		return val == null ? getNull() : val ? getTrue() : getFalse();
 	}
 
 	@Override
-	public ConstantExpressionDescription createConstantNoCache(final Object val) {
-		return val == null ? getNull() : new ConstantExpressionDescription(val);
+	public ConstantExpressionDescription<?> createConstantNoCache(final Object val) {
+		return val == null ? getNull() : new ConstantExpressionDescription<>(val);
 	}
 
 	@Override
@@ -383,7 +383,7 @@ public class ExpressionDescriptionFactory extends GamlSwitch<IExpressionDescript
 	}
 
 	@Override
-	public IExpressionDescription createBasic(final IExpression expr) {
+	public IExpressionDescription createBasic(final IExpression<?> expr) {
 		return expr == null ? getNull() : new BasicExpressionDescription(expr);
 	}
 

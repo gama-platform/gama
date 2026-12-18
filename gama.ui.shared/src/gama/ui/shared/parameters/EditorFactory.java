@@ -57,7 +57,7 @@ public class EditorFactory {
 	 * @return the expression editor
 	 */
 	public static ExpressionEditor createExpression(final IScope scope, final EditorsGroup parent, final String title,
-			final IExpression value, final EditorListener whenModified, final IType expectedType) {
+			final IExpression<?> value, final EditorListener whenModified, final IType expectedType) {
 		ExpressionEditor ed =
 				new ExpressionEditor(scope.getAgent(), new InputParameter(title, value), whenModified, expectedType);
 		ed.createControls(parent);

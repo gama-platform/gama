@@ -40,7 +40,7 @@ public class MyselfExpression extends TempVariableExpression {
 	public Category getCategory() { return Category.MYSELF; }
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<?> resolveAgainst(final IScope scope) {
 		return this;
 	}
 

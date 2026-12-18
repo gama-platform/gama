@@ -474,8 +474,8 @@ public class GamaPointFactory {
 			internal = true)
 	@validator (GamaPointType.PointValidator.class)
 	@no_test
-	public static IPoint create(final IScope scope, final IExpression xExp, final IExpression yExp,
-			final IExpression zExp) {
+	public static IPoint create(final IScope scope, final IExpression<?> xExp, final IExpression<?> yExp,
+			final IExpression<?> zExp) {
 		final double x = Cast.asFloat(scope, xExp.value(scope));
 		final double y = Cast.asFloat(scope, yExp.value(scope));
 		final double z = Cast.asFloat(scope, zExp.value(scope));
@@ -500,7 +500,7 @@ public class GamaPointFactory {
 			internal = true)
 	@validator (GamaPointType.PointValidator.class)
 	@no_test
-	public static IPoint create(final IScope scope, final IExpression xExp, final IExpression yExp) {
+	public static IPoint create(final IScope scope, final IExpression<?> xExp, final IExpression<?> yExp) {
 		final double x = Cast.asFloat(scope, xExp.value(scope));
 		final double y = Cast.asFloat(scope, yExp.value(scope));
 		return new GamaPoint(x, y, 0);

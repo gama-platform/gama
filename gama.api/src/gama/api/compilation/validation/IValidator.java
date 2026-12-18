@@ -102,5 +102,5 @@ public interface IValidator extends IKeyword, IGamlIssue {
 	 * @param arguments optional expression arguments being validated (may be empty)
 	 * @return true if validation succeeds and should continue, false to veto further validation
 	 */
-	boolean validate(IDescription description, EObject emfContext, IExpression... arguments);
+	boolean validate(IDescription description, EObject emfContext, IExpression<?>... arguments);
 }

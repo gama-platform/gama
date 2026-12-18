@@ -201,10 +201,10 @@ public class AskStatement extends AbstractStatementSequence implements IStatemen
 	private volatile RemoteSequence sequence = null;
 
 	/** The target. */
-	private final IExpression target;
+	private final IExpression<?> target;
 
 	/** The parallel. */
-	private final IExpression parallel;
+	private final IExpression<?> parallel;
 
 	/**
 	 * Instantiates a new ask statement.
@@ -228,10 +228,10 @@ public class AskStatement extends AbstractStatementSequence implements IStatemen
 	}
 
 	@Override
-	public IExpression getTarget() { return target; }
+	public IExpression<?> getTarget() { return target; }
 
 	@Override
-	public IExpression getParallel() { return parallel; }
+	public IExpression<?> getParallel() { return parallel; }
 
 	@Override
 	public IStatement.Remote getSequence() { return sequence; }

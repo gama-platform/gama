@@ -38,7 +38,7 @@ import gama.api.utils.collections.ICollector;
  * @author drogoul 23 août 07
  */
 @SuppressWarnings ({ "rawtypes" })
-public class ListExpression extends AbstractExpression implements IOperator, IExpression.List {
+public class ListExpression extends AbstractExpression<IList<Object>> implements IOperator<IList<Object>>, IExpression.List {
 
 	/**
 	 * Creates the.
@@ -47,7 +47,7 @@ public class ListExpression extends AbstractExpression implements IOperator, IEx
 	 *            the elements
 	 * @return the i expression
 	 */
-	public static IExpression create(final Iterable<? extends IExpression> elements) {
+	public static IExpression.List create(final Iterable<? extends IExpression<?>> elements) {
 
 		// if (u.isConst() && GamaPreferences.CONSTANT_OPTIMIZATION.getValue())
 		// {
@@ -68,12 +68,12 @@ public class ListExpression extends AbstractExpression implements IOperator, IEx
 	 *            the elements
 	 * @return the i expression
 	 */
-	public static IExpression create(final IExpression... elements) {
+	public static IExpression.List create(final IExpression<?>... elements) {
 		return new ListExpression(elements);
 	}
 
 	/** The elements. */
-	final IExpression[] elements;
+	final IExpression<?>[] elements;
 
 	// private final Object[] values;
 	// private boolean isConst;
@@ -85,7 +85,7 @@ public class ListExpression extends AbstractExpression implements IOperator, IEx
 	 * @param elements
 	 *            the elements
 	 */
-	ListExpression(final IExpression... elements) {
+	ListExpression(final IExpression<?>... elements) {
 		this.elements = elements;
 		type = Types.LIST.of(GamaType.findCommonType(this.elements, GamaType.TYPE));
 	}
@@ -96,7 +96,7 @@ public class ListExpression extends AbstractExpression implements IOperator, IEx
 	 * @param elements
 	 *            the elements
 	 */
-	ListExpression(final Iterable<? extends IExpression> elements) {
+	ListExpression(final Iterable<? extends IExpression<?>> elements) {
 		this(Iterables.toArray(elements, IExpression.class));
 	}
 
@@ -106,7 +106,7 @@ public class ListExpression extends AbstractExpression implements IOperator, IEx
 	 * @return the elements
 	 */
 	@Override
-	public IExpression[] getElements() { return elements; }
+	public IExpression<?>[] getElements() { return elements; }
 
 	/**
 	 * Contains value.
@@ -118,7 +118,7 @@ public class ListExpression extends AbstractExpression implements IOperator, IEx
 	@Override
 	public boolean containsConstValue(final Object o) {
 		if (o == null) return false;
-		for (final IExpression exp : elements) {
+		for (final IExpression<?> exp : elements) {
 			if (exp == null) { continue; }
 			if (!exp.isConst()) return false;
 			final Object e = exp.getConstValue();
@@ -128,19 +128,19 @@ public class ListExpression extends AbstractExpression implements IOperator, IEx
 	}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression.List resolveAgainst(final IScope scope) {
 		final ListExpression copy = new ListExpression(Arrays.asList(elements));
 		for (int i = 0; i < elements.length; i++) {
-			final IExpression exp = elements[i];
+			final IExpression<?> exp = elements[i];
 			if (exp != null) { copy.elements[i] = exp.resolveAgainst(scope); }
 		}
 		return copy;
 	}
 
 	@Override
-	public IList _value(final IScope scope) throws GamaRuntimeException {
+	public IList<Object> _value(final IScope scope) throws GamaRuntimeException {
 		final IList<Object> result = GamaListFactory.createWithType(getGamlType(), elements.length);
-		for (final IExpression exp : elements) { if (exp != null) { result.add(exp.value(scope)); } }
+		for (final IExpression<?> exp : elements) { if (exp != null) { result.add(exp.value(scope)); } }
 		return result;
 		// if ( isConst && computed ) { return
 		// GamaListFactory.createWithoutCasting(getType().getContentType(),
@@ -165,7 +165,7 @@ public class ListExpression extends AbstractExpression implements IOperator, IEx
 
 	@Override
 	public boolean isConst() {
-		for (final IExpression expr : elements) { if (expr != null && !expr.isConst()) return false; }
+		for (final IExpression<?> expr : elements) { if (expr != null && !expr.isConst()) return false; }
 		return true;
 	}
 
@@ -206,7 +206,7 @@ public class ListExpression extends AbstractExpression implements IOperator, IEx
 	 */
 	@Override
 	public void collectMetaInformation(final GamlProperties meta) {
-		for (final IExpression e : elements) { if (e != null) { e.collectMetaInformation(meta); } }
+		for (final IExpression<?> e : elements) { if (e != null) { e.collectMetaInformation(meta); } }
 	}
 
 	@Override
@@ -214,7 +214,7 @@ public class ListExpression extends AbstractExpression implements IOperator, IEx
 			final ICollector<IVarDescriptionUser> alreadyProcessed, final ICollector<IVariableDescription> result) {
 		if (alreadyProcessed.contains(this)) return;
 		alreadyProcessed.add(this);
-		for (final IExpression e : elements) {
+		for (final IExpression<?> e : elements) {
 			if (e != null) { e.collectUsedVarsOf(species, alreadyProcessed, result); }
 		}
 
@@ -222,24 +222,24 @@ public class ListExpression extends AbstractExpression implements IOperator, IEx
 
 	@Override
 	public boolean isContextIndependant() {
-		for (final IExpression e : elements) { if (e != null && !e.isContextIndependant()) return false; }
+		for (final IExpression<?> e : elements) { if (e != null && !e.isContextIndependant()) return false; }
 		return true;
 	}
 
 	@Override
 	public boolean isAllowedInParameters() {
-		for (final IExpression e : elements) { if (e != null && !e.isAllowedInParameters()) return false; }
+		for (final IExpression<?> e : elements) { if (e != null && !e.isAllowedInParameters()) return false; }
 		return true;
 	}
 
 	@Override
 	public void visitSuboperators(final IOperatorVisitor visitor) {
-		for (final IExpression e : elements) { if (e instanceof IOperator) { visitor.visit((IOperator) e); } }
+		for (final IExpression<?> e : elements) { if (e instanceof IOperator<?>) { visitor.visit((IOperator<?>) e); } }
 
 	}
 
 	@Override
-	public IExpression arg(final int i) {
+	public IExpression<?> arg(final int i) {
 		if (i < 0 || i > elements.length) return null;
 		return elements[i];
 	}
@@ -248,9 +248,9 @@ public class ListExpression extends AbstractExpression implements IOperator, IEx
 	public IArtefact.Operator getPrototype() { return null; }
 
 	@Override
-	public boolean findAny(final Predicate<IExpression> predicate) {
+	public boolean findAny(final Predicate<IExpression<?>> predicate) {
 		if (predicate.test(this)) return true;
-		if (elements != null) { for (final IExpression e : elements) { if (e.findAny(predicate)) return true; } }
+		if (elements != null) { for (final IExpression<?> e : elements) { if (e.findAny(predicate)) return true; } }
 		return false;
 	}
 

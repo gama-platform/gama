@@ -131,7 +131,7 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	 * @param typeexp
 	 *            the typeexp
 	 */
-	public ChartJFreeChartOutput(final IScope scope, final String name, final IExpression typeexp) {
+	public ChartJFreeChartOutput(final IScope scope, final String name, final IExpression<?> typeexp) {
 		super(scope, name, typeexp);
 	}
 
@@ -139,7 +139,7 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	 * Factory method to instantiate specific JFreeChart chart output based on type.
 	 */
 	public static ChartJFreeChartOutput createChartOutput(final IScope scope, final String name,
-			final IExpression typeexp) {
+			final IExpression<?> typeexp) {
 		if (typeexp != null) {
 			final String t = Cast.asString(scope, typeexp.value(scope));
 			return switch (t) {

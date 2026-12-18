@@ -571,7 +571,7 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 		setName(getChartName(scope));
 		lastValues.clear();
 
-		final IExpression qualityExpression = getFacet(QUALITY);
+		final IExpression<?> qualityExpression = getFacet(QUALITY);
 		quality = null;
 		if (qualityExpression != null) {
 			final double value = Cast.asFloat(scope, qualityExpression.value(scope));
@@ -580,7 +580,7 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 			quality = value;
 		}
 
-		IExpression expression = getFacet(IKeyword.KIND);
+		IExpression<?> expression = getFacet(IKeyword.KIND);
 
 		chartOutput = ChartOutputFactory.createChartOutput(scope, getName(), expression);
 		chartOutput.setHostDisplayOutput(getDisplayOutput());
@@ -609,7 +609,7 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 
 		//
 		boolean memorize = ChartPreferences.CHART_MEMORIZE.getValue();
-		final IExpression face = getFacet(MEMORIZE);
+		final IExpression<?> face = getFacet(MEMORIZE);
 		if (face != null) { memorize = Cast.asBool(scope, face.value(scope)); }
 
 		chartOutput.initChart(scope, getName());
@@ -621,23 +621,23 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 		chartOutput.setChartdataset(chartdataset);
 		chartOutput.initdataset();
 
-		IExpression expr = getFacet(IKeyword.X_SERIE);
+		IExpression<?> expr = getFacet(IKeyword.X_SERIE);
 		if (expr != null) {
-			final IExpression expval = getFacet(IKeyword.X_SERIE).resolveAgainst(scope);
+			final IExpression<?> expval = getFacet(IKeyword.X_SERIE).resolveAgainst(scope);
 			chartdataset.setXSource(scope, expval);
 			chartOutput.setUseXSource(scope, expval);
 		}
 
 		expr = getFacet(IKeyword.X_LABELS);
 		if (expr != null) {
-			final IExpression expval = getFacet(IKeyword.X_LABELS).resolveAgainst(scope);
+			final IExpression<?> expval = getFacet(IKeyword.X_LABELS).resolveAgainst(scope);
 			chartdataset.setXLabels(scope, expval);
 			chartOutput.setUseXLabels(scope, expval);
 		}
 
 		expr = getFacet(IKeyword.Y_LABELS);
 		if (expr != null) {
-			final IExpression expval = getFacet(IKeyword.Y_LABELS).resolveAgainst(scope);
+			final IExpression<?> expval = getFacet(IKeyword.Y_LABELS).resolveAgainst(scope);
 			chartdataset.setYLabels(scope, expval);
 			chartOutput.setUseYLabels(scope, expval);
 		}
@@ -666,7 +666,7 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 	 *            the scope
 	 */
 	private void updateLegendProperties(final IScope scope) {
-		IExpression expr = getFacet(ChartLayerStatement.SERIES_LABEL_POSITION);
+		IExpression<?> expr = getFacet(ChartLayerStatement.SERIES_LABEL_POSITION);
 		if (expr != null) {
 			String pos = Cast.asString(scope, expr.value(scope));
 			chartOutput.setSeriesLabelPosition(scope, pos);
@@ -702,7 +702,7 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 	 * @return true, if successful
 	 */
 	private void updateAxisRange(final IScope scope, final String facetName, final int axisIndex) {
-		final IExpression expr = getFacet(facetName);
+		final IExpression<?> expr = getFacet(facetName);
 		if (expr == null) return;
 		final Object range = expr.value(scope);
 		switch (range) {
@@ -765,7 +765,7 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 	 *            the scope
 	 */
 	private void updateLabelsAndRanges(final IScope scope) {
-		IExpression string1 = getFacet(ChartLayerStatement.XLABEL);
+		IExpression<?> string1 = getFacet(ChartLayerStatement.XLABEL);
 		if (string1 != null) { chartOutput.setXLabel(scope, Cast.asString(scope, string1.value(scope))); }
 		string1 = getFacet(ChartLayerStatement.YLABEL);
 		if (string1 != null) { chartOutput.setYLabel(scope, Cast.asString(scope, string1.value(scope))); }
@@ -776,7 +776,7 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 		updateAxisRange(scope, YRANGE, 1);
 		updateAxisRange(scope, Y2RANGE, 2);
 
-		IExpression expr = getFacet(XMIN);
+		IExpression<?> expr = getFacet(XMIN);
 		if (expr != null) { chartOutput.setXMin(scope, Cast.asFloat(scope, expr.value(scope))); }
 		expr = getFacet(XMAX);
 		if (expr != null) { chartOutput.setXMax(scope, Cast.asFloat(scope, expr.value(scope))); }
@@ -793,7 +793,7 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 	 *            the scope
 	 */
 	private void updateTickAndLineProperties(final IScope scope) {
-		IExpression expr2 = getFacet(XTICKUNIT);
+		IExpression<?> expr2 = getFacet(XTICKUNIT);
 		if (expr2 != null && expr2.value(scope) instanceof Number number) {
 			chartOutput.setXTickUnit(scope, number.doubleValue());
 		}
@@ -808,7 +808,7 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 		expr2 = getFacet(IKeyword.GAP);
 		if (expr2 != null) { chartOutput.setGap(scope, Cast.asFloat(scope, expr2.value(scope))); }
 
-		IExpression string1 = getFacet(ChartLayerStatement.XTICKVALUEVISIBLE);
+		IExpression<?> string1 = getFacet(ChartLayerStatement.XTICKVALUEVISIBLE);
 		if (string1 != null) { chartOutput.setXTickValueVisible(scope, Cast.asBool(scope, string1.value(scope))); }
 		string1 = getFacet(ChartLayerStatement.YTICKVALUEVISIBLE);
 		if (string1 != null) { chartOutput.setYTickValueVisible(scope, Cast.asBool(scope, string1.value(scope))); }
@@ -838,7 +838,7 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 	 *            the font type
 	 */
 	private void updateFontProperty(final IScope scope, final String facetName, final int fontType) {
-		IExpression face = getFacet(facetName);
+		IExpression<?> face = getFacet(facetName);
 		if (face == null) return;
 		if (face.getGamlType() == Types.STRING) {
 			String str = Cast.asString(scope, face.value(scope));
@@ -885,7 +885,7 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 	 */
 	private void updateColorAndFontProperties(final IScope scope) {
 		IColor colorvalue = GamaColorFactory.BLACK;
-		IExpression color = getFacet(IKeyword.AXES);
+		IExpression<?> color = getFacet(IKeyword.AXES);
 		if (color != null) { colorvalue = GamaColorFactory.castToColor(scope, color.value(scope)); }
 		chartOutput.setAxesColorValue(scope, colorvalue);
 

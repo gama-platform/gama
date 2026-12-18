@@ -65,7 +65,7 @@ public interface IExecutionAccelerator {
 	}
 
 	/** Compiles a stand-alone expression, or returns {@code null}. */
-	default ICompiledExpression compileExpression(final IExpression expression, final IClass owner,
+	default ICompiledExpression compileExpression(final IExpression<?> expression, final IClass owner,
 			final IClass model) {
 		return null;
 	}
@@ -106,7 +106,7 @@ public interface IExecutionAccelerator {
 	 * Returns a compiled scheduling facet ({@code schedules:}, {@code frequency:} or {@code parallel:}) of
 	 * {@code species}, evaluated in the scope of its host, or {@code null}.
 	 */
-	default ICompiledExpression schedulingFacet(final IScope scope, final ISpecies species, final IExpression facet) {
+	default ICompiledExpression schedulingFacet(final IScope scope, final ISpecies species, final IExpression<?> facet) {
 		return null;
 	}
 

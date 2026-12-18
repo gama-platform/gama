@@ -169,34 +169,34 @@ public class Swarm extends AOptimizationAlgorithm {
 
 	@Override
 	public void initParams(final IScope scope) {
-		final IExpression maxItExp = getFacet(ITER_MAX);
+		final IExpression<?> maxItExp = getFacet(ITER_MAX);
 		if (maxItExp != null) {
 			maxIt = Cast.asInt(scope, maxItExp.value(scope));
 			stoppingCriterion = new StoppingCriterionMaxIt(maxIt);
 		}
 
-		final IExpression numParticExp = getFacet(NUM_PARTICLES);
+		final IExpression<?> numParticExp = getFacet(NUM_PARTICLES);
 		if (maxItExp != null) {
 			numParticles = Cast.asInt(scope, numParticExp.value(scope));
 		} else {
 			numParticles = 10;
 		}
 
-		final IExpression intertiaExp = getFacet(INERTIA_WEIGHT);
+		final IExpression<?> intertiaExp = getFacet(INERTIA_WEIGHT);
 		if (intertiaExp != null) {
 			weightInertia = Cast.asFloat(scope, intertiaExp.value(scope));
 		} else {
 			weightInertia = DEFAULT_INERTIA;
 		}
 
-		final IExpression cognitiveExp = getFacet(COGNITIVE_WEIGHT);
+		final IExpression<?> cognitiveExp = getFacet(COGNITIVE_WEIGHT);
 		if (cognitiveExp != null) {
 			weightCognitive = Cast.asFloat(scope, cognitiveExp.value(scope));
 		} else {
 			weightCognitive = DEFAULT_COGNITIVE;
 		}
 
-		final IExpression socialExp = getFacet(SOCIAL_WEIGHT);
+		final IExpression<?> socialExp = getFacet(SOCIAL_WEIGHT);
 		if (socialExp != null) {
 			weightSocial = Cast.asFloat(scope, socialExp.value(scope));
 		} else {

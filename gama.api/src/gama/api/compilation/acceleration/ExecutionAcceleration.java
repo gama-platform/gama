@@ -66,7 +66,7 @@ public final class ExecutionAcceleration {
 	}
 
 	/** Evaluates a scheduling facet of {@code species}, compiled when possible, in the current host scope. */
-	public static Object evaluateSchedulingFacet(final IScope scope, final ISpecies species, final IExpression facet) {
+	public static Object evaluateSchedulingFacet(final IScope scope, final ISpecies species, final IExpression<?> facet) {
 		final ICompiledExpression code = species == null ? null : accelerator.schedulingFacet(scope, species, facet);
 		return code == null ? facet.value(scope) : code.eval(scope, scope.getCurrentObjectOrAgent());
 	}

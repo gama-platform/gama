@@ -216,10 +216,10 @@ public interface IStatement extends ISymbol, IExecutable {
 	public interface Ask extends IStatement {
 
 		/** Returns the target expression of the {@code ask} statement. */
-		IExpression getTarget();
+		IExpression<?> getTarget();
 
 		/** Returns the optional {@code parallel:} facet expression, or {@code null}. */
-		IExpression getParallel();
+		IExpression<?> getParallel();
 
 		/** Returns the remote body sequence executed on each target agent. */
 		IStatement.Remote getSequence();
@@ -262,7 +262,7 @@ public interface IStatement extends ISymbol, IExecutable {
 		 *
 		 * @return the header expression
 		 */
-		IExpression getHeader();
+		IExpression<?> getHeader();
 
 	}
 
@@ -295,7 +295,7 @@ public interface IStatement extends ISymbol, IExecutable {
 	public interface Switch extends IStatement {
 
 		/** Returns the expression evaluated once to match against branches. */
-		IExpression getSwitchValue();
+		IExpression<?> getSwitchValue();
 
 		/** Returns the ordered {@code match} / {@code match_one} / {@code match_between} / {@code match_regex} branches. */
 		IStatement[] getMatchStatements();

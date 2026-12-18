@@ -165,7 +165,7 @@ public interface ILayerStatement extends IStepable, ISymbol, Comparable<ILayerSt
 	 *
 	 * @return the refresh facet
 	 */
-	IExpression getRefreshFacet();
+	IExpression<?> getRefreshFacet();
 
 	/**
 	 * @return

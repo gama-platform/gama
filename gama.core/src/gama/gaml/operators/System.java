@@ -156,7 +156,7 @@ public class System {
 					"is_error(1/0) = true (integer division by zero is an error in GAML)." })
 	@tests ({ @test ("!is_error(1.0 = 1)"), @test ("is_error(1/0)"), @test ("!is_error(1/1)"),
 			@test ("is_error(10 / 0)"), @test ("is_error(date(\"not a date\"))") })
-	public static Boolean is_error(final IScope scope, final IExpression expr) {
+	public static Boolean is_error(final IScope scope, final IExpression<?> expr) {
 		try {
 			expr.value(scope);
 		} catch (final GamaRuntimeException e) {
@@ -185,7 +185,7 @@ public class System {
 			returns = "a {@code bool}: {@code true} if evaluating the expression threw a runtime warning.",
 			special_cases = "Only thrown warnings are detected. This operator does not enable GAML try mode, force reported warnings to throw, or itself update #current_error. Evaluating the expression can have side effects.")
 	@test ("is_warning(1.0 = 1) = false")
-	public static Boolean is_warning(final IScope scope, final IExpression expr) {
+	public static Boolean is_warning(final IScope scope, final IExpression<?> expr) {
 		try {
 			expr.value(scope);
 		} catch (final GamaRuntimeException e) {
@@ -545,7 +545,7 @@ public class System {
 					// @example (value = "map(nil).keys", raises = "exception", isTestOnly = false)
 					}))
 	@no_test
-	public static Object opGetValue(final IScope scope, final IAgent a, final IExpression s)
+	public static Object opGetValue(final IScope scope, final IAgent a, final IExpression<?> s)
 			throws GamaRuntimeException {
 		if (a == null) {
 			if (!scope.interrupted()) throw GamaRuntimeException
@@ -559,7 +559,7 @@ public class System {
 						.warning("Cannot evaluate " + s.serializeToGaml(false) + " as the target agent is dead", scope);
 			return null;
 		}
-		if (s instanceof gama.api.gaml.expressions.IVarExpression.Agent attr) return attr.valueOn(scope, a);
+		if (s instanceof gama.api.gaml.expressions.IVarExpression.Agent<?> attr) return attr.valueOn(scope, a);
 		return scope.evaluateValue(s, a);
 	}
 
@@ -596,14 +596,14 @@ public class System {
 					// @example (value = "map(nil).keys", raises = "exception", isTestOnly = false)
 					}))
 	@no_test
-	public static Object opGetValue(final IScope scope, final IObject a, final IExpression s)
+	public static Object opGetValue(final IScope scope, final IObject a, final IExpression<?> s)
 			throws GamaRuntimeException {
 		if (a == null) {
 			if (!scope.interrupted()) throw GamaRuntimeException
 					.warning("Cannot evaluate " + s.serializeToGaml(false) + " as the target object is nil", scope);
 			return null;
 		}
-		if (s instanceof gama.api.gaml.expressions.IVarExpression.Agent attr) return attr.valueOn(scope, a);
+		if (s instanceof gama.api.gaml.expressions.IVarExpression.Agent<?> attr) return attr.valueOn(scope, a);
 		return scope.evaluateValue(s, a);
 	}
 

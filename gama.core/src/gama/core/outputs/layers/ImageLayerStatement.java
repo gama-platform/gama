@@ -182,7 +182,7 @@ public class ImageLayerStatement extends AbstractLayerStatement {
 	}
 
 	/** The expression to get the image (file or matrix) */
-	IExpression imageExpression;
+	IExpression<?> imageExpression;
 
 	/**
 	 * Instantiates a new image layer statement.
@@ -201,8 +201,8 @@ public class ImageLayerStatement extends AbstractLayerStatement {
 	 * In this particular case, returns false by default;
 	 */
 	@Override
-	public IExpression getRefreshFacet() {
-		IExpression exp = super.getRefreshFacet();
+	public IExpression<?> getRefreshFacet() {
+		IExpression<?> exp = super.getRefreshFacet();
 		if (exp == null) { exp = GAML.getExpressionFactory().getFalse(); }
 		return exp;
 	}

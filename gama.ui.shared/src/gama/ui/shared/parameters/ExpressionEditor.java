@@ -22,7 +22,7 @@ import gama.ui.shared.interfaces.EditorListener;
 /**
  * The Class ExpressionEditor.
  */
-public class ExpressionEditor extends ExpressionBasedEditor<IExpression> {
+public class ExpressionEditor extends ExpressionBasedEditor<IExpression<?>> {
 
 	/** The expression text. */
 	private String expressionText;
@@ -42,7 +42,7 @@ public class ExpressionEditor extends ExpressionBasedEditor<IExpression> {
 	 *            the expected type
 	 */
 	public ExpressionEditor(final IAgent agent, final InputParameter param,
-			final EditorListener<IExpression> whenModified, final IType expectedType) {
+			final EditorListener<IExpression<?>> whenModified, final IType expectedType) {
 		super(agent, param, whenModified);
 		this.expectedType = expectedType;
 	}
@@ -59,8 +59,8 @@ public class ExpressionEditor extends ExpressionBasedEditor<IExpression> {
 	}
 
 	@Override
-	public IExpression retrieveValueOfParameter(final boolean retrieveVarValue) {
-		return (IExpression) param.value(getScope());
+	public IExpression<?> retrieveValueOfParameter(final boolean retrieveVarValue) {
+		return (IExpression<?>) param.value(getScope());
 	}
 
 	@Override

@@ -199,7 +199,7 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 	}
 
 	/** The agents expr. */
-	private IExpression agentsExpr;
+	private IExpression<?> agentsExpr;
 
 	/** Compiled form of {@link #agentsExpr}. */
 	private final CompiledDelegate<ICompiledExpression> compiledAgentsExpr = new CompiledDelegate<>();
@@ -208,7 +208,7 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 	protected String constantAspectName = null;
 
 	/** The aspect expr. */
-	protected IExpression aspectExpr;
+	protected IExpression<?> aspectExpr;
 
 	/** The aspect. */
 	private IExecutable aspect = null;
@@ -286,7 +286,7 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 	 * @param setOfAgents
 	 *            the new agents expr
 	 */
-	public void setAgentsExpr(final IExpression setOfAgents) {
+	public void setAgentsExpr(final IExpression<?> setOfAgents) {
 		this.agentsExpr = setOfAgents;
 		compiledAgentsExpr.clear();
 	}
@@ -296,11 +296,11 @@ public class AgentLayerStatement extends AbstractLayerStatement {
 	 *
 	 * @return the agents expr
 	 */
-	IExpression getAgentsExpr() { return agentsExpr; }
+	IExpression<?> getAgentsExpr() { return agentsExpr; }
 
 	/** Evaluates {@link #agentsExpr}, compiled when possible. */
 	Object evaluateAgents(final IScope scope) throws GamaRuntimeException {
-		final IExpression expr = agentsExpr;
+		final IExpression<?> expr = agentsExpr;
 		if (expr == null) return null;
 		final IObject self = scope.getCurrentObjectOrAgent();
 		final ICompiledExpression ce = compiledAgentsExpr.get(scope, self == null ? null : self.getSpecies(), expr,

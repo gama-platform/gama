@@ -16,7 +16,10 @@ import gama.api.compilation.descriptions.IVarDescriptionUser;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.ITyped;
+import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
+import gama.api.types.list.IList;
+import gama.api.types.map.IMap;
 import gama.api.utils.interfaces.IDisposable;
 
 /**
@@ -93,7 +96,7 @@ import gama.api.utils.interfaces.IDisposable;
  *
  * <pre>
  * // Evaluating an expression
- * IExpression expr = compiler.compile("2 + 2", context);
+ * IExpression<?> expr = compiler.compile("2 + 2", context);
  * Object result = expr.value(scope); // Returns 4
  *
  * // Constant expression optimization
@@ -130,6 +133,8 @@ import gama.api.utils.interfaces.IDisposable;
  *
  * @author A. Drogoul
  * @since 25 dec. 2010
+ * @param <T> the Java result of evaluation, which may be {@code null} for GAML {@code nil}; this is independent of
+ *            the GAML type returned by {@link #getGamlType()}
  * @since August 2018, IExpression is a @FunctionalInterface in some contexts
  * @see IExpressionDescription
  * @see IExpressionCompiler
@@ -137,7 +142,7 @@ import gama.api.utils.interfaces.IDisposable;
  * @see ITyped
  */
 
-public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVarDescriptionUser {
+public interface IExpression<T> extends IGamlDescription, ITyped, IDisposable, IVarDescriptionUser {
 
 	/**
 	 * Specialized expression interface for unit expressions. Unit expressions represent physical measurement units
@@ -154,7 +159,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	 *
 	 * @see GamlCoreUnits
 	 */
-	interface Unit extends IExpression, IExpressionDescription {
+	interface Unit<T> extends IExpression<T>, IExpressionDescription {
 
 		/**
 		 * Indicates whether this unit expression represents a constant value. Unit expressions can be constant (like
@@ -182,12 +187,12 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	 * // GAML: list<int> numbers <- [1, 2, 3, 4, 5];
 	 * // The right-hand side is compiled to an IExpression.List
 	 * IExpression.List listExpr = ...;
-	 * IExpression[] elements = listExpr.getElements(); // Returns 5 expressions
+	 * IExpression<?>[] elements = listExpr.getElements(); // Returns 5 expressions
 	 * </pre>
 	 *
 	 * @see Map
 	 */
-	interface List extends IExpression {
+	interface List extends IExpression<IList<Object>> {
 
 		/**
 		 * Returns all element expressions contained in this list literal. The order of elements matches the order in
@@ -195,7 +200,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 		 *
 		 * @return an array of expressions representing the list elements, never null but may be empty
 		 */
-		IExpression[] getElements();
+		IExpression<?>[] getElements();
 
 		/**
 		 * Checks if this list literal contains a constant element with the specified value. This is useful for
@@ -223,18 +228,18 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	 * // GAML: map<string, int> lookup <- ["a"::1, "b"::2, "c"::3];
 	 * // The right-hand side is compiled to an IExpression.Map
 	 * IExpression.Map mapExpr = ...;
-	 * java.util.Map<IExpression, IExpression> pairs = mapExpr.getElements();
-	 * IExpression[] values = mapExpr.getValues();
+	 * java.util.Map<IExpression<?>, IExpression<?>> pairs = mapExpr.getElements();
+	 * IExpression<?>[] values = mapExpr.getValues();
 	 * </pre>
 	 *
 	 * @see List
 	 */
-	interface Map extends IExpression {
+	interface Map extends IExpression<IMap<Object, Object>> {
 
 		/**
 		 * Returns all key expressions in declaration order matching {@link #getValues()}.
 		 */
-		default IExpression[] getKeys() { return getElements().keySet().toArray(new IExpression[0]); }
+		default IExpression<?>[] getKeys() { return getElements().keySet().toArray(new IExpression<?>[0]); }
 
 		/**
 		 * Returns all value expressions contained in this map literal. The order may not be guaranteed depending on the
@@ -242,7 +247,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 		 *
 		 * @return an array of expressions representing the map values, never null but may be empty
 		 */
-		IExpression[] getValues();
+		IExpression<?>[] getValues();
 
 		/**
 		 * Returns all key-value pairs as a map of expressions. Each entry maps a key expression to its corresponding
@@ -250,7 +255,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 		 *
 		 * @return a Java map containing all key-value expression pairs, never null but may be empty
 		 */
-		java.util.Map<IExpression, IExpression> getElements();
+		java.util.Map<IExpression<?>, IExpression<?>> getElements();
 	}
 
 	/**
@@ -269,7 +274,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	 * // "my_species" is compiled to an IExpression.Species
 	 * </pre>
 	 */
-	interface Species extends IExpression {
+	interface Species extends IExpression<ISpecies> {
 		// Tagging interface for instanceof for the moment
 	}
 
@@ -277,7 +282,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	 * Specialized expression interface for compiled action calls (e.g. {@code do my_action(a: 1)} or
 	 * {@code target.my_action(1)}).
 	 */
-	interface ActionCall extends IExpression {
+	interface ActionCall extends IExpression<Object> {
 
 		/**
 		 * Serialises the arguments as a comma-separated list of {@code name:value} pairs (or bare values for positional
@@ -295,7 +300,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 		default String getActionName() { return getName(); }
 
 		/** Returns the receiver expression, or {@code null} when targeting {@code self}. */
-		default IExpression getTarget() { return null; }
+		default IExpression<?> getTarget() { return null; }
 
 		/** Returns true when this call targets the current executing agent/object ({@code self}). */
 		default boolean isTargetCurrent() { return false; }
@@ -307,7 +312,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 		default String[] getArgNames() { return null; }
 
 		/** Returns the ordered argument expressions matching {@link #getArgNames()}, or {@code null}. */
-		default IExpression[] getArgExprs() { return null; }
+		default IExpression<?>[] getArgExprs() { return null; }
 	}
 
 	/**
@@ -317,7 +322,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	 *
 	 * @return
 	 */
-	default Object getConstValue() {
+	default T getConstValue() {
 		try {
 			return value(null);
 		} catch (final RuntimeException e) {
@@ -370,7 +375,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	 * @see #isConst()
 	 * @see #getConstValue()
 	 */
-	Object value(final IScope scope) throws GamaRuntimeException;
+	T value(final IScope scope) throws GamaRuntimeException;
 
 	/**
 	 * Indicates whether this expression is constant, meaning it does not depend on runtime scope and always evaluates
@@ -448,7 +453,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	 * <pre>
 	 * // Original expression: "each + offset"
 	 * // where 'each' is 5 and 'offset' is a regular variable
-	 * IExpression resolved = expr.resolveAgainst(scope);
+	 * IExpression<?> resolved = expr.resolveAgainst(scope);
 	 * // Result: "5 + offset" (each is replaced by constant 5)
 	 * </pre>
 	 *
@@ -456,7 +461,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	 *            the scope providing temporary variable values
 	 * @return a new expression with temporary variables resolved, or this expression if no resolution is needed
 	 */
-	default IExpression resolveAgainst(final IScope scope) {
+	default IExpression<?> resolveAgainst(final IScope scope) {
 		return this;
 	}
 
@@ -587,7 +592,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	 *            the test to apply to each expression in the tree
 	 * @return true if this expression or any sub-expression satisfies the predicate, false otherwise
 	 */
-	default boolean findAny(final Predicate<IExpression> predicate) {
+	default boolean findAny(final Predicate<IExpression<?>> predicate) {
 		return predicate.test(this);
 	}
 
@@ -683,7 +688,7 @@ public interface IExpression extends IGamlDescription, ITyped, IDisposable, IVar
 	 * Evaluates this expression through its original AST implementation, bypassing any cached compiled
 	 * wrapper. Used by fallback paths inside compiled bytecode to prevent re-entrancy.
 	 */
-	default Object evaluateInterpreted(final IScope scope) {
+	default T evaluateInterpreted(final IScope scope) {
 		return value(scope);
 	}
 

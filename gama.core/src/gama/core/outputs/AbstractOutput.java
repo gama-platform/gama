@@ -46,7 +46,7 @@ public abstract class AbstractOutput extends Symbol implements IOutput {
 	private boolean isUserCreated = true;
 
 	/** The refresh. */
-	final IExpression refresh;
+	final IExpression<?> refresh;
 
 	/** The original name. */
 	final String originalName;

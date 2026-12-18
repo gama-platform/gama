@@ -366,7 +366,7 @@ public class SpeciesDescription extends TypeDescription implements ISpeciesDescr
 		 * We add the user defined skills (i.e. as in 'species a skills: [s1, s2...]')
 		 */
 		if (userDefinedSkills != null) {
-			final IExpression expr = userDefinedSkills.compile(this);
+			final IExpression<?> expr = userDefinedSkills.compile(this);
 			if (expr instanceof IExpression.List list) { addSkills(list); }
 		}
 		/*
@@ -384,7 +384,7 @@ public class SpeciesDescription extends TypeDescription implements ISpeciesDescr
 	 *            the list
 	 */
 	private void addSkills(final IExpression.List list) {
-		for (final IExpression exp : list.getElements()) {
+		for (final IExpression<?> exp : list.getElements()) {
 			if (exp instanceof SkillConstantExpression) {
 				final ISkillDescription sk = ((ISkill) exp.getConstValue()).getDescription();
 				final String dep = sk.getDeprecated();
@@ -442,8 +442,8 @@ public class SpeciesDescription extends TypeDescription implements ISpeciesDescr
 	public String getParentName() { return getLitteral(IKeyword.PARENT); }
 
 	@Override
-	public IExpression getVarExpr(final String n, final boolean asField) {
-		IExpression result = super.getVarExpr(n, asField);
+	public IExpression<?> getVarExpr(final String n, final boolean asField) {
+		IExpression<?> result = super.getVarExpr(n, asField);
 		if (result == null) {
 			IStatementDescription desc = getBehavior(n);
 			if (desc != null) { result = GAML.getExpressionFactory().getExpressionDenoting(desc); }
@@ -947,7 +947,7 @@ public class SpeciesDescription extends TypeDescription implements ISpeciesDescr
 	 * Returns the constant expression representing this species
 	 */
 	@Override
-	public IExpression getSpeciesExpr() {
+	public IExpression<?> getSpeciesExpr() {
 		if (speciesExpr == null) {
 			final IType type = GamaType.from(SpeciesDescription.this);
 			speciesExpr = (SpeciesConstantExpression) GAML.getExpressionFactory().createSpeciesConstant(type);

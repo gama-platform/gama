@@ -29,7 +29,7 @@ import gama.api.utils.collections.ICollector;
 /**
  * The Class TypeAttributeExpression.
  */
-public class TypeAttributeExpression extends VariableExpression implements IVarExpression.Agent {
+public class TypeAttributeExpression extends VariableExpression<Object> implements IVarExpression.Agent<Object> {
 
 	/**
 	 * Instantiates a new agent variable expression.
@@ -53,7 +53,7 @@ public class TypeAttributeExpression extends VariableExpression implements IVarE
 	public Category getCategory() { return Category.AGENT; }
 
 	@Override
-	public IExpression getOwner() {
+	public IExpression<?> getOwner() {
 		return new SelfExpression(this.getDefinitionDescription().getTypeContext().getGamlType());
 	}
 
@@ -155,7 +155,7 @@ public class TypeAttributeExpression extends VariableExpression implements IVarE
 	}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<?> resolveAgainst(final IScope scope) {
 		return this;
 	}
 

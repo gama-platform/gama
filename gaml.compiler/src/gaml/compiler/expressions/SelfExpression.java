@@ -18,13 +18,14 @@ import gama.api.compilation.documentation.GamlConstantDocumentation;
 import gama.api.compilation.documentation.IGamlDocumentation;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.types.IType;
+import gama.api.kernel.object.IObject;
 import gama.api.runtime.scope.IScope;
 import gama.api.utils.collections.ICollector;
 
 /**
  * The Class SelfExpression.
  */
-public class SelfExpression extends VariableExpression {
+public class SelfExpression extends VariableExpression<IObject> {
 
 	/**
 	 * Instantiates a new self expression.
@@ -40,7 +41,7 @@ public class SelfExpression extends VariableExpression {
 	public Category getCategory() { return Category.SELF; }
 
 	@Override
-	public Object _value(final IScope scope) {
+	public IObject _value(final IScope scope) {
 		return scope.getCurrentObjectOrAgent();
 	}
 
@@ -69,7 +70,7 @@ public class SelfExpression extends VariableExpression {
 	}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<IObject> resolveAgainst(final IScope scope) {
 		return this;
 	}
 

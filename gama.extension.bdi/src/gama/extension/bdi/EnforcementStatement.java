@@ -102,25 +102,25 @@ public class EnforcementStatement extends AbstractStatement {
 	public static final String LAW = "law";
 
 	/** The name expr. */
-	final IExpression nameExpr;
+	final IExpression<?> nameExpr;
 	
 	/** The when. */
-	final IExpression when;
+	final IExpression<?> when;
 	
 	/** The norm. */
-	final IExpression norm;
+	final IExpression<?> norm;
 	
 	/** The sanction. */
-	final IExpression sanction;
+	final IExpression<?> sanction;
 	
 	/** The reward. */
-	final IExpression reward;
+	final IExpression<?> reward;
 	
 	/** The obligation. */
-	final IExpression obligation;
+	final IExpression<?> obligation;
 	
 	/** The law. */
-	final IExpression law;
+	final IExpression<?> law;
 
 	/**
 	 * Instantiates a new enforcement statement.

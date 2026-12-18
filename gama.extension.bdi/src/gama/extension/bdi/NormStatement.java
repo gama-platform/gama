@@ -61,35 +61,35 @@ public class NormStatement extends AbstractStatementSequence{
 	public static final String LIFETIME = "lifetime";
 	
 	/** The when. */
-	final IExpression _when;
+	final IExpression<?> _when;
 	
 	/** The priority. */
-	final IExpression _priority;
+	final IExpression<?> _priority;
 	
 	/** The executedwhen. */
-	final IExpression _executedwhen;
+	final IExpression<?> _executedwhen;
 	
 	/** The instantaneous. */
-	final IExpression _instantaneous;
+	final IExpression<?> _instantaneous;
 	
 	/** The intention. */
-	final IExpression _intention;
+	final IExpression<?> _intention;
 	
 	/** The obligation. */
-	final IExpression _obligation;
+	final IExpression<?> _obligation;
 	
 	/** The threshold. */
-	final IExpression _threshold;
+	final IExpression<?> _threshold;
 	
 	/** The lifetime. */
-	final IExpression _lifetime;
+	final IExpression<?> _lifetime;
 	
 	/**
 	 * Gets the context expression.
 	 *
 	 * @return the context expression
 	 */
-	public IExpression getContextExpression() {
+	public IExpression<?> getContextExpression() {
 		return _when;
 	}
 	
@@ -98,7 +98,7 @@ public class NormStatement extends AbstractStatementSequence{
 	 *
 	 * @return the executed expression
 	 */
-	public IExpression getExecutedExpression() {
+	public IExpression<?> getExecutedExpression() {
 		return _executedwhen;
 	}
 	
@@ -107,7 +107,7 @@ public class NormStatement extends AbstractStatementSequence{
 	 *
 	 * @return the intention expression
 	 */
-	public IExpression getIntentionExpression() {
+	public IExpression<?> getIntentionExpression() {
 		return _intention;
 	}
 	
@@ -116,7 +116,7 @@ public class NormStatement extends AbstractStatementSequence{
 	 *
 	 * @return the obligation expression
 	 */
-	public IExpression getObligationExpression() {
+	public IExpression<?> getObligationExpression() {
 		return _obligation;
 	}
 	
@@ -125,7 +125,7 @@ public class NormStatement extends AbstractStatementSequence{
 	 *
 	 * @return the instantaneous expression
 	 */
-	public IExpression getInstantaneousExpression() {
+	public IExpression<?> getInstantaneousExpression() {
 		return _instantaneous;
 	}
 	
@@ -134,7 +134,7 @@ public class NormStatement extends AbstractStatementSequence{
 	 *
 	 * @return the threshold
 	 */
-	public IExpression getThreshold() {
+	public IExpression<?> getThreshold() {
 		return _threshold;
 	}
 	
@@ -143,7 +143,7 @@ public class NormStatement extends AbstractStatementSequence{
 	 *
 	 * @return the priority expression
 	 */
-	public IExpression getPriorityExpression() {
+	public IExpression<?> getPriorityExpression() {
 		return _priority;
 	}
 	

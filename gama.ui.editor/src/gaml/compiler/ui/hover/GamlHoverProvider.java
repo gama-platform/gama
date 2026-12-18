@@ -451,7 +451,7 @@ public class GamlHoverProvider extends DefaultEObjectHoverProvider {
 		for (EObject semantic = NodeModelUtils.findActualSemanticObjectFor(leaf); semantic != null;
 				semantic = semantic.eContainer()) {
 			final IGamlDescription description = provider.getDoc(semantic);
-			if (description instanceof IOperator) return description;
+			if (description instanceof IOperator<?>) return description;
 		}
 		return null;
 	}

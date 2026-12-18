@@ -119,7 +119,7 @@ import gama.api.utils.benchmark.IBenchmarkable;
  * @see IBenchmarkable
  * @see IOperatorVisitor
  */
-public interface IOperator extends IExpression, IBenchmarkable {
+public interface IOperator<T> extends IExpression<T>, IBenchmarkable {
 
 	/**
 	 * Functional interface for visiting operators in an expression tree. Visitors are used to traverse operator
@@ -155,7 +155,7 @@ public interface IOperator extends IExpression, IBenchmarkable {
 		 * @param operator
 		 *            the operator being visited, never null
 		 */
-		void visit(IOperator operator);
+		void visit(IOperator<?> operator);
 	}
 
 	/**
@@ -212,7 +212,7 @@ public interface IOperator extends IExpression, IBenchmarkable {
 	 * @throws IndexOutOfBoundsException
 	 *             if the index is invalid for this operator's arity
 	 */
-	IExpression arg(int i);
+	IExpression<?> arg(int i);
 
 	/**
 	 * Returns the prototype (metadata and implementation) for this operator. The prototype defines the operator's

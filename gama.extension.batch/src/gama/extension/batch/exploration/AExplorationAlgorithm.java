@@ -88,10 +88,10 @@ public abstract class AExplorationAlgorithm extends Symbol implements IExplorati
 	protected BatchAgent currentExperiment;
 
 	/** The outputs expression. */
-	protected IExpression outputsExpression;
+	protected IExpression<?> outputsExpression;
 
 	/** The automatic output batch file */
-	protected IExpression outputFilePath;
+	protected IExpression<?> outputFilePath;
 
 	/** The sample size. */
 	protected int sample_size = 255;
@@ -215,7 +215,7 @@ public abstract class AExplorationAlgorithm extends Symbol implements IExplorati
 	 * @return {@link IExpression}
 	 */
 	@Override
-	public IExpression getOutputs() { return outputsExpression; }
+	public IExpression<?> getOutputs() { return outputsExpression; }
 
 	/**
 	 * Return the name of variables / or string representation entered in BATCH_OUTPUT_VAR facet
@@ -398,7 +398,7 @@ public abstract class AExplorationAlgorithm extends Symbol implements IExplorati
 	 */
 	@SuppressWarnings ("unchecked")
 	private List<ParametersSet> buildParameterFromMap(final IScope scope) {
-		IExpression psexp = getFacet(IKeyword.WITH);
+		IExpression<?> psexp = getFacet(IKeyword.WITH);
 		if (psexp == null) return new ArrayList<>();
 		if (!Types.LIST.isAssignableFrom(psexp.getGamlType())) {
 			GAMA.reportAndThrowIfNeeded(scope, GamaRuntimeException.error("You cannot use " + IKeyword.WITH
@@ -430,8 +430,8 @@ public abstract class AExplorationAlgorithm extends Symbol implements IExplorati
 							+ IKeyword.WITH + "' facet must be strings (e.g. \"my_param\"::0.5), got: "
 							+ entry.getKey(), scope), true);
 				}
-				p.put((String) entry.getKey(), entry.getValue() instanceof IExpression
-						? ((IExpression) entry.getValue()).value(scope) : entry.getValue());
+				p.put((String) entry.getKey(), entry.getValue() instanceof IExpression<?>
+						? ((IExpression<?>) entry.getValue()).value(scope) : entry.getValue());
 			}
 			sets.add(p);
 		}

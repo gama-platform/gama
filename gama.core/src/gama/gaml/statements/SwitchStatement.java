@@ -241,12 +241,12 @@ public class SwitchStatement extends AbstractStatementSequence implements Breaka
 			// FIXME This assertion only verifies the case of "match" (not
 			// match_one or match_between)
 			final Iterable<IDescription> matches = desc.getChildrenWithKeyword(MATCH);
-			final IExpression switchValue = desc.getFacetExpr(VALUE);
+			final IExpression<?> switchValue = desc.getFacetExpr(VALUE);
 			if (switchValue == null) return;
 			final IType switchType = switchValue.getGamlType();
 			if (switchType.equals(Types.NO_TYPE)) return;
 			for (final IDescription match : matches) {
-				final IExpression value = match.getFacetExpr(VALUE);
+				final IExpression<?> value = match.getFacetExpr(VALUE);
 				if (value == null) { continue; }
 				final IType<?> matchType = value.getGamlType();
 				// AD : special case introduced for ints and floats (a warning
@@ -289,7 +289,7 @@ public class SwitchStatement extends AbstractStatementSequence implements Breaka
 	public volatile MatchStatement defaultMatch;
 
 	/** The value. */
-	final IExpression value;
+	final IExpression<?> value;
 
 	/**
 	 * The Constructor.
@@ -350,7 +350,7 @@ public class SwitchStatement extends AbstractStatementSequence implements Breaka
 	}
 
 	@Override
-	public IExpression getSwitchValue() { return value; }
+	public IExpression<?> getSwitchValue() { return value; }
 
 	@Override
 	public IStatement[] getMatchStatements() { return matches; }

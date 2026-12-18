@@ -29,6 +29,7 @@ import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.symbols.Arguments;
 import gama.api.gaml.symbols.ISymbol;
 import gama.api.gaml.symbols.IVariable;
+import gama.api.gaml.types.GamaType;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.ITypesManager;
 import gama.api.gaml.types.Types;
@@ -374,7 +375,9 @@ public class ExecutionScope implements IScope {
 	/** Whether the service owner cache has been initialized, including when its value is null. */
 	private boolean serviceOwnerCached;
 
-	/** Fast 1-entry cache mapping the last stepped agent's population to its top-level service owner (99.9%+ hit rate). */
+	/**
+	 * Fast 1-entry cache mapping the last stepped agent's population to its top-level service owner (99.9%+ hit rate).
+	 */
 	private IPopulation<?> cachedServiceOwnerPop;
 	private ITopLevelAgent cachedServiceOwnerByPop;
 
@@ -434,8 +437,8 @@ public class ExecutionScope implements IScope {
 	 *
 	 * <p>
 	 * The expensive scope-name string (which involves a stack walk via {@code COUNTER.COUNT()} and a
-	 * {@code stringValue()} call on the root agent) is only built when tracing is enabled (i.e. the {@code _trace}
-	 * flag has been set via {@link #setTrace(boolean)}). When tracing is off the scope name is set to the lightweight
+	 * {@code stringValue()} call on the root agent) is only built when tracing is enabled (i.e. the {@code _trace} flag
+	 * has been set via {@link #setTrace(boolean)}). When tracing is off the scope name is set to the lightweight
 	 * constant {@value #ANONYMOUS_SCOPE_NAME} so that the constructor is allocation-free with respect to name
 	 * computation.
 	 * </p>
@@ -511,8 +514,8 @@ public class ExecutionScope implements IScope {
 	 * @return the agent execution context
 	 */
 	public AgentExecutionContext createChildContext(final IObject agent) {
-		if (cachedAgentFrame != null && cachedAgentFrame.agent() == agent
-				&& cachedAgentFrame.outer() == agentContext) return cachedAgentFrame;
+		if (cachedAgentFrame != null && cachedAgentFrame.agent() == agent && cachedAgentFrame.outer() == agentContext)
+			return cachedAgentFrame;
 		cachedAgentFrame = new AgentExecutionContext(agent, agentContext);
 		return cachedAgentFrame;
 	}
@@ -802,8 +805,8 @@ public class ExecutionScope implements IScope {
 		final boolean isRemote = statement instanceof IStatement.Remote;
 		final boolean isWithArgs = !isRemote && statement instanceof IStatement.WithArgs;
 		final boolean needsInvocation = isRemote || isWithArgs;
-		final IObject caller = needsInvocation || !(statement instanceof AbstractStatement)
-				? this.getCurrentObjectOrAgent() : null;
+		final IObject caller =
+				needsInvocation || !(statement instanceof AbstractStatement) ? this.getCurrentObjectOrAgent() : null;
 		final IAgent agent = isRemote || !(statement instanceof AbstractStatement) ? this.getAgent() : null;
 		final boolean pushed = push(target);
 		Invocation previous = null;
@@ -879,7 +882,8 @@ public class ExecutionScope implements IScope {
 
 	@Override
 	public void resetLoopContext(final ISymbol loopSymbol, final String varName, final Object value) {
-		// Reuse unshared loop frames in place; shared frames retained by a fork/copy must be replaced to keep snapshots intact.
+		// Reuse unshared loop frames in place; shared frames retained by a fork/copy must be replaced to keep snapshots
+		// intact.
 		if (executionContext instanceof ExecutionContext ec && !ec.isShared()) {
 			ec.resetForLoop(varName, value);
 		} else {
@@ -932,7 +936,7 @@ public class ExecutionScope implements IScope {
 		if (caller != null) { callerPushed = push(caller); }
 		try {
 			actualArgs.forEachArgument((a, b) -> {
-				final IExpression e = b.getExpression();
+				final IExpression<?> e = b.getExpression();
 				if (e != null) { addVarWithValue(a, e.value(ExecutionScope.this)); }
 				return true;
 			});
@@ -1023,7 +1027,7 @@ public class ExecutionScope implements IScope {
 	}
 
 	@Override
-	public IExecutionResult evaluate(final IExpression expr, final IObject agent) throws GamaRuntimeException {
+	public IExecutionResult evaluate(final IExpression<?> expr, final IObject agent) throws GamaRuntimeException {
 		if (!canContinue(agent)) return FAILED;
 		final boolean pushed = push(agent);
 		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(this, agent) : null;
@@ -1044,7 +1048,7 @@ public class ExecutionScope implements IScope {
 	}
 
 	@Override
-	public Object evaluateValue(final IExpression expr, final IObject agent) throws GamaRuntimeException {
+	public <T> T evaluateValue(final IExpression<T> expr, final IObject agent) throws GamaRuntimeException {
 		if (!canContinue(agent)) return null;
 		final boolean pushed = push(agent);
 		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(this, agent) : null;
@@ -1152,40 +1156,74 @@ public class ExecutionScope implements IScope {
 	}
 
 	/**
-	 * Method getArg()
+	 * Argument getters: see the contract documented in {@link IScope} (missing argument: the default or null; supplied
+	 * argument: converted, exceptions propagated).
 	 *
-	 * @see gama.api.runtime.scope.IScope#getArg(java.lang.String, int)
+	 * @see gama.api.runtime.scope.IScope#getArg(java.lang.String)
 	 */
 	@Override
-	public Object getArg(final String string, final int type) throws GamaRuntimeException {
-		if (executionContext != null)
-			return Types.get(type).cast(this, executionContext.getLocalVar(string), null, false);
-		return null;
+	public Object getArg(final String name) {
+		return hasArg(name) ? executionContext.getLocalVar(name) : null;
+	}
+
+	@Override
+	public <T> T getArg(final String name, final IType<T> type) throws GamaRuntimeException {
+		// A missing argument is null; a supplied one (even nil) goes through the GAML conversion of the type.
+		if (!hasArg(name)) return null;
+		return type.cast(this, executionContext.getLocalVar(name), null, false);
+	}
+
+	@Override
+	@SuppressWarnings ("unchecked")
+	public <T> T getArg(final String name, final T def) throws GamaRuntimeException {
+		if (!hasArg(name)) return def;
+		// The default value also gives the GAML type to convert to; a null default leaves the value unconverted
+		return (T) GamaType.of(def).cast(this, executionContext.getLocalVar(name), null, false);
 	}
 
 	@Override
 	public final Integer getIntArg(final String name) throws GamaRuntimeException {
-		return (Integer) getArg(name, IType.INT);
+		return getArg(name, Types.INT);
+	}
+
+	@Override
+	public final Integer getIntArg(final String name, final Integer def) throws GamaRuntimeException {
+		return hasArg(name) ? getArg(name, Types.INT) : def;
 	}
 
 	@Override
 	public final Double getFloatArg(final String name) throws GamaRuntimeException {
-		return (Double) getArg(name, IType.FLOAT);
+		return getArg(name, Types.FLOAT);
+	}
+
+	@Override
+	public final Double getFloatArg(final String name, final Double def) throws GamaRuntimeException {
+		return hasArg(name) ? getArg(name, Types.FLOAT) : def;
 	}
 
 	@Override
 	public final IList getListArg(final String name) throws GamaRuntimeException {
-		return (IList) getArg(name, IType.LIST);
+		return (IList) getArg(name, Types.LIST);
 	}
 
 	@Override
 	public final Boolean getBoolArg(final String name) throws GamaRuntimeException {
-		return (Boolean) getArg(name, IType.BOOL);
+		return getArg(name, Types.BOOL);
+	}
+
+	@Override
+	public final Boolean getBoolArg(final String name, final Boolean def) throws GamaRuntimeException {
+		return hasArg(name) ? getArg(name, Types.BOOL) : def;
 	}
 
 	@Override
 	public final String getStringArg(final String name) throws GamaRuntimeException {
-		return (String) getArg(name, IType.STRING);
+		return getArg(name, Types.STRING);
+	}
+
+	@Override
+	public final String getStringArg(final String name, final String def) throws GamaRuntimeException {
+		return hasArg(name) ? getArg(name, Types.STRING) : def;
 	}
 
 	/**
@@ -1279,7 +1317,8 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public Object getGlobalVarValue(final String name) throws GamaRuntimeException {
-		// Walk ownership directly to avoid the duplicate hasVar/getVar lookup split across findAttributeOwner and getDirectVarValue.
+		// Walk ownership directly to avoid the duplicate hasVar/getVar lookup split across findAttributeOwner and
+		// getDirectVarValue.
 		IObject current = getCurrentObjectOrAgent();
 		if (current == null) { current = getRoot(); }
 		while (current != null) {
@@ -1308,7 +1347,8 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public void setGlobalVarValue(final String name, final Object v) throws GamaRuntimeException {
-		// Walk ownership directly to avoid the duplicate hasVar/getVar lookup split across findAttributeOwner and setDirectVarValue.
+		// Walk ownership directly to avoid the duplicate hasVar/getVar lookup split across findAttributeOwner and
+		// setDirectVarValue.
 		IObject current = getCurrentObjectOrAgent();
 		if (current == null) { current = getRoot(); }
 		while (current != null) {
@@ -1426,7 +1466,8 @@ public class ExecutionScope implements IScope {
 
 	@Override
 	public IExperimentAgent getExperiment() {
-		// Cached on SpecialContext (invalidated in setRoot) to avoid walking the host chain on every interrupted() check.
+		// Cached on SpecialContext (invalidated in setRoot) to avoid walking the host chain on every interrupted()
+		// check.
 		IExperimentAgent exp = additionalContext.experiment;
 		if (exp != null) return exp;
 		final ITopLevelAgent root = getRoot();
@@ -1569,7 +1610,8 @@ public class ExecutionScope implements IScope {
 
 	private ITopLevelAgent getCurrentServiceOwner() {
 		if (serviceOwnerCached && cachedServiceOwnerContext == agentContext) return cachedServiceOwner;
-		// Population-keyed 1-entry cache: all agents stepped sequentially in a population share the same top-level host.
+		// Population-keyed 1-entry cache: all agents stepped sequentially in a population share the same top-level
+		// host.
 		if (agentContext != null && agentContext.agent() instanceof IAgent topAgent) {
 			final IPopulation<?> pop = topAgent.getPopulation();
 			if (pop != null && pop == cachedServiceOwnerPop) {
@@ -1581,8 +1623,8 @@ public class ExecutionScope implements IScope {
 		}
 
 		ITopLevelAgent owner = null;
-		for (AgentExecutionContext context = agentContext; context != null && owner == null;
-				context = context.getOuterContext()) {
+		for (AgentExecutionContext context = agentContext; context != null && owner == null; context =
+				context.getOuterContext()) {
 			final IObject current = context.getCurrentObjectOrAgent();
 			if (current instanceof ITopLevelAgent topLevelAgent) {
 				owner = topLevelAgent;
@@ -1595,9 +1637,7 @@ public class ExecutionScope implements IScope {
 						cachedServiceOwnerByPop = owner;
 					}
 				}
-			} else if (current != null) {
-				owner = current.getModelOwner();
-			}
+			} else if (current != null) { owner = current.getModelOwner(); }
 		}
 		if (owner == null) { owner = getRoot(); }
 
@@ -1719,7 +1759,8 @@ public class ExecutionScope implements IScope {
 	@Override
 	public ITypesManager getTypes() { return Types.findTypesManager(this); }
 
-	// Unqualified names in GAML fall back to the host of the agent: this is why the deprecated getDirectVarValue is kept
+	// Unqualified names in GAML fall back to the host of the agent: this is why the deprecated getDirectVarValue is
+	// kept
 	// here, rather than the scoped getAttribute.
 	@Override
 	@SuppressWarnings ("deprecation")

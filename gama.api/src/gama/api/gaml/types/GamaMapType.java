@@ -249,7 +249,7 @@ public class GamaMapType extends GamaContainerType<IMap> {
 	 * @return the inferred key type for the resulting map
 	 */
 	@Override
-	public IType keyTypeIfCasting(final IExpression exp) {
+	public IType keyTypeIfCasting(final IExpression<?> exp) {
 		final IType itemType = exp.getGamlType();
 		if (itemType.isAgentType()) return Types.STRING;
 		if (Types.FILE.isAssignableFrom(itemType)) return itemType.getKeyType();
@@ -293,7 +293,7 @@ public class GamaMapType extends GamaContainerType<IMap> {
 	 * @return the inferred value type for the resulting map
 	 */
 	@Override
-	public IType contentsTypeIfCasting(final IExpression exp) {
+	public IType contentsTypeIfCasting(final IExpression<?> exp) {
 		final IType itemType = exp.getGamlType();
 		if (itemType.isAgentType()) return Types.NO_TYPE;
 		if (Types.FILE.isAssignableFrom(itemType)) return itemType.getContentType();

@@ -1,7 +1,6 @@
 /*******************************************************************************************************
  *
- * RoadSkill.java, in gaml.extensions.traffic, is part of the source code of the GAMA modeling and simulation
- * platform .
+ * RoadSkill.java, in gaml.extensions.traffic, is part of the source code of the GAMA modeling and simulation platform .
  *
  * (c) 2007-2024 UMI 209 UMMISCO IRD/SU & Partners (IRIT, MIAT, TLU, CTU)
  *
@@ -46,11 +45,11 @@ import gama.gaml.operators.Containers;
  * The Class RoadSkill.
  */
 @vars ({ @variable (
-				name = RoadSkill.ALL_AGENTS,
-				type = IType.LIST,
-				read_only = true,
-				of = IType.AGENT,
-				doc = @doc ("the list of agents on the road")),
+		name = RoadSkill.ALL_AGENTS,
+		type = IType.LIST,
+		read_only = true,
+		of = IType.AGENT,
+		doc = @doc ("the list of agents on the road")),
 		@variable (
 				name = RoadSkill.SOURCE_NODE,
 				type = IType.AGENT,
@@ -96,7 +95,6 @@ import gama.gaml.operators.Containers;
 @SuppressWarnings ({ "unchecked", "rawtypes" })
 public class RoadSkill extends Skill {
 
-
 	/** The Constant SKILL_ROAD. */
 	public static final String ROAD_SKILL = "road_skill";
 
@@ -129,7 +127,6 @@ public class RoadSkill extends Skill {
 	/** The Constant VEHICLE_ORDERING. */
 	public static final String VEHICLE_ORDERING = "vehicle_ordering";
 
-	
 	/**
 	 * Gets the agents.
 	 *
@@ -140,7 +137,10 @@ public class RoadSkill extends Skill {
 	@getter (ALL_AGENTS)
 	public static IList<IAgent> getAgents(final IAgent agent) {
 		IList<IAgent> res = GamaListFactory.create(Types.AGENT);
-		for (OrderedBidiMap<IAgent, Double> map : (List<OrderedBidiMap<IAgent, Double>>) agent.getAttribute(agent.getScope(), VEHICLE_ORDERING)) { res.addAll(map.keySet()); }
+		for (OrderedBidiMap<IAgent, Double> map : (List<OrderedBidiMap<IAgent, Double>>) agent
+				.getAttribute(agent.getScope(), VEHICLE_ORDERING)) {
+			res.addAll(map.keySet());
+		}
 		return Containers.remove_duplicates(GAMA.getRuntimeScope(), res);
 	}
 
@@ -258,7 +258,8 @@ public class RoadSkill extends Skill {
 			actualLane = numLanesCorrect + numLanesLinked - 1 - lane;
 		}
 
-		return ((List<OrderedBidiMap<IAgent, Double>>) actualRoad.getAttribute(scope, VEHICLE_ORDERING)).get(actualLane);
+		return ((List<OrderedBidiMap<IAgent, Double>>) actualRoad.getAttribute(scope, VEHICLE_ORDERING))
+				.get(actualLane);
 	}
 
 	/**
@@ -286,7 +287,7 @@ public class RoadSkill extends Skill {
 					examples = { @example ("do register(agent: the_driver, lane: 0);") }))
 	public boolean primRegister(final IScope scope) throws GamaRuntimeException {
 		final IAgent road = getCurrentAgent(scope);
-		final IAgent driver = (IAgent) scope.getArg(IKeyword.AGENT, IType.AGENT);
+		final IAgent driver = scope.getArg(IKeyword.AGENT, Types.AGENT);
 		int lane = scope.getIntArg("lane");
 
 		return register(scope, driver, road, lane);

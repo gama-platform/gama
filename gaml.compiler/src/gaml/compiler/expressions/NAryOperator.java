@@ -30,8 +30,8 @@ public class NAryOperator extends AbstractNAryOperator {
 	 *            the child
 	 * @return the i expression
 	 */
-	public static IExpression create(final IArtefact.Operator proto, final IDescription context,
-			final IExpression... child) {
+	public static IExpression<?> create(final IArtefact.Operator proto, final IDescription context,
+			final IExpression<?>... child) {
 		return new NAryOperator(proto, context, child).optimized();
 	}
 
@@ -43,7 +43,7 @@ public class NAryOperator extends AbstractNAryOperator {
 	 * @param exprs
 	 *            the exprs
 	 */
-	public NAryOperator(final IArtefact.Operator proto, final IDescription context, final IExpression... exprs) {
+	public NAryOperator(final IArtefact.Operator proto, final IDescription context, final IExpression<?>... exprs) {
 		super(proto, exprs);
 		if (context != null && proto.isIterator()) {
 

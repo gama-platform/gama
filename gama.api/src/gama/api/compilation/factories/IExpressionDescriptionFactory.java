@@ -157,7 +157,7 @@ public interface IExpressionDescriptionFactory {
 	 *            the compiled IExpression to wrap in an expression description
 	 * @return an IExpressionDescription that wraps the provided expression
 	 */
-	IExpressionDescription createBasic(IExpression expr);
+	IExpressionDescription createBasic(IExpression<?> expr);
 
 	/**
 	 * Creates an expression description from a string-based expression.

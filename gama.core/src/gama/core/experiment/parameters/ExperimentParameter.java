@@ -276,7 +276,7 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 		@Override
 		public void validate(final IDescription vd) {
 			super.validate(vd);
-			final IExpression unit = vd.getFacetExpr(IKeyword.UNIT);
+			final IExpression<?> unit = vd.getFacetExpr(IKeyword.UNIT);
 			if (unit != null && unit.getGamlType().id() != IType.STRING) {
 				if (!unit.isConst()
 						|| !(unit.value(null) instanceof Number factor) || !Double.isFinite(factor.doubleValue())
@@ -296,7 +296,7 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 						+ " is an attribute of the experiment. Only attributes of the model/simulation, defined in 'global', can be explored by batch experiments.",
 						IGamlIssue.WRONG_CONTEXT);
 			}
-			final IExpression explore = vd.getFacetExpr(EXPLORE);
+			final IExpression<?> explore = vd.getFacetExpr(EXPLORE);
 			if (explore != null) {
 				if (!ed.isBatch()) {
 					vd.warning("The explore: facet only applies to batch experiments.", IGamlIssue.WRONG_CONTEXT,
@@ -331,7 +331,7 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 	/** The unit label. */
 	String varName, title, category, unitLabel;
 
-	private IExpression unitExpression;
+	private IExpression<?> unitExpression;
 
 	private String unitExpressionLabel;
 
@@ -358,7 +358,7 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 	boolean isExperiment = false;
 
 	/** The on change. */
-	final IExpression init, among, min, max, step, slider, onChange, inWorkspace, readOnly;
+	final IExpression<?> init, among, min, max, step, slider, onChange, inWorkspace, readOnly;
 
 	/** The listeners. */
 	final List<ParameterChangeListener> listeners = new ArrayList<>();
@@ -446,7 +446,7 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 				IExperimentDescription.isExperimentContext(parameterDescription));
 	}
 
-	private Object evaluate(final IScope scope, final IExpression expression, final boolean configuration) {
+	private Object evaluate(final IScope scope, final IExpression<?> expression, final boolean configuration) {
 		if (expression.isConst()) return expression.value(scope);
 		if (scope == null) throw GamaRuntimeException.error("Parameter evaluation requires a context.", null);
 		if (isExperiment) {
@@ -597,7 +597,7 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 	public List<IColor> getColors(final IScope scope) {
 		try {
 			if (scope != null) { scope.push(this); }
-			final IExpression exp = getFacet("colors");
+			final IExpression<?> exp = getFacet("colors");
 			return exp == null ? null
 					: (List<IColor>) Types.LIST.cast(scope, evaluate(scope, exp, false), null, Types.INT, Types.COLOR, false);
 		} finally {
@@ -1086,13 +1086,13 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 	 * @return true, if explore: false is declared
 	 */
 	public boolean isExcludedFromExploration() {
-		final IExpression explore = getFacet(EXPLORE);
+		final IExpression<?> explore = getFacet(EXPLORE);
 		return explore != null && explore.isConst() && !Cast.asBool(null, explore.value(null));
 	}
 
 	@Override
 	public boolean canBeExplored() {
-		final IExpression explore = getFacet(EXPLORE);
+		final IExpression<?> explore = getFacet(EXPLORE);
 		if (explore != null && explore.isConst()) { return Cast.asBool(null, explore.value(null)); }
 		return type == Types.BOOL || among != null || min != null && max != null;
 	}
@@ -1134,7 +1134,7 @@ public class ExperimentParameter extends Symbol implements IParameter.Batch {
 				if (!label.equals(parsedUnitLabel)) {
 					// A failed numeric interpretation is an ordinary text label, not a model compilation error.
 					// Only float values can be converted: other parameters always display string units as labels.
-					final IExpression expression = getType().id() != IType.FLOAT ? null
+					final IExpression<?> expression = getType().id() != IType.FLOAT ? null
 							: GAML.getExpressionFactory().createExpr(label, null, null);
 					final Object factor = expression != null && expression.isConst() ? expression.value(scope) : null;
 					if (factor instanceof Number number) {

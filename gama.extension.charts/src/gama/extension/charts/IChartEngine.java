@@ -26,6 +26,6 @@ public interface IChartEngine {
 	 * @param typeexp expression defining chart type (e.g. "series", "histogram", "pie", "xy", etc.)
 	 * @return ChartOutput implementation instance
 	 */
-	ChartOutput createChartOutput(IScope scope, String name, IExpression typeexp);
+	ChartOutput createChartOutput(IScope scope, String name, IExpression<?> typeexp);
 
 }

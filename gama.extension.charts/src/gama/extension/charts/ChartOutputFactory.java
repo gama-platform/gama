@@ -46,7 +46,7 @@ public class ChartOutputFactory {
 	 * @param typeexp the chart type expression
 	 * @return created ChartOutput instance
 	 */
-	public static ChartOutput createChartOutput(final IScope scope, final String name, final IExpression typeexp) {
+	public static ChartOutput createChartOutput(final IScope scope, final String name, final IExpression<?> typeexp) {
 		return engine.createChartOutput(scope, name, typeexp);
 	}
 

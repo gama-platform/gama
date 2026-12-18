@@ -264,13 +264,13 @@ public class Containers {
 	}
 
 	private static Object evaluateEach(final IScope scope, final String eachName, final Object eachValue,
-			final IExpression expression) {
+			final IExpression<?> expression) {
 		scope.setEach(eachName, eachValue);
 		return expression.value(scope);
 	}
 
 	/** Evaluates a boolean predicate expression, fast-pathing direct {@link Boolean} results before {@link Cast#asBool}. */
-	private static boolean evalBool(final IScope scope, final IExpression expression) {
+	private static boolean evalBool(final IScope scope, final IExpression<?> expression) {
 		final Object val = expression.value(scope);
 		return val instanceof Boolean b ? b : Cast.asBool(scope, val);
 	}
@@ -289,12 +289,12 @@ public class Containers {
 	}
 
 	private static Function<Object, Object> buildFunctionWithinEachScope(final IScope scope, final String eachName,
-			final IExpression expression) {
+			final IExpression<?> expression) {
 		return each -> evaluateEach(scope, eachName, each, expression);
 	}
 
 	private static <T> Predicate<T> buildPredicateWithinEachScope(final IScope scope, final String eachName,
-			final IExpression expression) {
+			final IExpression<?> expression) {
 		return each -> Cast.asBool(scope, evaluateEach(scope, eachName, each, expression));
 	}
 
@@ -310,7 +310,7 @@ public class Containers {
 	 * @return the function
 	 */
 	public static Function<Object, Object> buildFunctionWithEach(final IScope scope, final String eachName,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		return t -> withEach(scope, eachName, t, () -> filter.value(scope));
 	}
 
@@ -326,7 +326,7 @@ public class Containers {
 	 * @return the predicate
 	 */
 	public static <T> Predicate<T> buildPredicateWithEach(final IScope scope, final String eachName,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		return (final T t) -> withEach(scope, eachName, t, () -> Cast.asBool(scope, filter.value(scope)));
 	}
 
@@ -1350,7 +1350,7 @@ public class Containers {
 	public static class AtValidator implements IOperatorValidator {
 
 		@Override
-		public boolean validate(final IDescription context, final EObject emfContext, final IExpression... arguments) {
+		public boolean validate(final IDescription context, final EObject emfContext, final IExpression<?>... arguments) {
 			IType type = arguments[0].getGamlType();
 			final IType indexType = arguments[1].getGamlType();
 			if (Types.FILE.isAssignableFrom(type)) { type = type.getWrappedType(); }
@@ -1372,7 +1372,7 @@ public class Containers {
 	public static class InternalAtValidator implements IOperatorValidator {
 
 		@Override
-		public boolean validate(final IDescription context, final EObject emfContext, final IExpression... arguments) {
+		public boolean validate(final IDescription context, final EObject emfContext, final IExpression<?>... arguments) {
 			// Used in remove, for instance
 			if (arguments[1].isEmpty()) return true;
 			IType type = arguments[0].getGamlType();
@@ -2369,7 +2369,7 @@ public class Containers {
 			value = "produces a new pair combining the left and the right operands",
 			special_cases = "nil is not acceptable as a key (although it is as a value). If such a case happens, :: will throw an appropriate error")
 	@test ("string(1::2) = '1::2'")
-	public static IPair pair(final IScope scope, final IExpression a, final IExpression b) {
+	public static IPair pair(final IScope scope, final IExpression<?> a, final IExpression<?> b) {
 		final Object v1 = a.value(scope);
 		final Object v2 = b.value(scope);
 		return GamaPairFactory.createWith(notNull(scope, v1), v2, a.getGamlType(), b.getGamlType());
@@ -2471,9 +2471,9 @@ public class Containers {
 	public static class PlusListValidator implements IOperatorValidator {
 
 		@Override
-		public boolean validate(final IDescription context, final EObject emfContext, final IExpression... arguments) {
-			IExpression item = arguments[1];
-			IExpression list = arguments[0];
+		public boolean validate(final IDescription context, final EObject emfContext, final IExpression<?>... arguments) {
+			IExpression<?> item = arguments[1];
+			IExpression<?> list = arguments[0];
 			IType valueType = arguments[1].getGamlType();
 			IType contentType = arguments[0].getGamlType().getContentType();
 			if (contentType != Types.NO_TYPE && !valueType.isTranslatableInto(contentType)
@@ -2572,7 +2572,7 @@ public class Containers {
 			@test ("[1::2, 3::4, 5::6] group_by (each > 4) = [false::[2, 4], true::[6]]"),
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; map<bool, list<int>> by_parity <- numbers group_by even(each); by_parity[true] = [4, 2, 6]"),
 			@test ("list<int> numbers2 <- [3, 1, 4, 1, 5, 9, 2, 6]; map<bool, list<int>> by_parity2 <- numbers2 group_by even(each); by_parity2[false] = [3, 1, 1, 5, 9]") })
-	public static IMap group_by(final IScope scope, final String eachName, final IContainer c, final IExpression e) {
+	public static IMap group_by(final IScope scope, final String eachName, final IContainer c, final IExpression<?> e) {
 		final IContainer src = notNull(scope, c);
 		final IType ct = src.getGamlType().getContentType();
 		final IMap result = GamaMapFactory.create(e.getGamlType(), ct.getListType());
@@ -2669,7 +2669,7 @@ public class Containers {
 	@tests ({ @test ("[1,2,3,4,5,6,7,8] last_with (each > 3) = 8"),
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers last_with (each > 3) = 6") })
 	public static Object last_with(final IScope scope, final String eachName, final IContainer c,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		final IContainer src = notNull(scope, c);
 		final Object previous = scope.getEach(eachName);
 		try {
@@ -2753,7 +2753,7 @@ public class Containers {
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers first_with (each > 3) = 4"),
 			@test ("list<int> numbers2 <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers2 first_with (each > 100) = nil") })
 	public static Object first_with(final IScope scope, final String eachName, final IContainer c,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		final IContainer src = notNull(scope, c);
 		final Object previous = scope.getEach(eachName);
 		try {
@@ -2927,7 +2927,7 @@ public class Containers {
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers sum_of (each * 2) = 62"),
 			@test ("matrix<int> m1 <- matrix([[1, 2], [3, 4]]); int sum_elements <- m1 sum_of each; sum_elements = 10") })
 	public static Object sum_of(final IScope scope, final String eachName, final IContainer container,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		final IContainer source = notNull(scope, container);
 		final IType type = filter == null ? source.getGamlType().getContentType() : filter.getGamlType();
 		if (filter == null) return sumOf(scope, source, type, eachName, null);
@@ -2940,7 +2940,7 @@ public class Containers {
 	}
 
 	private static Object sumOf(final IScope scope, final IContainer container, final IType type,
-			final String eachName, final IExpression filter) {
+			final String eachName, final IExpression<?> filter) {
 		final int typeId = type.id();
 		// Hoist type switch outside the loop and fast-path exact boxed numeric types before type.cast().
 		return switch (typeId) {
@@ -3088,8 +3088,8 @@ public class Containers {
 	public static class ComparableValidator implements IOperatorValidator {
 
 		@Override
-		public boolean validate(final IDescription context, final EObject emfContext, final IExpression... arguments) {
-			final IExpression filter = arguments[2];
+		public boolean validate(final IDescription context, final EObject emfContext, final IExpression<?>... arguments) {
+			final IExpression<?> filter = arguments[2];
 			if (!filter.getGamlType().isComparable()) {
 				context.error(
 						"Comparisons should operate on values that are comparable with each other (e.g. int, float, string, point, color, etc.)",
@@ -3147,7 +3147,7 @@ public class Containers {
 			@test ("matrix<int> m1 <- matrix([[1, 2], [3, 4]]); list<int> l1 <- list<int>(m1 collect (each * 10)); (l1 sort_by each) = [10, 20, 30, 40]"),
 			@test ("([\"pear\", \"apple\", \"fig\"] sort_by each) = [\"apple\", \"fig\", \"pear\"]") })
 	@validator (ComparableValidator.class)
-	public static IList sort(final IScope scope, final String eachName, final IContainer c, final IExpression filter) {
+	public static IList sort(final IScope scope, final String eachName, final IContainer c, final IExpression<?> filter) {
 		try {
 			final IContainer src = notNull(scope, c);
 			final IType ct = src.getGamlType().getContentType();
@@ -3244,7 +3244,7 @@ public class Containers {
 	@tests ({ @test ("[1,2,3,4,5,6,7,8] where (each > 3) = [4, 5, 6, 7, 8] "),
 			@test ("matrix([1, 2, 3], [4, 5, 6]) where (each > 2) = [4, 5, 3, 6] "),
 			@test ("map<string, int> m1 <- [\"a\"::1, \"b\"::2, \"c\"::3, \"d\"::4]; list<int> l2 <- m1 where (each > 2); l2 = [3, 4]") })
-	public static IList where(final IScope scope, final String eachName, final IContainer c, final IExpression filter) {
+	public static IList where(final IScope scope, final String eachName, final IContainer c, final IExpression<?> filter) {
 		final IContainer src = notNull(scope, c);
 		final IType contentType = src.getGamlType().getContentType();
 		final IShape[] agents = livingAgentsIfPopulation(scope, src);
@@ -3275,7 +3275,7 @@ public class Containers {
 	@doc (
 			value = "Returns a list contaning only the elements that make the predicate return true")
 	@test ("[1,2,3,4,5,6,7,8] where (each != 2) = [1, 3, 4, 5, 6, 7, 8] ")
-	public static IList where(final IScope scope, final String eachName, final IList c, final IExpression filter) {
+	public static IList where(final IScope scope, final String eachName, final IList c, final IExpression<?> filter) {
 		final IList src = notNull(scope, c);
 		final IType contentType = src.getGamlType().getContentType();
 		if (src instanceof IPopulation<?> pop)
@@ -3285,7 +3285,7 @@ public class Containers {
 	}
 
 	private static IList whereArray(final IScope scope, final IShape[] agents, final IType contentType,
-			final String eachName, final IExpression filter) {
+			final String eachName, final IExpression<?> filter) {
 		final int n = agents.length;
 		final IList result = GamaListFactory.create(contentType, Math.min(n, 16));
 		if (n == 0) return result;
@@ -3302,7 +3302,7 @@ public class Containers {
 	}
 
 	private static IList whereRandomAccess(final IScope scope, final List<?> list, final IType contentType,
-			final String eachName, final IExpression filter) {
+			final String eachName, final IExpression<?> filter) {
 		final int n = list.size();
 		final IList result = GamaListFactory.create(contentType, Math.min(n, 16));
 		if (n == 0) return result;
@@ -3333,7 +3333,7 @@ public class Containers {
 	 * @return the i list
 	 */
 	private static IList where(final IScope scope, final Iterable c, final IType contentType, final String eachName,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		final IList result = GamaListFactory.create(contentType);
 		final Object previousEach = scope.getEach(eachName);
 		try {
@@ -3369,7 +3369,7 @@ public class Containers {
 	@doc (
 			value = "Returns a list containing only the agents of this species that make the predicate return true")
 	@no_test
-	public static IList where(final IScope scope, final String eachName, final ISpecies c, final IExpression filter) {
+	public static IList where(final IScope scope, final String eachName, final ISpecies c, final IExpression<?> filter) {
 		final ISpecies sp = notNull(scope, c);
 		final IPopulation<?> pop = sp.getPopulation(scope);
 		final IType contentType = sp.getGamlType().getContentType();
@@ -3421,7 +3421,7 @@ public class Containers {
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers with_max_of (each mod 5) = 4") })
 	@validator (ComparableValidator.class)
 	public static Object with_max_of(final IScope scope, final String eachName, final IContainer c,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		return withEach(scope, eachName, () -> extremum(scope, eachName, notNull(scope, c), filter, true));
 	}
 
@@ -3469,12 +3469,12 @@ public class Containers {
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers with_min_of (each mod 5) = 5") })
 	@validator (ComparableValidator.class)
 	public static Object with_min_of(final IScope scope, final String eachName, final IContainer c,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		return withEach(scope, eachName, () -> extremum(scope, eachName, notNull(scope, c), filter, false));
 	}
 
 	private static Object extremum(final IScope scope, final String eachName, final IContainer container,
-			final IExpression filter, final boolean maximum) {
+			final IExpression<?> filter, final boolean maximum) {
 		final Iterator<?> iterator = container.iterable(scope).iterator();
 		if (!iterator.hasNext()) return null;
 		Object best = iterator.next();
@@ -3514,7 +3514,7 @@ public class Containers {
 			@test ("['a','b','c'] reduce (@ + ',' + each) = 'a,b,c'"),
 			@test ("['a'::1,'b'::2,'c'::3] reduce (@ + each) = 6") })
 	public static Object reduce(final IScope scope, final String eachName, final IContainer<?, ?> c,
-			final IExpression body) {
+			final IExpression<?> body) {
 		final Iterator<?> iterator = notNull(scope, c).iterable(scope).iterator();
 		if (!iterator.hasNext()) {
 			throw GamaRuntimeException.error("reduce cannot reduce an empty container without an initial value", scope);
@@ -3545,7 +3545,7 @@ public class Containers {
 			@test ("reduce([1,2,3], 10, @ + each) = 16"),
 			@test ("[[1,2],[3,4]] reduce (0, @ + (each reduce (@ + each))) = 10") })
 	public static Object reduce(final IScope scope, final String eachName, final IContainer<?, ?> c,
-			final Object initial, final IExpression body) {
+			final Object initial, final IExpression<?> body) {
 		return fold(scope, eachName, notNull(scope, c).iterable(scope).iterator(), initial, body, null);
 	}
 
@@ -3573,7 +3573,7 @@ public class Containers {
 			@test ("[7] scan (@ + each) = [7]"),
 			@test ("['a','b','c'] scan (@ + each) = ['a','ab','abc']") })
 	public static IList<Object> scan(final IScope scope, final String eachName, final IContainer<?, ?> c,
-			final IExpression body) {
+			final IExpression<?> body) {
 		final Iterator<?> iterator = notNull(scope, c).iterable(scope).iterator();
 		final IType<?> type = c.getGamlType().getContentType();
 		final IList<Object> results = GamaListFactory.create(type);
@@ -3609,7 +3609,7 @@ public class Containers {
 			@test ("['a','bb','ccc'] scan (0, @ + length(each)) = [0,1,3,6]"),
 			@test ("scan([1,2,3], 10, @ + each) = [10,11,13,16]") })
 	public static IList<Object> scan(final IScope scope, final String eachName, final IContainer<?, ?> c,
-			final IExpression initial, final IExpression body) {
+			final IExpression<?> initial, final IExpression<?> body) {
 		final Object seed = initial.value(scope);
 		final Iterator<?> iterator = notNull(scope, c).iterable(scope).iterator();
 		final IList<Object> results = GamaListFactory.create(initial.getGamlType());
@@ -3619,7 +3619,7 @@ public class Containers {
 	}
 
 	private static Object fold(final IScope scope, final String eachName, final Iterator<?> iterator,
-			final Object initial, final IExpression body, final IList<Object> results) {
+			final Object initial, final IExpression<?> body, final IList<Object> results) {
 		final Object previousEach = scope.getEach(eachName);
 		final Object previousAccumulator = scope.getEach("@");
 		Object accumulator = initial;
@@ -3674,7 +3674,7 @@ public class Containers {
 	@tests ({ @test ("[1,2,4] accumulate ([2,4]) = [2,4,2,4,2,4]"),
 			@test ("list<int> l1 <- [1, 2, 3]; list<int> accumulated <- l1 accumulate ([each, each * 2]); accumulated = [1, 2, 2, 4, 3, 6]") })
 	public static IList accumulate(final IScope scope, final String eachName, final IContainer c,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		final IContainer src = notNull(scope, c);
 		final IType type = filter.getGamlType();
 		final IType resultingContentsType = type.isContainer() ? type.getContentType() : type;
@@ -3748,7 +3748,7 @@ public class Containers {
 	@tests ({ @test ("field([1,2,4],[1,3,4]) collect (x: x *2) = field([2,4,8],[2,6,8])"),
 			@test ("matrix<rgb> img_matrix <- matrix<rgb>([ [#red, #blue], [#green, #yellow] ]); list<rgb> as_list <- list<rgb>(img_matrix collect (each.darker)); as_list[0] != #red"),
 			@test ("map<string, int> m1 <- [\"a\"::1, \"b\"::2, \"c\"::3, \"d\"::4]; list<int> l1 <- m1 collect (each * 10); l1 = [10, 20, 30, 40]") })
-	public static IMatrix collect(final IScope scope, final String eachName, final IField f, final IExpression filter) {
+	public static IMatrix collect(final IScope scope, final String eachName, final IField f, final IExpression<?> filter) {
 		return collect(scope, eachName, (IMatrix) f, filter);
 	}
 
@@ -3773,7 +3773,7 @@ public class Containers {
 			value = "When applied to a matrix, collect returns a matrix of the same size, in which each element is the evaluation of the right-hand operand on the corresponding element in the left-hand operand")
 	@test ("matrix([1,2,4],[1,3,4]) collect (x: x *2) = matrix([2,4,8],[2,6,8])")
 	public static IMatrix collect(final IScope scope, final String eachName, final IMatrix c,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		int cols = c.getCols(scope);
 		int rows = c.getRows(scope);
 		int type = filter.getGamlType().id();
@@ -3854,8 +3854,8 @@ public class Containers {
 	@test ("[1,2,3] collect (i: i+1) = [2,3,4]")
 	@test ("[1,2] collect (i: ([1,2,3] collect (j: i+j))) = [[2,3,4],[3,4,5]]")
 	@validator (CollectValidator.class)
-	public static Object collectExpression(final IScope scope, final String eachName, final IExpression source,
-			final IExpression filter) {
+	public static Object collectExpression(final IScope scope, final String eachName, final IExpression<?> source,
+			final IExpression<?> filter) {
 		final Object container = source.value(scope);
 		if (container == null) throw GamaRuntimeException.error("collect cannot collect a nil container", scope);
 		if (source.getGamlType().isGridSpecies()) {
@@ -3870,7 +3870,7 @@ public class Containers {
 
 	public static class CollectValidator implements IOperatorValidator {
 		@Override
-		public boolean validate(final IDescription context, final EObject source, final IExpression... arguments) {
+		public boolean validate(final IDescription context, final EObject source, final IExpression<?>... arguments) {
 			if (arguments[1].getGamlType().isContainer()) return true;
 			context.error("collect expects a container", IGamlIssue.WRONG_TYPE, source);
 			return false;
@@ -3878,12 +3878,12 @@ public class Containers {
 	}
 
 	private static IMatrix collectGrid(final IScope scope, final String eachName, final IPopulation.Grid population,
-			final IExpression expression) {
+			final IExpression<?> expression) {
 		final IGrid grid = population.getGrid();
 		final int cols = grid.getCols(scope);
 		final int rows = grid.getRows(scope);
-		final IVarExpression attribute = expression instanceof IVarExpression.Agent var
-				&& var.getOwner() instanceof IVarExpression owner
+		final IVarExpression<?> attribute = expression instanceof IVarExpression.Agent<?> var
+				&& var.getOwner() instanceof IVarExpression<?> owner
 				&& owner.isEach() && eachName.equals(owner.getName()) ? var : null;
 		if (attribute != null)
 			return SpeciesAttributeValues.read(scope, population, attribute.getVar().literalValue(), expression.getGamlType());
@@ -3909,7 +3909,7 @@ public class Containers {
 	}
 
 	public static IList collect(final IScope scope, final String eachName, final IContainer c,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		final IContainer src = notNull(scope, c);
 		final IType outType = filter.getGamlType();
 		final Object previous = scope.getEach(eachName);
@@ -4052,7 +4052,7 @@ public class Containers {
 							equals = "1") },
 			see = { "group_by" })
 	public static Integer count(final IScope scope, final String eachName, final IContainer original,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		final IContainer src = notNull(scope, original);
 		final Object previous = scope.getEach(eachName);
 		try {
@@ -4113,7 +4113,7 @@ public class Containers {
 			@test ("list<int> numbers3 <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers3 one_verifies (each = 9)"),
 			@test ("list<int> nothing <- []; not (nothing one_matches (each > 0))") })
 	public static Boolean one_matches(final IScope scope, final String eachName, final IContainer original,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		final IContainer src = notNull(scope, original);
 		final Object previous = scope.getEach(eachName);
 		try {
@@ -4177,7 +4177,7 @@ public class Containers {
 			@test ("list<int> nothing <- []; nothing none_matches (each > 0)"),
 			@test ("list<int> numbers4 <- [1, 2, 3, 4, 5]; bool none_neg <- numbers4 none_matches (each < 0); none_neg = true") })
 	public static Boolean none_matches(final IScope scope, final String eachName, final IContainer original,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		final IContainer src = notNull(scope, original);
 		final Object previous = scope.getEach(eachName);
 		try {
@@ -4243,7 +4243,7 @@ public class Containers {
 			@test ("list<int> numbers4 <- [1, 2, 3, 4, 5]; bool all_pos <- numbers4 all_match (each > 0); all_pos = true"),
 			@test ("list<int> numbers5 <- [1, 2, 3, 4, 5]; bool all_large <- numbers5 all_match (each > 3); all_large = false") })
 	public static Boolean all_match(final IScope scope, final String eachName, final IContainer original,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		final IContainer src = notNull(scope, original);
 		final Object previous = scope.getEach(eachName);
 		try {
@@ -4303,7 +4303,7 @@ public class Containers {
 			@test ("list<int> numbers2 <- [3, 1, 4, 1, 5, 9, 2, 6]; map<int, int> by_double2 <- numbers2 index_by (each * 2); by_double2[2] = 1"),
 			@test ("list<int> numbers3 <- [3, 1, 4, 1, 5, 9, 2, 6]; map<int, int> by_double3 <- numbers3 index_by (each * 2); length(by_double3) = 7") })
 	public static IMap index_by(final IScope scope, final String eachName, final IContainer original,
-			final IExpression keyProvider) {
+			final IExpression<?> keyProvider) {
 		final IContainer src = notNull(scope, original);
 		final IType keyType = keyProvider.getGamlType();
 		final IType contentsType = src.getGamlType().getContentType();
@@ -4375,12 +4375,12 @@ public class Containers {
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; map<int, int> doubles <- numbers as_map (each::each * 2); doubles[9] = 18"),
 			@test ("list<int> numbers2 <- [3, 1, 4, 1, 5, 9, 2, 6]; map<int, int> doubles2 <- numbers2 as_map (each::each * 2); doubles2[3] = 6") })
 	public static IMap as_map(final IScope scope, final String eachName, final IContainer original,
-			final IExpression filter) {
-		if (!(filter instanceof IOperator pair) || !"::".equals(pair.getName()))
+			final IExpression<?> filter) {
+		if (!(filter instanceof IOperator<?> pair) || !"::".equals(pair.getName()))
 			throw GamaRuntimeException.error("'as_map' expects a pair as second argument", scope);
 		final IContainer src = notNull(scope, original);
-		final IExpression key = pair.arg(0);
-		final IExpression value = pair.arg(1);
+		final IExpression<?> key = pair.arg(0);
+		final IExpression<?> value = pair.arg(1);
 		final IType keyType = key.getGamlType();
 		final IType valType = value.getGamlType();
 		final Object previous = scope.getEach(eachName);

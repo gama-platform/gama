@@ -51,8 +51,8 @@ public class BenchmarkTree extends GamaTree<IBenchmarkable> {
 	private void build(final IDescription desc, final IExperimentDescription focusedExperiment,
 			final GamaNode<IBenchmarkable> node, final int level) {
 		desc.visitFacets((name, exp) -> {
-			final IExpression expr = exp.getExpression();
-			if (expr instanceof final IOperator op) {
+			final IExpression<?> expr = exp.getExpression();
+			if (expr instanceof final IOperator<?> op) {
 				final GamaNode<IBenchmarkable> newNode = node.addChild(new GamaNode<>(op, level));
 				build(op, newNode, level + 1);
 			}
@@ -76,7 +76,7 @@ public class BenchmarkTree extends GamaTree<IBenchmarkable> {
 	 * @param level
 	 *            the level
 	 */
-	private void build(final IOperator op, final GamaNode<IBenchmarkable> currentNode, final int level) {
+	private void build(final IOperator<?> op, final GamaNode<IBenchmarkable> currentNode, final int level) {
 		op.visitSuboperators(o -> {
 			final GamaNode<IBenchmarkable> node = currentNode.addChild(new GamaNode<>(o, level));
 			build(o, node, level + 1);

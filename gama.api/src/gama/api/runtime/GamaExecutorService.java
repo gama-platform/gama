@@ -230,7 +230,7 @@ public abstract class GamaExecutorService {
 	 *            the kind of operation requesting parallelism
 	 * @return 0 for sequential execution, or a positive concurrency level or splitting threshold
 	 */
-	public static int getParallelism(final IScope scope, final IExpression concurrency, final Caller caller) {
+	public static int getParallelism(final IScope scope, final IExpression<?> concurrency, final Caller caller) {
 		if (concurrency == null) return caller == Caller.SIMULATION ? THREADS_NUMBER.getValue() : 0;
 		return switch (concurrency.getGamlType().id()) {
 			case IType.BOOL -> {
@@ -256,7 +256,7 @@ public abstract class GamaExecutorService {
 	 * semantics.
 	 * </p>
 	 */
-	private static int resolveThreshold(final IScope scope, final IExpression concurrency, final int size,
+	private static int resolveThreshold(final IScope scope, final IExpression<?> concurrency, final int size,
 			final ISpecies species) {
 		if (concurrency == null || size <= 1) return 0;
 		final int threads = THREADS_NUMBER.getValue();
@@ -295,7 +295,7 @@ public abstract class GamaExecutorService {
 	 */
 	public static <A extends IAgent> Boolean step(final IScope scope, final IList<A> pop, final ISpecies species)
 			throws GamaRuntimeException {
-		final IExpression schedule = species.getSchedule();
+		final IExpression<?> schedule = species.getSchedule();
 		final IList<? extends IAgent> agents =
 				schedule == null ? pop
 						: GamaListFactory.castToList(scope, ExecutionAcceleration.evaluateSchedulingFacet(scope, species, schedule));
@@ -311,7 +311,7 @@ public abstract class GamaExecutorService {
 	 */
 	public static <A extends IShape> boolean step(final IScope scope, final A[] array, final int length,
 			final ISpecies species) throws GamaRuntimeException {
-		final IExpression schedule = species.getSchedule();
+		final IExpression<?> schedule = species.getSchedule();
 		final IShape[] scheduledAgents;
 		final int count;
 		if (schedule == null) {
@@ -415,7 +415,7 @@ public abstract class GamaExecutorService {
 	 *             the gama runtime exception
 	 */
 	public static <A extends IShape> void execute(final IScope scope, final IExecutable executable, final A[] array,
-			final IExpression parallel) throws GamaRuntimeException {
+			final IExpression<?> parallel) throws GamaRuntimeException {
 		if (array == null || array.length == 0) return;
 		int threshold = parallel == null ? 0 : resolveThreshold(scope, parallel, array.length, null);
 		if (array.length <= threshold) { threshold = 0; }
@@ -509,7 +509,7 @@ public abstract class GamaExecutorService {
 	 *             the gama runtime exception
 	 */
 	public static void execute(final IScope scope, final IExecutable executable, final List<? extends IAgent> list,
-			final IExpression parallel) throws GamaRuntimeException {
+			final IExpression<?> parallel) throws GamaRuntimeException {
 		if (list == null || list.isEmpty()) return;
 		execute(scope, executable, list.toArray(new IAgent[0]), parallel);
 	}

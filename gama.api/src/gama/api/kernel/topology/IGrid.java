@@ -364,9 +364,9 @@ public interface IGrid extends IMatrix<IShape>, ISpatialIndex, IDiffusionTarget 
 	 *            the expression to evaluate for each cell (must not be null)
 	 * @return a double array the size of the grid containing the computed values
 	 */
-	double[] getGridValueOf(IScope scope, IExpression expr);
+	double[] getGridValueOf(IScope scope, IExpression<?> expr);
 
-	default double[] getGridValueOf(final IScope scope, final IExpression expression, final double[] buffer) {
+	default double[] getGridValueOf(final IScope scope, final IExpression<?> expression, final double[] buffer) {
 		final double[] values = getGridValueOf(scope, expression);
 		if (buffer.length != values.length) throw new IllegalArgumentException("Incorrect grid elevation buffer length");
 		System.arraycopy(values, 0, buffer, 0, values.length);

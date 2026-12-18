@@ -50,7 +50,7 @@ public class InternalGamaGraphFactory implements IGraphFactory {
 		if (obj instanceof IGraph) return (IGraph) obj;
 		final boolean spatial = param != null && Cast.asBool(scope, param);
 		if (obj instanceof IList) return createFromList(scope, (IList) obj, spatial);
-		if (obj instanceof IVarExpression ve) // in this case, attempt to decode it !
+		if (obj instanceof IVarExpression<?> ve) // in this case, attempt to decode it !
 			return (IGraph) ve.value(scope);
 		if (obj instanceof IMap) return createFromMap(scope, (IMap) obj, spatial);
 

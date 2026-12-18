@@ -18,7 +18,7 @@ import gama.api.gaml.types.IType;
 /**
  * The Class VariableExpression.
  */
-public abstract class VariableExpression extends AbstractExpression implements IVarExpression {
+public abstract class VariableExpression<T> extends AbstractExpression<T> implements IVarExpression<T> {
 
 	/** The name. */
 	protected final String name;
@@ -46,7 +46,7 @@ public abstract class VariableExpression extends AbstractExpression implements I
 	}
 
 	@Override
-	public IExpression getOwner() {
+	public IExpression<?> getOwner() {
 		return null;
 	}
 
@@ -56,7 +56,7 @@ public abstract class VariableExpression extends AbstractExpression implements I
 	}
 
 	@Override
-	public VariableExpression getVar() {
+	public VariableExpression<T> getVar() {
 		return this;
 	}
 

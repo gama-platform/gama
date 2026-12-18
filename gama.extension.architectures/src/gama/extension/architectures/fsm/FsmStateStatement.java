@@ -195,7 +195,7 @@ public class FsmStateStatement extends AbstractStatementSequence {
 			}
 			if (!Assert.nameIsValid(description)) return;
 
-			final IExpression expr = description.getFacetExpr(INITIAL);
+			final IExpression<?> expr = description.getFacetExpr(INITIAL);
 			if (GAML.getExpressionFactory().getTrue().equals(expr)) {
 				assertNoOther(description, INITIAL);
 			} else {
@@ -223,7 +223,7 @@ public class FsmStateStatement extends AbstractStatementSequence {
 			if (!(sd instanceof ISpeciesDescription isd)) return;
 			for (final IDescription child : isd.getBehaviors()) {
 				if (child.equals(desc) || !STATE.equals(child.getKeyword())) { continue; }
-				final IExpression expr = child.getFacetExpr(facet);
+				final IExpression<?> expr = child.getFacetExpr(facet);
 				if (GAML.getExpressionFactory().getTrue().equals(expr)) {
 					final String error = "Only one " + facet + " state is allowed.";
 					child.error(error, IGamlIssue.DUPLICATE_DEFINITION, facet, TRUE);
@@ -245,7 +245,7 @@ public class FsmStateStatement extends AbstractStatementSequence {
 			for (final IDescription child : isd.getBehaviors()) {
 				final String s = child.getKeyword();
 				if (STATE.equals(s) || USER_PANEL.equals(s)) {
-					final IExpression expr = child.getFacetExpr(facet);
+					final IExpression<?> expr = child.getFacetExpr(facet);
 					if (expr == null) { continue; }
 					if (GAML.getExpressionFactory().getTrue().equals(expr)) return;
 				}
@@ -452,7 +452,7 @@ public class FsmStateStatement extends AbstractStatementSequence {
 	public gama.api.kernel.skill.IArchitecture.FsmStateSpec toFsmStateSpec() {
 		final IStatement[] transArr = new IStatement[transitionsSize];
 		final String[] targets = new String[transitionsSize];
-		final IExpression[] whens = new IExpression[transitionsSize];
+		final IExpression<?>[] whens = new IExpression<?>[transitionsSize];
 		for (int i = 0; i < transitionsSize; i++) {
 			final FsmTransitionStatement t = transitions.get(i);
 			transArr[i] = t;

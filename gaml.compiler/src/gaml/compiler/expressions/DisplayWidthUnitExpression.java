@@ -20,7 +20,7 @@ import gama.api.ui.displays.IGraphicsScope;
 /**
  * The Class DisplayWidthUnitExpression.
  */
-public class DisplayWidthUnitExpression extends UnitConstantExpression {
+public class DisplayWidthUnitExpression extends UnitConstantExpression<Double> {
 
 	/**
 	 * Instantiates a new display width unit expression.

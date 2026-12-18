@@ -96,7 +96,7 @@ public abstract class ChartOutput implements IChart {
 	/**
 	 * Instantiates a new chart output.
 	 */
-	public ChartOutput(final IScope scope, final String name, final IExpression typeexp) {
+	public ChartOutput(final IScope scope, final String name, final IExpression<?> typeexp) {
 		final String t = typeexp == null ? IKeyword.SERIES : Cast.asString(scope, typeexp.value(scope));
 		type = IKeyword.SERIES.equals(t) ? SERIES_CHART : IKeyword.HISTOGRAM.equals(t) ? HISTOGRAM_CHART
 				: IKeyword.RADAR.equals(t) ? RADAR_CHART : IKeyword.PIE.equals(t) ? PIE_CHART
@@ -259,7 +259,7 @@ public abstract class ChartOutput implements IChart {
 	 * @param expval
 	 *            the expval
 	 */
-	public void setUseXSource(final IScope scope, final IExpression expval) {}
+	public void setUseXSource(final IScope scope, final IExpression<?> expval) {}
 
 	/**
 	 * Sets the use X labels.
@@ -269,7 +269,7 @@ public abstract class ChartOutput implements IChart {
 	 * @param expval
 	 *            the expval
 	 */
-	public void setUseXLabels(final IScope scope, final IExpression expval) {}
+	public void setUseXLabels(final IScope scope, final IExpression<?> expval) {}
 
 	/**
 	 * Sets the use Y labels.
@@ -279,7 +279,7 @@ public abstract class ChartOutput implements IChart {
 	 * @param expval
 	 *            the expval
 	 */
-	public void setUseYLabels(final IScope scope, final IExpression expval) {}
+	public void setUseYLabels(final IScope scope, final IExpression<?> expval) {}
 
 	/**
 	 * Inits the chart.

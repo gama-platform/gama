@@ -407,21 +407,21 @@ public interface ISpecies
 	 *
 	 * @return the frequency
 	 */
-	IExpression getFrequency();
+	IExpression<?> getFrequency();
 
 	/**
 	 * Gets the schedule.
 	 *
 	 * @return the schedule
 	 */
-	IExpression getSchedule();
+	IExpression<?> getSchedule();
 
 	/**
 	 * Gets the concurrency.
 	 *
 	 * @return the concurrency
 	 */
-	IExpression getConcurrency();
+	IExpression<?> getConcurrency();
 
 	/**
 	 * Checks if is grid.

@@ -296,7 +296,7 @@ public class GamaSpeciesType extends GamaContainerType<ISpecies> {
 	 * @return the agent type that the species will contain
 	 */
 	@Override
-	public IType contentsTypeIfCasting(final IExpression exp) {
+	public IType contentsTypeIfCasting(final IExpression<?> exp) {
 		final IType itemType = exp.getGamlType();
 		if (itemType.isAgentType()) return itemType;
 		switch (exp.getGamlType().id()) {

@@ -46,7 +46,7 @@ public class DataFrameJsonSaver extends JsonSaver {
 	 *             the gama runtime exception
 	 */
 	@Override
-	public void save(final IScope scope, final IExpression item, final File file, final SaveOptions saveOptions)
+	public void save(final IScope scope, final IExpression<?> item, final File file, final SaveOptions saveOptions)
 			throws GamaRuntimeException {
 		// Dataframes are written as a JSON array of objects through DFLib, so they can be reloaded with dataframe_file.
 		// This is the only path that honors the 'encoding' facet (carried by saveOptions.writeCharset()).

@@ -130,7 +130,7 @@ public class FsmTransitionStatement extends AbstractStatementSequence {
 				desc.error("Transitions cannot be declared inside  " + keyword, IGamlIssue.WRONG_PARENT);
 				return;
 			}
-			final IExpression expr = sup.getFacetExpr(FsmStateStatement.FINAL);
+			final IExpression<?> expr = sup.getFacetExpr(FsmStateStatement.FINAL);
 			if (GAML.getExpressionFactory().getTrue().equals(expr)) {
 				desc.error("Transitions are not accepted in final states", IGamlIssue.WRONG_PARENT);
 				return;
@@ -147,7 +147,7 @@ public class FsmTransitionStatement extends AbstractStatementSequence {
 	}
 
 	/** The when. */
-	final IExpression when;
+	final IExpression<?> when;
 
 	/** Compiled form of {@link #when}. */
 	private final CompiledDelegate<ICompiledExpression> compiledWhen = new CompiledDelegate<>();
@@ -194,7 +194,7 @@ public class FsmTransitionStatement extends AbstractStatementSequence {
 	}
 
 	/** Returns the {@code when:} guard expression. */
-	public IExpression getWhenExpression() { return when; }
+	public IExpression<?> getWhenExpression() { return when; }
 
 	@Override
 	public void dispose() {

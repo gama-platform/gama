@@ -893,7 +893,7 @@ record GamaDate(Temporal internal) implements IDate {
 	 * @see #isIntervalReachedOptimized(IScope, IExpression)
 	 */
 	@Override
-	public boolean isIntervalReached(final IScope scope, final IExpression period) {
+	public boolean isIntervalReached(final IScope scope, final IExpression<?> period) {
 		// We get the current date from the model
 		final IDate current = scope.getClock().getCurrentDate();
 		// Exact date ?
@@ -963,7 +963,7 @@ record GamaDate(Temporal internal) implements IDate {
 	 * @see #isIntervalReached(IScope, IExpression)
 	 */
 	@Override
-	public boolean isIntervalReachedOptimized(final IScope scope, final IExpression period) {
+	public boolean isIntervalReachedOptimized(final IScope scope, final IExpression<?> period) {
 		// We get the current date from the model
 		final IDate current = scope.getClock().getCurrentDate();
 		// Exact date ?
@@ -1021,7 +1021,7 @@ record GamaDate(Temporal internal) implements IDate {
 	 *            {@link ChronoUnit#MONTHS} or {@link ChronoUnit#YEARS}
 	 * @return the positive integer multiplier N ≥ 1
 	 */
-	private static long calendarN(final IScope scope, final IExpression period, final IDate current,
+	private static long calendarN(final IScope scope, final IExpression<?> period, final IDate current,
 			final ChronoUnit calUnit) {
 		final double periodSecs = Cast.asFloat(scope, period.value(scope));
 		final double unitSecs = ChronoUnit.SECONDS.between(current.getLocalDateTime(),
@@ -1049,7 +1049,7 @@ record GamaDate(Temporal internal) implements IDate {
 	 * @see #plus(long, TemporalUnit)
 	 */
 	@Override
-	public IDate plus(final IScope scope, final IExpression period) {
+	public IDate plus(final IScope scope, final IExpression<?> period) {
 		final long p = (long) (Cast.asFloat(scope, period.value(scope)) * 1000);
 		if (p == 0) return this;
 		return plus(p, ChronoUnit.MILLIS);

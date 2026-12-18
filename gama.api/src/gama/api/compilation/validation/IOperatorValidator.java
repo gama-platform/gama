@@ -51,6 +51,6 @@ public interface IOperatorValidator extends IValidator {
 	 *         validation), false otherwise. In that case, it is better to produce meaningful errors before.
 	 */
 	@Override
-	boolean validate(IDescription context, EObject emfContext, IExpression... arguments);
+	boolean validate(IDescription context, EObject emfContext, IExpression<?>... arguments);
 
 }

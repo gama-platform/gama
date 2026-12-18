@@ -289,7 +289,7 @@ public interface IExperimentSpecies extends ISpecies {
 	 * @param exp
 	 *            the new concurrency, expected to be an expression returning an integer.
 	 */
-	void setConcurrency(IExpression exp);
+	void setConcurrency(IExpression<?> exp);
 
 	/**
 	 * Should record.
@@ -298,7 +298,7 @@ public interface IExperimentSpecies extends ISpecies {
 	 * @return the i expression
 	 * @date 2 sept. 2023
 	 */
-	IExpression shouldRecord();
+	IExpression<?> shouldRecord();
 
 	/**
 	 * Gets the stop condition.
@@ -307,7 +307,7 @@ public interface IExperimentSpecies extends ISpecies {
 	 * @return the stop condition
 	 * @date 15 oct. 2023
 	 */
-	IExpression getStopCondition();
+	IExpression<?> getStopCondition();
 
 	/**
 	 * Sets the stop condition.
@@ -317,7 +317,7 @@ public interface IExperimentSpecies extends ISpecies {
 	 *            the new stop condition
 	 * @date 15 oct. 2023
 	 */
-	void setStopCondition(IExpression expression);
+	void setStopCondition(IExpression<?> expression);
 
 	/**
 	 * Sets the stop condition.

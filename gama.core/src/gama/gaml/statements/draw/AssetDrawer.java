@@ -48,7 +48,7 @@ public class AssetDrawer implements IDrawDelegate {
 	 *             the gama runtime exception
 	 */
 	@Override
-	public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression... items)
+	public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression<?>... items)
 			throws GamaRuntimeException {
 		IGraphics g = scope.getGraphics();
 		Object obj = items[0].value(scope);

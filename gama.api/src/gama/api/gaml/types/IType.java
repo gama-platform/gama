@@ -779,7 +779,7 @@ public interface IType<Support> extends IGamlDescription, ITyped, IJsonable {
 	 *            the expression being cast
 	 * @return the resulting type after casting, or this type by default
 	 */
-	IType<?> typeIfCasting(final IExpression exp);
+	IType<?> typeIfCasting(final IExpression<?> exp);
 
 	// ==================== Container Type Methods ====================
 
@@ -1084,7 +1084,7 @@ public interface IType<Support> extends IGamlDescription, ITyped, IJsonable {
 	 *
 	 * @see #setExpression(IExpression)
 	 */
-	IExpression getExpression();
+	IExpression<IType<?>> getExpression();
 
 	/**
 	 * Sets the expression associated with this type.
@@ -1094,7 +1094,7 @@ public interface IType<Support> extends IGamlDescription, ITyped, IJsonable {
 	 *
 	 * @see #getExpression()
 	 */
-	void setExpression(IExpression exp);
+	void setExpression(IExpression<IType<?>> exp);
 
 	/**
 	 * Returns the types manager that owns this type and provides cached type relation operations.

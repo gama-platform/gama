@@ -133,7 +133,7 @@ import gama.api.runtime.scope.IScope;
  * @see IExpression
  * @see IScope
  */
-public interface IVarExpression extends IExpression {
+public interface IVarExpression<T> extends IExpression<T> {
 
 	/** Whether this expression denotes an iterator binding rather than an ordinary variable with the same name. */
 	default boolean isEach() { return false; }
@@ -142,10 +142,10 @@ public interface IVarExpression extends IExpression {
 	default Category getCategory() { return null; }
 
 	/** An assignment index binding an attribute to a statically known species. */
-	interface SpeciesAttribute extends IVarExpression {}
+	interface SpeciesAttribute<T> extends IVarExpression<T> {}
 
 	/** A lexical variable whose storage belongs to an output, not to an execution frame or agent. */
-	interface Persistent extends IVarExpression {
+	interface Persistent<T> extends IVarExpression<T> {
 		IDescription getDefinitionDescription();
 	}
 
@@ -160,7 +160,7 @@ public interface IVarExpression extends IExpression {
 	 *
 	 * @see IVarExpression
 	 */
-	public interface Agent extends IVarExpression {
+	public interface Agent<T> extends IVarExpression<T> {
 
 		/**
 		 * Returns the description of the attribute definition in the species or model where this variable is declared.
@@ -174,7 +174,7 @@ public interface IVarExpression extends IExpression {
 		 * Reads this attribute on {@code target}, bypassing scope agent push/pop when the underlying variable can be
 		 * read directly.
 		 */
-		default Object valueOn(final IScope scope, final gama.api.kernel.object.IObject target) {
+		default T valueOn(final IScope scope, final gama.api.kernel.object.IObject target) {
 			return scope.evaluateValue(this, target);
 		}
 	}
@@ -325,7 +325,7 @@ public interface IVarExpression extends IExpression {
 	 * @return the expression representing the variable's owner/qualifier, or null if unqualified
 	 * @see #getVar()
 	 */
-	IExpression getOwner();
+	IExpression<?> getOwner();
 
 	/**
 	 * Returns the variable name expression for this variable reference. For qualified access like
@@ -348,6 +348,6 @@ public interface IVarExpression extends IExpression {
 	 * @return the expression representing the variable name
 	 * @see #getOwner()
 	 */
-	IExpression getVar();
+	IExpression<?> getVar();
 
 }

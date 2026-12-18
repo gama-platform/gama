@@ -250,7 +250,7 @@ public class DrawStatement extends AbstractStatementSequence implements IStateme
 						description.warning("'" + s + "' has no effect here", IGamlIssue.CONFLICTING_FACETS, s);
 					}
 				}
-				final IExpression exp = geom.getExpression();
+				final IExpression<?> exp = geom.getExpression();
 				final IType<?> type = exp == null ? Types.NO_TYPE : exp.getGamlType();
 				if (exp == null || !canDraw(exp)) {
 					description.error("'draw' cannot draw objects of type " + type, IGamlIssue.WRONG_TYPE, GEOMETRY);
@@ -292,7 +292,7 @@ public class DrawStatement extends AbstractStatementSequence implements IStateme
 		 *            the exp
 		 * @return true, if successful
 		 */
-		private boolean canDraw(final IExpression exp) {
+		private boolean canDraw(final IExpression<?> exp) {
 			IType<?> type = exp.getGamlType();
 			if (type.isDrawable()) return true;
 			// In case we have a generic file operator, for instance
@@ -311,7 +311,7 @@ public class DrawStatement extends AbstractStatementSequence implements IStateme
 	/** The delegate. */
 	private IDrawDelegate delegate;
 
-	private final IExpression[] drawingItems;
+	private final IExpression<?>[] drawingItems;
 
 	/**
 	 * Instantiates a new draw statement.
@@ -323,7 +323,7 @@ public class DrawStatement extends AbstractStatementSequence implements IStateme
 	 */
 	public DrawStatement(final IDescription desc) throws GamaRuntimeException {
 		super(desc);
-		drawingItems = new IExpression[] { getFacet(IKeyword.GEOMETRY), getFacet(BEGIN_ARROW), getFacet(END_ARROW) };
+		drawingItems = new IExpression<?>[] { getFacet(IKeyword.GEOMETRY), getFacet(BEGIN_ARROW), getFacet(END_ARROW) };
 	}
 
 	// A draw cannot declare locals; its enclosing aspect already provides the execution frame.

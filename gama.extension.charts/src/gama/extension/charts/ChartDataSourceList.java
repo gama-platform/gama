@@ -51,7 +51,7 @@ public class ChartDataSourceList extends ChartDataSource {
 	}
 
 	/** The legend exp. */
-	IExpression legendExp;
+	IExpression<?> legendExp;
 
 	@Override
 	public boolean cloneMe(final IScope scope, final int chartCycle, final ChartDataSource source) {
@@ -75,7 +75,7 @@ public class ChartDataSourceList extends ChartDataSource {
 	 * @param expval
 	 *            the expval
 	 */
-	public void setNameExp(final IScope scope, final IExpression expval) {
+	public void setNameExp(final IScope scope, final IExpression<?> expval) {
 		legendExp = expval;
 	}
 

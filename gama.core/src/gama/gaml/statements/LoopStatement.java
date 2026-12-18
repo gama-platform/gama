@@ -369,14 +369,14 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 	 */
 	public LoopStatement(final IDescription desc) {
 		super(desc);
-		IExpression over = getFacet(IKeyword.OVER);
-		IExpression times = getFacet(IKeyword.TIMES);
-		IExpression cond = getFacet(IKeyword.WHILE);
+		IExpression<?> over = getFacet(IKeyword.OVER);
+		IExpression<?> times = getFacet(IKeyword.TIMES);
+		IExpression<?> cond = getFacet(IKeyword.WHILE);
 		final boolean isWhile = cond != null;
 		final boolean isList = over != null;
-		IExpression from = getFacet(IKeyword.FROM);
-		IExpression to = getFacet(IKeyword.TO);
-		IExpression step = getFacet(IKeyword.STEP);
+		IExpression<?> from = getFacet(IKeyword.FROM);
+		IExpression<?> to = getFacet(IKeyword.TO);
+		IExpression<?> step = getFacet(IKeyword.STEP);
 		final boolean isBounded = from != null && to != null;
 		@SuppressWarnings ("null") boolean isInt = isBounded && from.getGamlType() == Types.INT
 				&& to.getGamlType() == Types.INT && (step == null || step.getGamlType() == Types.INT);
@@ -458,7 +458,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 
 	abstract class Bounded<T extends Number> implements LoopExecuter {
 		/** The stepExpression. */
-		protected final IExpression fromExpression, toExpression, stepExpression;
+		protected final IExpression<?> fromExpression, toExpression, stepExpression;
 
 		/** The stepExpression defined. */
 		protected final boolean stepDefined;
@@ -479,7 +479,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 		 * @throws GamaRuntimeException
 		 *             the gama runtime exception
 		 */
-		Bounded(final IExpression from, final IExpression to, final IExpression step) throws GamaRuntimeException {
+		Bounded(final IExpression<?> from, final IExpression<?> to, final IExpression<?> step) throws GamaRuntimeException {
 			this.fromExpression = from;
 			this.toExpression = to;
 			this.stepExpression = step;
@@ -513,7 +513,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 		 *            the exp
 		 * @return the t
 		 */
-		abstract T value(final IScope scope, final IExpression exp);
+		abstract T value(final IScope scope, final IExpression<?> exp);
 
 		/**
 		 * Default step.
@@ -586,12 +586,12 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 		 * @throws GamaRuntimeException
 		 *             the gama runtime exception
 		 */
-		IntBounded(final IExpression from, final IExpression to, final IExpression step) throws GamaRuntimeException {
+		IntBounded(final IExpression<?> from, final IExpression<?> to, final IExpression<?> step) throws GamaRuntimeException {
 			super(from, to, step);
 		}
 
 		@Override
-		protected Integer value(final IScope scope, final IExpression exp) {
+		protected Integer value(final IScope scope, final IExpression<?> exp) {
 			return Cast.asInt(scope, exp.value(scope));
 		}
 
@@ -687,7 +687,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 		 * @throws GamaRuntimeException
 		 *             the gama runtime exception
 		 */
-		FloatBounded(final IExpression from, final IExpression to, final IExpression step) throws GamaRuntimeException {
+		FloatBounded(final IExpression<?> from, final IExpression<?> to, final IExpression<?> step) throws GamaRuntimeException {
 			super(from, to, step);
 		}
 
@@ -697,7 +697,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 		}
 
 		@Override
-		protected Double value(final IScope scope, final IExpression exp) {
+		protected Double value(final IScope scope, final IExpression<?> exp) {
 			return Cast.asFloat(scope, exp.value(scope));
 		}
 
@@ -775,7 +775,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 	class Over implements LoopExecuter {
 
 		/** The over expression. */
-		private final IExpression overExpression;
+		private final IExpression<?> overExpression;
 
 		/**
 		 * Instantiates a new over.
@@ -784,7 +784,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 		 *            the over expression (already retrieved by the caller; stored directly to avoid a redundant
 		 *            {@code getFacet} call)
 		 */
-		Over(final IExpression over) {
+		Over(final IExpression<?> over) {
 			overExpression = over;
 		}
 
@@ -860,7 +860,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 	class Times implements LoopExecuter {
 
 		/** The times. */
-		private final IExpression timesExpression;
+		private final IExpression<?> timesExpression;
 		/** The constant times. */
 		private Integer constantTimes;
 
@@ -870,7 +870,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 		 * @param times
 		 *            the times
 		 */
-		Times(final IExpression times) {
+		Times(final IExpression<?> times) {
 			this.timesExpression = times;
 			if (timesExpression.isConst()) {
 				constantTimes = Types.INT.cast(null, timesExpression.getConstValue(), null, false);
@@ -906,7 +906,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 	class While implements LoopExecuter {
 
 		/** The cond. */
-		private final IExpression cond;
+		private final IExpression<?> cond;
 
 		/**
 		 * Instantiates a new while.
@@ -914,7 +914,7 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 		 * @param cond
 		 *            the cond.
 		 */
-		While(final IExpression cond) {
+		While(final IExpression<?> cond) {
 			this.cond = cond;
 		}
 

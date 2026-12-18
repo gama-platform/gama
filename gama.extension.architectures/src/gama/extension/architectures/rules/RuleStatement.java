@@ -71,7 +71,7 @@ public class RuleStatement extends AbstractStatementSequence {
 	protected static final String RULE = "do_rule";
 
 	/** The condition. */
-	protected final IExpression priority, condition;
+	protected final IExpression<?> priority, condition;
 
 	/**
 	 * Instantiates a new rule statement.

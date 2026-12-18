@@ -34,7 +34,7 @@ public class TypeFieldExpression extends UnaryOperator {
 	 *            the expr
 	 */
 	public TypeFieldExpression(final IArtefact.Operator proto, final IDescription context,
-			final IExpression expr) {
+			final IExpression<?> expr) {
 		super(proto, context, expr);
 	}
 

@@ -469,7 +469,7 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 	@Override
 	public boolean step(final IScope scope) throws GamaRuntimeException {
 		if (!needsAutomaticStep()) return true;
-		final IExpression frequencyExp = species.getFrequency();
+		final IExpression<?> frequencyExp = species.getFrequency();
 		if (frequencyExp != null) {
 			final int frequency = Cast.asInt(scope, ExecutionAcceleration.evaluateSchedulingFacet(scope, species, frequencyExp));
 			final int step = scope.getClock().getCycle();

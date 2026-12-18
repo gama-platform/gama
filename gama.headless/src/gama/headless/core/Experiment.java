@@ -206,18 +206,18 @@ public class Experiment implements IExperiment {
 	public IExperimentSpecies getExperimentPlan() { return this.currentExperiment; }
 
 	@Override
-	public IExpression compileExpression(final String expression) {
+	public IExpression<?> compileExpression(final String expression) {
 		return GAML.compileExpression(expression, this.getSimulation(), false);
 	}
 
 	@Override
-	public Object evaluateExpression(final IExpression exp) {
+	public Object evaluateExpression(final IExpression<?> exp) {
 		return exp.value(this.getSimulation().getScope());
 	}
 
 	@Override
 	public Object evaluateExpression(final String exp) {
-		final IExpression localExpression = compileExpression(exp);
+		final IExpression<?> localExpression = compileExpression(exp);
 		return evaluateExpression(localExpression);
 	}
 

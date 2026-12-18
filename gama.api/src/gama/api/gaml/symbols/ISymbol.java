@@ -107,7 +107,7 @@ public interface ISymbol extends INamed, IDisposable {
 	 *            one or more facet names to search for
 	 * @return the expression associated with the first matching facet, or null if none found
 	 */
-	IExpression getFacet(String... keys);
+	IExpression<?> getFacet(String... keys);
 
 	/**
 	 * Checks whether this symbol has a facet with the specified key.

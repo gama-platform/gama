@@ -43,7 +43,7 @@ public class ImageLayer extends AbstractLayer {
 	IImageProvider cachedImageProvider;
 
 	/** The provider. */
-	IExpression providerExpression;
+	IExpression<?> providerExpression;
 
 	/** The is potentially variable. */
 	boolean isProviderPotentiallyVariable;

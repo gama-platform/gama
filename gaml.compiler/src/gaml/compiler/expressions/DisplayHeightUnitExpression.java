@@ -20,7 +20,7 @@ import gama.api.ui.displays.IGraphicsScope;
 /**
  * The Class DisplayHeightUnitExpression.
  */
-public class DisplayHeightUnitExpression extends UnitConstantExpression {
+public class DisplayHeightUnitExpression extends UnitConstantExpression<Double> {
 
 	/**
 	 * Instantiates a new display height unit expression.

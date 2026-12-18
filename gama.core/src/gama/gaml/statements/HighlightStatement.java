@@ -73,10 +73,10 @@ public class HighlightStatement extends AbstractStatement {
 	}
 
 	/** The value. */
-	final IExpression value;
+	final IExpression<?> value;
 
 	/** The color. */
-	final IExpression color;
+	final IExpression<?> color;
 
 	/**
 	 * Instantiates a new highlight statement.

@@ -161,7 +161,7 @@ import gama.api.utils.prefs.GamaPreferences;
  * @see IType
  */
 @SuppressWarnings ("rawtypes")
-public abstract class AbstractExpression implements IExpression {
+public abstract class AbstractExpression<T> implements IExpression<T> {
 
 	/**
 	 * The GAML type of this expression.
@@ -209,7 +209,7 @@ public abstract class AbstractExpression implements IExpression {
 	 * @param exp
 	 *            the expressions to parenthesize
 	 */
-	public static void parenthesize(final StringBuilder sb, final IExpression... exp) {
+	public static void parenthesize(final StringBuilder sb, final IExpression<?>... exp) {
 		if (exp.length == 1 && !exp[0].shouldBeParenthesized()) {
 			sb.append(exp[0].serializeToGaml(false));
 		} else {
@@ -239,7 +239,7 @@ public abstract class AbstractExpression implements IExpression {
 	 *            the expressions to surround
 	 * @return the resulting string
 	 */
-	public static String surround(final StringBuilder sb, final char first, final char last, final IExpression... exp) {
+	public static String surround(final StringBuilder sb, final char first, final char last, final IExpression<?>... exp) {
 		sb.append(first);
 		for (int i = 0; i < exp.length; i++) {
 			if (i > 0) { sb.append(','); }
@@ -300,19 +300,25 @@ public abstract class AbstractExpression implements IExpression {
 	private volatile CompiledDelegate<ICompiledExpression> compiledExpr;
 
 	@Override
-	public final Object value(final IScope scope) {
+	public final T value(final IScope scope) {
 		// Keep value() below HotSpot's inline threshold when benchmarking is inactive.
 		if (!GAMA.isBenchmarking()) {
 			final CompiledDelegate<ICompiledExpression> c = compiledExpr;
 			final ICompiledExpression ce = c == null ? null : c.compiled();
-			if (ce != null && scope != null) return ce.eval(scope, scope.getCurrentObjectOrAgent());
+			if (ce != null && scope != null) return compiledValue(ce, scope);
 			return _value(scope);
 		}
 		return valueBenchmarked(scope);
 	}
 
+	// The accelerator compiles this expression, but its runtime ABI returns Object.
+	@SuppressWarnings ("unchecked")
+	private T compiledValue(final ICompiledExpression expression, final IScope scope) {
+		return (T) expression.eval(scope, scope.getCurrentObjectOrAgent());
+	}
+
 	@Override
-	public final Object evaluateInterpreted(final IScope scope) {
+	public final T evaluateInterpreted(final IScope scope) {
 		return _value(scope);
 	}
 
@@ -329,7 +335,7 @@ public abstract class AbstractExpression implements IExpression {
 		compiledExpr = null;
 	}
 
-	private Object valueBenchmarked(final IScope scope) {
+	private T valueBenchmarked(final IScope scope) {
 		try (StopWatch w = GAMA.benchmark(scope, this)) {
 			return _value(scope);
 		} catch (final OutOfMemoryError e) {
@@ -373,7 +379,7 @@ public abstract class AbstractExpression implements IExpression {
 	 *
 	 * @return optimized expression (possibly a ConstantExpression) or this if not optimizable
 	 */
-	protected IExpression optimized() {
+	protected IExpression<?> optimized() {
 		return GamaPreferences.Experimental.CONSTANT_OPTIMIZATION.getValue() && isConst()
 				? GAML.getExpressionFactory().createConst(getConstValue(), getGamlType(), serializeToGaml(false))
 				: this;
@@ -396,7 +402,7 @@ public abstract class AbstractExpression implements IExpression {
 	 *            the execution scope
 	 * @return the computed value
 	 */
-	protected abstract Object _value(IScope scope);
+	protected abstract T _value(IScope scope);
 
 	/**
 	 * Checks if this expression contains pixel unit expressions.

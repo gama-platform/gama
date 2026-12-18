@@ -51,7 +51,7 @@ public abstract class AttributeHolder {
 	 * @param <V>
 	 *            the value type
 	 */
-	public interface Attribute<V> extends IExpression {
+	public interface Attribute<V> extends IExpression<V> {
 
 		/**
 		 * Refresh.
@@ -104,7 +104,7 @@ public abstract class AttributeHolder {
 		 *            the facet
 		 * @return the v
 		 */
-		V value(IScope scope, IExpression facet);
+		V value(IScope scope, IExpression<?> facet);
 	}
 
 	/**
@@ -168,7 +168,7 @@ public abstract class AttributeHolder {
 	static class ExpressionAttribute<T extends IType<V>, V> implements Attribute<V> {
 
 		/** The expression. */
-		final IExpression expression;
+		final IExpression<?> expression;
 
 		/** The return type. */
 		final T returnType;
@@ -189,7 +189,7 @@ public abstract class AttributeHolder {
 		 * @param init
 		 *            the init
 		 */
-		public ExpressionAttribute(final T type, final IExpression ev, final V init) {
+		public ExpressionAttribute(final T type, final IExpression<?> ev, final V init) {
 			expression = ev;
 			returnType = type;
 			value = init;
@@ -238,7 +238,7 @@ public abstract class AttributeHolder {
 		final IExpressionWrapper<V> evaluator;
 
 		/** The facet. */
-		final IExpression facet;
+		final IExpression<?> facet;
 
 		/** The value. */
 		private V value;
@@ -254,7 +254,7 @@ public abstract class AttributeHolder {
 		 * @param expression
 		 *            the expression
 		 */
-		public ExpressionEvaluator(final IExpressionWrapper<V> ev, final IExpression expression) {
+		public ExpressionEvaluator(final IExpressionWrapper<V> ev, final IExpression<?> expression) {
 			evaluator = ev;
 			facet = expression;
 		}
@@ -294,7 +294,7 @@ public abstract class AttributeHolder {
 
 		private boolean initialized;
 
-		CachedEvaluator(final IExpressionWrapper<V> evaluator, final IExpression expression) {
+		CachedEvaluator(final IExpressionWrapper<V> evaluator, final IExpression<?> expression) {
 			super(evaluator, expression);
 		}
 
@@ -388,7 +388,7 @@ public abstract class AttributeHolder {
 	 * @return the attribute
 	 */
 	protected <T extends IType<V>, V> Attribute<V> create(final String facet, final T type, final V def) {
-		final IExpression exp = symbol.getFacet(facet);
+		final IExpression<?> exp = symbol.getFacet(facet);
 		return create(facet, exp, type, def);
 	}
 
@@ -411,7 +411,7 @@ public abstract class AttributeHolder {
 	 *            the def
 	 * @return the attribute
 	 */
-	protected <T extends IType<V>, V> Attribute<V> create(final String facet, final IExpression exp, final T type,
+	protected <T extends IType<V>, V> Attribute<V> create(final String facet, final IExpression<?> exp, final T type,
 			final V def) {
 		Attribute<V> result;
 		if (exp == null || exp.isConst() && exp.isContextIndependant() && !exp.isTimeDependent()
@@ -445,7 +445,7 @@ public abstract class AttributeHolder {
 	 */
 	protected <T extends IType<V>, V> Attribute<V> create(final String facet, final IExpressionWrapper<V> ev,
 			final T type, final V def) {
-		final IExpression exp = symbol.getFacet(facet);
+		final IExpression<?> exp = symbol.getFacet(facet);
 		Attribute<V> result;
 		if (exp == null) {
 			result = new ConstantAttribute<>(def);
@@ -459,7 +459,7 @@ public abstract class AttributeHolder {
 	/** Opt-in caching for drawing conversions, not agent-dependent layer evaluators such as grid elevation. */
 	protected <V> Attribute<V> createCached(final String facet, final IExpressionWrapper<V> evaluator,
 			final V defaultValue) {
-		final IExpression exp = symbol.getFacet(facet);
+		final IExpression<?> exp = symbol.getFacet(facet);
 		final Attribute<V> result = exp == null ? new ConstantAttribute<>(defaultValue)
 				: exp.isConst() && exp.isContextIndependant() && !exp.isTimeDependent() && !exp.containsPixels()
 						? new CachedEvaluator<>(evaluator, exp) : new ExpressionEvaluator<>(evaluator, exp);

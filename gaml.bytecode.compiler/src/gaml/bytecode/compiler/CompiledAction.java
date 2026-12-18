@@ -35,14 +35,14 @@ public final class CompiledAction {
 	private final String[] formalNames;
 	private final IType<?>[] formalTypes;
 	private final BlockAnalyzer.JvmKind[] formalKinds;
-	private final IExpression[] formalDefaults;
+	private final IExpression<?>[] formalDefaults;
 	private final BlockAnalyzer.JvmKind returnKind;
 	private final IType<?> returnType;
 	private final boolean needsLocalFrame;
 
 	CompiledAction(final ActionStatement action, final IClass ownerClass, final MethodHandle handle,
 			final String[] formalNames, final IType<?>[] formalTypes, final BlockAnalyzer.JvmKind[] formalKinds,
-			final IExpression[] formalDefaults, final BlockAnalyzer.JvmKind returnKind, final IType<?> returnType,
+			final IExpression<?>[] formalDefaults, final BlockAnalyzer.JvmKind returnKind, final IType<?> returnType,
 			final boolean needsLocalFrame) {
 		this.action = action;
 		this.ownerClass = ownerClass;
@@ -70,7 +70,7 @@ public final class CompiledAction {
 
 	BlockAnalyzer.JvmKind[] formalKinds() { return formalKinds; }
 
-	public IExpression[] formalDefaults() { return formalDefaults; }
+	public IExpression<?>[] formalDefaults() { return formalDefaults; }
 
 	BlockAnalyzer.JvmKind returnKind() { return returnKind; }
 

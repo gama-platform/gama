@@ -102,25 +102,25 @@ public class UnconsciousContagionStatement extends AbstractStatement {
 	public static final String DECAY = "decay";
 
 	/** The name. */
-	final IExpression name;
+	final IExpression<?> name;
 
 	/** The emotion. */
-	final IExpression emotion;
+	final IExpression<?> emotion;
 
 	/** The charisma. */
-	final IExpression charisma;
+	final IExpression<?> charisma;
 
 	/** The when. */
-	final IExpression when;
+	final IExpression<?> when;
 
 	/** The receptivity. */
-	final IExpression receptivity;
+	final IExpression<?> receptivity;
 
 	/** The threshold. */
-	final IExpression threshold;
+	final IExpression<?> threshold;
 
 	/** The decay. */
-	final IExpression decay;
+	final IExpression<?> decay;
 
 	/**
 	 * Instantiates a new unconscious contagion statement.

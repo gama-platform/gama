@@ -263,7 +263,7 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 	private final boolean benchmarkable;
 
 	/** The should record. */
-	private final IExpression shouldRecord;
+	private final IExpression<?> shouldRecord;
 
 	/** The sync. */
 
@@ -271,7 +271,7 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 	private final List<IExperimentDisplayable> displayables = new ArrayList();
 
 	/** The stop condition. */
-	private IExpression stopCondition;
+	private IExpression<?> stopCondition;
 
 	/**
 	 * The Class ExperimentPopulation.
@@ -389,25 +389,25 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 		super(description);
 		setName(description.getName());
 		experimentType = description.getLitteral(IKeyword.MODE);
-		final IExpression expr = getFacet(IKeyword.KEEP_SEED);
+		final IExpression<?> expr = getFacet(IKeyword.KEEP_SEED);
 		if (expr != null && expr.isConst()) {
 			keepSeed = Cast.asBool(myScope, expr.value(myScope));
 		} else {
 			keepSeed = false;
 		}
-		final IExpression ksExpr = getFacet(IKeyword.KEEP_SIMULATIONS);
+		final IExpression<?> ksExpr = getFacet(IKeyword.KEEP_SIMULATIONS);
 		if (ksExpr != null && ksExpr.isConst() && IKeyword.BATCH.equals(experimentType)) {
 			keepSimulations = Cast.asBool(myScope, ksExpr.value(myScope));
 		} else {
 			keepSimulations = true;
 		}
-		final IExpression ar = getFacet(IKeyword.AUTORUN);
+		final IExpression<?> ar = getFacet(IKeyword.AUTORUN);
 		if (ar == null) {
 			autorun = GamaPreferences.Runtime.CORE_AUTO_RUN.getValue();
 		} else {
 			autorun = Cast.asBool(myScope, ar.value(myScope));
 		}
-		final IExpression bm = getFacet(IKeyword.BENCHMARK);
+		final IExpression<?> bm = getFacet(IKeyword.BENCHMARK);
 		benchmarkable = bm != null && Cast.asBool(myScope, bm.value(myScope));
 		shouldRecord = getFacet(IKeyword.RECORD);
 		stopCondition = getFacet(IKeyword.UNTIL);
@@ -419,10 +419,10 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 	 * @return the stop condition
 	 */
 	@Override
-	public IExpression getStopCondition() { return stopCondition; }
+	public IExpression<?> getStopCondition() { return stopCondition; }
 
 	@Override
-	public void setStopCondition(final IExpression expression) { stopCondition = expression; }
+	public void setStopCondition(final IExpression<?> expression) { stopCondition = expression; }
 
 	@Override
 	public boolean isAutorun() { return autorun; }
@@ -1089,7 +1089,7 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 	public List<IExperimentDisplayable> getDisplayables() { return displayables; }
 
 	@Override
-	public void setConcurrency(final IExpression exp) { concurrency = exp; }
+	public void setConcurrency(final IExpression<?> exp) { concurrency = exp; }
 
 	/**
 	 * Should record.
@@ -1099,7 +1099,7 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 	 * @date 2 sept. 2023
 	 */
 	@Override
-	public IExpression shouldRecord() {
+	public IExpression<?> shouldRecord() {
 		return shouldRecord;
 	}
 
@@ -1139,7 +1139,7 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 
 	@Override
 	public void setStopCondition(final String cond) {
-		IExpression exp = GAML.getExpressionFactory().getFalse();
+		IExpression<?> exp = GAML.getExpressionFactory().getFalse();
 		if (cond != null && !cond.isBlank()) {
 			exp = GAML.getExpressionFactory().createExpr(cond, getModel().getDescription());
 		}

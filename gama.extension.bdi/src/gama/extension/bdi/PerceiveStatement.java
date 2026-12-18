@@ -134,22 +134,22 @@ public class PerceiveStatement extends AbstractStatementSequence {
 	private RemoteSequence sequence = null;
 
 	/** The when. */
-	final IExpression _when;
+	final IExpression<?> _when;
 
 	/** The in. */
-	final IExpression _in;
+	final IExpression<?> _in;
 
 	/** The emotion. */
-	final IExpression emotion;
+	final IExpression<?> emotion;
 
 	/** The threshold. */
-	final IExpression threshold;
+	final IExpression<?> threshold;
 
 	/** The parallel. */
-	final IExpression parallel;
+	final IExpression<?> parallel;
 
 	/** The target. */
-	private final IExpression target = getFacet(IKeyword.TARGET);
+	private final IExpression<?> target = getFacet(IKeyword.TARGET);
 	// AD Dangerous as it may still contain a value after the execution. Better
 	// to use temp arrays
 	// private final Object[] result = new Object[1];
@@ -159,14 +159,14 @@ public class PerceiveStatement extends AbstractStatementSequence {
 	 *
 	 * @return the when
 	 */
-	public IExpression getWhen() { return _when; }
+	public IExpression<?> getWhen() { return _when; }
 
 	/**
 	 * Gets the in.
 	 *
 	 * @return the in
 	 */
-	public IExpression getIn() { return _in; }
+	public IExpression<?> getIn() { return _in; }
 
 	@Override
 	public void setChildren(final Iterable<? extends ISymbol> com) {
@@ -274,6 +274,6 @@ public class PerceiveStatement extends AbstractStatementSequence {
 	 *
 	 * @return the parallel
 	 */
-	public IExpression getParallel() { return parallel; }
+	public IExpression<?> getParallel() { return parallel; }
 
 }

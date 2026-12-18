@@ -224,7 +224,7 @@ public interface ITopLevelAgent extends IMacroAgent, IScopedStepable {
 	/**
 	 * The Interface Platform.
 	 */
-	interface Platform extends ITopLevelAgent, IExpression {
+	interface Platform extends ITopLevelAgent, IExpression<Platform> {
 
 		/** The Constant WORKSPACE_PATH. */
 		String WORKSPACE_PATH = "workspace_path";

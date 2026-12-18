@@ -44,7 +44,7 @@ import gama.api.utils.collections.ICollector;
  *
  * @author drogoul 4 sept. 07
  */
-public class ActionCallOperator implements IOperator, IExpression.ActionCall {
+public class ActionCallOperator implements IOperator<Object>, IExpression.ActionCall {
 
 	/** The arguments passed to the action call. May be {@code null} when the action takes no arguments. */
 	final Arguments parameters;
@@ -53,7 +53,7 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	 * The target expression evaluating to the agent on which the action is called. {@code null} means the current agent
 	 * ({@code self}).
 	 */
-	final IExpression target;
+	final IExpression<?> target;
 
 	/** The compile-time description of the action being called. Never {@code null}. */
 	final IActionDescription action;
@@ -69,7 +69,7 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 
 	/** Pre-extracted parameter names and expressions for zero-map argument evaluation. */
 	private final String[] argNames;
-	private final IExpression[] argExprs;
+	private final IExpression<?>[] argExprs;
 
 	/** Monomorphic inline cache mapping the last-seen runtime {@link IClass} to its resolved action statement. */
 	private record ActionCache(IClass cls, WithArgs executer) {}
@@ -92,7 +92,7 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	 *            {@code true} when this is an {@code invoke} / {@code super.action()} call so the parent species is
 	 *            used as the lookup class
 	 */
-	public ActionCallOperator(final IActionDescription action, final IExpression target, final Arguments args,
+	public ActionCallOperator(final IActionDescription action, final IExpression<?> target, final Arguments args,
 			final boolean superInvocation) {
 		this.target = target;
 		this.isSuperInvocation = superInvocation;
@@ -102,9 +102,9 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 		parameters = args;
 		if (args != null && !args.hasEvaluatedValues() && !args.isEmpty()) {
 			final java.util.ArrayList<String> names = new java.util.ArrayList<>(args.size());
-			final java.util.ArrayList<IExpression> exprs = new java.util.ArrayList<>(args.size());
+			final java.util.ArrayList<IExpression<?>> exprs = new java.util.ArrayList<>(args.size());
 			args.forEachFacet((name, desc) -> {
-				final IExpression exp = desc == null ? null : desc.getExpression();
+				final IExpression<?> exp = desc == null ? null : desc.getExpression();
 				if (exp != null) {
 					names.add(name);
 					exprs.add(exp);
@@ -113,7 +113,7 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 			});
 			if (!names.isEmpty()) {
 				this.argNames = names.toArray(new String[0]);
-				this.argExprs = exprs.toArray(new IExpression[0]);
+				this.argExprs = exprs.toArray(new IExpression<?>[0]);
 			} else {
 				this.argNames = null;
 				this.argExprs = null;
@@ -131,7 +131,7 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	public String getActionName() { return actionName; }
 
 	@Override
-	public IExpression getTarget() { return target; }
+	public IExpression<?> getTarget() { return target; }
 
 	@Override
 	public boolean isTargetCurrent() { return targetIsCurrent || target == null; }
@@ -143,14 +143,14 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	public String[] getArgNames() { return argNames; }
 
 	@Override
-	public IExpression[] getArgExprs() { return argExprs; }
+	public IExpression<?>[] getArgExprs() { return argExprs; }
 
 	@Override
-	public boolean findAny(final java.util.function.Predicate<IExpression> predicate) {
+	public boolean findAny(final java.util.function.Predicate<IExpression<?>> predicate) {
 		if (predicate.test(this)) return true;
 		if (target != null && target.findAny(predicate)) return true;
 		if (argExprs != null) {
-			for (final IExpression e : argExprs) {
+			for (final IExpression<?> e : argExprs) {
 				if (e != null && e.findAny(predicate)) return true;
 			}
 		}
@@ -368,7 +368,7 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 		alreadyProcessed.add(this);
 		if (parameters != null) {
 			parameters.forEachFacet((name, exp) -> {
-				final IExpression expression = exp.getExpression();
+				final IExpression<?> expression = exp.getExpression();
 				if (expression != null) { expression.collectUsedVarsOf(species, alreadyProcessed, result); }
 				return true;
 
@@ -396,7 +396,7 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<?> resolveAgainst(final IScope scope) {
 		return new ActionCallOperator(action, target == null ? null : target.resolveAgainst(scope),
 				parameters == null ? null : parameters.resolveAgainst(scope), isSuperInvocation);
 	}
@@ -410,8 +410,8 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	public void visitSuboperators(final IOperatorVisitor visitor) {
 		if (parameters != null) {
 			parameters.forEachFacet((name, exp) -> {
-				final IExpression expr = exp.getExpression();
-				if (expr instanceof IOperator) { visitor.visit((IOperator) expr); }
+				final IExpression<?> expr = exp.getExpression();
+				if (expr instanceof IOperator<?>) { visitor.visit((IOperator<?>) expr); }
 				return true;
 			});
 		}
@@ -419,7 +419,7 @@ public class ActionCallOperator implements IOperator, IExpression.ActionCall {
 	}
 
 	@Override
-	public IExpression arg(final int i) {
+	public IExpression<?> arg(final int i) {
 		if (i < 0 || i > parameters.size()) return null;
 		return parameters.getExpr(i);
 	}

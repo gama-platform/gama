@@ -99,24 +99,24 @@ public final class LoweringRules {
 	 * the interpreted statement, which needs the unevaluated expressions.
 	 */
 	public static boolean isCompilableContainer(final AbstractContainerStatement statement) {
-		final IExpression list = statement.getContainerExpr();
+		final IExpression<?> list = statement.getContainerExpr();
 		return list != null && !list.getGamlType().isTranslatableInto(Types.GRAPH)
-				&& !(statement.getIndexExpr() instanceof IVarExpression.SpeciesAttribute)
-				&& !(list instanceof IVarExpression ve && GamlBytecodeCompiler.isDotVarAccess(ve));
+				&& !(statement.getIndexExpr() instanceof IVarExpression.SpeciesAttribute<?>)
+				&& !(list instanceof IVarExpression<?> ve && GamlBytecodeCompiler.isDotVarAccess(ve));
 	}
 
 	/**
 	 * Returns true for compound expressions (operators, dotted accesses, list/map literals, action calls). Leaf
 	 * constants and plain variable reads are already single-call lookups and are never compiled in place.
 	 */
-	public static boolean isCompound(final IExpression expression) {
-		return expression instanceof IOperator || expression instanceof IExpression.ActionCall
+	public static boolean isCompound(final IExpression<?> expression) {
+		return expression instanceof IOperator<?> || expression instanceof IExpression.ActionCall
 				|| expression instanceof IExpression.List || expression instanceof IExpression.Map
-				|| expression instanceof IVarExpression ve && GamlBytecodeCompiler.isDotVarAccess(ve);
+				|| expression instanceof IVarExpression<?> ve && GamlBytecodeCompiler.isDotVarAccess(ve);
 	}
 
 	/** Compiles {@code expression} in place when it is compound. */
-	public static void precompile(final IExpression expression, final IClass owner, final IClass model) {
+	public static void precompile(final IExpression<?> expression, final IClass owner, final IClass model) {
 		if (isCompound(expression)) { expression.precompile(owner, model); }
 	}
 }

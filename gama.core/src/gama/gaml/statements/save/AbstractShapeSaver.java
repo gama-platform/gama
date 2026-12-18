@@ -91,7 +91,7 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 	 *             the gama runtime exception
 	 */
 	@Override
-	public void save(final IScope scope, final IExpression item, final File file, final SaveOptions saveOptions)
+	public void save(final IScope scope, final IExpression<?> item, final File file, final SaveOptions saveOptions)
 			throws GamaRuntimeException {
 		save(scope, item, file, saveOptions.code(), saveOptions.attributesToSave());
 	}
@@ -114,7 +114,7 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
-	public void save(final IScope scope, final IExpression item, final OutputStream os, final String epsgCode,
+	public void save(final IScope scope, final IExpression<?> item, final OutputStream os, final String epsgCode,
 			final Object attributesToSave) throws GamaRuntimeException {
 		save(scope, item, (Object) os, epsgCode, attributesToSave);
 	}
@@ -138,7 +138,7 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 	 *             the gama runtime exception
 	 */
 	@SuppressWarnings ("unchecked")
-	private void save(final IScope scope, final IExpression item, final Object object, final String epsgCode,
+	private void save(final IScope scope, final IExpression<?> item, final Object object, final String epsgCode,
 			final Object attributesToSave) throws GamaRuntimeException {
 		Object value = item.value(scope);
 		IList<? extends IShape> agents;
@@ -159,11 +159,11 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 			final ITypeDescription species = agents instanceof IPopulation pop ? pop.getSpecies().getDescription()
 					: agents.getGamlType().getContentType().getSpecies();
 
-			final Map<String, IExpression> attributes = computeInits(scope, species, attributesToSave);
-			for (final Entry<String, IExpression> enty : attributes.entrySet()) {
+			final Map<String, IExpression<?>> attributes = computeInits(scope, species, attributesToSave);
+			for (final Entry<String, IExpression<?>> enty : attributes.entrySet()) {
 				String e = enty.getKey();
 				if (e == null) { continue; }
-				final IExpression theVar = enty.getValue();
+				final IExpression<?> theVar = enty.getValue();
 				String theName = e.replace("\"", "").replace("'", "").replace(":", "_");
 				final String type = type(theVar);
 				specs.append(',').append(theName).append(':').append(type);
@@ -226,7 +226,7 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 	 *             the schema exception
 	 */
 	public void internalSave(final IScope scope, final File f, final List<? extends IShape> agents, final String specs,
-			final String geomType, final Map<String, IExpression> attributes, final IProjection gis,
+			final String geomType, final Map<String, IExpression<?>> attributes, final IProjection gis,
 			final String epsgCode) throws GamaRuntimeException, IOException, SchemaException {
 		// by default
 		try (OutputStream bf = new BufferedOutputStream(Files.newOutputStream(f.toPath()))) {
@@ -261,7 +261,7 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 	 *             the gama runtime exception
 	 */
 	protected abstract void internalSave(IScope scope, OutputStream os, List<? extends IShape> agents, String string,
-			String geomType, Map<String, IExpression> attributes, IProjection proj, final String epsgCode)
+			String geomType, Map<String, IExpression<?>> attributes, IProjection proj, final String epsgCode)
 			throws IOException, SchemaException, GamaRuntimeException;
 
 	/**
@@ -276,10 +276,10 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
-	protected final Map<String, IExpression> computeInits(final IScope scope, final ITypeDescription species,
+	protected final Map<String, IExpression<?>> computeInits(final IScope scope, final ITypeDescription species,
 			final Object attributes) throws GamaRuntimeException {
 		if (attributes == null) return Collections.EMPTY_MAP;
-		final Map<String, IExpression> result = GamaMapFactory.create();
+		final Map<String, IExpression<?>> result = GamaMapFactory.create();
 		if (attributes instanceof Arguments args && species != null) {
 			if (args.isEmpty()) {
 				for (final String theVar : gama.api.utils.interfaces.IAttributed.withoutInternalNames(species.getAttributeNames())) {
@@ -294,12 +294,12 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 				});
 			}
 		} else if (attributes instanceof IExpression.Map me) {
-			final Map<IExpression, IExpression> map = me.getElements();
+			final Map<IExpression<?>, IExpression<?>> map = me.getElements();
 			map.forEach((key, value) -> {
 				final String theName = Cast.asString(scope, key.value(scope));
 				result.put(theName, value);
 			});
-		} else if (attributes instanceof IExpression exp) {
+		} else if (attributes instanceof IExpression<?> exp) {
 			@SuppressWarnings ("unchecked") final List<String> names =
 					GamaListFactory.create(scope, Types.STRING, GamaListFactory.castToList(scope, exp.value(scope)));
 			if (species != null) {
@@ -438,7 +438,7 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 	 * @return true, if successful
 	 */
 	public static boolean buildFeature(final IScope scope, final SimpleFeature ff, final IShape ag,
-			final IProjection gis, final Collection<IExpression> attributeValues) {
+			final IProjection gis, final Collection<IExpression<?>> attributeValues) {
 		final List<Object> values = new ArrayList<>();
 		// geometry is by convention (in specs) at position 0
 		Geometry g = ag.getInnerGeometry();
@@ -447,7 +447,7 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 		g = GeometryUtils.cleanGeometryCollection(GeometryUtils.fixesPolygonCWS(g));
 		values.add(g);
 		if (ag instanceof IAgent ia) {
-			for (final IExpression variable : attributeValues) {
+			for (final IExpression<?> variable : attributeValues) {
 				Object val = ia.getScope().evaluate(variable, ia).getValue();
 				if (variable.getGamlType().equals(Types.STRING)) {
 					val = val == null ? "" : StringUtils.toJavaString(val.toString());
@@ -456,7 +456,7 @@ public abstract class AbstractShapeSaver extends AbstractSaver {
 			}
 		} else {
 			// see #2982. Assume it is an attribute of the shape
-			for (final IExpression variable : attributeValues) {
+			for (final IExpression<?> variable : attributeValues) {
 				final Object val = variable.value(scope);
 				if (val instanceof String s) {
 					values.add(ag.getAttribute(scope, s));

@@ -142,7 +142,7 @@ public class NetworkSkill extends MessagingSkill {
 					returns = "The error message if any"))
 	public String systemExec(final IScope scope) {
 		// final IAgent agent = scope.getAgent();
-		final String commandToExecute = (String) scope.getArg("command", IType.STRING);
+		final String commandToExecute = (String) scope.getStringArg("command");
 
 		return gama.gaml.operators.System.console(scope, commandToExecute);
 
@@ -222,28 +222,28 @@ public class NetworkSkill extends MessagingSkill {
 							doc = @doc ("For UDP connection, it sets the maximum size of received packets (default = 1024bits).")) },
 			doc = @doc (
 					value = "Action used by a networking agent to connect to a server or to create a server. Returns true on success. If the connector throws while connecting, a non-blocking error is reported, #current_error contains its message and false is returned. Inside try/catch, this failure is thrown to the catch block instead. Errors in argument evaluation or connector setup may also propagate.",
-				examples = { @example ("do connect(with_name: \"any_name\");"),
-						@example ("do connect(to: \"localhost\", port: 9876, with_name: \"any_name\");"),
-						@example ("do connect(to: \"localhost\", protocol: \"MQTT\", port: 9876, with_name: \"any_name\");"),
-						@example ("do connect(to: \"localhost\", protocol: \"udp_server\", port: 9876, with_name: \"Server\");"),
-						@example ("do connect(to: \"localhost\", protocol: \"udp_client\", port: 9876, with_name: \"Client\");"),
-						@example ("do connect(to: \"localhost\", protocol: \"udp_server\", port: 9877, size_packet: 4096);"),
-						@example ("do connect(to: \"localhost\", protocol: \"tcp_client\", port: 9876);"),
-						@example ("do connect(to: \"localhost\", protocol: \"tcp_server\", port: 9876, raw: true);"),
-						@example ("do connect(to: \"https://openlibrary.org\", protocol: \"http\", port: 443, raw: true);"),
-						@example ("do connect(protocol: \"arduino\");"), }))
+					examples = { @example ("do connect(with_name: \"any_name\");"),
+							@example ("do connect(to: \"localhost\", port: 9876, with_name: \"any_name\");"),
+							@example ("do connect(to: \"localhost\", protocol: \"MQTT\", port: 9876, with_name: \"any_name\");"),
+							@example ("do connect(to: \"localhost\", protocol: \"udp_server\", port: 9876, with_name: \"Server\");"),
+							@example ("do connect(to: \"localhost\", protocol: \"udp_client\", port: 9876, with_name: \"Client\");"),
+							@example ("do connect(to: \"localhost\", protocol: \"udp_server\", port: 9877, size_packet: 4096);"),
+							@example ("do connect(to: \"localhost\", protocol: \"tcp_client\", port: 9876);"),
+							@example ("do connect(to: \"localhost\", protocol: \"tcp_server\", port: 9876, raw: true);"),
+							@example ("do connect(to: \"https://openlibrary.org\", protocol: \"http\", port: 443, raw: true);"),
+							@example ("do connect(protocol: \"arduino\");"), }))
 	public boolean connectToServer(final IScope scope) throws GamaRuntimeException {
 		if (!scope.getExperiment().hasAttribute(scope, REGISTERED_SERVER)) { this.startSkill(scope); }
 		final IAgent agt = scope.getAgent();
-		final String serverURL = (String) scope.getArg(INetworkSkill.SERVER_URL, IType.STRING);
-		final String login = (String) scope.getArg(INetworkSkill.LOGIN, IType.STRING);
-		final String password = (String) scope.getArg(INetworkSkill.PASSWORD, IType.STRING);
-		final String networkName = (String) scope.getArg(INetworkSkill.WITHNAME, IType.STRING);
-		final String protocol = (String) scope.getArg(INetworkSkill.PROTOCOL, IType.STRING);
-		final Boolean force_local = (Boolean) scope.getArg(INetworkSkill.FORCE_NETWORK_USE, IType.BOOL);
-		final Boolean raw_package = (Boolean) scope.getArg(INetworkSkill.RAW, IType.BOOL);
-		final Integer port = (Integer) scope.getArg(INetworkSkill.PORT, IType.INT);
-		final String packet_size = (String) scope.getArg(INetworkSkill.MAX_DATA_PACKET_SIZE, IType.STRING);
+		final String serverURL = (String) scope.getStringArg(INetworkSkill.SERVER_URL);
+		final String login = (String) scope.getStringArg(INetworkSkill.LOGIN);
+		final String password = (String) scope.getStringArg(INetworkSkill.PASSWORD);
+		final String networkName = (String) scope.getStringArg(INetworkSkill.WITHNAME);
+		final String protocol = (String) scope.getStringArg(INetworkSkill.PROTOCOL);
+		final Boolean force_local = (Boolean) scope.getBoolArg(INetworkSkill.FORCE_NETWORK_USE);
+		final Boolean raw_package = scope.getBoolArg(INetworkSkill.RAW, false);
+		final Integer port = scope.getIntArg(INetworkSkill.PORT, 0);
+		final String packet_size = (String) scope.getStringArg(INetworkSkill.MAX_DATA_PACKET_SIZE);
 
 		// Fix to Issue #2618
 		final String serverKey = createServerKey(serverURL, port);
@@ -482,12 +482,12 @@ public class NetworkSkill extends MessagingSkill {
 			doc = @doc (
 					value = "Allow an agent to join a group of agents in order to broadcast messages to other members "
 							+ "or to receive messages sent by other members. Note that all members of the group called : \"ALL\".",
-				examples = { @example ("do join_group(with_name: \"group name\");"),
-						@example ("do join_group(with_name: \"group name\");\n"
-								+ "do send(to: \"group name\", contents: \"I am new in this group\");") }))
+					examples = { @example ("do join_group(with_name: \"group name\");"),
+							@example ("do join_group(with_name: \"group name\");\n"
+									+ "do send(to: \"group name\", contents: \"I am new in this group\");") }))
 	public boolean registerToGroup(final IScope scope) {
 		final IAgent agent = scope.getAgent();
-		final String groupName = (String) scope.getArg(INetworkSkill.WITHNAME, IType.STRING);
+		final String groupName = (String) scope.getStringArg(INetworkSkill.WITHNAME);
 		if (groupName != null) {
 			joinAGroup(scope, agent, groupName);
 			return true;
@@ -506,7 +506,8 @@ public class NetworkSkill extends MessagingSkill {
 	 */
 	@SuppressWarnings ("unchecked")
 	private IList<String> getGroups(final IScope scope, final IAgent agent) {
-		IList<String> groups = GamaListFactory.castToList(scope, agent.getAttribute(scope, INetworkSkill.NET_AGENT_GROUPS));
+		IList<String> groups =
+				GamaListFactory.castToList(scope, agent.getAttribute(scope, INetworkSkill.NET_AGENT_GROUPS));
 		if (groups == null) {
 			groups = GamaListFactory.create();
 			agent.setAttribute(scope, INetworkSkill.NET_AGENT_GROUPS, groups);
@@ -552,7 +553,7 @@ public class NetworkSkill extends MessagingSkill {
 					examples = { @example ("do leave_group(with_name: \"my_group\");") }))
 	public boolean leaveTheGroup(final IScope scope) {
 		final IAgent agent = scope.getAgent();
-		final String groupName = (String) scope.getArg(INetworkSkill.WITHNAME, IType.STRING);
+		final String groupName = (String) scope.getStringArg(INetworkSkill.WITHNAME);
 		if (groupName == null) return false;
 		final IList<String> groups = getGroups(scope, agent);
 

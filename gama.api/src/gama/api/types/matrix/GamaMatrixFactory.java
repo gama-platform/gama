@@ -191,7 +191,7 @@ public class GamaMatrixFactory {
 			comment = "Note that both components of the right operand point should be positive, otherwise an exception is raised.\nIf run in parallel, some exception can happen in case the expression uses a random number generator that doesn't support parallel execution like mersenne.",
 			see = { IKeyword.MATRIX, "as_matrix" })
 	@test ("{2,2} matrix_with (1) = matrix([1,1],[1,1])")
-	public static IMatrix parallelCreateWith(final IScope scope, final IExpression init, final IPoint size) {
+	public static IMatrix parallelCreateWith(final IScope scope, final IExpression<?> init, final IPoint size) {
 		if (InternalFactory == null) throw new IllegalStateException("Matrix builder is not set.");
 		return InternalFactory.createWith(scope, init, size, true);
 	}
@@ -209,7 +209,7 @@ public class GamaMatrixFactory {
 	 *            whether to execute in parallel.
 	 * @return the created {@link IMatrix}.
 	 */
-	public static IMatrix createWith(final IScope scope, final IExpression init, final IPoint size, final boolean b) {
+	public static IMatrix createWith(final IScope scope, final IExpression<?> init, final IPoint size, final boolean b) {
 		if (InternalFactory == null) throw new IllegalStateException("Matrix builder is not set.");
 		return InternalFactory.createWith(scope, init, size, b);
 	}
@@ -243,7 +243,7 @@ public class GamaMatrixFactory {
 	@test ("{2,2} matrix_with (1) = matrix([1,1],[1,1])")
 	@test ("{2,2} matrix_with (p: p.x + p.y) = matrix([0.0, 1.0],[1.0,2.0])")
 	public static IMatrix createWith(final IScope scope, final String eachName, final IPoint size,
-			final IExpression init) {
+			final IExpression<?> init) {
 		if (InternalFactory == null) throw new IllegalStateException("Matrix builder is not set.");
 		return InternalFactory.createWith(scope, eachName, size, init);
 	}
@@ -606,7 +606,7 @@ public class GamaMatrixFactory {
 			see = { IKeyword.MATRIX, "as_matrix" })
 	@no_test
 	public static IField createFieldWithSizeAndExpression(final IScope scope, final IPoint size,
-			final IExpression init) {
+			final IExpression<?> init) {
 		if (size == null) throw GamaRuntimeException.error("A nil size is not allowed for matrices", scope);
 		IField field = createFieldWithSizeAndValue(scope, (int) size.getX(), (int) size.getY(), 0d);
 		double[] matrix = field.getMatrix();

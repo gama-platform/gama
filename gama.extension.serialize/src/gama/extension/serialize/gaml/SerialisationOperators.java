@@ -125,8 +125,8 @@ public class SerialisationOperators {
 					equals = "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[100.51155642068785,3.514781609095577E-4,0.0]},\"properties\":{},\"id\":\"0\"}]}") },
 			see = {})
 	@no_test
-	public static String toGeoJSon(final IScope scope, final IExpression spec, final String epsgCode,
-			final IExpression attributesFacet) {
+	public static String toGeoJSon(final IScope scope, final IExpression<?> spec, final String epsgCode,
+			final IExpression<?> attributesFacet) {
 
 		final GeoJSonSaver gjsoner = new GeoJSonSaver();
 		try {
@@ -418,7 +418,7 @@ public class SerialisationOperators {
 		if (gaml == null) throw GamaRuntimeException.error("Cannot evaluate a nil GAML string", scope);
 		final IAgent agent = scope.getAgent();
 		final IDescription d = agent.getSpecies().getDescription();
-		final IExpression expression = GAML.getExpressionFactory().createExpr(gaml, d);
+		final IExpression<?> expression = GAML.getExpressionFactory().createExpr(gaml, d);
 		if (expression == null) throw GamaRuntimeException.error("Invalid GAML expression: '" + gaml + "'", scope);
 		final boolean pushed = scope.push(agent);
 		try {

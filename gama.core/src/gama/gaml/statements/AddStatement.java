@@ -228,10 +228,10 @@ public class AddStatement extends AbstractContainerStatement {
 
 		@Override
 		public void serialize(final IDescription cd, final StringBuilder sb, final boolean includingBuiltIn) {
-			final IExpression item = cd.getFacetExpr(ITEM);
-			final IExpression list = cd.getFacetExpr(TO);
-			final IExpression allFacet = cd.getFacetExpr(ALL);
-			final IExpression at = cd.getFacetExpr(AT);
+			final IExpression<?> item = cd.getFacetExpr(ITEM);
+			final IExpression<?> list = cd.getFacetExpr(TO);
+			final IExpression<?> allFacet = cd.getFacetExpr(ALL);
+			final IExpression<?> at = cd.getFacetExpr(AT);
 			final boolean isAll = allFacet != null && allFacet.isConst() && "true".equals(allFacet.literalValue());
 			sb.append(list.serializeToGaml(false));
 			if (at != null) { sb.append('[').append(at.serializeToGaml(includingBuiltIn)).append(']'); }
@@ -248,9 +248,9 @@ public class AddStatement extends AbstractContainerStatement {
 
 		@Override
 		public void validateIndexAndContentTypes(final String keyword, final IDescription cd, final boolean all) {
-			final IExpression item = cd.getFacetExpr(ITEM);
-			final IExpression list = cd.getFacetExpr(TO);
-			final IExpression allFacet = cd.getFacetExpr(ALL);
+			final IExpression<?> item = cd.getFacetExpr(ITEM);
+			final IExpression<?> list = cd.getFacetExpr(TO);
+			final IExpression<?> allFacet = cd.getFacetExpr(ALL);
 			if (item == null) return;
 			if (allFacet != null && allFacet.isConst() && "true".equals(allFacet.literalValue())
 					&& !item.getGamlType().isContainer()) {

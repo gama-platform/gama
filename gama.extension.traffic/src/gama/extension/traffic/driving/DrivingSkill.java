@@ -511,8 +511,8 @@ public class DrivingSkill extends MovingSkill {
 					examples = { @example ("do ready_to_cross(node: a_node, new_road: a_road);") }))
 	public Boolean primReadyToCross(final IScope scope) throws GamaRuntimeException {
 		IAgent vehicle = getCurrentAgent(scope);
-		IAgent node = (IAgent) scope.getArg("node", IType.AGENT);
-		IAgent road = (IAgent) scope.getArg("new_road", IType.AGENT);
+		IAgent node = (IAgent) scope.getArg("node", Types.AGENT);
+		IAgent road = (IAgent) scope.getArg("new_road", Types.AGENT);
 		return readyToCross(scope, vehicle, node, road);
 	}
 
@@ -584,7 +584,8 @@ public class DrivingSkill extends MovingSkill {
 			// Check for vehicles blocking at intersection
 			// road node blocking information, which is a map: vehicle -> list
 			// of blocked roads
-			Map<IAgent, List<IAgent>> blockInfo = (Map<IAgent, List<IAgent>>) node.getAttribute(scope, RoadNodeSkill.BLOCK);
+			Map<IAgent, List<IAgent>> blockInfo =
+					(Map<IAgent, List<IAgent>>) node.getAttribute(scope, RoadNodeSkill.BLOCK);
 			Collection<IAgent> blockingVehicles = new LinkedHashSet<>(blockInfo.keySet());
 			// check if any blocking vehicle has moved
 			for (IAgent otherVehicle : blockingVehicles) {
@@ -634,7 +635,8 @@ public class DrivingSkill extends MovingSkill {
 				boolean shouldRespectPriority = !onPriorityRoad && otherRoadIsPriortized;
 				// be careful of vehicles coming from the right/left side
 				if (!hasPriority && (shouldRespectPriority || rightSide && side < 0 || !rightSide && side > 0)) {
-					for (OrderedBidiMap<IAgent, Double> vehicleOrderMap : (List<OrderedBidiMap<IAgent, Double>>) otherInRoad.getAttribute(scope, RoadSkill.VEHICLE_ORDERING)) {
+					for (OrderedBidiMap<IAgent, Double> vehicleOrderMap : (List<OrderedBidiMap<IAgent, Double>>) otherInRoad
+							.getAttribute(scope, RoadSkill.VEHICLE_ORDERING)) {
 						// The vehicle closest to the end of the road
 						OrderedBidiMap<Double, IAgent> distMap = vehicleOrderMap.inverseBidiMap();
 						if (distMap.isEmpty()) { continue; }
@@ -701,10 +703,10 @@ public class DrivingSkill extends MovingSkill {
 					examples = { @example ("do compute_path(graph: road_network, target: target_node);"),
 							@example ("do compute_path(graph: road_network, nodes: [node1, node5, node10]);") }))
 	public IPath primComputePath(final IScope scope) throws GamaRuntimeException {
-		IGraph graph = (IGraph) scope.getArg("graph", IType.GRAPH);
-		IList<IAgent> nodes = (IList) scope.getArg("nodes", IType.LIST);
-		IAgent target = (IAgent) scope.getArg("target", IType.AGENT);
-		IAgent source = (IAgent) scope.getArg("source", IType.AGENT);
+		IGraph graph = (IGraph) scope.getArg("graph", Types.GRAPH);
+		IList<IAgent> nodes = (IList) scope.getArg("nodes", Types.LIST);
+		IAgent target = (IAgent) scope.getArg("target", Types.AGENT);
+		IAgent source = (IAgent) scope.getArg("source", Types.AGENT);
 
 		IAgent vehicle = getCurrentAgent(scope);
 		IPath path;
@@ -770,13 +772,13 @@ public class DrivingSkill extends MovingSkill {
 							index = IType.AGENT,
 							optional = true,
 							doc = @doc ("a map containing for each road (key), the probability to be selected as next road (value)")) },
-					doc = @doc (
+			doc = @doc (
 					value = "drive on a road network, selecting the next road randomly",
 					examples = { @example ("do drive_random(graph: road_network);") }))
 	public boolean primDriveRandom(final IScope scope) throws GamaRuntimeException {
 		IAgent vehicle = getCurrentAgent(scope);
-		GamaSpatialGraph graph = (GamaSpatialGraph) scope.getArg("graph", IType.GRAPH);
-		Map<IAgent, Double> roadProba = (Map) scope.getArg("proba_roads", IType.MAP);
+		GamaSpatialGraph graph = (GamaSpatialGraph) scope.getArg("graph", Types.GRAPH);
+		Map<IAgent, Double> roadProba = (Map) scope.getArg("proba_roads", Types.MAP);
 		if (graph == null) throw GamaRuntimeException.error("The parameter `graph` must be set", scope);
 
 		IAgent initNode = null;
@@ -909,7 +911,7 @@ public class DrivingSkill extends MovingSkill {
 							it tries to enter the most uppermost lane.""",
 					returns = "an integer representing the lane index"))
 	public Integer primChooseLane(final IScope scope) throws GamaRuntimeException {
-		IAgent newRoad = (IAgent) scope.getArg("new_road", IType.AGENT);
+		IAgent newRoad = (IAgent) scope.getArg("new_road", Types.AGENT);
 		int numRoadLanes = newRoad.getInt(scope, RoadSkill.NUM_LANES);
 		IAgent vehicle = getCurrentAgent(scope);
 		int numLanesOccupied = vehicle.getInt(scope, NUM_LANES_OCCUPIED);
@@ -978,7 +980,8 @@ public class DrivingSkill extends MovingSkill {
 		}
 		if (!blockedRoads.isEmpty()) {
 			IAgent vehicle = getCurrentAgent(scope);
-			Map<IAgent, List<IAgent>> blockInfo = (Map<IAgent, List<IAgent>>) node.getAttribute(scope, RoadNodeSkill.BLOCK);
+			Map<IAgent, List<IAgent>> blockInfo =
+					(Map<IAgent, List<IAgent>>) node.getAttribute(scope, RoadNodeSkill.BLOCK);
 			blockInfo.put(vehicle, blockedRoads);
 		}
 	}
@@ -1054,7 +1057,8 @@ public class DrivingSkill extends MovingSkill {
 			IAgent currentTarget = (IAgent) vehicle.getAttribute(scope, CURRENT_TARGET);
 			IPoint targetLoc = currentTarget.getLocation();
 
-			if (!isDrivingRandomly && vehicle.getInt(scope, CURRENT_INDEX) == ((IPath) vehicle.getAttribute(scope, CURRENT_PATH)).getEdgeList().size() - 1
+			if (!isDrivingRandomly && vehicle.getInt(scope,
+					CURRENT_INDEX) == ((IPath) vehicle.getAttribute(scope, CURRENT_PATH)).getEdgeList().size() - 1
 					&& loc.equals(finalTarget.getLocation())) { // Final node in
 				// path
 				clearDrivingStates(scope);
@@ -1180,7 +1184,7 @@ public class DrivingSkill extends MovingSkill {
 							type = IType.FLOAT,
 							optional = false,
 							doc = @doc ("time of move")) },
-				doc = @doc (
+			doc = @doc (
 					value = "move the vehicle on the selected lane using the given acceleration and duration",
 					examples = { @example ("do force_move(lane: 0, acceleration: 1.0, time: 1.0);") }))
 	public double primForceMove(final IScope scope) throws GamaRuntimeException {
@@ -1261,7 +1265,8 @@ public class DrivingSkill extends MovingSkill {
 			currentSegment = !violatingOneway ? currentSegment + 1 : currentSegment - 1;
 			endPt = !violatingOneway ? GamaPointFactory.create(coords[currentSegment + 1])
 					: GamaPointFactory.create(coords[currentSegment]);
-			distToGoal = ((List<Double>) currentRoad.getAttribute(scope, RoadSkill.SEGMENT_LENGTHS)).get(currentSegment);
+			distToGoal =
+					((List<Double>) currentRoad.getAttribute(scope, RoadSkill.SEGMENT_LENGTHS)).get(currentSegment);
 		}
 
 		double ratio = remainingDist / distToGoal;
@@ -1385,7 +1390,7 @@ public class DrivingSkill extends MovingSkill {
 					examples = { @example ("do goto_drive(target: one_of road, on: road_network);") }))
 	public IPath primGotoDrive(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
-		final IAgent target = (IAgent) scope.getArg("target", IType.GEOMETRY);
+		final IAgent target = (IAgent) scope.getArg("target", Types.GEOMETRY);
 		IPath current_path = (IPath) agent.getAttribute(scope, CURRENT_PATH);
 		final IAgent finalTarget = (IAgent) agent.getAttribute(scope, FINAL_TARGET);
 
@@ -1396,7 +1401,7 @@ public class DrivingSkill extends MovingSkill {
 			// agent changed course, we have to recompute path
 
 			// check if there is a given path to follow
-			final IPath path = (IPath) scope.getArg("follow", IType.PATH);
+			final IPath path = (IPath) scope.getArg("follow", Types.PATH);
 
 			if (path != null && !current_path.equals(path)) {
 				// we changed path, let's update it
@@ -1417,7 +1422,7 @@ public class DrivingSkill extends MovingSkill {
 			primDrive(scope);
 		} else {
 			// compute your path
-			Object o = scope.getArg("on", IType.NONE);
+			Object o = scope.getArg("on");
 			scope.getExecutionContext().putLocalVar("graph", o);
 			primComputePath(scope);
 

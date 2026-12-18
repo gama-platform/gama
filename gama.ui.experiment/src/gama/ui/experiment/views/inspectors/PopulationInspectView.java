@@ -257,7 +257,7 @@ public class PopulationInspectView extends GamaViewPart
 	 */
 	void updateSpecies() {
 		final ITypeDescription species = getOutput().getSpeciesDescription();
-		final IExpression expr = getOutput().getValue();
+		final IExpression<?> expr = getOutput().getValue();
 
 		final String name = species == null ? IKeyword.AGENT : species.getName();
 		final boolean isComplete = expr instanceof IExpression.Species;
@@ -380,7 +380,7 @@ public class PopulationInspectView extends GamaViewPart
 				if (oldVal == null ? getCurrentValue() != null : !oldVal.equals(getCurrentValue())) {
 					if (outputs.isEmpty()) return;
 					try {
-						getOutput().setNewExpression((IExpression) getCurrentValue());
+						getOutput().setNewExpression((IExpression<?>) getCurrentValue());
 
 					} catch (final GamaRuntimeException e) {
 						e.printStackTrace();

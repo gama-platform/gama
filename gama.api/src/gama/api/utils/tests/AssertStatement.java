@@ -78,7 +78,7 @@ import gama.api.utils.StringUtils;
 public class AssertStatement extends AbstractStatement implements WithTestSummary<AssertionSummary> {
 
 	/** The warn. */
-	final IExpression value, warn, label;
+	final IExpression<?> value, warn, label;
 
 	/** The summary. */
 	final AssertionSummary summary;
@@ -131,14 +131,14 @@ public class AssertStatement extends AbstractStatement implements WithTestSummar
 		return result;
 	}
 
-	private String resolveExpression(final IExpression expression, final IScope scope) {
+	private String resolveExpression(final IExpression<?> expression, final IScope scope) {
 		if (expression == null) return "nil";
-		if (expression instanceof IVarExpression variable) {
+		if (expression instanceof IVarExpression<?> variable) {
 			return StringUtils.toGaml(variable.value(scope), true);
 		}
 		if (expression instanceof IExpression.List list) {
 			final StringBuilder result = new StringBuilder("[");
-			for (final IExpression element : list.getElements()) {
+			for (final IExpression<?> element : list.getElements()) {
 				if (result.length() > 1) { result.append(", "); }
 				result.append(resolveExpression(element, scope));
 			}
@@ -146,14 +146,14 @@ public class AssertStatement extends AbstractStatement implements WithTestSummar
 		}
 		if (expression instanceof IExpression.Map map) {
 			final StringBuilder result = new StringBuilder("[");
-			for (final java.util.Map.Entry<IExpression, IExpression> entry : map.getElements().entrySet()) {
+			for (final java.util.Map.Entry<IExpression<?>, IExpression<?>> entry : map.getElements().entrySet()) {
 				if (result.length() > 1) { result.append(", "); }
 				result.append(resolveExpression(entry.getKey(), scope)).append("::")
 						.append(resolveExpression(entry.getValue(), scope));
 			}
 			return result.append(']').toString();
 		}
-		if (expression instanceof IOperator operator
+		if (expression instanceof IOperator<?> operator
 				&& operator.getPrototype() instanceof IArtefact.Operator prototype) {
 			final int arity = prototype.getSignature().list().length;
 			final String[] arguments = new String[arity];
@@ -177,9 +177,9 @@ public class AssertStatement extends AbstractStatement implements WithTestSummar
 		return expression.serializeToGaml(true);
 	}
 
-	private String resolveChild(final IExpression expression, final IScope scope) {
+	private String resolveChild(final IExpression<?> expression, final IScope scope) {
 		final String resolved = resolveExpression(expression, scope);
-		if (expression instanceof IOperator && !(expression instanceof IVarExpression)
+		if (expression instanceof IOperator<?> && !(expression instanceof IVarExpression<?>)
 				&& expression.shouldBeParenthesized()) return "(" + resolved + ")";
 		return resolved;
 	}

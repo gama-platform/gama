@@ -123,7 +123,7 @@ public interface IExpressionDescription extends IGamlable, IDisposable {
 	 * @param expr
 	 *            the compiled expression to cache, may be null to clear the cache
 	 */
-	void setExpression(final IExpression expr);
+	void setExpression(final IExpression<?> expr);
 
 	/**
 	 * Compiles this expression description into an executable expression within the given context. The context
@@ -149,7 +149,7 @@ public interface IExpressionDescription extends IGamlable, IDisposable {
 	 * @return the compiled executable expression, or null if compilation fails
 	 * @see IExpressionCompiler#compile(IExpressionDescription, IDescription)
 	 */
-	IExpression compile(final IDescription context);
+	IExpression<?> compile(final IDescription context);
 
 	/**
 	 * Retrieves the cached compiled expression, if one has been set via {@link #setExpression(IExpression)} or a
@@ -157,7 +157,7 @@ public interface IExpressionDescription extends IGamlable, IDisposable {
 	 * 
 	 * @return the cached expression, or null if no expression has been compiled or cached
 	 */
-	IExpression getExpression();
+	IExpression<?> getExpression();
 
 	/**
 	 * Creates a label-specific version of this expression description. Label expressions are simplified forms used

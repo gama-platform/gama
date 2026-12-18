@@ -124,7 +124,7 @@ public abstract class GamaType<Support> implements IType<Support> {
 	protected String plugin;
 
 	/** An optional expression associated with this type instance. */
-	IExpression expression;
+	IExpression<IType<?>> expression;
 
 	/** The types manager that owns this type - used for cached type relations. */
 	protected final ITypesManager typesManager;
@@ -897,7 +897,7 @@ public abstract class GamaType<Support> implements IType<Support> {
 	 *            the expression being cast
 	 * @return the key type for this type
 	 */
-	public IType<?> keyTypeIfCasting(final IExpression exp) {
+	public IType<?> keyTypeIfCasting(final IExpression<?> exp) {
 		return getKeyType();
 	}
 
@@ -913,7 +913,7 @@ public abstract class GamaType<Support> implements IType<Support> {
 	 *            the expression being cast
 	 * @return the content type for this type
 	 */
-	public IType<?> contentsTypeIfCasting(final IExpression exp) {
+	public IType<?> contentsTypeIfCasting(final IExpression<?> exp) {
 		return getContentType();
 	}
 
@@ -934,7 +934,7 @@ public abstract class GamaType<Support> implements IType<Support> {
 	 * @return the resulting type after casting
 	 */
 	@Override
-	public IType<?> typeIfCasting(final IExpression exp) {
+	public IType<?> typeIfCasting(final IExpression<?> exp) {
 		return from(this, keyTypeIfCasting(exp), contentsTypeIfCasting(exp));
 	}
 
@@ -1040,10 +1040,10 @@ public abstract class GamaType<Support> implements IType<Support> {
 	 *            the kind of type to extract (TYPE, CONTENT, or KEY)
 	 * @return the common type among the extracted types
 	 */
-	public static IType<?> findCommonType(final IExpression[] elements, final int kind) {
+	public static IType<?> findCommonType(final IExpression<?>[] elements, final int kind) {
 		if (elements.length == 0) return Types.NO_TYPE;
 		Set<IType<?>> types = new LinkedHashSet<>();
-		for (final IExpression e : elements) {
+		for (final IExpression<?> e : elements) {
 			if (e == null || kind != TYPE && e == GAML.getExpressionFactory().getNil()) { continue; }
 			final IType<?> eType = e.getGamlType();
 			types.add(kind == TYPE ? eType : kind == CONTENT ? eType.getContentType() : eType.getKeyType());
@@ -1058,7 +1058,7 @@ public abstract class GamaType<Support> implements IType<Support> {
 	 *            the expressions to analyze
 	 * @return the common type
 	 */
-	public static IType<?> findCommonType(final IExpression... elements) {
+	public static IType<?> findCommonType(final IExpression<?>... elements) {
 		return findCommonType(elements, TYPE);
 	}
 
@@ -1118,7 +1118,7 @@ public abstract class GamaType<Support> implements IType<Support> {
 	 */
 	public static IType<?> of(final Object obj) {
 		if (obj instanceof IValue) return ((IValue) obj).getGamlType();
-		if (obj instanceof IExpression) return ((IExpression) obj).getGamlType();
+		if (obj instanceof IExpression<?>) return ((IExpression<?>) obj).getGamlType();
 		if (obj == null) return Types.NO_TYPE;
 		return Types.get(obj.getClass());
 	}
@@ -1285,7 +1285,7 @@ public abstract class GamaType<Support> implements IType<Support> {
 	 * @return the expression, or null if not set
 	 */
 	@Override
-	public IExpression getExpression() { return expression; }
+	public IExpression<IType<?>> getExpression() { return expression; }
 
 	/**
 	 * Sets an optional expression to be associated with this type instance.
@@ -1294,7 +1294,7 @@ public abstract class GamaType<Support> implements IType<Support> {
 	 *            the expression to set
 	 */
 	@Override
-	public void setExpression(final IExpression exp) { this.expression = exp; }
+	public void setExpression(final IExpression<IType<?>> exp) { this.expression = exp; }
 
 	/**
 	 * Returns the types manager that owns this type, used for cached type relation queries.

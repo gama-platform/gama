@@ -183,7 +183,7 @@ public class GamaPairType extends GamaContainerType<IPair> {
 	 * @return the type that the pair's key will have
 	 */
 	@Override
-	public IType keyTypeIfCasting(final IExpression exp) {
+	public IType keyTypeIfCasting(final IExpression<?> exp) {
 		final IType itemType = exp.getGamlType();
 		switch (itemType.id()) {
 			case PAIR:
@@ -210,7 +210,7 @@ public class GamaPairType extends GamaContainerType<IPair> {
 	 * @return the type that the pair's value will have
 	 */
 	@Override
-	public IType contentsTypeIfCasting(final IExpression exp) {
+	public IType contentsTypeIfCasting(final IExpression<?> exp) {
 		final IType itemType = exp.getGamlType();
 		switch (itemType.id()) {
 			case MAP:

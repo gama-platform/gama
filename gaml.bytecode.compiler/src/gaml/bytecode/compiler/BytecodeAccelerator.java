@@ -64,7 +64,7 @@ public final class BytecodeAccelerator implements IExecutionAccelerator {
 			.in(GamaPreferences.Experimental.NAME, GamaPreferences.Experimental.UNSAFE).inPlayer(false);
 
 	/** Compiled scheduling facets of a micro-species, bound to the host and model they were compiled for. */
-	record SchedulingProgram(IClass host, IClass model, IExpression parallelFacet, ICompiledExpression schedule,
+	record SchedulingProgram(IClass host, IClass model, IExpression<?> parallelFacet, ICompiledExpression schedule,
 			ICompiledExpression frequency, ICompiledExpression parallel) {}
 
 	/** Compiled world step, bound to the exact architecture, reflex order and updatable globals. */
@@ -97,7 +97,7 @@ public final class BytecodeAccelerator implements IExecutionAccelerator {
 	}
 
 	@Override
-	public ICompiledExpression compileExpression(final IExpression expression, final IClass owner,
+	public ICompiledExpression compileExpression(final IExpression<?> expression, final IClass owner,
 			final IClass model) {
 		return GamlBytecodeCompiler.compileExpression(expression, owner, model);
 	}
@@ -180,7 +180,7 @@ public final class BytecodeAccelerator implements IExecutionAccelerator {
 	}
 
 	@Override
-	public ICompiledExpression schedulingFacet(final IScope scope, final ISpecies species, final IExpression facet) {
+	public ICompiledExpression schedulingFacet(final IScope scope, final ISpecies species, final IExpression<?> facet) {
 		if (facet == null || facet.isConst() || scope == null) return null;
 		final IClass host = species.getMacroSpecies();
 		final IClass model = scope.getModel();
@@ -191,9 +191,9 @@ public final class BytecodeAccelerator implements IExecutionAccelerator {
 		if (self == null || self.getSpecies() != host) return null;
 		final AcceleratorState state = AcceleratorState.of(species);
 		if (state == null) return null;
-		final IExpression schedule = species.getSchedule();
-		final IExpression frequency = species.getFrequency();
-		final IExpression parallel = species.getConcurrency();
+		final IExpression<?> schedule = species.getSchedule();
+		final IExpression<?> frequency = species.getFrequency();
+		final IExpression<?> parallel = species.getConcurrency();
 		SchedulingProgram program = state.scheduling;
 		if (program == null || program.host() != host || program.model() != model
 				|| program.parallelFacet() != parallel) {

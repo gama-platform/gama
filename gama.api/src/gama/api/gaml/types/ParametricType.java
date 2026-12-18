@@ -75,7 +75,7 @@ public class ParametricType implements IContainerType<IContainer<?, ?>> {
 	private final IType<?> keyType;
 
 	/** The type expression representing this parametric type. */
-	private final IExpression expression;
+	private final IExpression<IType<?>> expression;
 
 	/** The types manager inherited from the base type and parameters. */
 	private final ITypesManager typesManager;
@@ -527,7 +527,7 @@ public class ParametricType implements IContainerType<IContainer<?, ?>> {
 	}
 
 	@Override
-	public IContainerType<?> typeIfCasting(final IExpression exp) {
+	public IContainerType<?> typeIfCasting(final IExpression<?> exp) {
 		if (contentsType == Types.NO_TYPE || keyType == Types.NO_TYPE) {
 			final IType<?> genericCast = type.typeIfCasting(exp);
 			final IType<?> ct = contentsType == Types.NO_TYPE ? genericCast.getContentType() : contentsType;
@@ -637,10 +637,10 @@ public class ParametricType implements IContainerType<IContainer<?, ?>> {
 	}
 
 	@Override
-	public IExpression getExpression() { return expression; }
+	public IExpression<IType<?>> getExpression() { return expression; }
 
 	@Override
-	public void setExpression(final IExpression exp) {}
+	public void setExpression(final IExpression<IType<?>> exp) {}
 
 	@Override
 	public ITypesManager getTypesManager() { return typesManager; }

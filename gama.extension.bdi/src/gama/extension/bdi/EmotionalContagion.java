@@ -119,31 +119,31 @@ public class EmotionalContagion extends AbstractStatement {
 	public static final String INTENSITY = "intensity";
 
 	/** The name expr. */
-	final IExpression nameExpr;
+	final IExpression<?> nameExpr;
 
 	/** The emotion detected. */
-	final IExpression emotionDetected;
+	final IExpression<?> emotionDetected;
 
 	/** The emotion created. */
-	final IExpression emotionCreated;
+	final IExpression<?> emotionCreated;
 
 	/** The charisma. */
-	final IExpression charisma;
+	final IExpression<?> charisma;
 
 	/** The when. */
-	final IExpression when;
+	final IExpression<?> when;
 
 	/** The receptivity. */
-	final IExpression receptivity;
+	final IExpression<?> receptivity;
 
 	/** The threshold. */
-	final IExpression threshold;
+	final IExpression<?> threshold;
 
 	/** The decay. */
-	final IExpression decay;
+	final IExpression<?> decay;
 
 	/** The intensity. */
-	final IExpression intensity;
+	final IExpression<?> intensity;
 
 	/**
 	 * Instantiates a new emotional contagion.

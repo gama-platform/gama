@@ -49,7 +49,7 @@ public record SaveOptions(String code, boolean addHeader, String type, Object at
 	 *            the rewrite 2
 	 */
 	public SaveOptions(final String code2, final boolean addHeader2, final String type2,
-			final IExpression attributesFacet, final BufferingStrategies strategy, final boolean rewrite2) {
+			final IExpression<?> attributesFacet, final BufferingStrategies strategy, final boolean rewrite2) {
 		this(code2, addHeader2, type2, attributesFacet, strategy, rewrite2, null, StandardCharsets.UTF_8, null, false);
 	}
 
@@ -72,7 +72,7 @@ public record SaveOptions(String code, boolean addHeader, String type, Object at
 	 *            the optional no-data value to persist when supported by the target format
 	 */
 	public SaveOptions(final String code2, final boolean addHeader2, final String type2,
-			final IExpression attributesFacet, final BufferingStrategies strategy, final boolean rewrite2,
+			final IExpression<?> attributesFacet, final BufferingStrategies strategy, final boolean rewrite2,
 			final Double noData2) {
 		this(code2, addHeader2, type2, attributesFacet, strategy, rewrite2, noData2, StandardCharsets.UTF_8, null,
 				false);

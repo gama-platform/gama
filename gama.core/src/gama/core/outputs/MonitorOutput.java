@@ -92,7 +92,7 @@ public class MonitorOutput extends AbstractValuedDisplayOutput implements IExper
 	private static String monitorFolder = "monitors";
 
 	/** The color expression. */
-	protected IExpression colorExpression = null;
+	protected IExpression<?> colorExpression = null;
 
 	/** The color. */
 	protected IColor color = null;
@@ -123,7 +123,7 @@ public class MonitorOutput extends AbstractValuedDisplayOutput implements IExper
 	/**
 	 * @param facet
 	 */
-	private void setColor(final IExpression facet) {
+	private void setColor(final IExpression<?> facet) {
 		colorExpression = facet;
 		if (facet != null && facet.isConst()) {
 			constantColor = Types.COLOR.cast(null, facet.getConstValue(), null, false);
@@ -245,7 +245,7 @@ public class MonitorOutput extends AbstractValuedDisplayOutput implements IExper
 	}
 
 	@Override
-	protected void setValue(final IExpression value) {
+	protected void setValue(final IExpression<?> value) {
 		if (history != null) {
 			history.clear();
 			history = null;

@@ -169,7 +169,7 @@ public class MorrisExploration extends AExplorationAlgorithm {
 		this.nb_levels =
 				hasFacet(NB_LEVELS) ? Cast.asInt(scope, getFacet(NB_LEVELS).value(scope)) : Morris.DEFAULT_LEVELS;
 		if (hasFacet(PARAMETER_CSV_PATH)) {
-			IExpression path_facet = getFacet(PARAMETER_CSV_PATH);
+			IExpression<?> path_facet = getFacet(PARAMETER_CSV_PATH);
 			String path =
 					FileUtils.constructAbsoluteFilePath(scope, Cast.asString(scope, path_facet.value(scope)), false);
 			this.solutions =
@@ -336,7 +336,7 @@ public class MorrisExploration extends AExplorationAlgorithm {
 			ParametersSet p = new ParametersSet();
 			for (String v : parameterSet.keySet()) {
 				Object val = parameterSet.get(v);
-				p.put(v, val instanceof IExpression i ? i.value(scope) : val);
+				p.put(v, val instanceof IExpression<?> i ? i.value(scope) : val);
 			}
 			sets.add(p);
 		}

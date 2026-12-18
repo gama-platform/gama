@@ -1219,7 +1219,7 @@ public class GamlSyntacticConverter {
 		}
 
 		@Override
-		public IExpression compile(final IDescription context) {
+		public IExpression<?> compile(final IDescription context) {
 			if (expression == null && target instanceof Access access) {
 				expression = GamlExpressionCompiler.getInstance().compileActionCall(access.getLeft(), name, context);
 			}

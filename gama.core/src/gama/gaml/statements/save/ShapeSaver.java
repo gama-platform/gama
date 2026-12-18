@@ -53,7 +53,7 @@ public class ShapeSaver extends AbstractShapeSaver {
 	// AD 2/1/16 Replace IAgent by IShape so as to be able to save geometries
 	@Override
 	public void internalSave(final IScope scope, final File f, final List<? extends IShape> agents, final String specs,
-			final String geomType, final Map<String, IExpression> attributes, final IProjection gis,
+			final String geomType, final Map<String, IExpression<?>> attributes, final IProjection gis,
 			final String epsgCode) throws IOException, SchemaException, GamaRuntimeException {
 		// AD 11/02/15 Added to allow saving to new directories
 		if (agents == null || agents.isEmpty()) return;
@@ -74,7 +74,7 @@ public class ShapeSaver extends AbstractShapeSaver {
 				geomType.equals(MultiPoint.class.getSimpleName()) || geomType.equals(Point.class.getSimpleName());
 		try (FeatureWriter fw = store.getFeatureWriter(Transaction.AUTO_COMMIT)) {
 			// AD Builds once the list of agent attributes to evaluate
-			final Collection<IExpression> attributeValues =
+			final Collection<IExpression<?>> attributeValues =
 					attributes == null ? Collections.emptyList() : attributes.values();
 
 			for (final IShape ag : agents) {
@@ -113,7 +113,7 @@ public class ShapeSaver extends AbstractShapeSaver {
 
 	@Override
 	protected void internalSave(final IScope scope, final OutputStream os, final List<? extends IShape> agents,
-			final String string, final String geomType, final Map<String, IExpression> attributes,
+			final String string, final String geomType, final Map<String, IExpression<?>> attributes,
 			final IProjection proj, final String epsgCode) throws IOException, SchemaException, GamaRuntimeException {
 		// Do nothing
 

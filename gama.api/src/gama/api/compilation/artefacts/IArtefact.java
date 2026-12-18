@@ -604,7 +604,7 @@ public interface IArtefact extends IGamlDescription {
 		 * @param operands the compiled operands
 		 * @return the contextual signature
 		 */
-		default String documentSignature(final IExpression... operands) { return documentSignature(); }
+		default String documentSignature(final IExpression<?>... operands) { return documentSignature(); }
 	}
 
 	/**

@@ -126,7 +126,7 @@ public class BatchAgent extends ExperimentAgent implements IExperimentAgent.Batc
 	public static boolean shouldGroupParameterSets(final IExperimentAgent experiment) {
 		if (!(experiment instanceof BatchAgent batch)) return false;
 		if (batch.groupParameterSets == null) {
-			final IExpression grouping = batch.getSpecies().getFacet(GamaExecutorService.GROUP_PARAMETER_SETS);
+			final IExpression<?> grouping = batch.getSpecies().getFacet(GamaExecutorService.GROUP_PARAMETER_SETS);
 			batch.groupParameterSets = grouping == null || Cast.asBool(batch.getScope(), grouping.value(batch.getScope()));
 		}
 		return batch.groupParameterSets;
@@ -145,7 +145,7 @@ public class BatchAgent extends ExperimentAgent implements IExperimentAgent.Batc
 	public BatchAgent(final IPopulation p, final int index) throws GamaRuntimeException {
 		super(p, index);
 		final IScope scope = getSpecies().getExperimentScope();
-		final IExpression expr = getSpecies().getFacet(IKeyword.REPEAT);
+		final IExpression<?> expr = getSpecies().getFacet(IKeyword.REPEAT);
 		int innerLoopRepeat = 1;
 		if (expr != null && expr.isConst()) { innerLoopRepeat = Cast.asInt(scope, expr.value(scope)); }
 		setSeeds(new Double[innerLoopRepeat]);
@@ -264,7 +264,7 @@ public class BatchAgent extends ExperimentAgent implements IExperimentAgent.Batc
 			final boolean memorize, final boolean dispose) {
 		IMap<String, Object> out = GamaMapFactory.create();
 		if (getExplorationAlgorithm().isFitnessBased()) {
-			final IExpression fitness =
+			final IExpression<?> fitness =
 					((AOptimizationAlgorithm) getExplorationAlgorithm()).getFitnessExpression();
 			double lastFitnessValue = 0;
 			if (fitness != null) {

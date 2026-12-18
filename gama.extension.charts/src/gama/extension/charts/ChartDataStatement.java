@@ -233,7 +233,7 @@ public class ChartDataStatement extends AbstractStatement {
 		stval = Cast.asString(scope, getFacetValue(scope, IKeyword.LEGEND));
 		data.setLegend(scope, stval);
 
-		IExpression expval = getFacet(IKeyword.VALUE).resolveAgainst(scope);
+		IExpression<?> expval = getFacet(IKeyword.VALUE).resolveAgainst(scope);
 		data.setValueExp(scope, expval);
 
 		expval = getFacet(ChartDataStatement.YERR_VALUES);

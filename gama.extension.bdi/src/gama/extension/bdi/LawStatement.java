@@ -141,34 +141,34 @@ public class LawStatement extends AbstractStatement {
 	public static final String ALL = "all";
 
 	/** The when. */
-	final IExpression when;
+	final IExpression<?> when;
 
 	/** The parallel. */
-	final IExpression parallel;
+	final IExpression<?> parallel;
 
 	/** The belief. */
-	final IExpression belief;
+	final IExpression<?> belief;
 
 	/** The beliefs. */
-	final IExpression beliefs;
+	final IExpression<?> beliefs;
 
 	/** The new obligation. */
-	final IExpression newObligation;
+	final IExpression<?> newObligation;
 
 	/** The new obligations. */
-	final IExpression newObligations;
+	final IExpression<?> newObligations;
 
 	/** The strength. */
-	final IExpression strength;
+	final IExpression<?> strength;
 
 	/** The lifetime. */
-	final IExpression lifetime;
+	final IExpression<?> lifetime;
 
 	/** The threshold. */
-	final IExpression threshold;
+	final IExpression<?> threshold;
 
 	/** The all. */
-	final IExpression all;
+	final IExpression<?> all;
 
 	private final BdiStatementSupport operations;
 
@@ -177,35 +177,35 @@ public class LawStatement extends AbstractStatement {
 	 *
 	 * @return the context expression
 	 */
-	public IExpression getContextExpression() { return when; }
+	public IExpression<?> getContextExpression() { return when; }
 
 	/**
 	 * Gets the belief expression.
 	 *
 	 * @return the belief expression
 	 */
-	public IExpression getBeliefExpression() { return belief; }
+	public IExpression<?> getBeliefExpression() { return belief; }
 
 	/**
 	 * Gets the obligation expression.
 	 *
 	 * @return the obligation expression
 	 */
-	public IExpression getObligationExpression() { return newObligation; }
+	public IExpression<?> getObligationExpression() { return newObligation; }
 
 	/**
 	 * Gets the parallel.
 	 *
 	 * @return the parallel
 	 */
-	public IExpression getParallel() { return parallel; }
+	public IExpression<?> getParallel() { return parallel; }
 
 	/**
 	 * Gets the threshold.
 	 *
 	 * @return the threshold
 	 */
-	public IExpression getThreshold() { return threshold; }
+	public IExpression<?> getThreshold() { return threshold; }
 
 	/**
 	 * Instantiates a new law statement.

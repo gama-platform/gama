@@ -308,7 +308,7 @@ public class EventLayerStatement extends AbstractLayerStatement implements ILaye
 	private final boolean executesInSimulation;
 
 	/** The type. */
-	private final IExpression type;
+	private final IExpression<?> type;
 
 	/** The action name. */
 	private String actionName;

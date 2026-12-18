@@ -104,10 +104,10 @@ public class TextStatement extends AbstractStatement implements IExperimentDispl
 	}
 
 	/** The message. */
-	final IExpression message;
+	final IExpression<?> message;
 
 	/** The color. */
-	final IExpression color, category, font, background;
+	final IExpression<?> color, category, font, background;
 
 	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {

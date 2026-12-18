@@ -203,7 +203,7 @@ import gama.api.types.geometry.IPoint;
 public class OrdinalAttributeDeclaration<T extends Comparable, Step extends Comparable> extends AttributeDeclaration {
 
 	/** The max. */
-	private final IExpression min, max, step;
+	private final IExpression<?> min, max, step;
 
 	/** The max val. */
 	private InScope<T> minVal, maxVal;
@@ -306,10 +306,10 @@ public class OrdinalAttributeDeclaration<T extends Comparable, Step extends Comp
 	}
 
 	@Override
-	public IExpression getMinExpression() { return min; }
+	public IExpression<?> getMinExpression() { return min; }
 
 	@Override
-	public IExpression getMaxExpression() { return max; }
+	public IExpression<?> getMaxExpression() { return max; }
 
 	/**
 	 * Coerces a value to this variable's type and clamps it to the min/max range.

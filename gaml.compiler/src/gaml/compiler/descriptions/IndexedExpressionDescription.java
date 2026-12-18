@@ -30,11 +30,11 @@ public class IndexedExpressionDescription extends EcoreBasedExpressionDescriptio
 	}
 
 	@Override
-	public IExpression compile(final IDescription description) {
+	public IExpression<?> compile(final IDescription description) {
 		if (expression == null && target instanceof VariableRef reference) {
 			try (ExpressionCompilationContext context = new ExpressionCompilationContext(description)) {
 				final var compiler = new ExpressionCompilationSwitch(context);
-				final IExpression container = compiler.compile(access.getLeft());
+				final IExpression<?> container = compiler.compile(access.getLeft());
 				if (container == null) return null;
 				expression = compiler.speciesAttribute(container, reference, true);
 			}

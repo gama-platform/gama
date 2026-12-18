@@ -68,7 +68,7 @@ public class Parameter {
 	public static Parameter loadAndBuildParameter(final IDescription paramDesc, final IModelSpecies model) {
 		final String name = paramDesc.getLitteral(IKeyword.NAME);
 		final String varName = paramDesc.getLitteral(IKeyword.VAR);
-		final IExpression exp = paramDesc.getFacetExpr(IKeyword.INIT);
+		final IExpression<?> exp = paramDesc.getFacetExpr(IKeyword.INIT);
 		Object val = exp.isConst() ? exp.getConstValue() : exp.serializeToGaml(true);
 		if(exp.getGamlType().getParent() instanceof GamaFileType) {
 			val=((BinaryOperator)exp).arg(0);

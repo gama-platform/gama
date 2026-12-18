@@ -47,7 +47,7 @@ final class RdsAgents {
 		}
 		final var species = agents.isEmpty() ? container.getGamlType().getContentType().getSpecies()
 				: agents.get(0).getSpecies().getDescription();
-		final Map<String, IExpression> selected = new LinkedHashMap<>();
+		final Map<String, IExpression<?>> selected = new LinkedHashMap<>();
 		if (attributes instanceof IExpression.Map expressions) {
 			for (final var entry : expressions.getElements().entrySet()) {
 				if (!(entry.getKey().value(scope) instanceof String name) || name.isEmpty())
@@ -55,7 +55,7 @@ final class RdsAgents {
 				if (selected.put(name, entry.getValue()) != null)
 					throw RdsConverter.error(scope, "Duplicate attribute column: " + name);
 			}
-		} else if (attributes instanceof IExpression expression) {
+		} else if (attributes instanceof IExpression<?> expression) {
 			final Object evaluated = expression.value(scope);
 			if (!(evaluated instanceof IList<?> names)) throw RdsConverter.error(scope, "attributes must be a list of names or a literal map");
 			for (final Object name : names) {

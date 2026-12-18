@@ -176,7 +176,7 @@ public class ActionDescription extends StatementWithChildrenDescription implemen
 							e.getTarget(), s);
 					return false;
 				}
-				final IExpression expression = e.getExpression();
+				final IExpression<?> expression = e.getExpression();
 				if (expression == null) {
 					caller.error("Unable to compile argument " + s + " in call to " + getName(), IGamlIssue.GENERAL,
 							e.getTarget());
@@ -242,7 +242,7 @@ public class ActionDescription extends StatementWithChildrenDescription implemen
 		final Arguments ca = new Arguments();
 		for (final IDescription sd : getFormalArgs()) {
 			final String the_name = sd.getName();
-			IExpression e = null;
+			IExpression<?> e = null;
 			final IDescription superDesc = getEnclosingDescription();
 			final IExpressionDescription ed = sd.getFacet(IKeyword.VALUE, DEFAULT);
 			if (ed != null) { e = ed.compile(superDesc); }

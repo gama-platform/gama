@@ -276,7 +276,7 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 
 	/** Pre-extracted formal parameter names and default expressions to avoid per-call Map/iterator traversal. */
 	private String[] formalNames;
-	private IExpression[] formalDefaultExprs;
+	private IExpression<?>[] formalDefaultExprs;
 
 	/** Accelerator-owned direct-call form of this action, cleared when its body or formal arguments change. */
 	private final CompiledDelegate<Object> directCall = new CompiledDelegate<>();
@@ -380,11 +380,11 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 		boolean callerPushed = false;
 		if (caller != null) { callerPushed = scope.push(caller); }
 		try {
-			final IExpression[] defaults = formalDefaultExprs;
+			final IExpression<?>[] defaults = formalDefaultExprs;
 			for (int i = 0; i < names.length; i++) {
 				final String formalName = names[i];
 				if (callerArgs == null || !callerArgs.hasArg(formalName)) {
-					final IExpression expr = defaults[i];
+					final IExpression<?> expr = defaults[i];
 					if (expr != null) { scope.addVarWithValue(formalName, expr.value(scope)); }
 				}
 			}
@@ -418,7 +418,7 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 	public String[] getFormalNames() { return formalNames; }
 
 	/** Returns the ordered formal parameter default expressions matching {@link #getFormalNames()}, or {@code null}. */
-	public IExpression[] getFormalDefaultExprs() { return formalDefaultExprs; }
+	public IExpression<?>[] getFormalDefaultExprs() { return formalDefaultExprs; }
 
 	@Override
 	public synchronized void setFormalArgs(final Arguments args) {
@@ -430,7 +430,7 @@ public class ActionStatement extends AbstractStatementSequenceWithArgs implement
 		} else {
 			final int n = formalArgs.size();
 			final String[] names = new String[n];
-			final IExpression[] exprs = new IExpression[n];
+			final IExpression<?>[] exprs = new IExpression<?>[n];
 			int i = 0;
 			for (final Map.Entry<String, IExpressionDescription> entry : formalArgs.entrySet()) {
 				names[i] = entry.getKey();

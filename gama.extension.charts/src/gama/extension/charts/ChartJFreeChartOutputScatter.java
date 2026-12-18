@@ -116,7 +116,7 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 
 	HashMap<String, DoubleList> markerScale = new HashMap<>();
 
-	public ChartJFreeChartOutputScatter(final IScope scope, final String name, final IExpression typeexp) {
+	public ChartJFreeChartOutputScatter(final IScope scope, final String name, final IExpression<?> typeexp) {
 		super(scope, name, typeexp);
 	}
 
@@ -663,7 +663,7 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 	}
 
 	@Override
-	public void setUseXLabels(final IScope scope, final IExpression expval) {
+	public void setUseXLabels(final IScope scope, final IExpression<?> expval) {
 		if (chart == null) return;
 		final XYPlot pp = (XYPlot) chart.getPlot();
 		((NumberAxis) pp.getDomainAxis()).setNumberFormatOverride(new CategoryNumberFormat(chartdataset));

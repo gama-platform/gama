@@ -142,7 +142,7 @@ public class DoDescription extends StatementDescription {
 		final IExpressionDescription functionFacet = getFacet(INTERNAL_FUNCTION);
 		if (functionFacet == null) return null;
 		// Derive the action name from the compiled expression if available, otherwise from the EMF target
-		final IExpression compiled = functionFacet.getExpression();
+		final IExpression<?> compiled = functionFacet.getExpression();
 		final String actionName;
 		if (compiled instanceof ActionCallOperator aco) {
 			actionName = aco.getName();
@@ -177,7 +177,7 @@ public class DoDescription extends StatementDescription {
 			lookupContext = getTypeContext();
 			return super.getDescriptionDeclaringAction(aName, superInvocation);
 		}
-		final IExpression agent = target.compile(this);
+		final IExpression<?> agent = target.compile(this);
 		if (agent == null) return null;
 		lookupContext = agent.getGamlType().getDenotedSpecies();
 		if (lookupContext != null) return lookupContext.getDescriptionDeclaringAction(aName, superInvocation);
@@ -241,7 +241,7 @@ public class DoDescription extends StatementDescription {
 			functionFacet.compile(this);
 		} else {
 			// Unified path for functional and dot-notation forms.
-			IExpression compiled;
+			IExpression<?> compiled;
 			if (targetFacet.getTarget() == null) {
 				// The target has no EObject backing (e.g. SelfOrSuperExpressionDescription):
 				// We first verify if this is not an operator call (see
@@ -249,7 +249,7 @@ public class DoDescription extends StatementDescription {
 				compiled = GamlExpressionCompiler.getInstance().compile(functionFacet, this);
 				if (compiled == null) {
 					// compile it to an IExpression first, then use the pre-compiled-owner overload.
-					final IExpression targetExpr = targetFacet.compile(this);
+					final IExpression<?> targetExpr = targetFacet.compile(this);
 					compiled = GamlExpressionCompiler.getInstance().compileActionCall(targetExpr,
 							functionFacet.getTarget(), this);
 				}

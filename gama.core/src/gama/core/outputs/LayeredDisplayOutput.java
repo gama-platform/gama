@@ -668,7 +668,7 @@ public class LayeredDisplayOutput extends AbstractOutput implements IOutput.Disp
 
 	@Override
 	public boolean isAutoSave() {
-		final IExpression e = getFacet(IKeyword.AUTOSAVE);
+		final IExpression<?> e = getFacet(IKeyword.AUTOSAVE);
 		if (e == null || e == GAML.getExpressionFactory().getFalse()) return false;
 		return true;
 	}

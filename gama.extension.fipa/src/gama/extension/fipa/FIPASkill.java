@@ -50,8 +50,8 @@ import gama.core.util.messaging.GamaMessage;
 import gama.core.util.messaging.MessagingSkill;
 
 /**
- * Agents capable of communication are equipped with this skill. The FIPA skill supplies agents
- * with primitives to manipulate the Conversation and Message objects.
+ * Agents capable of communication are equipped with this skill. The FIPA skill supplies agents with primitives to
+ * manipulate the Conversation and Message objects.
  */
 @doc (
 		value = "The fipa skill offers some primitives and built-in variables which enable agent to communicate with each other using the FIPA interaction protocol. ")
@@ -174,17 +174,17 @@ public class FIPASkill extends MessagingSkill {
 
 		final FIPAMessage message = new FIPAMessage(scope);
 
-		final IList receivers = GamaListFactory.castToList(scope, scope.getArg(IKeyword.TO, IType.LIST));
+		final IList receivers = GamaListFactory.castToList(scope, scope.getListArg(IKeyword.TO));
 		if (receivers == null || receivers.isEmpty() || receivers.contains(null))
 			throw GamaRuntimeException.error("receivers can not be empty or null", scope);
 		message.setReceivers(receivers);
 
 		message.setSender(getCurrentAgent(scope));
 
-		final IList content = GamaListFactory.castToList(scope, scope.getArg(IMessage.CONTENTS, IType.LIST));
+		final IList content = scope.getListArg(IMessage.CONTENTS);
 		if (content != null) { message.setContents(content); }
 
-		final String performative = Cast.asString(scope, scope.getArg("performative", IType.STRING));
+		final String performative = scope.getStringArg("performative");
 
 		if (performative == null) throw GamaRuntimeException.error("performative can not be null", scope);
 		message.setPerformative(Performative.valueOf(performative));
@@ -192,7 +192,7 @@ public class FIPASkill extends MessagingSkill {
 		if (message.getPerformative() == null)
 			throw GamaRuntimeException.error(performative + " performative is unknown", scope);
 
-		String protocol = Cast.asString(scope, scope.getArg("protocol", IType.STRING));
+		String protocol = scope.getStringArg("protocol");
 		if (protocol == null) { protocol = FIPAProtocol.Names.no_protocol.name(); }
 
 		MessageBroker.getInstance(scope).scheduleForDelivery(scope, message, protocol);
@@ -242,7 +242,7 @@ public class FIPASkill extends MessagingSkill {
 		final IList originals = getMessageArg(scope);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		final String performative = Cast.asString(scope, scope.getArg("performative", IType.STRING));
+		final String performative = Cast.asString(scope, scope.getArg("performative", Types.STRING));
 		if (performative == null) throw GamaRuntimeException.error("'performative' argument is mandatory", scope);
 
 		return replyMessage(scope, originals, Performative.valueOf(performative), getContentArg(scope));
@@ -299,7 +299,7 @@ public class FIPASkill extends MessagingSkill {
 	 * @return the content arg
 	 */
 	private IList getContentArg(final IScope scope) {
-		return GamaListFactory.castToList(scope, scope.getArg(IMessage.CONTENTS, IType.LIST));
+		return GamaListFactory.castToList(scope, scope.getArg(IMessage.CONTENTS, Types.LIST));
 	}
 
 	/**
@@ -310,7 +310,7 @@ public class FIPASkill extends MessagingSkill {
 	 * @return the message arg
 	 */
 	private IList<FIPAMessage> getMessageArg(final IScope scope) {
-		return GamaListFactory.castToList(scope, scope.getArg(GamaMessageType.MESSAGE_STR, IType.LIST));
+		return GamaListFactory.castToList(scope, scope.getArg(GamaMessageType.MESSAGE_STR, Types.LIST));
 	}
 
 	/**

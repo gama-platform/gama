@@ -148,7 +148,7 @@ public class EventLayer extends AbstractLayer implements IEventLayerListener {
 	public void firstLaunchOn(final IDisplaySurface surface) {
 		super.firstLaunchOn(surface);
 		this.surface = surface;
-		final IExpression eventType = definition.getFacet(ILayerStatement.Event.TRIGGER);
+		final IExpression<?> eventType = definition.getFacet(ILayerStatement.Event.TRIGGER);
 		if (executionScope != null) { GAMA.releaseScope(executionScope); }
 		executionScope = surface.getScope().copyForGraphics("of event layer");
 

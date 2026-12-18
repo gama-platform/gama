@@ -59,7 +59,7 @@ public final class ExpressionCompilationContext implements Closeable {
 	 * The iterator contexts stack for managing 'each' variables in iterator operations. Using ArrayDeque for better
 	 * performance than LinkedList.
 	 */
-	private final Deque<IVarExpression> iteratorContexts = new ArrayDeque<>();
+	private final Deque<IVarExpression<?>> iteratorContexts = new ArrayDeque<>();
 
 	/**
 	 * The current types manager for type resolution in the current compilation context.
@@ -175,7 +175,7 @@ public final class ExpressionCompilationContext implements Closeable {
 	 * @param iteratorVar
 	 *            the iterator variable expression to push
 	 */
-	public void pushIteratorContext(final IVarExpression iteratorVar) {
+	public void pushIteratorContext(final IVarExpression<?> iteratorVar) {
 		iteratorContexts.push(iteratorVar);
 	}
 
@@ -184,7 +184,7 @@ public final class ExpressionCompilationContext implements Closeable {
 	 *
 	 * @return the popped iterator variable expression
 	 */
-	public IVarExpression popIteratorContext() {
+	public IVarExpression<?> popIteratorContext() {
 		return iteratorContexts.pop();
 	}
 
@@ -193,7 +193,7 @@ public final class ExpressionCompilationContext implements Closeable {
 	 *
 	 * @return the current iterator variable expression, or null if stack is empty
 	 */
-	public IVarExpression peekIteratorContext() {
+	public IVarExpression<?> peekIteratorContext() {
 		return iteratorContexts.peek();
 	}
 
@@ -204,8 +204,8 @@ public final class ExpressionCompilationContext implements Closeable {
 	 *            the variable name to check
 	 * @return the iterator variable expression if found, null otherwise
 	 */
-	public IVarExpression findIteratorVariable(final String name) {
-		for (final IVarExpression it : iteratorContexts) { if (it.getName().equals(name)) return it; }
+	public IVarExpression<?> findIteratorVariable(final String name) {
+		for (final IVarExpression<?> it : iteratorContexts) { if (it.getName().equals(name)) return it; }
 		return null;
 	}
 

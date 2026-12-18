@@ -55,7 +55,7 @@ public class ASCSaver extends AbstractSaver {
 	 *             Signals that an I/O exception has occurred.
 	 */
 	@Override
-	public void save(final IScope scope, final IExpression item, final File file, final SaveOptions saveOptions)
+	public void save(final IScope scope, final IExpression<?> item, final File file, final SaveOptions saveOptions)
 			throws IOException {
 		try (FileWriter fileWriter = new FileWriter(file, StandardCharsets.UTF_8, false)) {
 			save(scope, item, fileWriter);
@@ -76,7 +76,7 @@ public class ASCSaver extends AbstractSaver {
 	 * @throws IOException
 	 *             Signals that an I/O exception has occurred.
 	 */
-	public void save(final IScope scope, final IExpression item, final OutputStream stream) throws IOException {
+	public void save(final IScope scope, final IExpression<?> item, final OutputStream stream) throws IOException {
 		if (stream == null) return;
 		save(scope, item, new OutputStreamWriter(stream));
 	}
@@ -93,7 +93,7 @@ public class ASCSaver extends AbstractSaver {
 	 * @throws IOException
 	 *             Signals that an I/O exception has occurred.
 	 */
-	public void save(final IScope scope, final IExpression item, final Writer fw) throws IOException {
+	public void save(final IScope scope, final IExpression<?> item, final Writer fw) throws IOException {
 		try (fw) {
 			Object v = item.value(scope);
 			if (v instanceof IField gf) {

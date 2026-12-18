@@ -428,7 +428,7 @@ public class PedestrianSkill extends MovingSkill {
 		if (goal == null) return false;
 		IShape bounds = null;
 		if (scope.hasArg(IKeyword.BOUNDS)) {
-			final Object obj = scope.getArg(IKeyword.BOUNDS, IType.NONE);
+			final Object obj = scope.getArg(IKeyword.BOUNDS);
 			bounds = GamaShapeFactory.castToShape(scope, obj, false);
 		}
 		final IContainer<Integer, IAgent> obstacles =
@@ -481,7 +481,8 @@ public class PedestrianSkill extends MovingSkill {
 				pts.add(target);
 				line = SpatialCreation.line(scope, pts);
 				if (!bounds.covers(line)) {
-					target = SpatialPunctal._closest_point_to(location, (IShape) agent.getAttribute(scope, CURRENT_EDGE));
+					target = SpatialPunctal._closest_point_to(location,
+							(IShape) agent.getAttribute(scope, CURRENT_EDGE));
 				}
 
 			}
@@ -606,7 +607,8 @@ public class PedestrianSkill extends MovingSkill {
 		}
 
 		IPoint desiredVelo = currentTarget.copy(scope).minus(location)
-				.divideBy(dist / Math.min(agent.getFloat(scope, IKeyword.SPEED), dist / scope.getSimulation().getClock().getStepInSeconds()));
+				.divideBy(dist / Math.min(agent.getFloat(scope, IKeyword.SPEED),
+						dist / scope.getSimulation().getClock().getStepInSeconds()));
 		IPoint fdest = desiredVelo.minus(current_velocity).dividedBy(agent.getFloat(scope, RELAXION_SFM));
 
 		forcesMap.put(agent, fdest);
@@ -666,7 +668,8 @@ public class PedestrianSkill extends MovingSkill {
 		IPoint ei = current_velocity.copy(scope).normalize();
 
 		IPoint desiredVelo = currentTarget.copy(scope).minus(location)
-				.divideBy(dist / Math.min(agent.getFloat(scope, IKeyword.SPEED), dist / scope.getSimulation().getClock().getStepInSeconds()));
+				.divideBy(dist / Math.min(agent.getFloat(scope, IKeyword.SPEED),
+						dist / scope.getSimulation().getClock().getStepInSeconds()));
 		IPoint fdest = desiredVelo.minus(current_velocity).dividedBy(agent.getFloat(scope, RELAXION_SFM));
 
 		if (ei.equals(GamaPointFactory.create())) { ei = fdest; }
@@ -675,8 +678,8 @@ public class PedestrianSkill extends MovingSkill {
 			double distance = agent.getLocation().euclidianDistanceTo(ag.getLocation());
 			IPoint force = GamaPointFactory.create();
 			if (distance > 0) {
-				double fact =
-						APedes * Math.exp((shoulderL + ag.getFloat(scope, SHOULDER_LENGTH) / 2.0 - distance) / Bpedestrian);
+				double fact = APedes
+						* Math.exp((shoulderL + ag.getFloat(scope, SHOULDER_LENGTH) / 2.0 - distance) / Bpedestrian);
 
 				IPoint nij = agent.getLocation().minus(ag.getLocation());
 				nij = nij.dividedBy(distance);
@@ -776,10 +779,10 @@ public class PedestrianSkill extends MovingSkill {
 					returns = "the computed path, return nil if no path can be taken",
 					examples = { @example ("do compute_virtual_path(graph: pedestrian_network, target: any_point);") }))
 	public IPath primComputeVirtualPath(final IScope scope) throws GamaRuntimeException {
-		final ISpatialGraph graph = (ISpatialGraph) scope.getArg(PEDESTRIAN_GRAPH, IType.GRAPH);
+		final ISpatialGraph graph = (ISpatialGraph) scope.getArg(PEDESTRIAN_GRAPH, Types.GRAPH);
 		final IAgent agent = getCurrentAgent(scope);
 		final boolean useGeometryTarget = agent.getBool(scope, USE_GEOMETRY_TARGET);
-		IShape target = (IShape) scope.getArg("target", IType.GEOMETRY);
+		IShape target = scope.getArg("target", Types.GEOMETRY);
 		IShape source = agent.getLocation();
 		final GraphTopology topology = (GraphTopology) graph.getTopology(scope);
 
@@ -837,8 +840,10 @@ public class PedestrianSkill extends MovingSkill {
 										(IShape) vertices.get(scope.getRandom().between(0, vertices.size() - 1));
 								IPoint cLoc = candidate.getLocation();
 
-								if (shortestPathLocations.contains(cLoc) || (cLoc.euclidianDistanceTo(pivot) > pathDeviationRadius) || (cLoc.euclidianDistanceTo(target.getLocation()) > pivotDistToTarget
-										+ pathDeviationRadius * 0.5)) {
+								if (shortestPathLocations.contains(cLoc)
+										|| (cLoc.euclidianDistanceTo(pivot) > pathDeviationRadius)
+										|| (cLoc.euclidianDistanceTo(target.getLocation()) > pivotDistToTarget
+												+ pathDeviationRadius * 0.5)) {
 									continue;
 								}
 
@@ -974,7 +979,7 @@ public class PedestrianSkill extends MovingSkill {
 					value = "clean all the interne state of the agent"))
 	public boolean primArrivedAtDestination(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
-		IAgent road = (IAgent) scope.getArg("current_road", IType.AGENT);
+		IAgent road = scope.getArg("current_road", Types.AGENT);
 		agent.setInt(scope, CURRENT_INDEX, 0);
 		agent.setAttribute(scope, CURRENT_TARGET, null);
 		agent.setAttribute(scope, TARGETS, GamaListFactory.create());
@@ -1028,14 +1033,15 @@ public class PedestrianSkill extends MovingSkill {
 
 			if (road != null) {
 
-				avoidOther = road.getInt(scope, PedestrianRoadSkill.PEDESTRIAN_ROAD_STATUS) == PedestrianRoadSkill.SIMPLE_STATUS ? false
-						: avoidOther;
+				avoidOther = road.getInt(scope,
+						PedestrianRoadSkill.PEDESTRIAN_ROAD_STATUS) == PedestrianRoadSkill.SIMPLE_STATUS ? false
+								: avoidOther;
 				bounds = ((IShape) road.getAttribute(scope, PedestrianRoadSkill.FREE_SPACE));
 
 			}
 
-			IContainer<Integer, IAgent> pedestrians =
-					road == null ? GamaListFactory.create(Types.AGENT) : PedestrianRoadSkill.getCloseAgents(scope, road);
+			IContainer<Integer, IAgent> pedestrians = road == null ? GamaListFactory.create(Types.AGENT)
+					: PedestrianRoadSkill.getCloseAgents(scope, road);
 			IContainer<Integer, IAgent> obstacles =
 					getAgentsContainerFromSpecies((IList<ISpecies>) agent.getAttribute(scope, OBSTACLE_SPECIES));
 
@@ -1043,8 +1049,8 @@ public class PedestrianSkill extends MovingSkill {
 			walkWithForceModel(scope, agent, currentTarget, avoidOther, bounds, pedestrians, obstacles, maxDist);
 			location = agent.getLocation();
 
-			if (arrivedAtTarget(scope, location, currentTarget, agent.getFloat(scope, TOLERANCE_TARGET), index, maxIndex,
-					targets)) {
+			if (arrivedAtTarget(scope, location, currentTarget, agent.getFloat(scope, TOLERANCE_TARGET), index,
+					maxIndex, targets)) {
 				if (road != null) { PedestrianRoadSkill.unregister(scope, road, agent); }
 
 				if (index < maxIndex) {

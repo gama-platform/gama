@@ -115,7 +115,7 @@ public class MonitorDisplayer extends AbstractStatementEditor<MonitorOutput> {
 				WorkbenchHelper
 						.copy(v == null ? "nil" : v instanceof IValue i ? i.serializeToGaml(true) : v.toString());
 			});
-			final IExpression exp = getStatement().getValue();
+			final IExpression<?> exp = getStatement().getValue();
 			final IType<?> type = exp == null ? Types.NO_TYPE : exp.getGamlType();
 			if (type.isNumber() || type.isContainer() && type.getContentType().isNumber()) {
 				action(m, "Save as CSV", ex -> { applySave(); });
@@ -184,7 +184,7 @@ public class MonitorDisplayer extends AbstractStatementEditor<MonitorOutput> {
 		getStatement().setName((String) init.get("Title"));
 		getStatement().setColor((IColor) init.get("Color"));
 		textBox.setColor(GamaColors.get(getStatement().getColor(getScope())));
-		getStatement().setNewExpression((IExpression) init.get("Expression"));
+		getStatement().setNewExpression((IExpression<?>) init.get("Expression"));
 		updateWithValueOfParameter(false, false);
 	}
 

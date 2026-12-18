@@ -1115,7 +1115,7 @@ public class Stats {
 			@test ("map<int, int> occurrences2 <- [1, 1, 2, 3] frequency_of each; occurrences2[2] = 1"),
 			@test ("map<int, int> occurrences3 <- [1, 1, 2, 3] frequency_of each; occurrences3[3] = 1") })
 	public static IMap opFrequencyOf(final IScope scope, final String eachName, final IContainer original,
-			final IExpression filter) throws GamaRuntimeException {
+			final IExpression<?> filter) throws GamaRuntimeException {
 		if (original == null) return GamaMapFactory.create(Types.NO_TYPE, Types.INT);
 		final IMap<Object, Integer> result = GamaMapFactory.create(original.getGamlType().getContentType(), Types.INT);
 		for (final Object each : original.iterable(scope)) {
@@ -2458,7 +2458,7 @@ public class Stats {
 			see = { "min_of", "max_of", "sum_of", "mean_of" })
 	@test ("[3,4] product_of (each *2) = 48")
 	public static Object opProductOf(final IScope scope, final String eachName, final IContainer container,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		return opProduct(scope, collect(scope, eachName, container, filter));
 	}
 
@@ -3732,7 +3732,7 @@ public class Stats {
 
 	@test ("[1,2,3,4,5,6] variance_of each with_precision 2 = 2.92")
 	public static Double opVarianceOf(final IScope scope, final String eachName, final IContainer container,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		return opVariance(scope, collect(scope, eachName, container, filter));
 	}
 
@@ -3805,7 +3805,7 @@ public class Stats {
 			@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers mean_of (each * 1.0) = 3.875"),
 			@test ("list<int> data <- [1, 2, 3, 4, 5]; (data mean_of (each * 2)) = 6.0") })
 	public static Object opMeanOf(final IScope scope, final String eachName, final IContainer container,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		return Containers.opMean(scope, collect(scope, eachName, container, filter));
 	}
 
@@ -3854,7 +3854,7 @@ public class Stats {
 			@test ("list<int> data <- [1, 2, 3, 4, 5]; (data min_of (each * 10)) = 10") })
 	@validator (ComparableValidator.class)
 	public static Object opMinOf(final IScope scope, final String eachName, final IContainer c,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		return extremumOf(scope, eachName, c, filter, false);
 	}
 
@@ -3905,12 +3905,12 @@ public class Stats {
 			@test ("list<int> data <- [1, 2, 3, 4, 5]; (data max_of (each * 10)) = 50") })
 	@validator (ComparableValidator.class)
 	public static Object opMaxOf(final IScope scope, final String eachName, final IContainer c,
-			final IExpression filter) {
+			final IExpression<?> filter) {
 		return extremumOf(scope, eachName, c, filter, true);
 	}
 
 	private static Object extremumOf(final IScope scope, final String eachName, final IContainer container,
-			final IExpression filter, final boolean maximum) {
+			final IExpression<?> filter, final boolean maximum) {
 		final IContainer source = Containers.notNull(scope, container);
 		final Object previousEach = scope.getEach(eachName);
 		try {

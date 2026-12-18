@@ -184,7 +184,7 @@ public class HillClimbing extends ALocalSearchAlgorithm {
 
 	@Override
 	protected void initParams(final IScope scope) {
-		final IExpression maxItExp = getFacet(ITER_MAX);
+		final IExpression<?> maxItExp = getFacet(ITER_MAX);
 		if (maxItExp != null) {
 			maxIt = Cast.asInt(scope, maxItExp.value(scope));
 			stoppingCriterion = new StoppingCriterionMaxIt(maxIt);

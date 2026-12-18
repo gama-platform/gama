@@ -61,7 +61,7 @@ public final class PackageExperimentJob extends ExperimentJob {
 			IOException, GamaCompilationFailedException {
 		super.loadAndBuild();
 		// The legacy job replaces the stop condition of the experiment by its own (empty) one: keep the model's
-		final IExpression until = simulator.getExperimentPlan().getFacet(IKeyword.UNTIL);
+		final IExpression<?> until = simulator.getExperimentPlan().getFacet(IKeyword.UNTIL);
 		if (until != null) { simulator.getExperimentPlan().setStopCondition(until); }
 	}
 

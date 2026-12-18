@@ -224,23 +224,23 @@ public class SaveStatement extends AbstractStatementSequence {
 		@Override
 		public void validate(final IStatementDescription desc) {
 
-			final IExpression att = desc.getFacetExpr(ATTRIBUTES);
+			final IExpression<?> att = desc.getFacetExpr(ATTRIBUTES);
 			final IExpressionDescription type = desc.getFacet(FORMAT);
-			final IExpression bufferingStrategy = desc.getFacetExpr(IKeyword.BUFFERING);
-			final IExpression noData = desc.getFacetExpr(IKeyword.NO_DATA);
-			final IExpression async = desc.getFacetExpr("async");
+			final IExpression<?> bufferingStrategy = desc.getFacetExpr(IKeyword.BUFFERING);
+			final IExpression<?> noData = desc.getFacetExpr(IKeyword.NO_DATA);
+			final IExpression<?> async = desc.getFacetExpr("async");
 
 			if (async != null && async.getGamlType() != Types.BOOL) {
 				desc.error("The async facet must be boolean", IGamlIssue.WRONG_TYPE, "async");
 			}
 
 			if (type != null) { desc.setFacetExprDescription(FORMAT, type); }
-			final IExpression format = type == null ? null : type.getExpression();
+			final IExpression<?> format = type == null ? null : type.getExpression();
 
-			final IExpression item = desc.getFacetExpr(DATA);
+			final IExpression<?> item = desc.getFacetExpr(DATA);
 			if (item == null) return;
 			final IType<?> dataType = item.getGamlType();
-			final IExpression to = desc.getFacetExpr(TO);
+			final IExpression<?> to = desc.getFacetExpr(TO);
 
 			boolean isAFile = Types.FILE.isAssignableFrom(dataType);
 			String ext = null;
@@ -311,7 +311,7 @@ public class SaveStatement extends AbstractStatementSequence {
 				}
 			}
 
-			final IExpression encoding = desc.getFacetExpr("encoding");
+			final IExpression<?> encoding = desc.getFacetExpr("encoding");
 			if (encoding != null) {
 				final String formatId = format == null ? ext : format.literalValue();
 				ISaveDelegate saver = GamaAdditionRegistry.getSaveDelegate(formatId, dataType);
@@ -349,7 +349,7 @@ public class SaveStatement extends AbstractStatementSequence {
 					}
 				}
 				case IExpression.List list -> {
-					for (IExpression exp : list.getElements()) {
+					for (IExpression<?> exp : list.getElements()) {
 						if (exp.getGamlType() != Types.STRING) {
 							desc.error("Elements of the attributes list must be strings", IGamlIssue.WRONG_TYPE,
 									ATTRIBUTES);
@@ -383,34 +383,34 @@ public class SaveStatement extends AbstractStatementSequence {
 	}
 
 	/** The attributes facet. */
-	private final IExpression attributesFacet;
+	private final IExpression<?> attributesFacet;
 
 	/** The item. */
-	private final IExpression item;
+	private final IExpression<?> item;
 
 	/** The file. */
-	private final IExpression file;
+	private final IExpression<?> file;
 
 	/** The format. */
-	private final IExpression format;
+	private final IExpression<?> format;
 
 	/** The rewrite expr. */
-	private final IExpression rewriteExpr;
+	private final IExpression<?> rewriteExpr;
 
 	/** The buffering strategy. */
-	private final IExpression bufferingStrategy;
+	private final IExpression<?> bufferingStrategy;
 
 	/** The no-data facet. */
-	private final IExpression noDataFacet;
+	private final IExpression<?> noDataFacet;
 
 	/** The CSV separator facet. */
-	private final IExpression separatorFacet;
+	private final IExpression<?> separatorFacet;
 
 	/** The encoding facet (only used when saving a dataframe to JSON). */
-	private final IExpression encodingFacet;
+	private final IExpression<?> encodingFacet;
 
 	/** The asynchronous image writing facet. */
-	private final IExpression asyncFacet;
+	private final IExpression<?> asyncFacet;
 
 	/**
 	 * Instantiates a new save statement.
@@ -538,11 +538,11 @@ public class SaveStatement extends AbstractStatementSequence {
 					: BufferingUtils.getInstance().isFileWaitingToBeWritten(fileToSave) || fileToSave.exists();
 			final boolean rewrite = shouldOverwrite(scope);
 
-			IExpression header = getFacet(IKeyword.HEADER);
+			IExpression<?> header = getFacet(IKeyword.HEADER);
 			final boolean addHeader = !exists && (header == null || Cast.asBool(scope, header.value(scope)));
 			final String type = (typeExp != null ? typeExp : "text").trim().toLowerCase();
 			String code = null;
-			IExpression crsCode = getFacet("crs");
+			IExpression<?> crsCode = getFacet("crs");
 			if (crsCode != null) {
 				final IType tt = crsCode.getGamlType();
 				if (tt.id() == IType.INT || tt.id() == IType.FLOAT) {

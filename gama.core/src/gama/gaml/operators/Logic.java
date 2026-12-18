@@ -245,7 +245,7 @@ public class Logic {
 			@test ("(true or false) = true"),
 			@test ("true or true")
 	})
-	public static Boolean or(final IScope scope, final Boolean left, final IExpression right)
+	public static Boolean or(final IScope scope, final Boolean left, final IExpression<?> right)
 			throws GamaRuntimeException {
 		return left != null && left || right != null && Cast.asBool(scope, right.value(scope));
 	}
@@ -301,7 +301,7 @@ public class Logic {
 			@test ("!(false and true)"),
 			@test ("!(false and false)")
 	})
-	public static Boolean and(final IScope scope, final Boolean left, final IExpression right)
+	public static Boolean and(final IScope scope, final Boolean left, final IExpression<?> right)
 			throws GamaRuntimeException {
 		return left != null && left && right != null && Cast.asBool(scope, right.value(scope));
 	}
@@ -488,9 +488,9 @@ public class Logic {
 			@test ("(true ? 1 : 2) = 1"),
 			@test ("(false ? 1 : 2) = 2")
 	})
-	public static Object iff(final IScope scope, final Boolean left, final IExpression right)
+	public static Object iff(final IScope scope, final Boolean left, final IExpression<?> right)
 			throws GamaRuntimeException {
-		final IOperator expr = (IOperator) right;
+		final IOperator<?> expr = (IOperator<?>) right;
 		return Boolean.TRUE.equals(left) ? expr.arg(0).value(scope) : expr.arg(1).value(scope);
 	}
 

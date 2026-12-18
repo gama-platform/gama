@@ -329,7 +329,7 @@ public class ExpressionControl implements /* IPopupProvider, */SelectionListener
 	 */
 	private Boolean isOK(final Object value) {
 		if (evaluateExpression) return expectedType.canBeTypeOf(scope, value);
-		return value instanceof IExpression;
+		return value instanceof IExpression<?>;
 	}
 
 	/**

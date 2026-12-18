@@ -877,7 +877,7 @@ public abstract class GamaFile<Container extends IContainer.Addressable & IConta
 		// Keep in mind that facets might contain a content-type
 		// Keep in mind possible additional resources (shp additions)
 
-		final IExpression exp = saveFacets.getExpr(IKeyword.REWRITE);
+		final IExpression<?> exp = saveFacets.getExpr(IKeyword.REWRITE);
 		final boolean overwrite = exp == null || Cast.asBool(scope, exp.value(scope));
 		if (overwrite && getFile(scope).exists()) { getFile(scope).delete(); }
 		if (!writable) throw GamaRuntimeException.error("File " + getName(scope) + " is not writable", scope);

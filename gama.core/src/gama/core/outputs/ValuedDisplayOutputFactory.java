@@ -110,7 +110,7 @@ public class ValuedDisplayOutputFactory {
 	 * @param expr
 	 *            the expr
 	 */
-	public static void browse(final IMacroAgent root, final IExpression expr, final IExpression attributes) {
+	public static void browse(final IMacroAgent root, final IExpression<?> expr, final IExpression<?> attributes) {
 		final ITypeDescription species = expr.getGamlType().isContainer()
 				? expr.getGamlType().getContentType().getSpecies() : expr.getGamlType().getSpecies();
 		if (species == null) throw GamaRuntimeException

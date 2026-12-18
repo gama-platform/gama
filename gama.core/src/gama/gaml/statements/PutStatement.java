@@ -156,10 +156,10 @@ public class PutStatement extends AddStatement {
 
 		@Override
 		public void serialize(final IDescription cd, final StringBuilder sb, final boolean includingBuiltIn) {
-			final IExpression item = cd.getFacetExpr(ITEM);
-			final IExpression list = cd.getFacetExpr(TO);
-			final IExpression at = cd.getFacetExpr(AT);
-			if (at instanceof IVarExpression.SpeciesAttribute) {
+			final IExpression<?> item = cd.getFacetExpr(ITEM);
+			final IExpression<?> list = cd.getFacetExpr(TO);
+			final IExpression<?> at = cd.getFacetExpr(AT);
+			if (at instanceof IVarExpression.SpeciesAttribute<?>) {
 				sb.append(at.serializeToGaml(includingBuiltIn)).append(" <- ")
 						.append(item.serializeToGaml(includingBuiltIn)).append(';');
 				return;
@@ -167,7 +167,7 @@ public class PutStatement extends AddStatement {
 			sb.append(list.serializeToGaml(includingBuiltIn));
 			sb.append('[');
 			if (at != null) {
-				final boolean callerIndex = list.getGamlType().id() == IType.SPECIES && at instanceof IVarExpression;
+				final boolean callerIndex = list.getGamlType().id() == IType.SPECIES && at instanceof IVarExpression<?>;
 				if (callerIndex) sb.append('(');
 				sb.append(at.serializeToGaml(includingBuiltIn));
 				if (callerIndex) sb.append(')');
@@ -185,9 +185,9 @@ public class PutStatement extends AddStatement {
 
 		@Override
 		public void validate(final IDescription cd) {
-			final IExpression index = cd.getFacetExpr(AT, KEY);
-			if (index instanceof IVarExpression.SpeciesAttribute attribute) {
-				final IExpression value = cd.getFacetExpr(ITEM);
+			final IExpression<?> index = cd.getFacetExpr(AT, KEY);
+			if (index instanceof IVarExpression.SpeciesAttribute<?> attribute) {
+				final IExpression<?> value = cd.getFacetExpr(ITEM);
 				final IType containerType = attribute.getGamlType().id() == IType.MATRIX ? Types.MATRIX : Types.LIST;
 				if (attribute.isNotModifiable()) {
 					cd.error("Species attribute '" + attribute.getName() + "' is a constant, a function or a read-only attribute",
@@ -205,7 +205,7 @@ public class PutStatement extends AddStatement {
 				}
 				return;
 			}
-			final IExpression whole = cd.getFacetExpr(ALL);
+			final IExpression<?> whole = cd.getFacetExpr(ALL);
 			if (whole != null && whole.getGamlType().id() != IType.BOOL) {
 				cd.error("Put cannot be used to add several values", IGamlIssue.CONFLICTING_FACETS, ALL);
 				return;
@@ -234,7 +234,7 @@ public class PutStatement extends AddStatement {
 
 	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
-		if (index instanceof IVarExpression.SpeciesAttribute attribute) {
+		if (index instanceof IVarExpression.SpeciesAttribute<?> attribute) {
 			final Object value = item.value(scope);
 			attribute.setVal(scope, value, false);
 			return value;

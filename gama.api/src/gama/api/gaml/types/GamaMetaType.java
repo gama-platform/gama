@@ -241,7 +241,7 @@ public class GamaMetaType extends GamaType<IType<?>> {
 
 			})
 	@no_test
-	public static IType<?> typeOf(final IScope scope, final IExpression obj) {
+	public static IType<?> typeOf(final IScope scope, final IExpression<?> obj) {
 		if (obj == null) return Types.NO_TYPE;
 		return obj.getGamlType();
 	}
@@ -291,7 +291,7 @@ public class GamaMetaType extends GamaType<IType<?>> {
 
 			})
 	@no_test
-	public static IType<?> actualTypeOf(final IScope scope, final IExpression exp) {
+	public static IType<?> actualTypeOf(final IScope scope, final IExpression<?> exp) {
 		if (exp == null) return Types.NO_TYPE;
 		Object obj = exp.value(scope);
 		return GamaType.actualTypeOf(scope, obj);

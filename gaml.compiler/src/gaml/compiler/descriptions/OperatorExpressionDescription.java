@@ -82,9 +82,9 @@ public class OperatorExpressionDescription extends BasicExpressionDescription {
 	}
 
 	@Override
-	public IExpression compile(final IDescription context) {
+	public IExpression<?> compile(final IDescription context) {
 		if (expression == null) {
-			final IExpression[] exprs = new IExpression[args.length];
+			final IExpression<?>[] exprs = new IExpression<?>[args.length];
 			for (int i = 0; i < exprs.length; i++) {
 				exprs[i] = args[i].compile(context);
 			}

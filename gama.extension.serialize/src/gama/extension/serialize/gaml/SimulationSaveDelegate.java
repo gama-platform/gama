@@ -35,7 +35,7 @@ import gama.api.utils.files.SaveOptions;
 public class SimulationSaveDelegate implements ISaveDelegate, ISerialisationConstants {
 
 	@Override
-	public void save(final IScope scope, final IExpression item, final File file, final SaveOptions options)
+	public void save(final IScope scope, final IExpression<?> item, final File file, final SaveOptions options)
 			throws IOException {
 		Object toSave = item.value(scope);
 		if (toSave instanceof IAgent sa) { BinarySerialisation.saveToFile(scope, sa, file.getPath(), true); }

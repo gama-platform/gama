@@ -40,7 +40,7 @@ public class ChartDataSource implements IChartDataSource {
 		return useColorExp;
 	}
 
-	private static void addValue(final IScope scope, final Map<String, Object> map, final boolean flag, final String key, final IExpression exp) {
+	private static void addValue(final IScope scope, final Map<String, Object> map, final boolean flag, final String key, final IExpression<?> exp) {
 		if (flag && exp != null) {
 			map.put(key, exp.value(scope));
 		}
@@ -65,25 +65,25 @@ public class ChartDataSource implements IChartDataSource {
 
 
 	/** The value. */
-	IExpression value;
+	IExpression<?> value;
 
 	/** The valueyerr. */
-	IExpression valueyerr;
+	IExpression<?> valueyerr;
 
 	/** The valuexerr. */
-	IExpression valuexerr;
+	IExpression<?> valuexerr;
 
 	/** The valueyminmax. */
-	IExpression valueyminmax;
+	IExpression<?> valueyminmax;
 
 	/** The colorexp. */
-	IExpression colorexp;
+	IExpression<?> colorexp;
 
 	/** The sizeexp. */
-	IExpression sizeexp;
+	IExpression<?> sizeexp;
 
 	/** The markershapeexp. */
-	IExpression markershapeexp;
+	IExpression<?> markershapeexp;
 
 	/** The unique marker name. */
 	String uniqueMarkerName;
@@ -162,7 +162,7 @@ public class ChartDataSource implements IChartDataSource {
 	public void setActive(final boolean active) { this.active = active; }
 
 	/** The line thickness. */
-	IExpression lineThickness = GAML.getExpressionFactory().createConst(ChartPreferences.CHART_LINE_THICKNESS.getValue(), Types.FLOAT);
+	IExpression<?> lineThickness = GAML.getExpressionFactory().createConst(ChartPreferences.CHART_LINE_THICKNESS.getValue(), Types.FLOAT);
 
 	/**
 	 * Clone me.
@@ -225,21 +225,21 @@ public class ChartDataSource implements IChartDataSource {
 	 *
 	 * @return the valueyerr
 	 */
-	public IExpression getValueyerr() { return valueyerr; }
+	public IExpression<?> getValueyerr() { return valueyerr; }
 
 	/**
 	 * Gets the valuexerr.
 	 *
 	 * @return the valuexerr
 	 */
-	public IExpression getValuexerr() { return valuexerr; }
+	public IExpression<?> getValuexerr() { return valuexerr; }
 
 	/**
 	 * Gets the valueyminmax.
 	 *
 	 * @return the valueyminmax
 	 */
-	public IExpression getValueyminmax() { return valueyminmax; }
+	public IExpression<?> getValueyminmax() { return valueyminmax; }
 
 	/**
 	 * Gets the unique marker name.
@@ -287,7 +287,7 @@ public class ChartDataSource implements IChartDataSource {
 	 * @param thickness
 	 *            the new line thickness
 	 */
-	public void setLineThickness(final IExpression thickness) {
+	public void setLineThickness(final IExpression<?> thickness) {
 		if (thickness != null) { lineThickness = thickness; }
 	}
 
@@ -296,14 +296,14 @@ public class ChartDataSource implements IChartDataSource {
 	 *
 	 * @return the line thickness
 	 */
-	public IExpression getLineThickness() { return lineThickness; }
+	public IExpression<?> getLineThickness() { return lineThickness; }
 
 	/**
 	 * Gets the colorexp.
 	 *
 	 * @return the colorexp
 	 */
-	public IExpression getColorexp() { return colorexp; }
+	public IExpression<?> getColorexp() { return colorexp; }
 
 	/**
 	 * Checks if is use Y err values.
@@ -485,7 +485,7 @@ public class ChartDataSource implements IChartDataSource {
 	 * @param expval
 	 *            the expval
 	 */
-	public void setValueExp(final IScope scope, final IExpression expval) {
+	public void setValueExp(final IScope scope, final IExpression<?> expval) {
 		value = expval;
 	}
 
@@ -494,7 +494,7 @@ public class ChartDataSource implements IChartDataSource {
 	 *
 	 * @return the value
 	 */
-	public IExpression getValue() { return value; }
+	public IExpression<?> getValue() { return value; }
 
 	/**
 	 * Gets the data type.
@@ -1042,7 +1042,7 @@ public class ChartDataSource implements IChartDataSource {
 	 * @param value
 	 *            the new value
 	 */
-	public void setValue(final IExpression value) { this.value = value; }
+	public void setValue(final IExpression<?> value) { this.value = value; }
 
 	/**
 	 * Sets the Y err value exp.
@@ -1052,7 +1052,7 @@ public class ChartDataSource implements IChartDataSource {
 	 * @param expval
 	 *            the expval
 	 */
-	public void setYErrValueExp(final IScope scope, final IExpression expval) {
+	public void setYErrValueExp(final IScope scope, final IExpression<?> expval) {
 		this.setUseYErrValues(true);
 		this.valueyerr = expval;
 
@@ -1066,7 +1066,7 @@ public class ChartDataSource implements IChartDataSource {
 	 * @param expval
 	 *            the expval
 	 */
-	public void setXErrValueExp(final IScope scope, final IExpression expval) {
+	public void setXErrValueExp(final IScope scope, final IExpression<?> expval) {
 		this.setUseXErrValues(true);
 		this.valuexerr = expval;
 
@@ -1080,7 +1080,7 @@ public class ChartDataSource implements IChartDataSource {
 	 * @param expval
 	 *            the expval
 	 */
-	public void setYMinMaxValueExp(final IScope scope, final IExpression expval) {
+	public void setYMinMaxValueExp(final IScope scope, final IExpression<?> expval) {
 		this.setUseYMinMaxValues(true);
 		this.valueyminmax = expval;
 
@@ -1108,7 +1108,7 @@ public class ChartDataSource implements IChartDataSource {
 	 * @param expval
 	 *            the expval
 	 */
-	public void setMarkerSize(final IScope scope, final IExpression expval) {
+	public void setMarkerSize(final IScope scope, final IExpression<?> expval) {
 		this.setUseSize(scope, true);
 		this.sizeexp = expval;
 
@@ -1119,7 +1119,7 @@ public class ChartDataSource implements IChartDataSource {
 	 *
 	 * @return the sizeexp
 	 */
-	public IExpression getSizeexp() { return sizeexp; }
+	public IExpression<?> getSizeexp() { return sizeexp; }
 
 	/**
 	 * Sets the color exp.
@@ -1129,7 +1129,7 @@ public class ChartDataSource implements IChartDataSource {
 	 * @param expval
 	 *            the expval
 	 */
-	public void setColorExp(final IScope scope, final IExpression expval) {
+	public void setColorExp(final IScope scope, final IExpression<?> expval) {
 		this.setUseColorExp(scope, true);
 		this.colorexp = expval;
 

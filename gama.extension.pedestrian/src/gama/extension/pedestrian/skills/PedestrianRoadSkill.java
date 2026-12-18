@@ -198,10 +198,11 @@ public class PedestrianRoadSkill extends Skill {
 	public boolean primInitialize(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 
-		int status = scope.hasArg("status") ? scope.getIntArg("status")
-				: agent.getGeometry().hasAttribute(scope, PEDESTRIAN_ROAD_STATUS) ? GamaIntegerType.staticCast(scope,
-						agent.getGeometry().getAttribute(scope, PEDESTRIAN_ROAD_STATUS), null, false)
-				: 1;
+		int status =
+				scope.hasArg("status") ? scope.getIntArg("status")
+						: agent.getGeometry().hasAttribute(scope, PEDESTRIAN_ROAD_STATUS) ? GamaIntegerType.staticCast(
+								scope, agent.getGeometry().getAttribute(scope, PEDESTRIAN_ROAD_STATUS), null, false)
+						: 1;
 		agent.setInt(scope, PEDESTRIAN_ROAD_STATUS, status);
 		double distAdd = scope.hasArg("distance_extremity") ? scope.getFloatArg("distance_extremity") : 0.0;
 		IShape freeSpace = agent.getGeometry().copy(scope);
@@ -218,7 +219,7 @@ public class PedestrianRoadSkill extends Skill {
 			}
 
 			if (scope.hasArg("obstacles")) {
-				IContainer obstaclesLC = (IContainer) scope.getArg("obstacles", IType.CONTAINER);
+				IContainer obstaclesLC = (IContainer) scope.getArg("obstacles", Types.CONTAINER);
 				if (obstaclesLC instanceof ISpecies) {
 					IContainer<?, IShape> obstacles = SpatialQueries.overlapping(scope, obstaclesLC, freeSpace);
 					IShape obstGeom = SpatialOperators.union(scope, obstacles);
@@ -252,7 +253,7 @@ public class PedestrianRoadSkill extends Skill {
 				}
 			}
 
-			IContainer bounds = scope.hasArg("bounds") ? (IContainer) scope.getArg("bounds", IType.CONTAINER) : null;
+			IContainer bounds = scope.hasArg("bounds") ? (IContainer) scope.getArg("bounds", Types.CONTAINER) : null;
 			if (bounds != null) {
 				IShape bds = SpatialOperators.union(scope, bounds);
 				IShape g = SpatialOperators.inter(scope, freeSpace, bds);
@@ -269,7 +270,7 @@ public class PedestrianRoadSkill extends Skill {
 			}
 
 			if (scope.hasArg("masked_by")) {
-				IContainer maskedbyLC = (IContainer) scope.getArg("masked_by", IType.CONTAINER);
+				IContainer maskedbyLC = (IContainer) scope.getArg("masked_by", Types.CONTAINER);
 				Integer prec = scope.hasArg("masked_by_precision") ? scope.getIntArg("masked_by_precision") : null;
 				if (maskedbyLC instanceof ISpecies) {
 					freeSpace = SpatialOperators.masked_by(scope, freeSpace, maskedbyLC, prec);
@@ -317,7 +318,7 @@ public class PedestrianRoadSkill extends Skill {
 		final IAgent agent = getCurrentAgent(scope);
 		if (!agent.isInstanceOf(PEDESTRIAN_ROAD_SKILL, true)) throw GamaRuntimeException
 				.error("Trying to manipulate agent with " + PEDESTRIAN_ROAD_SKILL + " while being " + agent, scope);
-		IShape g = ((IShape) agent.getAttribute(scope, FREE_SPACE));
+		IShape g = (IShape) agent.getAttribute(scope, FREE_SPACE);
 		@SuppressWarnings ("unchecked") final IGraph<IShape, IAgent> graph =
 				(IGraph<IShape, IAgent>) scope.getVarValue(PedestrianSkill.PEDESTRIAN_GRAPH);
 		IMap<IAgent, IShape> connectedComp = GamaMapFactory.create();
@@ -327,20 +328,20 @@ public class PedestrianRoadSkill extends Skill {
 				(IList<IAgent>) agent.getAttribute(scope, LINKED_PEDESTRIAN_ROADS);
 		for (Object obj : graph.outgoingEdgesOf(source)) {
 			IAgent ag = (IAgent) obj;
-			connectedComp.put(ag, SpatialOperators.inter(scope, g, ((IShape) ag.getAttribute(scope, FREE_SPACE))));
+			connectedComp.put(ag, SpatialOperators.inter(scope, g, (IShape) ag.getAttribute(scope, FREE_SPACE)));
 		}
 		for (Object obj : graph.incomingEdgesOf(source)) {
 			IAgent ag = (IAgent) obj;
-			connectedComp.put(ag, SpatialOperators.inter(scope, g, ((IShape) ag.getAttribute(scope, FREE_SPACE))));
+			connectedComp.put(ag, SpatialOperators.inter(scope, g, (IShape) ag.getAttribute(scope, FREE_SPACE)));
 		}
 
 		for (Object obj : graph.outgoingEdgesOf(target)) {
 			IAgent ag = (IAgent) obj;
-			connectedComp.put(ag, SpatialOperators.inter(scope, g, ((IShape) ag.getAttribute(scope, FREE_SPACE))));
+			connectedComp.put(ag, SpatialOperators.inter(scope, g, (IShape) ag.getAttribute(scope, FREE_SPACE)));
 		}
 		for (Object obj : graph.incomingEdgesOf(target)) {
 			IAgent ag = (IAgent) obj;
-			connectedComp.put(ag, SpatialOperators.inter(scope, g, ((IShape) ag.getAttribute(scope, FREE_SPACE))));
+			connectedComp.put(ag, SpatialOperators.inter(scope, g, (IShape) ag.getAttribute(scope, FREE_SPACE)));
 		}
 
 		connectedComp.remove(agent);
@@ -386,7 +387,7 @@ public class PedestrianRoadSkill extends Skill {
 
 		final Double dist = scope.getFloatArg("distance_between_targets");
 		@SuppressWarnings ("unchecked") IMap<IPoint, IList<IPoint>> exitHub = GamaMapFactory.create();
-		IShape bounds = SpatialTransformations.reduced_by(scope, ((IShape) agent.getAttribute(scope, FREE_SPACE)), dist);
+		IShape bounds = SpatialTransformations.reduced_by(scope, (IShape) agent.getAttribute(scope, FREE_SPACE), dist);
 		if (agent.getInt(scope, PEDESTRIAN_ROAD_STATUS) == SIMPLE_STATUS) {
 			// AD Note: getPoints() can be a very costly operation. It'd be better to call it once.
 			for (IPoint p : agent.getPoints()) {
@@ -417,7 +418,8 @@ public class PedestrianRoadSkill extends Skill {
 	public static IList<IPoint> getConnectedOutput(final IScope scope, final IShape currentRoad, final IPoint target) {
 		if (!currentRoad.hasAttribute(scope, EXIT_NODES_HUB)) throw GamaRuntimeException
 				.error("Looking for exit hub related to " + currentRoad + " but there is none", scope);
-		IMap<IPoint, IList<IPoint>> exitHub = (IMap<IPoint, IList<IPoint>>) currentRoad.getAttribute(scope, EXIT_NODES_HUB);
+		IMap<IPoint, IList<IPoint>> exitHub =
+				(IMap<IPoint, IList<IPoint>>) currentRoad.getAttribute(scope, EXIT_NODES_HUB);
 		if (exitHub.containsKey(target)) return exitHub.get(target);
 		return GamaListFactory.create(Types.POINT, Stream.of(target));
 	}
@@ -432,8 +434,9 @@ public class PedestrianRoadSkill extends Skill {
 	@SuppressWarnings ("unchecked")
 	public static void register(final IScope scope, final IAgent road, final IAgent pedestrian) {
 		((IList<IAgent>) road.getAttribute(scope, AGENTS_ON)).add(pedestrian);
-		if (!pedestrian.getLocation().intersects(((IShape) road.getAttribute(scope, FREE_SPACE)))) {
-			pedestrian.setLocation(SpatialPunctal._closest_point_to(pedestrian.getLocation(), ((IShape) road.getAttribute(scope, FREE_SPACE))));
+		if (!pedestrian.getLocation().intersects((IShape) road.getAttribute(scope, FREE_SPACE))) {
+			pedestrian.setLocation(SpatialPunctal._closest_point_to(pedestrian.getLocation(),
+					(IShape) road.getAttribute(scope, FREE_SPACE)));
 		}
 		// current_edge is read-only in GAML: store it through the moving skill
 		pedestrian.setAttribute(scope, MovingSkill.CURRENT_EDGE, road);

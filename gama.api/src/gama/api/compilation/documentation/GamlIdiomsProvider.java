@@ -84,7 +84,7 @@ public class GamlIdiomsProvider<T extends IGamlDescription> {
 					GamaSkillRegistry.INSTANCE.getRegisteredSkillsActions());
 			GamlIdiomsProvider<IArtefact> STATEMENTS =
 					new GamlIdiomsProvider<>("statements", "Statements", ArtefactRegistry.getStatementArtefacts());
-			GamlIdiomsProvider<IExpression> CONSTANTS =
+			GamlIdiomsProvider<IExpression<?>> CONSTANTS =
 					new GamlIdiomsProvider<>("constant", "Constant & Units", GAML.getUnits().values());
 			GamlIdiomsProvider<IArtefact> OPERATORS =
 					new GamlIdiomsProvider<>("operators", "Operators", GAML.getOperatorsNames().stream()

@@ -64,7 +64,7 @@ public interface IContainerType<T extends IContainer<?, ?>> extends IType<T> {
 	 * @return the resulting container type after casting
 	 */
 	@Override
-	IContainerType<?> typeIfCasting(final IExpression exp);
+	IContainerType<?> typeIfCasting(final IExpression<?> exp);
 
 	/**
 	 * Casts an object to this container type.

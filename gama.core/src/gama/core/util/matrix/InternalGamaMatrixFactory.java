@@ -36,13 +36,13 @@ import gama.api.utils.interfaces.IFieldMatrixProvider;
 public class InternalGamaMatrixFactory implements IMatrixFactory {
 
 	@Override
-	public IMatrix createWith(final IScope scope, final IExpression val, final IPoint p, final boolean parallel)
+	public IMatrix createWith(final IScope scope, final IExpression<?> val, final IPoint p, final boolean parallel)
 			throws GamaRuntimeException {
 		return createWith(scope, val, (int) p.getX(), (int) p.getY(), parallel);
 	}
 
 	@Override
-	public IMatrix createWith(final IScope scope, final IExpression fillExpr, final int cols, final int rows,
+	public IMatrix createWith(final IScope scope, final IExpression<?> fillExpr, final int cols, final int rows,
 			final boolean parallel) {
 		IMatrix result;
 		if (fillExpr == null) return new GamaObjectMatrix(cols, rows, Types.NO_TYPE);
@@ -201,7 +201,7 @@ public class InternalGamaMatrixFactory implements IMatrixFactory {
 	}
 
 	@Override
-	public IMatrix createWith(final IScope scope, final String eachName, final IPoint size, final IExpression init) {
+	public IMatrix createWith(final IScope scope, final String eachName, final IPoint size, final IExpression<?> init) {
 		if (init == null || size == null || size.getX() <= 0 || size.getY() <= 0)
 			return new GamaObjectMatrix(0, 0, Types.NO_TYPE);
 		final int cols = (int) size.getX();

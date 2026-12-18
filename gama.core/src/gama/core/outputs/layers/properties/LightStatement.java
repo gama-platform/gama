@@ -154,7 +154,7 @@ public class LightStatement extends AbstractLayerStatement {
 			final IExpressionDescription linearAttenuation = desc.getFacet(IKeyword.LINEAR_ATTENUATION);
 			final IExpressionDescription quadraticAttenuation = desc.getFacet(IKeyword.QUADRATIC_ATTENUATION);
 
-			final IExpression spec = desc.getFacetExpr(IKeyword.KIND);
+			final IExpression<?> spec = desc.getFacetExpr(IKeyword.KIND);
 			if (spec != null && spec.isConst()) {
 				final String type = spec.literalValue();
 				// light type direction

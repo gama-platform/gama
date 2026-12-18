@@ -78,6 +78,11 @@ Use current package and bundle names; do not use legacy `msi.gama.*` or
 
 ## GAML and runtime
 
+- Use `IExpression<T>` when the Java evaluation result is known, and
+  `IExpression<?>` for parsed GAML, dynamic operators and heterogeneous
+  expression trees. The result parameter does not change `getGamlType()`,
+  GAML coercion, or the possibility of `nil`.
+
 - Inspect existing `gama.api` and `gama.core` examples before adding annotated
   constructs. Operators are `public static`; when context is needed, put
   `final IScope scope` first and use `scope.getRandom()` for simulation

@@ -107,7 +107,7 @@ import gama.api.runtime.scope.IScope;
 public class ReturnStatement extends AbstractStatement {
 
 	/** The value. */
-	final IExpression value;
+	final IExpression<?> value;
 
 	/**
 	 * Instantiates a new return statement.

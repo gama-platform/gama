@@ -216,10 +216,10 @@ public class RemoveStatement extends AbstractContainerStatement {
 
 		@Override
 		public void serialize(final IDescription cd, final StringBuilder sb, final boolean includingBuiltIn) {
-			final IExpression item = cd.getFacetExpr(ITEM);
-			final IExpression list = cd.getFacetExpr(TO);
-			final IExpression allFacet = cd.getFacetExpr(ALL);
-			final IExpression at = cd.getFacetExpr(AT);
+			final IExpression<?> item = cd.getFacetExpr(ITEM);
+			final IExpression<?> list = cd.getFacetExpr(TO);
+			final IExpression<?> allFacet = cd.getFacetExpr(ALL);
+			final IExpression<?> at = cd.getFacetExpr(AT);
 			final boolean isAll = allFacet != null && allFacet.isConst() && "true".equals(allFacet.literalValue());
 			sb.append(list.serializeToGaml(includingBuiltIn));
 			if (at != null) {

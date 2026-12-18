@@ -124,20 +124,20 @@ import gama.api.utils.prefs.GamaPreferences;
 public class BenchmarkStatement extends AbstractStatementSequence {
 
 	/** The message. */
-	final IExpression repeat, message;
+	final IExpression<?> repeat, message;
 
 	/** The optional console output and results variable. */
-	final IExpression console;
-	final IVarExpression results;
+	final IExpression<?> console;
+	final IVarExpression<?> results;
 
 	/** The color. */
-	final IExpression color;
+	final IExpression<?> color;
 
 	/** The buffering strategy. */
-	final IExpression bufferingStrategy;
+	final IExpression<?> bufferingStrategy;
 
 	/** The end. */
-	final IExpression end;
+	final IExpression<?> end;
 
 	/**
 	 * @param desc
@@ -147,7 +147,7 @@ public class BenchmarkStatement extends AbstractStatementSequence {
 		repeat = getFacet(IKeyword.REPEAT);
 		message = getFacet(IKeyword.MESSAGE);
 		console = getFacet("console");
-		results = (IVarExpression) getFacet(IKeyword.RETURNS);
+		results = (IVarExpression<?>) getFacet(IKeyword.RETURNS);
 		color = getFacet(IKeyword.COLOR);
 		bufferingStrategy = getFacet(IKeyword.BUFFERING);
 		end = getFacet(IKeyword.END);
@@ -155,8 +155,8 @@ public class BenchmarkStatement extends AbstractStatementSequence {
 
 	@Override
 	public void enterScope(final IScope scope) {
-		if (results != null && !(results instanceof IVarExpression.Agent)
-				&& !(results instanceof IVarExpression.Persistent) && scope.getExecutionContext() != null
+		if (results != null && !(results instanceof IVarExpression.Agent<?>)
+				&& !(results instanceof IVarExpression.Persistent<?>) && scope.getExecutionContext() != null
 				&& !scope.getExecutionContext().hasTempVar(results.getName())) {
 			scope.addVarWithValue(results.getName(), GamaListFactory.create(Types.FLOAT));
 		}

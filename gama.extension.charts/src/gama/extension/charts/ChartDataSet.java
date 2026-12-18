@@ -83,16 +83,16 @@ public class ChartDataSet {
 							// can be less when going back in time...)
 
 	/** The xsource. */
-	IExpression xsource; // to replace default common X Source
+	IExpression<?> xsource; // to replace default common X Source
 
 	/** The ysource. */
-	IExpression ysource; // to replace default common X Labels
+	IExpression<?> ysource; // to replace default common X Labels
 
 	/** The xlabels. */
-	IExpression xlabels; // to replace default common Y Source
+	IExpression<?> xlabels; // to replace default common Y Source
 
 	/** The ylabels. */
-	IExpression ylabels; // to replace default common Y Labels
+	IExpression<?> ylabels; // to replace default common Y Labels
 
 	/** The serie removal date. */
 	final LinkedHashMap<String, Integer> serieRemovalDate = new LinkedHashMap<>();
@@ -862,7 +862,7 @@ public class ChartDataSet {
 	 * @param data
 	 *            the data
 	 */
-	public void setXSource(final IScope scope, final IExpression data) {
+	public void setXSource(final IScope scope, final IExpression<?> data) {
 
 		this.useXSource = true;
 		this.xsource = data;
@@ -876,7 +876,7 @@ public class ChartDataSet {
 	 * @param data
 	 *            the data
 	 */
-	public void setXLabels(final IScope scope, final IExpression data) {
+	public void setXLabels(final IScope scope, final IExpression<?> data) {
 
 		this.useXLabels = true;
 		this.xlabels = data;
@@ -890,7 +890,7 @@ public class ChartDataSet {
 	 * @param data
 	 *            the data
 	 */
-	public void setYLabels(final IScope scope, final IExpression data) {
+	public void setYLabels(final IScope scope, final IExpression<?> data) {
 
 		this.useYLabels = true;
 		this.ylabels = data;

@@ -179,7 +179,7 @@ public class BatchValidator implements IDescriptionValidator {
 
 			IDescription tmpDesc = desc.getChildWithKeyword(IExploration.EXPLORATION);
 			if (tmpDesc.hasFacet(IKeyword.BATCH_VAR_OUTPUTS)) {
-				IExpression xp = tmpDesc.getFacet(IKeyword.BATCH_VAR_OUTPUTS).getExpression();
+				IExpression<?> xp = tmpDesc.getFacet(IKeyword.BATCH_VAR_OUTPUTS).getExpression();
 				if (!(xp instanceof IExpression.List list)) {
 					desc.error(IKeyword.BATCH_VAR_OUTPUTS + " expects a list of variables");
 				}

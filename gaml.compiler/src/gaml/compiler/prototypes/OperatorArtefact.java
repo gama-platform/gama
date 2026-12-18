@@ -291,11 +291,11 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 	 */
 	@Override
 	public String documentSignature() {
-		return documentSignature((IExpression[]) null);
+		return documentSignature((IExpression<?>[]) null);
 	}
 
 	@Override
-	public String documentSignature(final IExpression... operands) {
+	public String documentSignature(final IExpression<?>... operands) {
 		if (isAccumulator()) {
 			return "container values, " + (signature.size() == 4 ? "unknown initial_value, " : "") + "expression body";
 		}

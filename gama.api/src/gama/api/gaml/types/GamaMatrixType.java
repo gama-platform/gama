@@ -187,7 +187,7 @@ public class GamaMatrixType extends GamaContainerType<IMatrix> {
 	 * @return the type that matrix elements will have
 	 */
 	@Override
-	public IType contentsTypeIfCasting(final IExpression exp) {
+	public IType contentsTypeIfCasting(final IExpression<?> exp) {
 		final IType itemType = exp.getGamlType();
 		final IType cType = itemType.getContentType();
 		if (itemType.id() == IType.LIST && cType.id() == IType.LIST) {
@@ -198,7 +198,7 @@ public class GamaMatrixType extends GamaContainerType<IMatrix> {
 			// return array[0].getGamlType().getContentType();
 			// }
 			if (!(exp instanceof IExpression.Map me)) return cType.getContentType();
-			final IExpression[] array = me.getValues();
+			final IExpression<?>[] array = me.getValues();
 			if (array.length == 0) return Types.NO_TYPE;
 			return array[0].getGamlType().getContentType();
 		}

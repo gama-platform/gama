@@ -248,7 +248,7 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 		 */
 		@Override
 		public void validate(final IStatementDescription cd) {
-			final IExpression speciesExpr = cd.getFacetExpr(SPECIES);
+			final IExpression<?> speciesExpr = cd.getFacetExpr(SPECIES);
 			// If the species cannot be determined, issue an error and leave validation
 			if (speciesExpr == null) {
 				cd.error("The species to instantiate cannot be determined", UNKNOWN_SPECIES, SPECIES);
@@ -307,7 +307,7 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 				cd.error("No instance of " + macro.getName() + " available for creating instances of " + sd.getName());
 				return;
 			}
-			final IExpression exp = cd.getFacetExpr(FROM);
+			final IExpression<?> exp = cd.getFacetExpr(FROM);
 			if (exp != null) {
 				final IType type = exp.getGamlType();
 				boolean found = false;
@@ -365,10 +365,10 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 	private final AtomicReference<Arguments> init = new AtomicReference<>();
 
 	/** The header. */
-	private final IExpression from, number, species, header;
+	private final IExpression<?> from, number, species, header;
 
 	/** The returns. */
-	private final IVarExpression returns;
+	private final IVarExpression<?> returns;
 
 	/** The sequence. */
 	private final RemoteSequence sequence;
@@ -381,7 +381,7 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 	 */
 	public CreateStatement(final IDescription desc) {
 		super(desc);
-		returns = (IVarExpression) getFacet(RETURNS);
+		returns = (IVarExpression<?>) getFacet(RETURNS);
 		from = getFacet(FROM);
 		number = getFacet(NUMBER);
 		species = getFacet(SPECIES);
@@ -403,8 +403,8 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 
 	@Override
 	public void enterScope(final IScope scope) {
-		if (returns != null && !(returns instanceof IVarExpression.Agent)
-				&& !(returns instanceof IVarExpression.Persistent) && scope.getExecutionContext() != null
+		if (returns != null && !(returns instanceof IVarExpression.Agent<?>)
+				&& !(returns instanceof IVarExpression.Persistent<?>) && scope.getExecutionContext() != null
 				&& !scope.getExecutionContext().hasTempVar(returns.getName())) {
 			scope.addVarWithValue(returns.getName(), null);
 		}
@@ -607,7 +607,7 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 	 * @return
 	 */
 	@Override
-	public IExpression getHeader() { return header; }
+	public IExpression<?> getHeader() { return header; }
 
 	@Override
 	public void dispose() {

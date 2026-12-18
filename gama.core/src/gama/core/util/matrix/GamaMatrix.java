@@ -396,7 +396,7 @@ public abstract class GamaMatrix<T> implements IMatrix<T> {
 	 * @param expr
 	 *            the expr
 	 */
-	public void fillWith(final IScope scope, final IExpression expr) {}
+	public void fillWith(final IScope scope, final IExpression<?> expr) {}
 
 	/*
 	 * (non-Javadoc)

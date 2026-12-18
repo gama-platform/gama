@@ -106,7 +106,7 @@ public class InspectDisplayOutput extends AbstractValuedDisplayOutput implements
 	final boolean isTable;
 
 	/** The attributes. */
-	IExpression attributes;
+	IExpression<?> attributes;
 
 	/** The list of attributes. */
 	private Map<String, String> listOfAttributes;
@@ -149,7 +149,7 @@ public class InspectDisplayOutput extends AbstractValuedDisplayOutput implements
 	 *            the a
 	 * @return the inspect display output
 	 */
-	public static InspectDisplayOutput inspect(final IAgent a, final IExpression attributes) {
+	public static InspectDisplayOutput inspect(final IAgent a, final IExpression<?> attributes) {
 
 		IDescription desc = GAML.getDescriptionFactory()
 				.create(IKeyword.INSPECT, IKeyword.NAME, StringUtils.toGamlString("Inspect: ")).validate();
@@ -169,7 +169,7 @@ public class InspectDisplayOutput extends AbstractValuedDisplayOutput implements
 	 * @param a
 	 *            the a
 	 */
-	public static InspectDisplayOutput inspect(final IExperimentAgent a, final IExpression attributes) {
+	public static InspectDisplayOutput inspect(final IExperimentAgent a, final IExpression<?> attributes) {
 		// Opens directly an inspector
 		IDescription desc = GAML.getDescriptionFactory()
 				.create(IKeyword.BROWSE, IKeyword.NAME, StringUtils.toGamlString("Inspect: ")).validate();
@@ -191,7 +191,7 @@ public class InspectDisplayOutput extends AbstractValuedDisplayOutput implements
 	 *            the species
 	 */
 	static public InspectDisplayOutput browse(final IMacroAgent rootAgent, final ISpecies species,
-			final IExpression attributes) {
+			final IExpression<?> attributes) {
 		// Opens a table inspector on the agents of this species
 		IDescription desc = GAML.getDescriptionFactory()
 				.create(IKeyword.BROWSE, GAML.getExperimentContext(rootAgent), IKeyword.NAME,
@@ -213,7 +213,7 @@ public class InspectDisplayOutput extends AbstractValuedDisplayOutput implements
 	 *            the agents
 	 */
 	static public InspectDisplayOutput browse(final IMacroAgent agent, final Collection<? extends IAgent> agents,
-			final IExpression attributes) {
+			final IExpression<?> attributes) {
 		// Opens a table inspector on the agents of this container
 		IDescription desc = GAML.getDescriptionFactory()
 				.create(IKeyword.BROWSE, GAML.getExperimentContext(agent), IKeyword.NAME,
@@ -235,8 +235,8 @@ public class InspectDisplayOutput extends AbstractValuedDisplayOutput implements
 	 * @param agents
 	 *            the agents
 	 */
-	static public InspectDisplayOutput browse(final IMacroAgent agent, final IExpression agents,
-			final IExpression attributes) {
+	static public InspectDisplayOutput browse(final IMacroAgent agent, final IExpression<?> agents,
+			final IExpression<?> attributes) {
 		// Opens a table inspector on the agents of this container
 		IDescription desc = GAML.getDescriptionFactory().create(IKeyword.BROWSE, GAML.getExperimentContext(agent),
 				IKeyword.NAME, StringUtils.toGamlString("Browse(" + COUNTER.GET_UNIQUE() + ")")).validate();
@@ -338,7 +338,7 @@ public class InspectDisplayOutput extends AbstractValuedDisplayOutput implements
 	 * @return the species description
 	 */
 	public ITypeDescription getSpeciesDescription() {
-		final IExpression valueExpr = getValue();
+		final IExpression<?> valueExpr = getValue();
 		if (valueExpr == null) return null;
 		final IType theType = valueExpr.getGamlType().getContentType();
 		if (theType == Types.get(IKeyword.MODEL)) return getScope().getModel().getDescription();

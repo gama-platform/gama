@@ -39,7 +39,7 @@ public class ImageDrawer extends AssetDrawer {
 	 *             the gama runtime exception
 	 */
 	@Override
-	public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression... items)
+	public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression<?>... items)
 			throws GamaRuntimeException {
 		return super.executeOn(scope, data, items);
 	}

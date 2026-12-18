@@ -114,7 +114,7 @@ public class WriteStatement extends AbstractStatement {
 
 		@Override
 		public void validate(final IStatementDescription desc) {
-			final IExpression bufferingStrategy = desc.getFacetExpr(IKeyword.BUFFERING);
+			final IExpression<?> bufferingStrategy = desc.getFacetExpr(IKeyword.BUFFERING);
 
 			if (bufferingStrategy != null
 					&& !BufferingUtils.BUFFERING_STRATEGIES.contains(bufferingStrategy.literalValue())) {
@@ -137,19 +137,19 @@ public class WriteStatement extends AbstractStatement {
 	}
 
 	/** The message. */
-	final IExpression message;
+	final IExpression<?> message;
 
 	/** The color. */
-	final IExpression color;
+	final IExpression<?> color;
 
 	/** The buffering strategy. */
-	final IExpression bufferingStrategy;
+	final IExpression<?> bufferingStrategy;
 
 	/** The end. */
-	final IExpression end;
+	final IExpression<?> end;
 
 	/** Whether to clear the console before writing. */
-	final IExpression clear;
+	final IExpression<?> clear;
 
 	/**
 	 * Instantiates a new write statement.
@@ -212,7 +212,7 @@ public class WriteStatement extends AbstractStatement {
 			doc = { @doc ("Returns a string containing the GAML code of the expression passed in parameter, followed by the result of its evaluation") },
 			category = { IOperatorCategory.STRING })
 	@test ("sample('a' in ['a', 'b']) = \"'a' in (['a','b']) -: true\"")
-	public static String sample(final IScope scope, final IExpression expr) {
+	public static String sample(final IScope scope, final IExpression<?> expr) {
 		return sample(scope, expr == null ? "nil" : expr.serializeToGaml(false), expr);
 	}
 
@@ -233,7 +233,7 @@ public class WriteStatement extends AbstractStatement {
 			doc = @doc ("Returns a string containing the string passed in parameter, followed by the result of the evaluation of the expression"),
 			category = { IOperatorCategory.STRING })
 	@test ("sample(\"result: \",'a' in ['a', 'b']) = \"result: -: true\"")
-	public static String sample(final IScope scope, final String text, final IExpression expr) {
+	public static String sample(final IScope scope, final String text, final IExpression<?> expr) {
 		return text == null ? ""
 				: text.trim() + " -: " + (expr == null ? "nil" : StringUtils.toGaml(expr.value(scope), false));
 	}

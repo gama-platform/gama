@@ -57,7 +57,7 @@ public abstract class AOptimizationAlgorithm extends Symbol implements IExplorat
 	protected HashMap<ParametersSet, Double> testedSolutions;
 
 	/** The fitness expression. */
-	protected IExpression fitnessExpression;
+	protected IExpression<?> fitnessExpression;
 
 	/** The is maximize. */
 	protected boolean isMaximize;
@@ -237,7 +237,7 @@ public abstract class AOptimizationAlgorithm extends Symbol implements IExplorat
 	public boolean isFitnessBased() { return true; }
 
 	@Override
-	public IExpression getOutputs() { return getFitnessExpression(); }
+	public IExpression<?> getOutputs() { return getFitnessExpression(); }
 
 	// ------------
 	// OPTIMIZATION
@@ -254,7 +254,7 @@ public abstract class AOptimizationAlgorithm extends Symbol implements IExplorat
 	 *
 	 * @return IExpression
 	 */
-	public IExpression getFitnessExpression() { return fitnessExpression; }
+	public IExpression<?> getFitnessExpression() { return fitnessExpression; }
 
 	/**
 	 * Return the set of parameter @ParametersSet attached to the best fitness

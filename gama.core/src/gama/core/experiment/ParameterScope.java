@@ -110,7 +110,7 @@ public final class ParameterScope extends ExecutionScope {
 			if (variable == null)
 				throw GamaRuntimeException.error("No configured parameter or global variable named " + name, this);
 			if (initialValues.containsKey(name)) return initialValues.get(name);
-			final IExpression initial = variable.hasFacet(IKeyword.INIT) ? variable.getFacet(IKeyword.INIT)
+			final IExpression<?> initial = variable.hasFacet(IKeyword.INIT) ? variable.getFacet(IKeyword.INIT)
 					: variable.getFacet(IKeyword.FUNCTION);
 			final Object value = initial == null ? variable.getType().createDefaultValue(this) : initial.value(this);
 			initialValues.put(name, value);

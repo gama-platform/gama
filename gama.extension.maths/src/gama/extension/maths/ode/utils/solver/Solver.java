@@ -100,7 +100,7 @@ public abstract class Solver {
 
 			// GamaMap<Integer, IPair<IAgent, SingleEquationStatement>> myEQ =
 			// seq.getEquations(scope.getAgent());
-			final IMap<Integer, IPair<IAgent, IExpression>> myVar = seq.getVariableDiff(scope.getAgent());
+			final IMap<Integer, IPair<IAgent, IExpression<?>>> myVar = seq.getVariableDiff(scope.getAgent());
 			/*
 			 * prepare initial value of variables 1. loop through variables expression 2. if its equaAgents != null, it
 			 * mean variable of external equation, set current scope to this agent scope 3. get value 4. return to

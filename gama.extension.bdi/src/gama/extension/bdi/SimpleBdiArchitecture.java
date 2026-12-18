@@ -318,7 +318,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 	public static final String PREDICATE_PRIORITY = "priority";
 
 	/** The Constant PREDICATE_PARAMETERS. */
-	public static final String PREDICATE_PARAMETERS = "parameters"; 
+	public static final String PREDICATE_PARAMETERS = "parameters";
 
 	/** The Constant PREDICATE_ONHOLD. */
 	public static final String ON_HOLD_UNTIL = "on_hold_until";
@@ -327,7 +327,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 	public static final String AGENT_CAUSE = "cause";
 
 	/** The Constant AGREEABLENESS. */
-	public static final String MENTAL_STATE = "mental_state"; 
+	public static final String MENTAL_STATE = "mental_state";
 
 	/** The Constant PREDICATE_TODO. */
 	public static final String PREDICATE_TODO = "todo";
@@ -426,8 +426,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 	private final IList<LawStatement> _lawsView = GamaListFactory.wrap(Types.NO_TYPE, _laws);
 
 	/** The plans view. */
-	private final IList<BDIPlan> _plansView =
-			GamaListFactory.wrap(Types.get(BDIPlanType.BDIPLANTYPE_ID), _plans);
+	private final IList<BDIPlan> _plansView = GamaListFactory.wrap(Types.get(BDIPlanType.BDIPLANTYPE_ID), _plans);
 
 	/** The norms view. */
 	private final IList<Norm> _normsView = GamaListFactory.wrap(Types.get(NormType.id), _norms);
@@ -762,7 +761,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 			boolean testListPlans, Function<NormStatement, Predicate> getExpression) {
 		final IAgent agent = getCurrentAgent(scope);
 		final Boolean is_probabilistic_choice =
-				scope.getBoolArgIfExists(PROBABILISTIC_CHOICE, agent.getBool(scope, PROBABILISTIC_CHOICE));
+				scope.getBoolArg(PROBABILISTIC_CHOICE, agent.getBool(scope, PROBABILISTIC_CHOICE));
 
 		final List<BDIPlan> listPlans = getPlans(scope) == null ? Collections.emptyList() : getPlans(scope);
 		final List<Norm> listNorm = BdiUtils.getNorms(scope);
@@ -1002,8 +1001,8 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 		// Doit sélectionner une norme sociale ou une norme obligatoire
 		final IAgent agent = getCurrentAgent(scope);
 		final Double obedienceValue = scope.getAgent().getFloat(scope, "obedience");
-		final Boolean is_probabilistic_choice = scope.getTypedArgIfExists(PROBABILISTIC_CHOICE, IType.BOOL,
-				agent.getBool(scope, PROBABILISTIC_CHOICE));
+		final Boolean is_probabilistic_choice =
+				scope.getBoolArg(PROBABILISTIC_CHOICE, agent.getBool(scope, PROBABILISTIC_CHOICE));
 
 		Norm resultStatement = null;
 
@@ -1024,7 +1023,8 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 			}
 			boolean isObligationConditionSatisfied = false;
 			if (statement.getObligationExpression() != null && statement.getObligationExpression().value(scope) != null
-					&& BdiUtils.hasObligation(scope, MentalStateKind.OBLIGATION.create(							(Predicate) statement.getObligationExpression().value(scope)))) {
+					&& BdiUtils.hasObligation(scope, MentalStateKind.OBLIGATION
+							.create((Predicate) statement.getObligationExpression().value(scope)))) {
 				isObligationConditionSatisfied = ((Predicate) statement.getObligationExpression().value(scope))
 						.equalsIntentionPlan(currentIntention(scope).getPredicate());
 			}
@@ -1096,20 +1096,30 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 	protected void updateLifeTimePredicates(final IScope scope) {
 		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.BELIEF)) { mental.isUpdated = false; }
 		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.DESIRE)) { mental.isUpdated = false; }
-		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.INTENTION)) { mental.isUpdated = false; }
-		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.UNCERTAINTY)) { mental.isUpdated = false; }
-		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.OBLIGATION)) { mental.isUpdated = false; }
+		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.INTENTION)) {
+			mental.isUpdated = false;
+		}
+		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.UNCERTAINTY)) {
+			mental.isUpdated = false;
+		}
+		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.OBLIGATION)) {
+			mental.isUpdated = false;
+		}
 		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.BELIEF)) { mental.updateLifetime(); }
 		for (final MentalState mental : listBeliefsLifeTimeNull(scope)) { BdiUtils.removeBelief(scope, mental); }
 		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.DESIRE)) { mental.updateLifetime(); }
 		for (final MentalState mental : listDesiresLifeTimeNull(scope)) { BdiUtils.removeDesire(scope, mental); }
 		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.INTENTION)) { mental.updateLifetime(); }
 		for (final MentalState mental : listIntentionsLifeTimeNull(scope)) { BdiUtils.removeIntention(scope, mental); }
-		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.UNCERTAINTY)) { mental.updateLifetime(); }
+		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.UNCERTAINTY)) {
+			mental.updateLifetime();
+		}
 		for (final MentalState mental : listUncertaintyLifeTimeNull(scope)) {
 			BdiUtils.removeUncertainty(scope, mental);
 		}
-		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.OBLIGATION)) { mental.updateLifetime(); }
+		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.OBLIGATION)) {
+			mental.updateLifetime();
+		}
 		for (final MentalState mental : listObligationLifeTimeNull(scope)) { BdiUtils.removeObligation(scope, mental); }
 	}
 
@@ -1417,7 +1427,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "a BDIPlan",
 					examples = { @example ("get_plan(name)") }))
 	public BDIPlan getPlan(final IScope scope) {
-		final String namePlan = scope.getTypedArgIfExists("plan_name", IType.STRING);
+		final String namePlan = scope.getStringArg("plan_name");
 		for (final BDIPlan tempPlan : _plans) {
 			if (tempPlan.getPlanStatement().getName().equals(namePlan)) { return tempPlan; }
 		}
@@ -1443,7 +1453,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if the current plan has the same name",
 					examples = { @example ("is_current_plan(name)") }))
 	public Boolean isCurrentPlan(final IScope scope) {
-		final String namePlan = scope.getTypedArgIfExists("plan_name", IType.STRING);
+		final String namePlan = scope.getStringArg("plan_name");
 		for (final BDIPlan tempPlan : _plans) {
 			if (tempPlan.getPlanStatement().getName().equals(namePlan)) { return true; }
 		}
@@ -1500,9 +1510,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is added in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddBelief(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect = scope.getTypedArgIfExists(PREDICATE, PredicateType.id);
-		final Double stre = scope.getTypedArgIfExists(MentalState.STRENGTH, IType.FLOAT);
-		final int life = scope.getTypedArgIfExists("lifetime", IType.INT, -1);
+		final Predicate predicateDirect = (Predicate) scope.getArg(PREDICATE);
+		final Double stre = scope.getFloatArg(MentalState.STRENGTH);
+		final int life = scope.getIntArg("lifetime", -1);
 		MentalState tempState;
 		if (predicateDirect != null) {
 			tempState = MentalStateKind.BELIEF.create(predicateDirect);
@@ -1537,7 +1547,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is added in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddDirectlyBelief(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect = scope.getTypedArgIfExists("belief", MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg("belief");
 		if (predicateDirect != null && MentalStateKind.BELIEF.matches(predicateDirect)) {
 			predicateDirect.setOwner(scope.getAgent());
 			return BdiUtils.addBelief(scope, predicateDirect);
@@ -1577,10 +1587,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is added in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddBeliefMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState stateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
-		final Double stre = scope.getTypedArgIfExists(MentalState.STRENGTH, IType.FLOAT);
-		final Integer life = scope.getTypedArgIfExists("lifetime", IType.INT);
+		final MentalState stateDirect = (MentalState) scope.getArg(SimpleBdiArchitecture.MENTAL_STATE);
+		final Double stre = scope.getFloatArg(MentalState.STRENGTH);
+		final Integer life = scope.getIntArg("lifetime");
 
 		MentalState tempState = MentalStateKind.BELIEF.create(stateDirect);
 
@@ -1623,10 +1632,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is added in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddBeliefEmotion(final IScope scope) throws GamaRuntimeException {
-		final Emotion stateDirect =
-				(Emotion) (scope.hasArg("emotion") ? scope.getArg("emotion", EmotionType.EMOTIONTYPE_ID) : null);
-		final Double stre = (Double) (scope.hasArg("strength") ? scope.getArg("strength", IType.FLOAT) : null);
-		final int life = (int) (scope.hasArg("lifetime") ? scope.getArg("lifetime", IType.INT) : -1);
+		final Emotion stateDirect = (Emotion) (scope.getArg("emotion"));
+		final Double stre = scope.getFloatArg("strength", null);
+		final int life = (int) (scope.getIntArg("lifetime", -1));
 		MentalState tempState;
 		if (stateDirect != null) {
 			tempState = MentalStateKind.BELIEF.create(stateDirect);
@@ -1661,8 +1669,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primTestBelief(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) scope.getArg(PREDICATE);
 		final MentalState tempState = MentalStateKind.BELIEF.create(predicateDirect);
 		if (predicateDirect != null) { return BdiUtils.hasBelief(scope, tempState); }
 		return false;
@@ -1689,7 +1696,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("has_belief_with_name(\"has_water\")") }))
 	public Boolean hasBeliefName(final IScope scope) throws GamaRuntimeException {
-		final String predicateName = scope.getTypedArgIfExists(IKeyword.NAME, IType.STRING);
+		final String predicateName = scope.getStringArg(IKeyword.NAME);
 		if (predicateName != null) {
 			final MentalState tempState = MentalStateKind.BELIEF.create(new Predicate(predicateName));
 			return BdiUtils.hasBelief(scope, tempState);
@@ -1718,8 +1725,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primTestBeliefMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.<MentalState> getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(SimpleBdiArchitecture.MENTAL_STATE);
 		final MentalState tempState = MentalStateKind.BELIEF.create(predicateDirect);
 		if (predicateDirect != null) { return BdiUtils.hasBelief(scope, tempState); }
 		return false;
@@ -1746,7 +1752,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the belief about the predicate if it is in the base.",
 					examples = { @example ("get_belief(new_predicate(\"has_water\", true))") }))
 	public MentalState getBelief(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect = scope.getTypedArgIfExists(PREDICATE, PredicateType.id);
+		final Predicate predicateDirect = (Predicate) scope.getArg(PREDICATE);
 		if (predicateDirect == null) { return null; }
 		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.BELIEF)) {
 			if (mental.getPredicate() != null) {
@@ -1779,8 +1785,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the belief about the mental state if it is in the base.",
 					examples = { @example ("get_belief(new_mental_state(\"Desire\", predicate1))") }))
 	public MentalState getBeliefMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(SimpleBdiArchitecture.MENTAL_STATE);
 		return BdiUtils.getBeliefMentalStateFromBase(scope, predicateDirect);
 	}
 
@@ -1805,8 +1810,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the belief about the emotion if it is in the base.",
 					examples = { @example ("get_belief(new_mental_state(\"Desire\", predicate1))") }))
 	public MentalState getBeliefEmotion(final IScope scope) throws GamaRuntimeException {
-		final Emotion predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.EMOTION, EmotionType.EMOTIONTYPE_ID);
+		final Emotion predicateDirect = (Emotion) scope.getArg(SimpleBdiArchitecture.EMOTION);
 		if (predicateDirect != null) {
 			for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.BELIEF)) {
 				if (mental.getMentalState() != null) {
@@ -1840,7 +1844,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the predicate if it is in the base.",
 					examples = { @example ("get_belief_with_name(\"has_water\")") }))
 	public MentalState getBeliefName(final IScope scope) throws GamaRuntimeException {
-		final String predicateName = scope.<String> getTypedArg("belief_name", IType.STRING);
+		final String predicateName = scope.getStringArg("belief_name");
 		return BdiUtils.findByName(scope, MentalStateKind.BELIEF, predicateName);
 	}
 
@@ -1865,7 +1869,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the list of beliefs (mental state).",
 					examples = { @example ("get_belief(\"has_water\")") }))
 	public IList<MentalState> getBeliefsName(final IScope scope) throws GamaRuntimeException {
-		final String predicateName = scope.<String> getTypedArgIfExists("belief_name", IType.STRING);
+		final String predicateName = scope.getStringArg("belief_name");
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (predicateName != null) {
 			for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.BELIEF)) {
@@ -1898,7 +1902,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the list of beliefs (mental state).",
 					examples = { @example ("get_beliefs(\"has_water\")") }))
 	public IList<MentalState> getBeliefs(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect = scope.<Predicate> getTypedArgIfExists(PREDICATE, PredicateType.id);
+		final Predicate predicateDirect = (Predicate) scope.getArg(PREDICATE);
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (predicateDirect != null) {
 			for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.BELIEF)) {
@@ -1932,8 +1936,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the list of beliefs (mental state).",
 					examples = { @example ("get_beliefs_mental_state(\"has_water\")") }))
 	public IList<MentalState> getBeliefsMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.<MentalState> getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(SimpleBdiArchitecture.MENTAL_STATE);
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (predicateDirect != null) {
 			for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.BELIEF)) {
@@ -1966,7 +1969,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean iscurrentIntention(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect = scope.<Predicate> getTypedArgIfExists(PREDICATE, PredicateType.id);
+		final Predicate predicateDirect = (Predicate) scope.getArg(PREDICATE);
 		final Predicate currentIntention;
 		if (currentIntention(scope) != null) {
 			currentIntention = currentIntention(scope).getPredicate();
@@ -2000,8 +2003,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean iscurrentIntentionMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.<MentalState> getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(SimpleBdiArchitecture.MENTAL_STATE);
 		final MentalState currentIntention = currentIntention(scope).getMentalState();
 
 		if (predicateDirect != null && currentIntention != null) { return predicateDirect.equals(currentIntention); }
@@ -2052,7 +2054,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primTestDesire(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect = scope.<Predicate> getTypedArgIfExists(PREDICATE, PredicateType.id);
+		final Predicate predicateDirect = (Predicate) scope.getArg(PREDICATE);
 		if (predicateDirect != null) {
 			final MentalState temp = MentalStateKind.DESIRE.create(predicateDirect);
 			return BdiUtils.getBase(scope, MentalStateKind.DESIRE).contains(temp);
@@ -2081,7 +2083,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("has_desire_with_name(\"has_water\")") }))
 	public Boolean hasDesireName(final IScope scope) throws GamaRuntimeException {
-		final String predicateName = scope.<String> getTypedArgIfExists("desire_name", IType.STRING);
+		final String predicateName = scope.getStringArg("desire_name");
 		if (predicateName != null) {
 			final MentalState tempState = MentalStateKind.DESIRE.create(new Predicate(predicateName));
 			return BdiUtils.hasDesire(scope, tempState);
@@ -2110,8 +2112,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primTestDesireMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.<MentalState> getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(MENTAL_STATE);
 		if (predicateDirect != null) {
 			final MentalState temp = MentalStateKind.DESIRE.create(predicateDirect);
 			return BdiUtils.getBase(scope, MentalStateKind.DESIRE).contains(temp);
@@ -2144,7 +2145,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 		MentalState predicate = null;
 		if (currentIntention(scope) != null) { predicate = currentIntention(scope); }
 		if (predicate != null) {
-			final Predicate until = scope.getTypedArgIfExists("until", PredicateType.id);
+			final Predicate until = (Predicate) scope.getArg("until");
 			if (until == null) {
 				final List<MentalState> subintention = predicate.subintentions;
 				if (subintention != null && !subintention.isEmpty()) { predicate.onHoldUntil = subintention; }
@@ -2197,11 +2198,11 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean addSubIntention(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicate = scope.<MentalState> getTypedArgIfExists(PREDICATE, MentalStateType.id);
-		final Predicate subpredicate = scope.<Predicate> getTypedArgIfExists(PREDICATE_SUBINTENTION, PredicateType.id);
+		final Predicate predicate = (Predicate) scope.getArg(PREDICATE);
+		final Predicate subpredicate = (Predicate) scope.getArg(PREDICATE_SUBINTENTION);
 
 		if (predicate == null || subpredicate == null) { return false; }
-		final boolean addAsDesire = scope.<Boolean> getTypedArgIfExists("add_as_desire", IType.BOOL, false);
+		final boolean addAsDesire = scope.getBoolArg("add_as_desire", false);
 		MentalState superState = null;
 		for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.INTENTION)) {
 			if (mental != null && predicate.equals(mental)) {
@@ -2258,11 +2259,11 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddDesire(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect = scope.<Predicate> getTypedArgIfExists(PREDICATE, PredicateType.id);
-		final Double stre = scope.<Double> getTypedArgIfExists(MentalState.STRENGTH, IType.FLOAT);
-		final int life = scope.<Integer> getTypedArgIfExists("lifetime", IType.INT, -1);
+		final Predicate predicateDirect = (Predicate) scope.getArg(PREDICATE);
+		final Double stre = scope.getFloatArg(MentalState.STRENGTH, null);
+		final int life = scope.getIntArg("lifetime", -1);
 		if (predicateDirect != null) {
-			final Predicate superpredicate = scope.<Predicate> getTypedArgIfExists(PREDICATE_TODO, PredicateType.id);
+			final Predicate superpredicate = (Predicate) scope.getArg(PREDICATE_TODO);
 			final MentalState tempPred = MentalStateKind.DESIRE.create(predicateDirect);
 			final MentalState tempSuper = MentalStateKind.INTENTION.create(superpredicate);
 			if (stre != null) { tempPred.setStrength(stre); }
@@ -2294,7 +2295,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is added in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddDirectlyDesire(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect = scope.<MentalState> getTypedArgIfExists("desire", MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg("desire");
 		if (predicateDirect != null && MentalStateKind.DESIRE.matches(predicateDirect)) {
 			predicateDirect.setOwner(scope.getAgent());
 			return BdiUtils.addDesire(scope, null, predicateDirect);
@@ -2339,12 +2340,11 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddDesireMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState stateDirect =
-				scope.<MentalState> getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
-		final Double stre = scope.<Double> getTypedArgIfExists(MentalState.STRENGTH, IType.FLOAT);
-		final int life = scope.<Integer> getTypedArgIfExists("lifetime", IType.INT, -1);
+		final MentalState stateDirect = (MentalState) scope.getArg(MENTAL_STATE);
+		final Double stre = scope.getFloatArg(MentalState.STRENGTH, null);
+		final int life = scope.getIntArg("lifetime", -1);
 		if (stateDirect != null) {
-			final Predicate superpredicate = scope.<Predicate> getTypedArgIfExists(PREDICATE_TODO, PredicateType.id);
+			final Predicate superpredicate = (Predicate) scope.getArg(PREDICATE_TODO);
 			final MentalState tempPred = MentalStateKind.DESIRE.create(stateDirect);
 			final MentalState tempSuper = MentalStateKind.INTENTION.create(superpredicate);
 			if (stre != null) { tempPred.setStrength(stre); }
@@ -2392,11 +2392,11 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddDesireEmotion(final IScope scope) throws GamaRuntimeException {
-		final Emotion stateDirect = scope.getTypedArgIfExists("emotion", EmotionType.EMOTIONTYPE_ID);
-		final Double stre = scope.getTypedArgIfExists(MentalState.STRENGTH, IType.FLOAT);
-		final int life = scope.<Integer> getTypedArgIfExists("lifetime", IType.INT, -1);
+		final Emotion stateDirect = (Emotion) scope.getArg(EMOTION);
+		final Double stre = scope.getFloatArg(MentalState.STRENGTH);
+		final int life = scope.getIntArg("lifetime", -1);
 		if (stateDirect != null) {
-			final Predicate superpredicate = scope.getTypedArgIfExists(PREDICATE_TODO, PredicateType.id);
+			final Predicate superpredicate = (Predicate) scope.getArg(PREDICATE_TODO);
 			final MentalState tempPred = MentalStateKind.DESIRE.create(stateDirect);
 			final MentalState tempSuper = MentalStateKind.INTENTION.create(superpredicate);
 			if (stre != null) { tempPred.setStrength(stre); }
@@ -2429,7 +2429,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the predicate if it is in the base.",
 					examples = { @example ("get_desire(new_predicate(\"has_water\", true))") }))
 	public MentalState getDesire(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect = scope.getTypedArgIfExists(PREDICATE, PredicateType.id);
+		final Predicate predicateDirect = (Predicate) scope.getArg(PREDICATE);
 		return BdiUtils.findByPredicate(scope, MentalStateKind.DESIRE, predicateDirect);
 	}
 
@@ -2454,8 +2454,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the predicate if it is in the base.",
 					examples = { @example ("get_desire(new_predicate(\"has_water\", true))") }))
 	public MentalState getDesireMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(SimpleBdiArchitecture.MENTAL_STATE);
 		if (predicateDirect != null) {
 			for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.DESIRE)) {
 				if (mental.getMentalState() != null && predicateDirect.equals(mental.getMentalState())) {
@@ -2487,7 +2486,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the list of deires.",
 					examples = { @example ("get_desires(\"has_water\")") }))
 	public IList<MentalState> getDesires(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect = scope.getTypedArgIfExists(PREDICATE, PredicateType.id);
+		final Predicate predicateDirect = (Predicate) scope.getArg(PREDICATE);
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (predicateDirect != null) {
 			for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.DESIRE)) {
@@ -2520,8 +2519,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the list of mental states.",
 					examples = { @example ("get_desires_mental_state(\"Belief\",predicte1)") }))
 	public IList<MentalState> getDesiresMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(SimpleBdiArchitecture.MENTAL_STATE);
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (predicateDirect != null) {
 			for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.DESIRE)) {
@@ -2554,7 +2552,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the predicate if it is in the base.",
 					examples = { @example ("get_desire_with_name(\"has_water\")") }))
 	public MentalState getDesireName(final IScope scope) throws GamaRuntimeException {
-		final String predicateName = scope.getTypedArgIfExists("desire_name", IType.STRING);
+		final String predicateName = scope.getStringArg("desire_name");
 		return BdiUtils.findByName(scope, MentalStateKind.DESIRE, predicateName);
 	}
 
@@ -2579,7 +2577,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the list of predicates.",
 					examples = { @example ("get_belief(\"has_water\")") }))
 	public List<MentalState> getDesiresName(final IScope scope) throws GamaRuntimeException {
-		final String predicateName = scope.getTypedArgIfExists("desire_name", IType.STRING);
+		final String predicateName = scope.getStringArg("desire_name");
 		final List<MentalState> predicates = GamaListFactory.create();
 		if (predicateName != null) {
 			for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.DESIRE)) {
@@ -2612,8 +2610,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveBelief(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		if (predicateDirect != null) {
 			final MentalState temp = MentalStateKind.BELIEF.create(predicateDirect);
 			return BdiUtils.removeBelief(scope, temp);
@@ -2642,8 +2639,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveBeliefMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(MENTAL_STATE);
 		if (predicateDirect != null) {
 			final MentalState temp = MentalStateKind.BELIEF.create(predicateDirect);
 			return BdiUtils.removeBelief(scope, temp);
@@ -2677,14 +2673,14 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if the old predicate is in the base.",
 					examples = { @example ("") }))
 	public Boolean primPlaceBelief(final IScope scope) throws GamaRuntimeException {
-		final Predicate oldPredicate = scope.getTypedArgIfExists("old_predicate", PredicateType.id);
+		final Predicate oldPredicate = (Predicate) scope.getArg("old_predicate");
 		boolean ok = true;
 		if (oldPredicate != null) {
 			ok = BdiUtils.getBase(scope, MentalStateKind.BELIEF).remove(MentalStateKind.BELIEF.create(oldPredicate));
 		} else {
 			ok = false;
 		}
-		final Predicate newPredicate = scope.getTypedArgIfExists(PREDICATE, PredicateType.id);
+		final Predicate newPredicate = (Predicate) scope.getArg(PREDICATE);
 		if (newPredicate == null) { return ok; }
 
 		final MentalState temp = MentalStateKind.BELIEF.create(newPredicate);
@@ -2694,8 +2690,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 			BdiUtils.removeFromBase(scope, temp, DESIRE_BASE);
 			BdiUtils.removeFromBase(scope, temp, INTENTION_BASE);
 		}
-		if (BdiUtils.getBase(scope, MentalStateKind.DESIRE)
-				.contains(MentalStateKind.DESIRE.create(newPredicate))) {
+		if (BdiUtils.getBase(scope, MentalStateKind.DESIRE).contains(MentalStateKind.DESIRE.create(newPredicate))) {
 			BdiUtils.removeFromBase(scope, temp, DESIRE_BASE);
 		}
 		for (final MentalState statement : BdiUtils.getBase(scope, MentalStateKind.INTENTION)) {
@@ -2734,8 +2729,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveDesire(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		if (predicateDirect != null) {
 			final MentalState temp = MentalStateKind.DESIRE.create(predicateDirect);
 			return BdiUtils.removeDesire(scope, temp);
@@ -2764,8 +2758,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveDesireMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(MENTAL_STATE);
 		if (predicateDirect != null) {
 			final MentalState temp = MentalStateKind.DESIRE.create(predicateDirect);
 			return BdiUtils.removeDesire(scope, temp);
@@ -2804,10 +2797,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddIntention(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
-		final Double stre = (Double) (scope.hasArg("strength") ? scope.getArg("strength", IType.FLOAT) : null);
-		final int life = (int) (scope.hasArg("lifetime") ? scope.getArg("lifetime", IType.INT) : -1);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
+		final Double stre = scope.getFloatArg("strength");
+		final int life = scope.getIntArg("lifetime", -1);
 		MentalState temp;
 		if (predicateDirect != null) {
 			temp = MentalStateKind.INTENTION.create(predicateDirect);
@@ -2852,10 +2844,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddIntentionMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState stateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
-		final Double stre = scope.getTypedArgIfExists(MentalState.STRENGTH, IType.FLOAT);
-		final int life = scope.getTypedArgIfExists("lifetime", IType.INT, -1);
+		final MentalState stateDirect = (MentalState) scope.getArg(MENTAL_STATE);
+		final Double stre = scope.getFloatArg(MentalState.STRENGTH);
+		final int life = scope.getIntArg("lifetime", -1);
 		MentalState temp;
 		if (stateDirect != null) {
 			temp = MentalStateKind.INTENTION.create(stateDirect);
@@ -2900,10 +2891,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddIntentionEmotion(final IScope scope) throws GamaRuntimeException {
-		final Emotion stateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.EMOTION, EmotionType.EMOTIONTYPE_ID);
-		final Double stre = scope.getTypedArgIfExists(MentalState.STRENGTH, IType.FLOAT);
-		final int life = scope.getTypedArgIfExists("lifetime", IType.INT, -1);
+		final Emotion stateDirect = (Emotion) scope.getArg(EMOTION);
+		final Double stre = scope.getFloatArg(MentalState.STRENGTH);
+		final int life = scope.getIntArg("lifetime", -1);
 		MentalState temp;
 		if (stateDirect != null) {
 			temp = MentalStateKind.INTENTION.create(stateDirect);
@@ -2938,8 +2928,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the mental state if it is in the base.",
 					examples = { @example ("get_intention(new_predicate(\"has_water\", true))") }))
 	public MentalState getIntention(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		return BdiUtils.findByPredicate(scope, MentalStateKind.INTENTION, predicateDirect);
 	}
 
@@ -2964,8 +2953,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the mental state if it is in the base.",
 					examples = { @example ("get_belief(new_predicate(\"has_water\", true))") }))
 	public MentalState getIntentionMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(MENTAL_STATE);
 		if (predicateDirect != null) {
 			for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.INTENTION)) {
 				if (mental.getMentalState() != null && predicateDirect.equals(mental.getMentalState())) {
@@ -2997,8 +2985,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the list of intentions.",
 					examples = { @example ("get_intentions(\"has_water\")") }))
 	public IList<MentalState> getIntentions(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (predicateDirect != null) {
 			for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.INTENTION)) {
@@ -3031,8 +3018,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the list of intentions.",
 					examples = { @example ("get_intentions_mental_state(\"Desire\",predicate1)") }))
 	public IList<MentalState> getIntentionsMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(MENTAL_STATE);
 		final IList<MentalState> predicates = GamaListFactory.create();
 		if (predicateDirect != null) {
 			for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.INTENTION)) {
@@ -3065,7 +3051,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the predicate if it is in the base.",
 					examples = { @example ("get_intention_with_name(\"has_water\")") }))
 	public MentalState getIntentionName(final IScope scope) throws GamaRuntimeException {
-		final String predicateName = scope.getTypedArgIfExists("intention_name", IType.STRING);
+		final String predicateName = scope.getStringArg("intention_name");
 		return BdiUtils.findByName(scope, MentalStateKind.INTENTION, predicateName);
 	}
 
@@ -3090,7 +3076,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the list of predicates.",
 					examples = { @example ("get_belief(\"has_water\")") }))
 	public List<MentalState> getIntentionsName(final IScope scope) throws GamaRuntimeException {
-		final String predicateName = scope.getTypedArgIfExists("intention_name", IType.STRING);
+		final String predicateName = scope.getStringArg("intention_name");
 		final List<MentalState> predicates = GamaListFactory.create();
 		if (predicateName != null) {
 			for (final MentalState mental : BdiUtils.getBase(scope, MentalStateKind.INTENTION)) {
@@ -3129,11 +3115,10 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					examples = { @example ("") }))
 	public Boolean primRemoveIntention(final IScope scope) throws GamaRuntimeException {
 
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		final MentalState temp = MentalStateKind.INTENTION.create(predicateDirect);
 		if (predicateDirect == null) { return false; }
-		final Boolean dodesire = scope.getBoolArgIfExists(REMOVE_DESIRE_AND_INTENTION, false);
+		final Boolean dodesire = scope.getBoolArg(REMOVE_DESIRE_AND_INTENTION, false);
 		if (dodesire) {
 			BdiUtils.getBase(scope, MentalStateKind.DESIRE).remove(temp);
 			BdiUtils.getBase(scope, MentalStateKind.OBLIGATION).remove(temp);
@@ -3186,8 +3171,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					examples = { @example ("") }))
 	public Boolean primRemoveIntentionMentalState(final IScope scope) throws GamaRuntimeException {
 
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(MENTAL_STATE);
 		final MentalState temp = MentalStateKind.INTENTION.create(predicateDirect);
 		if (predicateDirect != null) {
 			final Boolean dodesire =
@@ -3277,8 +3261,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveAllBelief(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		if (predicateDirect != null) {
 			final MentalState temp = MentalStateKind.BELIEF.create(predicateDirect);
 			BdiUtils.getBase(scope, MentalStateKind.BELIEF).removeAllOccurrencesOfValue(scope, temp);
@@ -3347,7 +3330,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 	private List<Emotion> listEmotionsNull(final IScope scope) {
 		final List<Emotion> tempPred = new ArrayList<>();
 		for (final Emotion pred : BdiUtils.getEmotionBase(scope, SimpleBdiArchitecture.EMOTION_BASE)) {
-			if (pred.getIntensity() <= 0 && pred.getIntensity() != Emotion.UNSPECIFIED_INTENSITY) { tempPred.add(pred); }
+			if (pred.getIntensity() <= 0 && pred.getIntensity() != Emotion.UNSPECIFIED_INTENSITY) {
+				tempPred.add(pred);
+			}
 		}
 		return tempPred;
 	}
@@ -3373,7 +3358,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is added in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddEmotion(final IScope scope) throws GamaRuntimeException {
-		final Emotion emotionDirect = scope.getTypedArgIfExists(EMOTION, EmotionType.EMOTIONTYPE_ID);
+		final Emotion emotionDirect = (Emotion) scope.getArg(EMOTION);
 		return BdiUtils.addEmotion(scope, emotionDirect);
 	}
 
@@ -3398,8 +3383,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primTestEmotion(final IScope scope) throws GamaRuntimeException {
-		final Emotion emotionDirect =
-				(Emotion) (scope.hasArg(EMOTION) ? scope.getArg(EMOTION, EmotionType.EMOTIONTYPE_ID) : null);
+		final Emotion emotionDirect = (Emotion) scope.getArg(EMOTION);
 		if (emotionDirect != null) { return BdiUtils.hasEmotion(scope, emotionDirect); }
 		return false;
 	}
@@ -3425,7 +3409,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("has_belief_with_name(\"has_water\")") }))
 	public Boolean hasEmotionName(final IScope scope) throws GamaRuntimeException {
-		final String predicateName = scope.getTypedArgIfExists("emotion_name", IType.STRING);
+		final String predicateName = scope.getArg("emotion_name", Types.STRING);
 		if (predicateName != null) {
 			final Emotion tempEmo = new Emotion(predicateName);
 			return BdiUtils.hasEmotion(scope, tempEmo);
@@ -3454,8 +3438,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the emotion if it is in the base.",
 					examples = { @example ("get_belief(new_predicate(\"has_water\", true))") }))
 	public Emotion getEmotion(final IScope scope) throws GamaRuntimeException {
-		final Emotion emotionDirect =
-				(Emotion) (scope.hasArg(EMOTION) ? scope.getArg(EMOTION, EmotionType.EMOTIONTYPE_ID) : null);
+		final Emotion emotionDirect = (Emotion) scope.getArg(EMOTION);
 		if (emotionDirect != null) {
 			for (final Emotion emo : BdiUtils.getEmotionBase(scope, EMOTION_BASE)) {
 				if (emotionDirect.equals(emo)) { return emo; }
@@ -3485,7 +3468,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the emotion if it is in the base.",
 					examples = { @example ("get_emotion_with_name(\"fear\")") }))
 	public Emotion getEmotionName(final IScope scope) throws GamaRuntimeException {
-		final String emotionName = scope.getTypedArgIfExists("emotion_name", IType.STRING);
+		final String emotionName = scope.getStringArg("emotion_name");
 		if (emotionName != null) {
 			for (final Emotion emo : BdiUtils.getEmotionBase(scope, EMOTION_BASE)) {
 				if (emotionName.equals(emo.getName())) { return emo; }
@@ -3515,8 +3498,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveEmotion(final IScope scope) throws GamaRuntimeException {
-		final Emotion emotionDirect =
-				(Emotion) (scope.hasArg(EMOTION) ? scope.getArg(EMOTION, EmotionType.EMOTIONTYPE_ID) : null);
+		final Emotion emotionDirect = (Emotion) scope.getArg(EMOTION);
 		if (emotionDirect != null) { return BdiUtils.removeEmotion(scope, emotionDirect); }
 		return false;
 	}
@@ -3552,10 +3534,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true it works.",
 					examples = { @example ("") }))
 	public Boolean primAddUncertainty(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
-		final Double stre = (Double) (scope.hasArg("strength") ? scope.getArg("strength", IType.FLOAT) : null);
-		final int life = (int) (scope.hasArg("lifetime") ? scope.getArg("lifetime", IType.INT) : -1);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
+		final Double stre = scope.getFloatArg("strength");
+		final int life = scope.getIntArg("lifetime", -1);
 		MentalState temp;
 		if (predicateDirect != null) {
 			temp = MentalStateKind.UNCERTAINTY.create(predicateDirect);
@@ -3590,7 +3571,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is added in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddDirectlyUncertainty(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect = scope.getTypedArgIfExists("uncertainty", MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg("uncertainty");
 		if (predicateDirect != null && MentalStateKind.UNCERTAINTY.matches(predicateDirect)) {
 			predicateDirect.setOwner(scope.getAgent());
 			return BdiUtils.addUncertainty(scope, predicateDirect);
@@ -3630,10 +3611,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true it works.",
 					examples = { @example ("") }))
 	public Boolean primAddUncertaintyMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState stateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
-		final Double stre = scope.getTypedArgIfExists(MentalState.STRENGTH, IType.FLOAT);
-		final int life = scope.getTypedArgIfExists("lifetime", IType.INT, -1);
+		final MentalState stateDirect = (MentalState) scope.getArg(MENTAL_STATE);
+		final Double stre = scope.getFloatArg(MentalState.STRENGTH);
+		final int life = scope.getIntArg("lifetime", -1);
 		MentalState temp;
 		if (stateDirect != null) {
 			temp = MentalStateKind.UNCERTAINTY.create(stateDirect);
@@ -3678,10 +3658,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true it works.",
 					examples = { @example ("") }))
 	public Boolean primAddUncertaintyEmotion(final IScope scope) throws GamaRuntimeException {
-		final Emotion stateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.EMOTION, EmotionType.EMOTIONTYPE_ID);
-		final Double stre = scope.getTypedArgIfExists(MentalState.STRENGTH, IType.FLOAT);
-		final int life = scope.getTypedArgIfExists("lifetime", IType.INT, -1);
+		final Emotion stateDirect = (Emotion) scope.getArg(EMOTION);
+		final Double stre = scope.getFloatArg(MentalState.STRENGTH);
+		final int life = scope.getIntArg("lifetime", -1);
 		MentalState temp;
 		if (stateDirect != null) {
 			temp = MentalStateKind.UNCERTAINTY.create(stateDirect);
@@ -3716,8 +3695,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the uncertainty (mental state) if it is in the base.",
 					examples = { @example ("get_uncertainty(new_predicate(\"has_water\", true))") }))
 	public MentalState getUncertainty(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		return BdiUtils.findByPredicate(scope, MentalStateKind.UNCERTAINTY, predicateDirect);
 	}
 
@@ -3742,8 +3720,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the mental state if it is in the base.",
 					examples = { @example ("get_uncertainty(new_predicate(\"has_water\", true))") }))
 	public MentalState getUncertaintyMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(MENTAL_STATE);
 		if (predicateDirect != null) {
 			for (final MentalState pred : BdiUtils.getBase(scope, MentalStateKind.UNCERTAINTY)) {
 				if (pred.getMentalState() != null && predicateDirect.equals(pred.getMentalState())) { return pred; }
@@ -3773,8 +3750,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primTestUncertainty(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		final MentalState temp = MentalStateKind.UNCERTAINTY.create(predicateDirect);
 		if (predicateDirect != null) { return BdiUtils.hasUncertainty(scope, temp); }
 		return false;
@@ -3801,7 +3777,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("has_uncertainty_with_name(\"has_water\")") }))
 	public Boolean hasUncertaintyName(final IScope scope) throws GamaRuntimeException {
-		final String predicateName = scope.getTypedArgIfExists("uncertainty_name", IType.STRING);
+		final String predicateName = scope.getStringArg("uncertainty_name");
 		if (predicateName != null) {
 			final MentalState tempState = MentalStateKind.UNCERTAINTY.create(new Predicate(predicateName));
 			return BdiUtils.hasUncertainty(scope, tempState);
@@ -3830,8 +3806,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primTestUncertaintyMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(MENTAL_STATE);
 		final MentalState temp = MentalStateKind.UNCERTAINTY.create(predicateDirect);
 		if (predicateDirect != null) { return BdiUtils.hasUncertainty(scope, temp); }
 		return false;
@@ -3858,8 +3833,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveUncertainty(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		final MentalState temp = MentalStateKind.UNCERTAINTY.create(predicateDirect);
 		if (predicateDirect != null) { return BdiUtils.removeUncertainty(scope, temp); }
 		return false;
@@ -3886,7 +3860,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveUncertaintyMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect = scope.<MentalState> getTypedArgIfExists(MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(MENTAL_STATE);
 		final MentalState temp = MentalStateKind.UNCERTAINTY.create(predicateDirect);
 		if (predicateDirect != null) { return BdiUtils.removeUncertainty(scope, temp); }
 		return false;
@@ -3943,11 +3917,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true it works.",
 					examples = { @example ("") }))
 	public Boolean primAddIdeal(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
-		final Double stre =
-				(Double) (scope.hasArg("praiseworthiness") ? scope.getArg("praiseworthiness", IType.FLOAT) : null);
-		final int life = (int) (scope.hasArg("lifetime") ? scope.getArg("lifetime", IType.INT) : -1);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
+		final Double stre = (scope.getFloatArg("praiseworthiness"));
+		final int life = scope.getIntArg("lifetime", -1);
 		MentalState temp;
 		if (predicateDirect != null) {
 			temp = MentalStateKind.IDEAL.create(predicateDirect);
@@ -3981,7 +3953,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is added in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddDirectlyIdeal(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect = scope.getTypedArgIfExists("ideal", MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg("ideal");
 		if (predicateDirect != null && MentalStateKind.IDEAL.matches(predicateDirect)) {
 			predicateDirect.setOwner(scope.getAgent());
 			return BdiUtils.addIdeal(scope, predicateDirect);
@@ -4021,9 +3993,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true it works.",
 					examples = { @example ("") }))
 	public Boolean primAddIdealMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState stateDirect = scope.getTypedArgIfExists(MENTAL_STATE, MentalStateType.id);
-		final Double stre = scope.getTypedArgIfExists("praiseworthiness", IType.FLOAT);
-		final int life = scope.getTypedArgIfExists("lifetime", IType.INT, -1);
+		final MentalState stateDirect = (MentalState) scope.getArg(MENTAL_STATE);
+		final Double stre = scope.getFloatArg("praiseworthiness");
+		final int life = scope.getIntArg("lifetime", -1);
 		MentalState temp;
 		if (stateDirect != null) {
 			temp = MentalStateKind.IDEAL.create(stateDirect);
@@ -4067,10 +4039,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true it works.",
 					examples = { @example ("") }))
 	public Boolean primAddIdealEmotion(final IScope scope) throws GamaRuntimeException {
-		final Emotion stateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.EMOTION, EmotionType.EMOTIONTYPE_ID);
-		final Double stre = scope.getTypedArgIfExists("praiseworthiness", IType.FLOAT);
-		final int life = scope.getTypedArgIfExists("lifetime", IType.INT, -1);
+		final Emotion stateDirect = (Emotion) scope.getArg(EMOTION);
+		final Double stre = scope.getFloatArg("praiseworthiness");
+		final int life = scope.getIntArg("lifetime", -1);
 		MentalState temp;
 		if (stateDirect != null) {
 			temp = MentalStateKind.IDEAL.create(stateDirect);
@@ -4104,8 +4075,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the ideal if it is in the base.",
 					examples = { @example ("get_ideal(new_predicate(\"has_water\", true))") }))
 	public MentalState getIdeal(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		return BdiUtils.findByPredicate(scope, MentalStateKind.IDEAL, predicateDirect);
 	}
 
@@ -4130,8 +4100,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the ideal (mental state) if it is in the base.",
 					examples = { @example ("get_ideal(new_predicate(\"has_water\", true))") }))
 	public MentalState getIdealMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(MENTAL_STATE);
 		if (predicateDirect != null) {
 			for (final MentalState pred : BdiUtils.getBase(scope, MentalStateKind.IDEAL)) {
 				if (pred.getMentalState() != null && predicateDirect.equals(pred.getMentalState())) { return pred; }
@@ -4161,8 +4130,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primTestIdeal(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		final MentalState temp = MentalStateKind.IDEAL.create(predicateDirect);
 		if (predicateDirect != null) { return BdiUtils.hasIdeal(scope, temp); }
 		return false;
@@ -4189,7 +4157,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("has_belief_with_name(\"has_water\")") }))
 	public Boolean hasIdealName(final IScope scope) throws GamaRuntimeException {
-		final String predicateName = scope.getTypedArgIfExists("ideal_name", IType.STRING);
+		final String predicateName = scope.getStringArg("ideal_name");
 		if (predicateName != null) {
 			final MentalState tempState = MentalStateKind.IDEAL.create(new Predicate(predicateName));
 			return BdiUtils.hasIdeal(scope, tempState);
@@ -4218,8 +4186,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primTestIdealMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(MENTAL_STATE);
 		final MentalState temp = MentalStateKind.IDEAL.create(predicateDirect);
 		if (predicateDirect != null) { return BdiUtils.hasIdeal(scope, temp); }
 		return false;
@@ -4246,8 +4213,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveIdeal(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		final MentalState temp = MentalStateKind.IDEAL.create(predicateDirect);
 		if (predicateDirect != null) { return BdiUtils.removeIdeal(scope, temp); }
 		return false;
@@ -4274,8 +4240,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveIdealMentalState(final IScope scope) throws GamaRuntimeException {
-		final MentalState predicateDirect =
-				scope.getTypedArgIfExists(SimpleBdiArchitecture.MENTAL_STATE, MentalStateType.id);
+		final MentalState predicateDirect = (MentalState) scope.getArg(MENTAL_STATE);
 		final MentalState temp = MentalStateKind.IDEAL.create(predicateDirect);
 		if (predicateDirect != null) { return BdiUtils.removeIdeal(scope, temp); }
 		return false;
@@ -4330,10 +4295,9 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true it works.",
 					examples = { @example ("") }))
 	public Boolean primAddObligation(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
-		final Double stre = (Double) (scope.hasArg("strength") ? scope.getArg("strength", IType.FLOAT) : null);
-		final int life = (int) (scope.hasArg("lifetime") ? scope.getArg("lifetime", IType.INT) : -1);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
+		final Double stre = scope.getFloatArg("strength");
+		final int life = scope.getIntArg("lifetime", -1);
 		MentalState temp;
 		if (predicateDirect != null) {
 			temp = MentalStateKind.OBLIGATION.create(predicateDirect);
@@ -4367,8 +4331,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the obligation (mental state) if it is in the base.",
 					examples = { @example ("get_obligation(new_predicate(\"has_water\", true))") }))
 	public MentalState getObligation(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		return BdiUtils.findByPredicate(scope, MentalStateKind.OBLIGATION, predicateDirect);
 	}
 
@@ -4393,8 +4356,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primTestObligation(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		final MentalState temp = MentalStateKind.OBLIGATION.create(predicateDirect);
 		if (predicateDirect != null) { return BdiUtils.hasObligation(scope, temp); }
 		return false;
@@ -4421,8 +4383,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveObligation(final IScope scope) throws GamaRuntimeException {
-		final Predicate predicateDirect =
-				(Predicate) (scope.hasArg(PREDICATE) ? scope.getArg(PREDICATE, PredicateType.id) : null);
+		final Predicate predicateDirect = (Predicate) (scope.getArg(PREDICATE));
 		final MentalState temp = MentalStateKind.OBLIGATION.create(predicateDirect);
 		if (predicateDirect != null) { return BdiUtils.removeObligation(scope, temp); }
 		return false;
@@ -4467,7 +4428,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is added in the base.",
 					examples = { @example ("") }))
 	public Boolean primAddSocialLink(final IScope scope) throws GamaRuntimeException {
-		final SocialLink social = scope.getTypedArgIfExists(SOCIALLINK, SocialLinkType.id);
+		final SocialLink social = (SocialLink) scope.getArg(SOCIALLINK);
 		return BdiUtils.addSocialLink(scope, social);
 	}
 
@@ -4492,8 +4453,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the social link if it is in the base.",
 					examples = { @example ("get_social_link(new_social_link(agentA))") }))
 	public SocialLink getSocialLink(final IScope scope) throws GamaRuntimeException {
-		final SocialLink socialDirect =
-				(SocialLink) (scope.hasArg(SOCIALLINK) ? scope.getArg(SOCIALLINK, SocialLinkType.id) : null);
+		final SocialLink socialDirect = (SocialLink) scope.getArg(SOCIALLINK);
 		if (socialDirect != null) { return BdiUtils.getSocialLink(scope, socialDirect); }
 		return null;
 	}
@@ -4519,7 +4479,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "the social link if it is in the base.",
 					examples = { @example ("get_social_link_with_agent(agentA)") }))
 	public SocialLink getSocialLinkWithAgent(final IScope scope) throws GamaRuntimeException {
-		final IAgent agentDirect = (IAgent) (scope.hasArg("agent") ? scope.getArg("agent", IType.AGENT) : null);
+		final IAgent agentDirect = scope.getArg(IKeyword.AGENT, Types.AGENT);
 		if (agentDirect != null) { return BdiUtils.getSocialLink(scope, new SocialLink(agentDirect)); }
 		return null;
 	}
@@ -4545,8 +4505,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primTestSocialWithAgent(final IScope scope) throws GamaRuntimeException {
-		final SocialLink socialDirect =
-				(SocialLink) (scope.hasArg(SOCIALLINK) ? scope.getArg(SOCIALLINK, SocialLinkType.id) : null);
+		final SocialLink socialDirect = (SocialLink) scope.getArg(SOCIALLINK);
 		if (socialDirect != null) { return BdiUtils.hasSocialLink(scope, socialDirect); }
 		return false;
 	}
@@ -4572,7 +4531,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primTestSocial(final IScope scope) throws GamaRuntimeException {
-		final IAgent agentDirect = (IAgent) (scope.hasArg("agent") ? scope.getArg("agent", IType.AGENT) : null);
+		final IAgent agentDirect = scope.getArg("agent", Types.AGENT);
 		if (agentDirect != null) { return BdiUtils.hasSocialLink(scope, new SocialLink(agentDirect)); }
 		return false;
 	}
@@ -4598,8 +4557,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveSocialLinkWithAgent(final IScope scope) throws GamaRuntimeException {
-		final SocialLink socialDirect =
-				(SocialLink) (scope.hasArg(SOCIALLINK) ? scope.getArg(SOCIALLINK, SocialLinkType.id) : null);
+		final SocialLink socialDirect = (SocialLink) (scope.getArg(SOCIALLINK));
 		if (socialDirect != null) { return BdiUtils.removeSocialLink(scope, socialDirect); }
 		return false;
 	}
@@ -4625,7 +4583,7 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it is in the base.",
 					examples = { @example ("") }))
 	public Boolean primRemoveSocialLink(final IScope scope) throws GamaRuntimeException {
-		final IAgent agentDirect = (IAgent) (scope.hasArg("agent") ? scope.getArg("agent", IType.AGENT) : null);
+		final IAgent agentDirect = (scope.getArg("agent", Types.AGENT));
 		if (agentDirect != null) { return BdiUtils.removeSocialLink(scope, new SocialLink(agentDirect)); }
 		return false;
 	}
@@ -4674,8 +4632,8 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it worked.",
 					examples = { @example ("") }))
 	public Boolean primChangeLiking(final IScope scope) throws GamaRuntimeException {
-		final IAgent agentDirect = (IAgent) (scope.hasArg("agent") ? scope.getArg("agent", IType.AGENT) : null);
-		final Double likingDirect = (Double) (scope.hasArg("liking") ? scope.getArg("liking", IType.FLOAT) : 0.0);
+		final IAgent agentDirect = scope.getArg("agent", Types.AGENT);
+		final Double likingDirect = (scope.getFloatArg("liking", 0.0));
 		if (agentDirect != null) {
 			final SocialLink tempSocial = BdiUtils.getSocialLink(scope, new SocialLink(agentDirect));
 			if (tempSocial != null) {
@@ -4714,9 +4672,8 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it worked.",
 					examples = { @example ("") }))
 	public Boolean primChangeDominance(final IScope scope) throws GamaRuntimeException {
-		final IAgent agentDirect = (IAgent) (scope.hasArg("agent") ? scope.getArg("agent", IType.AGENT) : null);
-		final Double dominanceDirect =
-				(Double) (scope.hasArg("dominance") ? scope.getArg("dominance", IType.FLOAT) : 0.0);
+		final IAgent agentDirect = scope.getArg(IKeyword.AGENT, Types.AGENT);
+		final Double dominanceDirect = scope.getFloatArg("dominance", 0.0);
 		if (agentDirect != null) {
 			final SocialLink tempSocial = BdiUtils.getSocialLink(scope, new SocialLink(agentDirect));
 			if (tempSocial != null) {
@@ -4755,9 +4712,8 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it worked.",
 					examples = { @example ("") }))
 	public Boolean primChangeSolidarity(final IScope scope) throws GamaRuntimeException {
-		final IAgent agentDirect = (IAgent) (scope.hasArg("agent") ? scope.getArg("agent", IType.AGENT) : null);
-		final Double solidarityDirect =
-				(Double) (scope.hasArg("solidarity") ? scope.getArg("solidarity", IType.FLOAT) : 0.0);
+		final IAgent agentDirect = scope.getArg("agent", Types.AGENT);
+		final Double solidarityDirect = scope.getFloatArg("solidarity", 0.0);
 		if (agentDirect != null) {
 			final SocialLink tempSocial = BdiUtils.getSocialLink(scope, new SocialLink(agentDirect));
 			if (tempSocial != null) {
@@ -4796,9 +4752,8 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it worked.",
 					examples = { @example ("") }))
 	public Boolean primChangeFamiliarity(final IScope scope) throws GamaRuntimeException {
-		final IAgent agentDirect = (IAgent) (scope.hasArg("agent") ? scope.getArg("agent", IType.AGENT) : null);
-		final Double familiarityDirect =
-				(Double) (scope.hasArg("familiarity") ? scope.getArg("familiarity", IType.FLOAT) : 0.0);
+		final IAgent agentDirect = scope.getArg("agent", Types.AGENT);
+		final Double familiarityDirect = scope.getFloatArg("familiarity", 0d);
 		if (agentDirect != null) {
 			final SocialLink tempSocial = BdiUtils.getSocialLink(scope, new SocialLink(agentDirect));
 			if (tempSocial != null) {
@@ -4837,8 +4792,8 @@ public class SimpleBdiArchitecture extends ReflexArchitecture {
 					returns = "true if it worked.",
 					examples = { @example ("") }))
 	public Boolean primChangeTrust(final IScope scope) throws GamaRuntimeException {
-		final IAgent agentDirect = (IAgent) (scope.hasArg("agent") ? scope.getArg("agent", IType.AGENT) : null);
-		final Double trustDirect = (Double) (scope.hasArg("trust") ? scope.getArg("trust", IType.FLOAT) : 0.0);
+		final IAgent agentDirect = scope.getArg("agent", Types.AGENT);
+		final Double trustDirect = scope.getFloatArg("trust", 0.0);
 		if (agentDirect != null) {
 			final SocialLink tempSocial = BdiUtils.getSocialLink(scope, new SocialLink(agentDirect));
 			if (tempSocial != null) {

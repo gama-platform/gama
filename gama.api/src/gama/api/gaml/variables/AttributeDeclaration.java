@@ -310,7 +310,7 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 				// variable that manipulates time-dependent units
 				// May 2019: a warning is emitted instead (see why in #2574)
 				if (STEP.equals(name) && cd.hasFacet(INIT) && !cd.hasFacet(UPDATE)) {
-					final IExpression expr = cd.getFacetExpr(INIT);
+					final IExpression<?> expr = cd.getFacetExpr(INIT);
 					if (expr.isTimeDependent()) {
 						cd.warning(
 								"""
@@ -359,8 +359,8 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 			// if (vd.isParameter() && vd.getSpeciesContext().isExperiment()
 			// && ((ExperimentDescription) vd.getSpeciesContext()).isBatch())
 			// return;
-			final IExpression amongExpression = vd.getFacetExpr(AMONG);
-			final IExpression initExpression = vd.getFacetExpr(INIT);
+			final IExpression<?> amongExpression = vd.getFacetExpr(AMONG);
+			final IExpression<?> initExpression = vd.getFacetExpr(INIT);
 			if (initExpression == null || !initExpression.isConst()) return;
 			if (amongExpression instanceof IExpression.List list) {
 				final Object init = initExpression.getConstValue();
@@ -404,7 +404,7 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 
 			// final IType type = null;
 			// final String firstValueFacet = null;
-			final IExpression amongExpression = vd.getFacetExpr(AMONG);
+			final IExpression<?> amongExpression = vd.getFacetExpr(AMONG);
 			if (amongExpression != null && !vType.isAssignableFrom(amongExpression.getGamlType().getContentType())) {
 				vd.error("AttributeDeclaration " + vd.getName() + " of type " + vType + " cannot be chosen among "
 						+ amongExpression.serializeToGaml(false), IGamlIssue.NOT_AMONG, AMONG);
@@ -477,14 +477,14 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 			// }
 
 			// Cf. #3574
-			IExpression foundInit;
+			IExpression<?> foundInit;
 
 			if (cd.getFacetExpr(INIT) != null) {
 				foundInit = cd.getFacetExpr(INIT);
 			} else {
 				// Check if steps increment or not and init with corresponding limit range
 
-				IExpression step = cd.getFacetExpr(STEP);
+				IExpression<?> step = cd.getFacetExpr(STEP);
 				if (step != null && step.isContextIndependant()) {
 					Double stepValue = Cast.asFloat(null, step.getConstValue());
 					if (stepValue < 0) {
@@ -499,7 +499,7 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 			}
 			if (foundInit == null && targetedVar != null) { foundInit = targetedVar.getFacetExpr(INIT); }
 
-			final IExpression init = foundInit;
+			final IExpression<?> init = foundInit;
 
 			if (init == null) {
 				final String p = "Parameter '" + cd.getParameterName() + "' ";
@@ -509,7 +509,7 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 			}
 			// Cf. #3493 && #3622
 			for (String f : IVariableDescription.INIT_DEPENDENCIES_FACETS) {
-				IExpression initExpr = INIT.equals(f) ? init : cd.getFacetExpr(f);
+				IExpression<?> initExpr = INIT.equals(f) ? init : cd.getFacetExpr(f);
 				if (initExpr != null && !initExpr.isAllowedInParameters()) {
 					final String restrictionReason = getParameterRestrictionReason(initExpr);
 					final String message = restrictionReason == null ? initExpr.serializeToGaml(true)
@@ -533,7 +533,7 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		 *            the expression
 		 * @return the parameter restriction reason
 		 */
-		private String getParameterRestrictionReason(final IExpression expression) {
+		private String getParameterRestrictionReason(final IExpression<?> expression) {
 			final String[] reason = new String[1];
 			expression.findAny(e -> {
 				reason[0] = e.getParameterRestrictionReason();
@@ -545,10 +545,10 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	}
 
 	/** The init expression. */
-	protected IExpression initExpression;
+	protected IExpression<?> initExpression;
 
 	/** The on change expression. */
-	protected final IExpression updateExpression, amongExpression, functionExpression, onChangeExpression;
+	protected final IExpression<?> updateExpression, amongExpression, functionExpression, onChangeExpression;
 
 	/** The type. */
 	protected IType type;
@@ -818,7 +818,7 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	public byte getDirectBuiltinKind() { return directBuiltinKind; }
 
 	@Override
-	public IExpression getUpdateExpression() { return updateExpression; }
+	public IExpression<?> getUpdateExpression() { return updateExpression; }
 
 	@Override
 	public void dispose() {

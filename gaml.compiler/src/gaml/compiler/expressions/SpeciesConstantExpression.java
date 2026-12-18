@@ -20,6 +20,7 @@ import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IPopulation;
+import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
 import gama.api.utils.GamlProperties;
 import gama.api.utils.collections.ICollector;
@@ -32,7 +33,9 @@ import gama.dev.DEBUG;
  * @date 16 janv. 2024
  */
 @SuppressWarnings ({ "rawtypes" })
-public class SpeciesConstantExpression extends ConstantExpression implements IExpression.Species {
+public class SpeciesConstantExpression extends AbstractExpression<ISpecies> implements IExpression.Species {
+
+	private final String speciesName;
 
 	static {
 		DEBUG.OFF();
@@ -59,7 +62,8 @@ public class SpeciesConstantExpression extends ConstantExpression implements IEx
 	 *            the t
 	 */
 	public SpeciesConstantExpression(final String string, final IType t, final IDescription context) {
-		super(string, t);
+		speciesName = string;
+		type = t;
 
 		origin = context.getModelDescription().getName();
 		alias = context.getModelDescription().getMicroAlias();
@@ -69,27 +73,39 @@ public class SpeciesConstantExpression extends ConstantExpression implements IEx
 	}
 
 	@Override
-	public Object _value(final IScope scope) {
+	public ISpecies _value(final IScope scope) {
 		final IAgent a = scope.getAgent();
 		if (a != null) {
 			if (!belongsToAMicroModel) {
-				final IPopulation pop = a.getPopulationFor((String) value);
+				final IPopulation pop = a.getPopulationFor(speciesName);
 				if (pop != null) return pop.getSpecies();
-				return scope.getModel().getSpecies((String) value);
+				return scope.getModel().getSpecies(speciesName);
 			}
-			final IPopulation pop = scope.getRoot().getExternMicroPopulationFor(alias + "." + value);
+			final IPopulation pop = scope.getRoot().getExternMicroPopulationFor(alias + "." + speciesName);
 			if (pop != null) return pop.getSpecies();
-			return scope.getModel().getSpecies((String) value, origin);
+			return scope.getModel().getSpecies(speciesName, origin);
 		}
 		return null;
 	}
+
+	@Override
+	public String toString() { return speciesName; }
+
+	@Override
+	public String getTitle() { return literalValue(); }
+
+	@Override
+	public boolean shouldBeParenthesized() { return false; }
+
+	@Override
+	public IExpression<ISpecies> resolveAgainst(final IScope scope) { return this; }
 
 	@Override
 	public boolean isConst() { return false; }
 
 	@Override
 	public String serializeToGaml(final boolean includingBuiltIn) {
-		return (String) value;
+		return speciesName;
 	}
 
 	@Override
@@ -109,7 +125,7 @@ public class SpeciesConstantExpression extends ConstantExpression implements IEx
 		final ITypeDescription sd = getGamlType().getContentType().getSpecies();
 		if (sd != null) {
 			meta.put(GamlProperties.PLUGINS, sd.getDefiningPlugin());
-			if (sd.isBuiltIn()) { meta.put(GamlProperties.SPECIES, (String) value); }
+			if (sd.isBuiltIn()) { meta.put(GamlProperties.SPECIES, speciesName); }
 		}
 	}
 
@@ -124,7 +140,7 @@ public class SpeciesConstantExpression extends ConstantExpression implements IEx
 			final ICollector<IVarDescriptionUser> alreadyProcessed, final ICollector<IVariableDescription> result) {
 		if (alreadyProcessed.contains(this)) return;
 		alreadyProcessed.add(this);
-		if (species.hasAttribute(value.toString())) { result.add(species.getAttribute(value.toString())); }
+		if (species.hasAttribute(speciesName)) { result.add(species.getAttribute(speciesName)); }
 	}
 
 }

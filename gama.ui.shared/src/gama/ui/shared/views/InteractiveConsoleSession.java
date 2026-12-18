@@ -154,7 +154,7 @@ final class InteractiveConsoleSession implements IExecutionContext, IVarDescript
 	public void setCurrentSymbol(final ISymbol statement) {}
 
 	@Override
-	public IExpression getVarExpr(final String name, final boolean asField) {
+	public IExpression<?> getVarExpr(final String name, final boolean asField) {
 		if (!variables.containsKey(name)) return null;
 		IType<?> type = variableTypes.get(name);
 		if (type == null) {

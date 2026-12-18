@@ -125,7 +125,7 @@ import gaml.compiler.prototypes.OperatorArtefact;
  * @since GAMA 2.0
  */
 @SuppressWarnings ({ "unchecked", "rawtypes" })
-public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
+public class ExpressionCompilationSwitch extends GamlSwitch<IExpression<?>> {
 
 	/** Cached EGaml singleton instance to avoid repeated getInstance() calls */
 	private static final EGaml EGAML = EGaml.getInstance();
@@ -156,11 +156,11 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the EObject to compile (can be null for error handling)
 	 * @return the compiled expression, or null if compilation fails
 	 */
-	public IExpression compile(final EObject s) {
+	public IExpression<?> compile(final EObject s) {
 		// No error since null expressions come from previous (more focused) errors and not from the parser itself.
 		if (s == null) return null;
 		try {
-			final IExpression expr = doSwitch(s.eClass().getClassifierID(), s);
+			final IExpression<?> expr = doSwitch(s.eClass().getClassifierID(), s);
 			if (expr != null && context.getContext() != null) { context.getDocumentationContext().document(s, expr); }
 			return expr;
 		} catch (final OperationCanceledException | GamaRuntimeException e) {
@@ -181,7 +181,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the name of the skill
 	 * @return an expression representing the skill constant
 	 */
-	private IExpression skill(final String name) {
+	private IExpression<?> skill(final String name) {
 		return FACTORY.createSkillConstant(name);
 	}
 
@@ -194,11 +194,11 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the operand expression
 	 * @return the compiled unary expression, or null if compilation fails
 	 */
-	private IExpression unary(final String op, final Expression e) {
+	private IExpression<?> unary(final String op, final Expression e) {
 		// Early validation
 		if (op == null) return null;
 
-		final IExpression expr = compile(e);
+		final IExpression<?> expr = compile(e);
 		if (expr == null) return null;
 
 		// The unary "unit" operator should let the value of its child pass through
@@ -216,7 +216,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 		final IArtefact proto = expr.getGamlType().getGetter(op);
 		if (proto != null) {
 			// It can only be a field as 'actions' are not defined on simple objects
-			final IExpression fieldExpr = FACTORY.createOperator(proto, context.getContext(), e, expr);
+			final IExpression<?> fieldExpr = FACTORY.createOperator(proto, context.getContext(), e, expr);
 			if (context.getContext() != null) { context.getDocumentationContext().document(e, expr); }
 			return fieldExpr;
 		}
@@ -227,7 +227,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	/**
 	 * Creates a type casting expression.
 	 */
-	private IExpression casting(final IType type, final IExpression toCast, final Expression typeObject) {
+	private IExpression<?> casting(final IType type, final IExpression<?> toCast, final Expression typeObject) {
 		if (toCast == null) return null;
 		if (type.isContainer() && type.id() != IType.SPECIES && type.id() != IType.CONTAINER) {
 			Assert.populationIsAccessible(context.getContext(), toCast, typeObject);
@@ -363,7 +363,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	/**
 	 * Compiles a binary operation.
 	 */
-	private IExpression binary(final String op, final IExpression left, final Expression originalExpression) {
+	private IExpression<?> binary(final String op, final IExpression<?> left, final Expression originalExpression) {
 		if (left == null || op == null) return null;
 
 		if (!GAML.containsOperatorNamed(op)) {
@@ -385,14 +385,14 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 			final List<Expression> exprs = EGAML.getExprsOf(params);
 			final int size = exprs.size();
 			if (size > 1) {
-				final IExpression[] compiledArgs = new IExpression[size + 1];
+				final IExpression<?>[] compiledArgs = new IExpression<?>[size + 1];
 				compiledArgs[0] = left;
 				for (int i = 0; i < size; i++) { compiledArgs[i + 1] = compile(exprs.get(i)); }
 				return FACTORY.createOperator(op, context.getContext(), rightMember, compiledArgs);
 			}
 		}
 
-		final IExpression right = compile(rightMember);
+		final IExpression<?> right = compile(rightMember);
 		return FACTORY.createOperator(op, context.getContext(), originalExpression.eContainer(), left, right);
 	}
 
@@ -409,7 +409,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the source
 	 * @return the i expression
 	 */
-	private IExpression compileAccumulator(final String op, final IExpression left, final List<Expression> args,
+	private IExpression<?> compileAccumulator(final String op, final IExpression<?> left, final List<Expression> args,
 			final EObject source) {
 		if (left == null) return null;
 		if (!left.getGamlType().isContainer()) {
@@ -421,7 +421,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 					IGamlIssue.UNKNOWN_ARGUMENT, source);
 			return null;
 		}
-		final IExpression initial = args.size() == 2 ? compile(args.get(0)) : null;
+		final IExpression<?> initial = args.size() == 2 ? compile(args.get(0)) : null;
 		if (args.size() == 2 && initial == null) return null;
 		final IType contentType = left.getGamlType().getContentType();
 		final IType accumulatorType = initial == null ? contentType : initial.getGamlType();
@@ -430,7 +430,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 		context.pushIteratorContext(new EachExpression("@", accumulatorType));
 		context.pushIteratorContext(new EachExpression(EACH, eachType));
 		try {
-			IExpression body = compile(args.get(args.size() - 1));
+			IExpression<?> body = compile(args.get(args.size() - 1));
 			if (body == null) return null;
 			if (!body.getGamlType().isTranslatableInto(accumulatorType)) {
 				context.getContext().error("The " + op + " body must return a value compatible with " + accumulatorType,
@@ -440,7 +440,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 			if (accumulatorType != Types.NO_TYPE && !accumulatorType.equals(body.getGamlType())) {
 				body = FACTORY.createAs(context.getContext(), body, FACTORY.createTypeExpression(accumulatorType));
 			}
-			final IExpression eachName = FACTORY.createConst(EACH, Types.STRING);
+			final IExpression<?> eachName = FACTORY.createConst(EACH, Types.STRING);
 			return initial == null ? FACTORY.createOperator(op, context.getContext(), source, eachName, left, body)
 					: FACTORY.createOperator(op, context.getContext(), source, eachName, left, initial, body);
 		} finally {
@@ -465,7 +465,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the original right operand AST
 	 * @return {@code true} when the operator has a matching iterator overload for this binary form
 	 */
-	private boolean isIteratorBinary(final String op, final IExpression left, final Expression originalExpression) {
+	private boolean isIteratorBinary(final String op, final IExpression<?> left, final Expression originalExpression) {
 		if (originalExpression instanceof ExpressionList params && EGAML.getExprsOf(params).size() != 1) return false;
 		return OperatorArtefact.isIterator(op,
 				new Signature(Types.STRING, left.getGamlType(), Types.NO_TYPE).simplified());
@@ -474,7 +474,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	/**
 	 * Compiles isIterator-based binary operations.
 	 */
-	private IExpression compileIteratorBinary(final String op, final IExpression left,
+	private IExpression<?> compileIteratorBinary(final String op, final IExpression<?> left,
 			final Expression originalExpression) {
 		Expression rightMember = originalExpression;
 		String argName = IKeyword.EACH;
@@ -497,8 +497,8 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 		context.pushIteratorContext(new EachExpression(argName, eachType));
 
 		try {
-			final IExpression right = compile(rightMember);
-			final IExpression eachName = FACTORY.createConst(argName, Types.STRING);
+			final IExpression<?> right = compile(rightMember);
+			final IExpression<?> eachName = FACTORY.createConst(argName, Types.STRING);
 			return FACTORY.createOperator(op, context.getContext(), originalExpression.eContainer(), eachName, left,
 					right);
 		} finally {
@@ -509,7 +509,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	/**
 	 * Creates an action call expression.
 	 */
-	private IExpression action(final String name, final IExpression callee, final ExpressionList args,
+	private IExpression<?> action(final String name, final IExpression<?> callee, final ExpressionList args,
 			final IActionDescription action) {
 		final Arguments arguments = parseArguments(action, args, context.getContext(), true);
 		return FACTORY.createAction(name, context.getContext(), action, callee, arguments);
@@ -518,7 +518,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	/**
 	 * Compiles a binary expression with special handling for specific operators.
 	 */
-	private IExpression binary(final String op, final Expression e1, final Expression right) {
+	private IExpression<?> binary(final String op, final Expression e1, final Expression right) {
 		return switch (op) {
 			case OF -> compileFieldAccess(right, e1, null);
 			case _DOT -> compileFieldAccess(e1, right, null);
@@ -532,7 +532,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 				yield null;
 			}
 			case IS -> {
-				final IExpression left = compile(e1);
+				final IExpression<?> left = compile(e1);
 				final String type = EGAML.getKeyOf(right);
 				if (isTypeName(type)) {
 					yield FACTORY.createOperator(IS, context.getContext(), right.eContainer(), left,
@@ -634,7 +634,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            optional override for the field name; when {@code null} the name is derived from {@code fieldExpr}
 	 * @return the compiled field-access or action-call expression, or {@code null} on failure
 	 */
-	public IExpression compileFieldAccess(final IExpression owner, final Expression fieldExpr, final String fieldName) {
+	public IExpression<?> compileFieldAccess(final IExpression<?> owner, final Expression fieldExpr, final String fieldName) {
 		if (owner == null) return null;
 
 		final String var = fieldName != null ? fieldName : EGAML.getKeyOf(fieldExpr);
@@ -661,9 +661,9 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the field name
 	 * @return the i expression
 	 */
-	public IExpression compileFieldAccess(final Expression ownerExpr, final Expression fieldExpr,
+	public IExpression<?> compileFieldAccess(final Expression ownerExpr, final Expression fieldExpr,
 			final String fieldName) {
-		final IExpression owner = compile(ownerExpr);
+		final IExpression<?> owner = compile(ownerExpr);
 		if (owner == null) return null;
 
 		final String var = fieldName != null ? fieldName : EGAML.getKeyOf(fieldExpr);
@@ -700,8 +700,8 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the compiled owner
 	 * @return the i expression
 	 */
-	private IExpression compileReadOnlyTypeField(final Expression ownerExpr, final Expression fieldExpr,
-			final String fieldName, final IType ownerType, final IExpression compiledOwner) {
+	private IExpression<?> compileReadOnlyTypeField(final Expression ownerExpr, final Expression fieldExpr,
+			final String fieldName, final IType ownerType, final IExpression<?> compiledOwner) {
 		final IArtefact proto = ownerType.getGetter(fieldName);
 		if (proto == null) {
 			if (ownerType.id() == IType.MATRIX && fieldExpr != null) return binary(".", compiledOwner, fieldExpr);
@@ -709,7 +709,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 					IGamlIssue.UNKNOWN_FIELD, ownerExpr, fieldName, ownerType.toString());
 			return null;
 		}
-		final IExpression expr = FACTORY.createOperator(proto, context.getContext(), fieldExpr, compiledOwner);
+		final IExpression<?> expr = FACTORY.createOperator(proto, context.getContext(), fieldExpr, compiledOwner);
 		if (context.getContext() != null && fieldExpr != null) {
 			context.getDocumentationContext().document(fieldExpr, expr);
 		}
@@ -729,7 +729,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the species
 	 * @return the i expression
 	 */
-	private IExpression compileAgentFieldOrAction(final Expression fieldExpr, final IExpression owner,
+	private IExpression<?> compileAgentFieldOrAction(final Expression fieldExpr, final IExpression<?> owner,
 			final String varName, final ITypeDescription species) {
 		if (fieldExpr instanceof VariableRef) return compileAgentVariable(fieldExpr, owner, varName, species);
 		if (fieldExpr instanceof Function)
@@ -751,12 +751,12 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the species
 	 * @return the i expression
 	 */
-	public IExpression compileAgentOrObjectAction(final Function function, final IExpression target, final String name,
+	public IExpression<?> compileAgentOrObjectAction(final Function function, final IExpression<?> target, final String name,
 			final ITypeDescription species) {
 		final IActionDescription action = species.getAction(name);
 		if (action != null) {
 			final ExpressionList list = function.getRight();
-			final IExpression call = action(name, target, list, action);
+			final IExpression<?> call = action(name, target, list, action);
 			// Use function.getLeft() (the action-name node, always in the real resource) rather than function
 			// itself, which may be a synthetic detached node when called from the deprecated do-facet form.
 			context.getDocumentationContext().document(function.getLeft(), call);
@@ -788,7 +788,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the type description in which to look up the action
 	 * @return the compiled {@link ActionCallOperator}, or {@code null} if the action cannot be found
 	 */
-	public IExpression compileActionCallFromFacets(final Expression nameExpr, final IExpression target,
+	public IExpression<?> compileActionCallFromFacets(final Expression nameExpr, final IExpression<?> target,
 			final EList<gaml.compiler.gaml.Facet> facets, final ITypeDescription species) {
 		final String name = EGAML.getKeyOf(nameExpr);
 		final IActionDescription action = species.getAction(name);
@@ -820,7 +820,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 			if (ed != null) { ed.setExpression(compile(valueExpr)); }
 			arguments.put(argName, ed);
 		}
-		final IExpression call = FACTORY.createAction(name, context.getContext(), action, target, arguments);
+		final IExpression<?> call = FACTORY.createAction(name, context.getContext(), action, target, arguments);
 		context.getDocumentationContext().document(nameExpr, call);
 		return call;
 	}
@@ -838,9 +838,9 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the species
 	 * @return the i expression
 	 */
-	private IExpression compileAgentVariable(final Expression fieldExpr, final IExpression owner, final String varName,
+	private IExpression<?> compileAgentVariable(final Expression fieldExpr, final IExpression<?> owner, final String varName,
 			final ITypeDescription species) {
-		IExpression expr = species.getVarExpr(varName, true);
+		IExpression<?> expr = species.getVarExpr(varName, true);
 
 		if (expr == null) {
 			if (species instanceof ModelDescription md && md.hasExperiment(varName)) {
@@ -870,7 +870,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the expr
 	 * @return the i expression
 	 */
-	private IExpression applyCastForSimulationVariables(final String varName, final IExpression expr) {
+	private IExpression<?> applyCastForSimulationVariables(final String varName, final IExpression<?> expr) {
 		final IModelDescription md = context.getContext().getModelDescription();
 		if (md == null) return expr;
 
@@ -1033,20 +1033,20 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	// ==================== Case Methods (Override from GamlSwitch) ====================
 
 	@Override
-	public IExpression caseBinaryOperator(final BinaryOperator object) {
+	public IExpression<?> caseBinaryOperator(final BinaryOperator object) {
 		return binary(object.getOp(), object.getLeft(), object.getRight());
 	}
 
 	@Override
-	public IExpression caseUnary(final Unary object) {
+	public IExpression<?> caseUnary(final Unary object) {
 		return unary(EGAML.getKeyOf(object), object.getRight());
 	}
 
 	@Override
-	public IExpression caseUnit(final Unit object) {
+	public IExpression<?> caseUnit(final Unit object) {
 		if ("%".equals(object.getOp())) {
-			final IExpression left = compile(object.getLeft());
-			final IExpression percent = GAML.getUnit("percent");
+			final IExpression<?> left = compile(object.getLeft());
+			final IExpression<?> percent = GAML.getUnit("percent");
 			if (left == null) return null;
 			if (percent == null) {
 				context.getContext().error("The percent unit is not registered.", IGamlIssue.NOT_A_UNIT, object,
@@ -1065,7 +1065,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the object
 	 * @return the i expression
 	 */
-	public IExpression caseDot(final Access object) {
+	public IExpression<?> caseDot(final Access object) {
 		final Expression right = object.getRight();
 		if (right instanceof StringLiteral sl) return compileFieldAccess(object.getLeft(), null, sl.getOp());
 		if (right != null) return compileFieldAccess(object.getLeft(), right, null);
@@ -1073,27 +1073,27 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	}
 
 	@Override
-	public IExpression caseAccess(final Access object) {
+	public IExpression<?> caseAccess(final Access object) {
 		if (".".equals(object.getOp())) return caseDot(object);
-		final IExpression container = compile(object.getLeft());
+		final IExpression<?> container = compile(object.getLeft());
 		if (container == null) return null;
 		final IType contType = container.getGamlType();
 		final boolean isMatrix = Types.MATRIX.isAssignableFrom(contType);
 		final IType keyType = contType.getKeyType();
 		final List<? extends Expression> list = EGAML.getExprsOf(object.getRight());
 		if (contType.id() == IType.SPECIES && list.size() == 1 && list.get(0) instanceof VariableRef reference) {
-			final IExpression attribute = speciesAttribute(container, reference, false);
+			final IExpression<?> attribute = speciesAttribute(container, reference, false);
 			if (attribute != null) return attribute;
 		}
 		if (contType.id() == IType.SPECIES) {
 			Assert.populationIsAccessible(context.getContext(), container, object);
 		}
-		final Collector.AsList<IExpression> result = Collector.getList();
+		final Collector.AsList<IExpression<?>> result = Collector.getList();
 		final int size = list.size();
 
 		for (int i = 0; i < size; i++) {
 			final Expression eExpr = list.get(i);
-			final IExpression e = compile(eExpr);
+			final IExpression<?> e = compile(eExpr);
 			if (e != null) {
 				final IType elementType = e.getGamlType();
 				if (size == 1 && Types.PAIR.isAssignableFrom(elementType)
@@ -1120,20 +1120,20 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 					IGamlIssue.DIFFERENT_ARGUMENTS, object);
 		}
 
-		final IExpression indices = FACTORY.createList(result.items());
+		final IExpression<?> indices = FACTORY.createList(result.items());
 
-		IExpression varDiff = null;
-		if (container instanceof IVarExpression.Agent && ((IVarExpression.Agent) container).getOwner() != null) {
-			varDiff = ((IVarExpression.Agent) container).getVar();
+		IExpression<?> varDiff = null;
+		if (container instanceof IVarExpression.Agent<?> && ((IVarExpression.Agent<?>) container).getOwner() != null) {
+			varDiff = ((IVarExpression.Agent<?>) container).getVar();
 
 			final ITypeDescription species =
-					((IVarExpression.Agent) varDiff).getDefinitionDescription().getTypeContext();
+					((IVarExpression.Agent<?>) varDiff).getDefinitionDescription().getTypeContext();
 			if (species != null) {
 				final Iterable<IDescription> equations = species.getChildrenWithKeyword(IKeyword.EQUATION);
 				for (final IDescription equation : equations) {
 					if (equation.manipulatesVar(varDiff.getName()))
 						return FACTORY.createOperator("internal_integrated_value", context.getContext(), object,
-								((IVarExpression.Agent) container).getOwner(), varDiff);
+								((IVarExpression.Agent<?>) container).getOwner(), varDiff);
 				}
 			}
 		}
@@ -1141,14 +1141,14 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 		return FACTORY.createOperator("internal_at", context.getContext(), object, container, indices);
 	}
 
-	public IExpression speciesAttribute(final IExpression container, final VariableRef reference,
+	public IExpression<?> speciesAttribute(final IExpression<?> container, final VariableRef reference,
 			final boolean assignment) {
 		if (container.getGamlType().id() != IType.SPECIES) return null;
 		final String name = EGAML.getKeyOf(reference);
 		final ITypeDescription species = container.getGamlType().getContentType().getSpecies();
 		if (species == null || !species.hasAttribute(name)) return null;
-		final IExpression attribute = species.getVarExpr(name, true);
-		if (!(attribute instanceof IVarExpression variable)) return null;
+		final IExpression<?> attribute = species.getVarExpr(name, true);
+		if (!(attribute instanceof IVarExpression<?> variable)) return null;
 		Assert.populationIsAccessible(context.getContext(), container, reference);
 		context.getDocumentationContext().document(reference, attribute);
 		return assignment ? new SpeciesAttributeExpression.Assignment(container, variable)
@@ -1156,19 +1156,19 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	}
 
 	@Override
-	public IExpression caseArray(final Array object) {
+	public IExpression<?> caseArray(final Array object) {
 		final List<? extends Expression> list = EGAML.getExprsOf(object.getExprs());
 		final boolean allPairs = !list.isEmpty() && Iterables.all(list, each -> "::".equals(EGAML.getKeyOf(each)));
-		final Iterable<IExpression> result = Iterables.transform(list, this::compile);
+		final Iterable<IExpression<?>> result = Iterables.transform(list, this::compile);
 		if (Iterables.any(result, t -> t == null)) return null;
 		return allPairs ? FACTORY.createMap(result) : FACTORY.createList(result);
 	}
 
 	@Override
-	public IExpression casePoint(final Point object) {
+	public IExpression<?> casePoint(final Point object) {
 		final Expression z = object.getZ();
 		if (z == null) return binary(POINT, object.getLeft(), object.getRight());
-		final IExpression[] exprs = new IExpression[3];
+		final IExpression<?>[] exprs = new IExpression<?>[3];
 		exprs[0] = compile(object.getLeft());
 		exprs[1] = compile(object.getRight());
 		exprs[2] = compile(z);
@@ -1177,7 +1177,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	}
 
 	@Override
-	public IExpression caseExpressionList(final ExpressionList object) {
+	public IExpression<?> caseExpressionList(final ExpressionList object) {
 		final List<Expression> list = EGAML.getExprsOf(object);
 		if (list.isEmpty()) return null;
 		if (list.size() > 1) {
@@ -1189,10 +1189,10 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	}
 
 	@Override
-	public IExpression caseFunction(final Function object) {
+	public IExpression<?> caseFunction(final Function object) {
 		if (object == null) return null;
 		final String op = EGAML.getKeyOf(object.getLeft());
-		IExpression result = tryCastingFunction(op, object);
+		IExpression<?> result = tryCastingFunction(op, object);
 		if (result != null) return result;
 		result = tryActionCall(op, object);
 		if (result != null) return result;
@@ -1266,7 +1266,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the object
 	 * @return the i expression
 	 */
-	private IExpression tryFunctionAttributeCall(final String name, final Function object) {
+	private IExpression<?> tryFunctionAttributeCall(final String name, final Function object) {
 		final ITypeDescription species = context.getContext().getTypeContext();
 		if (species == null) return null;
 		final IVariableDescription variable = species.getAttribute(name);
@@ -1283,7 +1283,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the object
 	 * @return the i expression
 	 */
-	private IExpression tryCastingFunction(final String op, final Function object) {
+	private IExpression<?> tryCastingFunction(final String op, final Function object) {
 		IType t = getType(op);
 		if (t == null) {
 			if (object.getType() != null) {
@@ -1298,12 +1298,12 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 		if (species != null && allExpressionsAreParameters(args)) return tryConstructor(object, t.getSpecies(), args);
 		return switch (args.size()) {
 			case 1 -> {
-				IExpression expr = compile(args.get(0));
+				IExpression<?> expr = compile(args.get(0));
 				if (FACTORY.hasExactOperator(op, expr)) { yield null; }
 				yield casting(t, expr, object);
 			}
 			default -> {
-				Iterable<IExpression> exprs = transform(args, this::compile);
+				Iterable<IExpression<?>> exprs = transform(args, this::compile);
 				if (FACTORY.hasOperator(op, new Signature(toArray(exprs, IExpression.class)))) { yield null; }
 				yield casting(t, FACTORY.createList(exprs), object);
 			}
@@ -1315,7 +1315,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 * @param args
 	 * @return
 	 */
-	private IExpression tryConstructor(final Function object, final ITypeDescription species,
+	private IExpression<?> tryConstructor(final Function object, final ITypeDescription species,
 			final List<Expression> args) {
 		if (species.isAbstract()) {
 			context.getContext().error("Cannot instantiate abstract type: " + species.getName(), IGamlIssue.GENERAL,
@@ -1344,7 +1344,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the object
 	 * @return the i expression
 	 */
-	private IExpression tryActionCall(final String op, final Function object) {
+	private IExpression<?> tryActionCall(final String op, final Function object) {
 		final IDescription callerContext = context.getContext();
 		ITypeDescription species = callerContext.getTypeContext();
 		final boolean isSuper = context.getContext() instanceof DoDescription st && st.isSuperInvocation();
@@ -1364,7 +1364,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	}
 
 	@Override
-	public IExpression caseIntLiteral(final IntLiteral object) {
+	public IExpression<?> caseIntLiteral(final IntLiteral object) {
 		try {
 			final Integer val = Integer.parseInt(EGAML.getKeyOf(object), 10);
 			return FACTORY.createConst(val, Types.INT);
@@ -1376,7 +1376,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	}
 
 	@Override
-	public IExpression caseDoubleLiteral(final DoubleLiteral object) {
+	public IExpression<?> caseDoubleLiteral(final DoubleLiteral object) {
 		String s = EGAML.getKeyOf(object);
 		if (s == null) return null;
 		try {
@@ -1393,19 +1393,19 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	}
 
 	@Override
-	public IExpression caseStringLiteral(final StringLiteral object) {
+	public IExpression<?> caseStringLiteral(final StringLiteral object) {
 		return FACTORY.createConst(EGAML.getKeyOf(object), Types.STRING);
 	}
 
 	@Override
-	public IExpression caseBooleanLiteral(final BooleanLiteral object) {
+	public IExpression<?> caseBooleanLiteral(final BooleanLiteral object) {
 		final String s = EGAML.getKeyOf(object);
 		if (s == null) return null;
 		return TRUE.equalsIgnoreCase(s) ? FACTORY.getTrue() : FACTORY.getFalse();
 	}
 
 	@Override
-	public IExpression defaultCase(final EObject object) {
+	public IExpression<?> defaultCase(final EObject object) {
 		final IValidationContext vc = context.getContext() == null ? null : context.getContext().getValidationContext();
 		if (vc != null && !vc.hasErrors()) {
 			context.getContext().error("Cannot compile: " + object, IGamlIssue.GENERAL, object);
@@ -1414,12 +1414,12 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	}
 
 	@Override
-	public IExpression caseSkillRef(final SkillRef object) {
+	public IExpression<?> caseSkillRef(final SkillRef object) {
 		return skill(EGAML.getKeyOf(object));
 	}
 
 	@Override
-	public IExpression caseActionRef(final ActionRef object) {
+	public IExpression<?> caseActionRef(final ActionRef object) {
 		final String s = EGAML.getKeyOf(object);
 		final ITypeDescription td = context.getContext().getTypeContext();
 		IActionDescription ad = td.getAction(s);
@@ -1430,7 +1430,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 				if (host != null) { ad = host.getAction(s); }
 			}
 			if (ad == null) {
-				IExpression var = caseVar(s, object);
+				IExpression<?> var = caseVar(s, object);
 				if (var != null) return var;
 				if (isExp) {
 					context.getContext().error("The action " + s + " must be defined in the experiment",
@@ -1450,14 +1450,14 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	}
 
 	@Override
-	public IExpression caseVariableRef(final VariableRef object) {
+	public IExpression<?> caseVariableRef(final VariableRef object) {
 		final String s = EGAML.getNameOfRef(object);
 		if (s == null) return caseVarDefinition(object.getRef());
 		return caseVar(s, object);
 	}
 
 	@Override
-	public IExpression caseTypeRef(final TypeRef object) {
+	public IExpression<?> caseTypeRef(final TypeRef object) {
 		final IType t = fromTypeRef(object);
 		if (t == null) return null;
 		if (t.isAgentType()) {
@@ -1468,14 +1468,14 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	}
 
 	@Override
-	public IExpression caseEquationRef(final EquationRef object) {
+	public IExpression<?> caseEquationRef(final EquationRef object) {
 		return FACTORY.createConst(EGAML.getNameOfRef(object), Types.STRING);
 	}
 
 	@Override
-	public IExpression caseUnitName(final UnitName object) {
+	public IExpression<?> caseUnitName(final UnitName object) {
 		final String s = EGAML.getNameOfRef(object);
-		IExpression exp = caseUnitName(s);
+		IExpression<?> exp = caseUnitName(s);
 		if (exp == null) {
 			context.getContext().error(s + " is not a unit or constant name.", IGamlIssue.NOT_A_UNIT, object,
 					(String[]) null);
@@ -1494,29 +1494,29 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the name
 	 * @return the i expression
 	 */
-	public IExpression caseUnitName(final String name) {
+	public IExpression<?> caseUnitName(final String name) {
 		return GAML.getUnit(name);
 	}
 
 	@Override
-	public IExpression caseVarDefinition(final VarDefinition object) {
+	public IExpression<?> caseVarDefinition(final VarDefinition object) {
 		return caseVar(object.getName(), object);
 	}
 
 	@Override
-	public IExpression caseTypeDefinition(final TypeDefinition object) {
+	public IExpression<?> caseTypeDefinition(final TypeDefinition object) {
 		return caseVar(object.getName(), object);
 	}
 
 	@Override
-	public IExpression caseSkillFakeDefinition(final SkillFakeDefinition object) {
+	public IExpression<?> caseSkillFakeDefinition(final SkillFakeDefinition object) {
 		return caseVar(object.getName(), object);
 	}
 
 	@Override
-	public IExpression caseReservedLiteral(final ReservedLiteral object) {
+	public IExpression<?> caseReservedLiteral(final ReservedLiteral object) {
 		if ("@".equals(EGAML.getKeyOf(object))) {
-			final IVarExpression accumulator = context.findIteratorVariable("@");
+			final IVarExpression<?> accumulator = context.findIteratorVariable("@");
 			if (accumulator == null) {
 				context.getContext().error("'@' is only accessible inside a reduce or scan body",
 						IGamlIssue.UNKNOWN_VAR, object);
@@ -1527,9 +1527,9 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	}
 
 	@Override
-	public IExpression caseIf(final If object) {
-		final IExpression ifFalse = compile(object.getIfFalse());
-		final IExpression alt =
+	public IExpression<?> caseIf(final If object) {
+		final IExpression<?> ifFalse = compile(object.getIfFalse());
+		final IExpression<?> alt =
 				FACTORY.createOperator(":", context.getContext(), object, compile(object.getRight()), ifFalse);
 		return FACTORY.createOperator("?", context.getContext(), object, compile(object.getLeft()), alt);
 	}
@@ -1537,7 +1537,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	/**
 	 * Handles compilation of variable references by name.
 	 */
-	IExpression caseVar(final String varName, final EObject object) {
+	IExpression<?> caseVar(final String varName, final EObject object) {
 
 		if (varName == null) {
 			context.getContext().error("Unknown variable", IGamlIssue.UNKNOWN_VAR, object);
@@ -1550,17 +1550,17 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 					IGamlIssue.WRONG_CONTEXT, object);
 		}
 
-		final IExpression specialVar = resolveSpecialVariable(varName, object);
+		final IExpression<?> specialVar = resolveSpecialVariable(varName, object);
 		if (specialVar != null) return specialVar;
 
-		final IVarExpression iterVar = context.findIteratorVariable(varName);
+		final IVarExpression<?> iterVar = context.findIteratorVariable(varName);
 		if (iterVar != null) return iterVar;
 
 		final IDescription ctx = context.getContext();
 		final IVarDescriptionProvider temp_sd = ctx == null ? null : ctx.getDescriptionDeclaringVar(varName);
 
 		if (temp_sd != null) {
-			final IExpression contextVar = resolveContextVariable(varName, object, temp_sd);
+			final IExpression<?> contextVar = resolveContextVariable(varName, object, temp_sd);
 			if (contextVar != null) return contextVar;
 		}
 
@@ -1568,7 +1568,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 		// interactive console) before reporting an "unknown variable" error.
 		final IVarDescriptionProvider tvp = context.getTempVarsProvider();
 		if (tvp != null) {
-			final IExpression tempVar = tvp.getVarExpr(varName, false);
+			final IExpression<?> tempVar = tvp.getVarExpr(varName, false);
 			if (tempVar != null) return tempVar;
 		}
 
@@ -1594,7 +1594,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the object
 	 * @return the i expression
 	 */
-	private IExpression resolveSpecialVariable(final String varName, final EObject object) {
+	private IExpression<?> resolveSpecialVariable(final String varName, final EObject object) {
 		return switch (varName) {
 			case EXPERIMENT -> CurrentExperimentExpression.create(context.getContext());
 			case IKeyword.GAMA -> GAMA.getPlatformAgent();
@@ -1617,7 +1617,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the temp sd
 	 * @return the i expression
 	 */
-	private IExpression resolveContextVariable(final String varName, final EObject object,
+	private IExpression<?> resolveContextVariable(final String varName, final EObject object,
 			final IVarDescriptionProvider temp_sd) {
 		if (!(temp_sd instanceof ISpeciesDescription)) return temp_sd.getVarExpr(varName, false);
 
@@ -1649,7 +1649,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the ctx
 	 * @return the i expression
 	 */
-	private IExpression resolveOtherReferences(final String varName, final EObject object, final IDescription ctx) {
+	private IExpression<?> resolveOtherReferences(final String varName, final EObject object, final IDescription ctx) {
 		if (isSpeciesName(varName)) {
 			final ISpeciesDescription sd = getSpeciesContext(varName);
 			return sd == null ? null : sd.getSpeciesExpr();
@@ -1661,10 +1661,10 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 		if (isSkillName(varName)) return skill(varName);
 
 		if (ctx != null) {
-			final IExpression actionOrBehavior = resolveActionBehaviorAspect(varName, ctx);
+			final IExpression<?> actionOrBehavior = resolveActionBehaviorAspect(varName, ctx);
 			if (actionOrBehavior != null) return actionOrBehavior;
 
-			final IExpression eventName = resolveDeprecatedEventName(varName, object, ctx);
+			final IExpression<?> eventName = resolveDeprecatedEventName(varName, object, ctx);
 			if (eventName != null) return eventName;
 
 			context.getContext().error(
@@ -1684,7 +1684,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the ctx
 	 * @return the i expression
 	 */
-	private IExpression resolveActionBehaviorAspect(final String varName, final IDescription ctx) {
+	private IExpression<?> resolveActionBehaviorAspect(final String varName, final IDescription ctx) {
 		final ITypeDescription td = ctx.getTypeContext();
 		if (td.hasAction(varName, false)) return new DenotedActionExpression(td.getAction(varName));
 		if (td instanceof ISpeciesDescription sd) {
@@ -1705,10 +1705,10 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the ctx
 	 * @return the i expression
 	 */
-	private IExpression resolveDeprecatedEventName(final String varName, final EObject object, final IDescription ctx) {
+	private IExpression<?> resolveDeprecatedEventName(final String varName, final EObject object, final IDescription ctx) {
 		if (IEventLayerDelegate.MOUSE_EVENTS.contains(varName)
 				|| IEventLayerDelegate.KEYBOARD_EVENTS.contains(varName)) {
-			final IExpression exp = this.caseUnitName(varName);
+			final IExpression<?> exp = this.caseUnitName(varName);
 			if (exp != null) {
 				ctx.warning("The usage of the event name (" + varName
 						+ ") is now deprecated and should be replaced either by a string ('" + varName
@@ -1730,7 +1730,7 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the is super
 	 * @return the i expression
 	 */
-	private IExpression returnSelfOrSuper(final String name, final EObject object, final boolean isSuper) {
+	private IExpression<?> returnSelfOrSuper(final String name, final EObject object, final boolean isSuper) {
 		final ITypeDescription sd = context.getContext().getTypeContext();
 		if (sd == null) {
 			context.getContext().error("Unable to determine the species or class of " + name, IGamlIssue.GENERAL,
@@ -1753,8 +1753,8 @@ public class ExpressionCompilationSwitch extends GamlSwitch<IExpression> {
 	 *            the object
 	 * @return the each expr
 	 */
-	public IVarExpression getEachExpr(final EObject object) {
-		final IVarExpression p = context.peekIteratorContext();
+	public IVarExpression<?> getEachExpr(final EObject object) {
+		final IVarExpression<?> p = context.peekIteratorContext();
 		if (p == null) {
 			context.getContext().error("'each' is not accessible in this context", IGamlIssue.UNKNOWN_VAR, object);
 			return null;

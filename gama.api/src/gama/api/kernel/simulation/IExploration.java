@@ -422,6 +422,6 @@ public interface IExploration extends ISymbol {// , Runnable {
 	 *
 	 * @return
 	 */
-	IExpression getOutputs();
+	IExpression<?> getOutputs();
 
 }

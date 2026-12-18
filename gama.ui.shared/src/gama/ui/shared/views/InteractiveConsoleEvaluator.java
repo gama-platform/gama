@@ -29,7 +29,7 @@ final class InteractiveConsoleEvaluator {
 		try {
 			scope = agentScope.copy("In interactive console");
 			scope.setExecutionContext(executionContext);
-			final IExpression expression = GAML.compileExpression(input, agent, compilationContext, false);
+			final IExpression<?> expression = GAML.compileExpression(input, agent, compilationContext, false);
 			final String output = expression == null ? "nil"
 					: StringUtils.toGaml(scope.evaluate(expression, agent).getValue(), true);
 			return new Result(output, false);

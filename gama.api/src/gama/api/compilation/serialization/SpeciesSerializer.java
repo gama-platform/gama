@@ -220,7 +220,7 @@ public class SpeciesSerializer implements ISymbolSerializer {
 	@Override
 	public void collectMetaInformationInFacetValue(final IDescription desc, final String key,
 			final GamlProperties plugins) {
-		IExpression e = desc.getFacetExpr(key);
+		IExpression<?> e = desc.getFacetExpr(key);
 		if (e != null) { e.collectMetaInformation(plugins); }
 	}
 

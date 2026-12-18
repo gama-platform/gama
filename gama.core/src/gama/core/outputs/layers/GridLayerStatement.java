@@ -202,13 +202,13 @@ public class GridLayerStatement extends AbstractLayerStatement {
 				d.error(name + " is not a grid species", IGamlIssue.WRONG_TYPE, SPECIES);
 				return;
 			}
-			final IExpression exp = sd.getFacetExpr(NEIGHBORS);
+			final IExpression<?> exp = sd.getFacetExpr(NEIGHBORS);
 			if (exp != null && exp.isConst()) {
 				final Integer n = (Integer) exp.getConstValue();
 				if (n == 6) { d.setFacet("hexagonal", GAML.getExpressionFactory().getTrue()); }
 			}
-			final IExpression tx = d.getFacetExpr(TEXTURE);
-			final IExpression el = d.getFacetExpr(ELEVATION);
+			final IExpression<?> tx = d.getFacetExpr(TEXTURE);
+			final IExpression<?> el = d.getFacetExpr(ELEVATION);
 			if ((el == null || FALSE.equals(el.serializeToGaml(true))) && tx != null) {
 				// if texture is defined and elevation no, we need to set a fake elevation otherwise texture will
 				// not be drawn

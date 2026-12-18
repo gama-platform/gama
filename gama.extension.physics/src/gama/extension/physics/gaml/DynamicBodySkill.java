@@ -12,6 +12,7 @@ package gama.extension.physics.gaml;
 
 import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
+import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.GamaPointFactory;
@@ -268,13 +269,13 @@ public class DynamicBodySkill extends StaticBodySkill {
 			body.setAngularVelocity(null);
 			return this;
 		}
-		IPoint impulse = GamaPointFactory.castToPoint(scope, scope.getArg(IMPULSE, IType.POINT));
+		IPoint impulse = GamaPointFactory.castToPoint(scope, scope.getArg(IMPULSE, Types.POINT));
 		if (impulse != null) { body.applyImpulse(impulse); }
 
-		IPoint force = GamaPointFactory.castToPoint(scope, scope.getArg(FORCE, IType.POINT));
+		IPoint force = GamaPointFactory.castToPoint(scope, scope.getArg(FORCE, Types.POINT));
 		if (force != null) { body.applyForce(force); }
 
-		IPoint torque = GamaPointFactory.castToPoint(scope, scope.getArg(TORQUE, IType.POINT));
+		IPoint torque = GamaPointFactory.castToPoint(scope, scope.getArg(TORQUE, Types.POINT));
 		if (torque != null) { body.applyTorque(torque); }
 
 		return this;

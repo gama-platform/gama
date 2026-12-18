@@ -272,7 +272,7 @@ public class Arguments extends Facets {
 		final Arguments result = new Arguments();
 		result.setCaller(caller);
 		forEach((s, e) -> {
-			final IExpression exp = getExpr(s);
+			final IExpression<?> exp = getExpr(s);
 			if (exp != null) { result.putExpression(s, exp.resolveAgainst(scope)); }
 		});
 		return result;
@@ -305,7 +305,7 @@ public class Arguments extends Facets {
 		int count = 0;
 		for (final Map.Entry<String, IExpressionDescription> entry : super.entrySet()) {
 			final IExpressionDescription desc = entry.getValue();
-			final IExpression exp = desc == null ? null : desc.getExpression();
+			final IExpression<?> exp = desc == null ? null : desc.getExpression();
 			if (exp != null) {
 				evalKeys[count] = entry.getKey();
 				evalValues[count] = exp.value(scope);
@@ -382,7 +382,7 @@ public class Arguments extends Facets {
 	 *            the position (0-based)
 	 * @return the expression at that position, or null if out of bounds or key undefined
 	 */
-	public IExpression getExpr(final int index) {
+	public IExpression<?> getExpr(final int index) {
 		if (evaluatedKeys != null) {
 			if (index < 0 || index >= evaluatedCount) return null;
 			return GAML.getExpressionDescriptionFactory().createConstantNoCache(evaluatedValues[index])

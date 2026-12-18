@@ -19,7 +19,7 @@ import gama.api.utils.GamlProperties;
 /**
  * The Class SkillConstantExpression.
  */
-public class SkillConstantExpression extends ConstantExpression {
+public class SkillConstantExpression extends ConstantExpression<ISkill> {
 
 	/**
 	 * Instantiates a new skill constant expression.
@@ -38,20 +38,20 @@ public class SkillConstantExpression extends ConstantExpression {
 	 */
 	@Override
 	public IGamlDocumentation getDocumentation() {
-		return value instanceof ISkill skill ? skill.getDocumentation() : IGamlDocumentation.EMPTY_DOC;
+		return value != null ? value.getDocumentation() : IGamlDocumentation.EMPTY_DOC;
 	}
 
 	@Override
-	public String getTitle() { return value instanceof ISkill skill ? skill.getTitle() : "Unknown skill"; }
+	public String getTitle() { return value != null ? value.getTitle() : "Unknown skill"; }
 
 	@Override
 	public String literalValue() {
-		return value instanceof ISkill skill ? skill.getName() : "Unknown skill";
+		return value != null ? value.getName() : "Unknown skill";
 	}
 
 	@Override
 	public void collectMetaInformation(final GamlProperties meta) {
-		final ISkill skill = value instanceof ISkill s ? s : null;
+		final ISkill skill = value;
 		if (skill != null) {
 			meta.put(GamlProperties.PLUGINS, skill.getDefiningPlugin());
 			meta.put(skill instanceof IArchitecture ? GamlProperties.ARCHITECTURES : GamlProperties.SKILLS,

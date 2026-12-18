@@ -153,14 +153,14 @@ public class SimulatedAnnealing extends ALocalSearchAlgorithm {
 	// FIXME SimulationScope is normally null at that point. Should be better called from initializeFor()
 	@Override
 	public void initParams(final IScope scope) {
-		final IExpression tempend = getFacet(TEMP_END);
+		final IExpression<?> tempend = getFacet(TEMP_END);
 		if (tempend != null) { temperatureEnd = Cast.asFloat(scope, tempend.value(scope)); }
-		final IExpression tempdecrease = getFacet(TEMP_DECREASE);
+		final IExpression<?> tempdecrease = getFacet(TEMP_DECREASE);
 		if (tempdecrease != null) { tempDimCoeff = Cast.asFloat(scope, tempdecrease.value(scope)); }
-		final IExpression tempinit = getFacet(TEMP_INIT);
+		final IExpression<?> tempinit = getFacet(TEMP_INIT);
 		if (tempinit != null) { temperatureInit = Cast.asFloat(scope, tempinit.value(scope)); }
 
-		final IExpression nbIterCstT = getFacet(NB_ITER);
+		final IExpression<?> nbIterCstT = getFacet(NB_ITER);
 		if (nbIterCstT != null) { nbIterCstTemp = Cast.asInt(scope, nbIterCstT.value(scope)); }
 	}
 

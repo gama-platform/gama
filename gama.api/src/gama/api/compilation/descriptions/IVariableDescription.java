@@ -282,7 +282,7 @@ public interface IVariableDescription extends IDescription {
 	 * @param asField
 	 * @return
 	 */
-	IExpression getVarExpr(boolean asField);
+	IExpression<?> getVarExpr(boolean asField);
 
 	/**
 	 * Copy.

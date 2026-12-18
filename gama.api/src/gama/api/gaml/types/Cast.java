@@ -86,7 +86,7 @@ public class Cast {
 	@test ("0 is int")
 	@test ("[0, 1, 2] is list")
 	@test ("self is agent")
-	public static Boolean isA(final IScope scope, final Object object, final IExpression typeExpression)
+	public static Boolean isA(final IScope scope, final Object object, final IExpression<?> typeExpression)
 			throws GamaRuntimeException {
 		final IType<?> type = asType(scope, typeExpression);
 		if (type.isAgentType()) {
@@ -130,7 +130,7 @@ public class Cast {
 	 * @throws GamaRuntimeException
 	 *             if type resolution fails
 	 */
-	public static IType<?> asType(final IScope scope, final IExpression expr) throws GamaRuntimeException {
+	public static IType<?> asType(final IScope scope, final IExpression<?> expr) throws GamaRuntimeException {
 		final Object value = expr.value(scope);
 		if (value instanceof String s) return scope.getModel().getDescription().getTypeNamed(s);
 		if (value instanceof ISpecies is) return is.getDescription().getGamlType();
@@ -341,7 +341,7 @@ public class Cast {
 					value = "parallel_list_with(5,2)",
 					equals = "[2,2,2,2,2]") })
 	@test ("parallel_list_with(5,2) = [2,2,2,2,2]")
-	public static IList parallel_list_with(final IScope scope, final Integer size, final IExpression init) {
+	public static IList parallel_list_with(final IScope scope, final Integer size, final IExpression<?> init) {
 		return GamaListFactory.create(scope, init, size, true);
 	}
 
@@ -390,7 +390,7 @@ public class Cast {
 			@test ("5 list_with string(each / 2) = ['0.0','0.5','1.0','1.5','2.0']"),
 			@test ("list_with(3, 0) = [0, 0, 0]") })
 	public static IList list_with(final IScope scope, final String eachName, final Integer size,
-			final IExpression fillExpr) {
+			final IExpression<?> fillExpr) {
 		if (fillExpr == null || size <= 0) return GamaListFactory.create(Types.NO_TYPE);
 		final IType contentType = fillExpr.getGamlType();
 
@@ -457,7 +457,7 @@ public class Cast {
 	@test ("5 map_with(i: i::i+1) = [0::1,1::2,2::3,3::4,4::5]")
 	@test ("5 map_with(i: i::i+1) = range(4) as_map (each::each+1)")
 	public static IMap map_with(final IScope scope, final String eachName, final Integer size,
-			final IExpression pairs) {
+			final IExpression<?> pairs) {
 		if (pairs == null || size <= 0) return GamaMapFactory.create();
 		IMap<?, Object> result =
 				GamaMapFactory.create(pairs.getGamlType().getKeyType(), pairs.getGamlType().getContentType(), true);

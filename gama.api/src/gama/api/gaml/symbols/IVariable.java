@@ -323,7 +323,7 @@ public interface IVariable extends ISymbol, IParameter {
 	default byte getDirectBuiltinKind() { return 0; }
 
 	/** Returns the {@code update:} expression if declared, or {@code null}. */
-	default gama.api.gaml.expressions.IExpression getUpdateExpression() { return null; }
+	default gama.api.gaml.expressions.IExpression<?> getUpdateExpression() { return null; }
 
 	/**
 	 * Returns true when this numeric variable can be written directly to its typed slot with inline {@code int}/
@@ -381,10 +381,10 @@ public interface IVariable extends ISymbol, IParameter {
 	}
 
 	/** Returns the {@code min:} constraint expression if declared, or {@code null}. */
-	default gama.api.gaml.expressions.IExpression getMinExpression() { return null; }
+	default gama.api.gaml.expressions.IExpression<?> getMinExpression() { return null; }
 
 	/** Returns the {@code max:} constraint expression if declared, or {@code null}. */
-	default gama.api.gaml.expressions.IExpression getMaxExpression() { return null; }
+	default gama.api.gaml.expressions.IExpression<?> getMaxExpression() { return null; }
 
 	/**
 	 * Whether models cannot assign this variable: it is constant ({@code const: true}), a function, or read-only

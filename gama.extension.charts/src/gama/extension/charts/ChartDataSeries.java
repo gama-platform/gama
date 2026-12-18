@@ -382,7 +382,7 @@ public class ChartDataSeries {
 		if (listvalue < 0) { uselist = false; }
 		final Object oexp = barvalues.get(valuetype);
 		Object o = oexp;
-		if (oexp instanceof IExpression) { o = ((IExpression) oexp).value(scope); }
+		if (oexp instanceof IExpression<?>) { o = ((IExpression<?>) oexp).value(scope); }
 
 		if (!uselist) return o;
 
@@ -774,6 +774,6 @@ public void addcbwvalue(final IScope scope, final String dx, final double dmean,
 	 *
 	 * @return the line thickness
 	 */
-	public IExpression getLineThickness() { return getMysource().getLineThickness(); }
+	public IExpression<?> getLineThickness() { return getMysource().getLineThickness(); }
 
 }

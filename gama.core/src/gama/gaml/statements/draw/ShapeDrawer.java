@@ -54,8 +54,8 @@ import gama.gaml.operators.spatial.SpatialCreation;
  */
 public class ShapeDrawer implements IDrawDelegate {
 
-	public IDrawDelegate prepare(final IExpression expression, final boolean hasArrows, final boolean hasTextures) {
-		if (hasArrows || hasTextures || !(expression instanceof IOperator operator)
+	public IDrawDelegate prepare(final IExpression<?> expression, final boolean hasArrows, final boolean hasTextures) {
+		if (hasArrows || hasTextures || !(expression instanceof IOperator<?> operator)
 				|| !(operator.getPrototype() instanceof IArtefact.Operator prototype)
 				|| !(prototype.getJavaBase() instanceof Method method)
 				|| method.getDeclaringClass() != SpatialCreation.class) return this;
@@ -74,16 +74,16 @@ public class ShapeDrawer implements IDrawDelegate {
 
 	private static final class PrimitiveDrawer extends ShapeDrawer {
 
-		private final IOperator operator;
+		private final IOperator<?> operator;
 		private final IShape.Type type;
 
-		PrimitiveDrawer(final IOperator operator, final IShape.Type type) {
+		PrimitiveDrawer(final IOperator<?> operator, final IShape.Type type) {
 			this.operator = operator;
 			this.type = type;
 		}
 
 		@Override
-		public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression... items) {
+		public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression<?>... items) {
 			final IGraphics graphics = scope.getGraphics();
 			if (!graphics.supportsPrimitiveDrawing()
 					|| GamaPreferences.Displays.DISPLAY_ONLY_VISIBLE.getValue()) {
@@ -128,7 +128,7 @@ public class ShapeDrawer implements IDrawDelegate {
 	 *             the gama runtime exception
 	 */
 	@Override
-	public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression... items)
+	public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression<?>... items)
 			throws GamaRuntimeException {
 		final IShape shape = GamaShapeFactory.castToShape(scope, items[0].value(scope), false);
 		if (shape == null) return null;
@@ -145,8 +145,8 @@ public class ShapeDrawer implements IDrawDelegate {
 
 		if (scope.getGraphics().supportsGeometryCommands()) {
 			double begin = 0, end = 0;
-			final IExpression beginExpression = items.length > 1 ? items[1] : null;
-			final IExpression endExpression = items.length > 2 ? items[2] : null;
+			final IExpression<?> beginExpression = items.length > 1 ? items[1] : null;
+			final IExpression<?> endExpression = items.length > 2 ? items[2] : null;
 			// Collections historically use their convex hull for arrows, including the degenerate hull case.
 			final boolean endpoints = beginExpression != null || endExpression != null;
 			final boolean canHaveArrows = endpoints && (gg instanceof GeometryCollection
@@ -304,8 +304,8 @@ public class ShapeDrawer implements IDrawDelegate {
 	 *            the fill
 	 * @return the geometry
 	 */
-	private Geometry addArrows(final IScope scope, final Geometry g1, final IExpression beginArrow,
-			final IExpression endArrow, final Boolean fill) {
+	private Geometry addArrows(final IScope scope, final Geometry g1, final IExpression<?> beginArrow,
+			final IExpression<?> endArrow, final Boolean fill) {
 		if (g1 == null || beginArrow == null && endArrow == null) return g1;
 		// if (!(g1 instanceof org.locationtech.jts.geom.Lineal)) return g1;
 		final IPoint[] points = GeometryUtils.getPointsOf(g1);

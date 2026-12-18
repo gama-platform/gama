@@ -14,12 +14,13 @@ import gama.api.compilation.documentation.GamlConstantDocumentation;
 import gama.api.compilation.documentation.IGamlDocumentation;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.types.IType;
+import gama.api.kernel.object.IObject;
 import gama.api.runtime.scope.IScope;
 
 /**
  * The Class SuperExpression.
  */
-public class SuperExpression extends VariableExpression {
+public class SuperExpression extends VariableExpression<IObject> {
 
 	/**
 	 * Instantiates a new super expression.
@@ -35,7 +36,7 @@ public class SuperExpression extends VariableExpression {
 	public Category getCategory() { return Category.SUPER; }
 
 	@Override
-	public Object _value(final IScope scope) {
+	public IObject _value(final IScope scope) {
 		return scope.getCurrentObjectOrAgent();
 	}
 
@@ -55,7 +56,7 @@ public class SuperExpression extends VariableExpression {
 	public boolean isConst() { return false; }
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<IObject> resolveAgainst(final IScope scope) {
 		return this;
 	}
 

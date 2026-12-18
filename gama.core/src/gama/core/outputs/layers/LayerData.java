@@ -61,7 +61,7 @@ public class LayerData extends AttributeHolder implements ILayerData {
 
 	private static LayerCoordinates readCoordinates(final ILayerStatement def, final String facet,
 			final LayerCoordinates fallback) {
-		final IExpression expression = def.getFacet(facet);
+		final IExpression<?> expression = def.getFacet(facet);
 		if (expression == null) return fallback;
 		if (!expression.isConst()) throw GamaRuntimeException.error(facet + " must be a constant #screen or #world", null);
 		return switch (String.valueOf(expression.getConstValue())) {
@@ -139,10 +139,10 @@ public class LayerData extends AttributeHolder implements ILayerData {
 		if (contentCoordinates == LayerCoordinates.SCREEN && coordinates == LayerCoordinates.WORLD) {
 			throw GamaRuntimeException.error("Screen contents require coordinates: #screen", null);
 		}
-		final IExpression sizeExp = def.getFacet(SIZE);
+		final IExpression<?> sizeExp = def.getFacet(SIZE);
 		defaultSize = sizeExp == null || def instanceof MeshLayerStatement && sizeExp.getGamlType().isNumber();
 		size = create(SIZE, sizeExp, POINT, GamaPointFactory.create(1, 1, 1));
-		final IExpression posExp = def.getFacet(POSITION);
+		final IExpression<?> posExp = def.getFacet(POSITION);
 		position = create(POSITION, posExp, POINT, GamaPointFactory.create());
 		refresh = create(REFRESH, def.getRefreshFacet(), BOOL, true);
 		fading = create(FADING, BOOL, false);

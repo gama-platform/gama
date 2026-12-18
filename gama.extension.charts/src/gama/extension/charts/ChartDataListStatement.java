@@ -151,7 +151,7 @@ public class ChartDataListStatement extends AbstractStatement {
 		String stval = getLiteral(IKeyword.STYLE);
 		if (stval != null) { data.setStyle(scope, stval); }
 
-		IExpression expval = getFacet(IKeyword.LEGEND);
+		IExpression<?> expval = getFacet(IKeyword.LEGEND);
 		if (expval != null) { expval = expval.resolveAgainst(scope); }
 		data.setNameExp(scope, expval);
 

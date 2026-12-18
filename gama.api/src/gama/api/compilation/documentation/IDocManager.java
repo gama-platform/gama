@@ -143,7 +143,7 @@ public interface IDocManager {
 		 */
 		public DocumentationNode(final IGamlDescription desc) {
 			this(desc.getTitle(), CompressionUtils.zip(desc.getDocumentation().toString().getBytes()),
-					desc instanceof IOperator expression && expression.getPrototype() instanceof IArtefact.Operator op
+					desc instanceof IOperator<?> expression && expression.getPrototype() instanceof IArtefact.Operator op
 							? op : null);
 		}
 

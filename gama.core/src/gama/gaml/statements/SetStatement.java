@@ -112,8 +112,8 @@ public class SetStatement extends AbstractStatement {
 		public void validate(final IDescription cd) {
 			final IExpressionDescription receiver = cd.getFacet(NAME);
 			// String name = cd.getName();
-			final IExpression expr = receiver.getExpression();
-			if (!(expr instanceof IVarExpression var)) {
+			final IExpression<?> expr = receiver.getExpression();
+			if (!(expr instanceof IVarExpression<?> var)) {
 				cd.error("The expression " + cd.getLitteral(NAME) + " is not a reference to a variable ", NAME);
 				return;
 			}
@@ -140,10 +140,10 @@ public class SetStatement extends AbstractStatement {
 	}
 
 	/** The var expr. */
-	protected final IVarExpression varExpr;
+	protected final IVarExpression<?> varExpr;
 
 	/** The value. */
-	protected final IExpression value;
+	protected final IExpression<?> value;
 
 	/**
 	 * Instantiates a new sets the statement.
@@ -153,7 +153,7 @@ public class SetStatement extends AbstractStatement {
 	 */
 	public SetStatement(final IDescription desc) {
 		super(desc);
-		varExpr = (IVarExpression) getFacet(IKeyword.NAME);
+		varExpr = (IVarExpression<?>) getFacet(IKeyword.NAME);
 		setName(IKeyword.SET + getVarName());
 		value = getFacet(IKeyword.VALUE);
 

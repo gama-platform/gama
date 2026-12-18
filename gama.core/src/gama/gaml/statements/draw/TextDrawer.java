@@ -42,7 +42,7 @@ public class TextDrawer implements IDrawDelegate {
 	 *             the gama runtime exception
 	 */
 	@Override
-	public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression... items)
+	public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression<?>... items)
 			throws GamaRuntimeException {
 		final String info = Cast.asString(scope, items[0].value(scope));
 		if (info == null || info.length() == 0) return null;

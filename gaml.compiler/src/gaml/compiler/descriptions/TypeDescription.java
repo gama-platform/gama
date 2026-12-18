@@ -286,7 +286,7 @@ public abstract class TypeDescription extends SymbolDescription implements IType
 	}
 
 	@Override
-	public IExpression getVarExpr(final String n, final boolean asField) {
+	public IExpression<?> getVarExpr(final String n, final boolean asField) {
 		final IVariableDescription vd = getAttribute(n);
 		if (vd == null) {
 			final IActionDescription desc = getAction(n);

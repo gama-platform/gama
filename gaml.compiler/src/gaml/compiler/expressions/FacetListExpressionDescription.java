@@ -101,7 +101,7 @@ public class FacetListExpressionDescription extends BasicExpressionDescription {
 	 * @return the compiled {@link ActionCallOperator}, or {@code null} on failure
 	 */
 	@Override
-	public IExpression compile(final IDescription context) {
+	public IExpression<?> compile(final IDescription context) {
 		if (expression == null) {
 			expression = GamlExpressionCompiler.getInstance().compileActionCallFromFacets(nameExpression, facets,
 					context);

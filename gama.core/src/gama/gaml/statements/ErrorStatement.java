@@ -58,7 +58,7 @@ import gama.api.runtime.scope.IScope;
 public class ErrorStatement extends AbstractStatement {
 
 	/** The message. */
-	final IExpression message;
+	final IExpression<?> message;
 
 	/**
 	 * Instantiates a new error statement.

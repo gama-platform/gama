@@ -114,8 +114,8 @@ public class LetStatement extends SetStatement {
 		public void validate(final IDescription cd) {
 			if (Assert.nameIsValid(cd)) {
 				final IExpressionDescription receiver = cd.getFacet(NAME);
-				final IExpression expr = receiver.getExpression();
-				if (!(expr instanceof IVarExpression)) {
+				final IExpression<?> expr = receiver.getExpression();
+				if (!(expr instanceof IVarExpression<?>)) {
 					cd.error("The expression " + cd.getLitteral(NAME) + " is not a reference to a variable ", NAME);
 					return;
 				}

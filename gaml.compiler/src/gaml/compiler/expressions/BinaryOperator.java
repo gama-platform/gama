@@ -45,8 +45,8 @@ public class BinaryOperator extends AbstractNAryOperator {
 	 *            the child
 	 * @return the i expression
 	 */
-	public static IExpression create(final IArtefact.Operator proto, final IDescription context,
-			final IExpression... child) {
+	public static IExpression<?> create(final IArtefact.Operator proto, final IDescription context,
+			final IExpression<?>... child) {
 		return new BinaryOperator(proto, context, child).optimized();
 	}
 
@@ -112,7 +112,7 @@ public class BinaryOperator extends AbstractNAryOperator {
 	private final boolean lazy0;
 	private final boolean lazy1;
 
-	public BinaryOperator(final IArtefact.Operator proto, final IDescription context, final IExpression... args) {
+	public BinaryOperator(final IArtefact.Operator proto, final IDescription context, final IExpression<?>... args) {
 		super(proto, args);
 		this.lazy0 = lazy != null && lazy.length > 0 && lazy[0];
 		this.lazy1 = lazy != null && lazy.length > 1 && lazy[1];
@@ -127,7 +127,7 @@ public class BinaryOperator extends AbstractNAryOperator {
 			// '[' and ']' included
 			sb.append(exprs[0].serializeToGaml(includingBuiltIn));
 			if (exprs[0].getGamlType().id() == IType.SPECIES && exprs[1] instanceof IExpression.List indices
-					&& indices.getElements().length == 1 && indices.getElements()[0] instanceof IVarExpression) {
+					&& indices.getElements().length == 1 && indices.getElements()[0] instanceof IVarExpression<?>) {
 				sb.append("[(").append(indices.getElements()[0].serializeToGaml(includingBuiltIn)).append(")]");
 			} else {
 				sb.append(exprs[1].serializeToGaml(includingBuiltIn));
@@ -180,7 +180,7 @@ public class BinaryOperator extends AbstractNAryOperator {
 	/**
 	 * The Class BinaryVarOperator.
 	 */
-	public static class BinaryVarOperator extends BinaryOperator implements IVarExpression.Agent {
+	public static class BinaryVarOperator extends BinaryOperator implements IVarExpression.Agent<Object> {
 
 		/** The definition description. */
 		IDescription definitionDescription;
@@ -197,8 +197,8 @@ public class BinaryOperator extends AbstractNAryOperator {
 		 * @param var
 		 *            the var
 		 */
-		public BinaryVarOperator(final IArtefact.Operator proto, final IDescription context, final IExpression target,
-				final IVarExpression var) {
+		public BinaryVarOperator(final IArtefact.Operator proto, final IDescription context, final IExpression<?> target,
+				final IVarExpression<?> var) {
 			super(proto, context, target, var);
 			definitionDescription = context;
 		}
@@ -221,16 +221,16 @@ public class BinaryOperator extends AbstractNAryOperator {
 		}
 
 		@Override
-		public IExpression getOwner() { return exprs[0]; }
+		public IExpression<?> getOwner() { return exprs[0]; }
 
 		@Override
-		public IExpression getVar() { return exprs[1]; }
+		public IExpression<?> getVar() { return exprs[1]; }
 
 		@Override
 		public IDescription getDefinitionDescription() { return definitionDescription; }
 
 		@Override
-		public boolean isNotModifiable() { return ((IVarExpression) exprs[1]).isNotModifiable(); }
+		public boolean isNotModifiable() { return ((IVarExpression<?>) exprs[1]).isNotModifiable(); }
 
 		@Override
 		public String serializeToGaml(final boolean includingBuiltIn) {
@@ -249,7 +249,7 @@ public class BinaryOperator extends AbstractNAryOperator {
 
 		@Override
 		public BinaryVarOperator copy() {
-			return new BinaryVarOperator(prototype, null, exprs[0], (IVarExpression) exprs[1]);
+			return new BinaryVarOperator(prototype, null, exprs[0], (IVarExpression<?>) exprs[1]);
 		}
 	}
 

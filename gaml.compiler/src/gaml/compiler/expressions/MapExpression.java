@@ -40,7 +40,7 @@ import gama.api.utils.collections.ICollector;
  * @author drogoul 23 août 07
  */
 @SuppressWarnings ({ "unchecked", "rawtypes" })
-public class MapExpression extends AbstractExpression implements IOperator, IExpression.Map {
+public class MapExpression extends AbstractExpression<IMap<Object, Object>> implements IOperator<IMap<Object, Object>>, IExpression.Map {
 
 	/**
 	 * Creates the.
@@ -49,7 +49,7 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 	 *            the elements
 	 * @return the i expression
 	 */
-	public static IExpression create(final Iterable<? extends IExpression> elements) {
+	public static IExpression.Map create(final Iterable<? extends IExpression<?>> elements) {
 
 		// if ( u.isConst() && GamaPreferences.CONSTANT_OPTIMIZATION.getValue()
 		// ) {
@@ -64,10 +64,10 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 	}
 
 	/** The keys. */
-	private final IExpression[] keys;
+	private final IExpression<?>[] keys;
 
 	/** The vals. */
-	private final IExpression[] vals;
+	private final IExpression<?>[] vals;
 	// private final GamaMap values;
 	// private boolean isConst, computed;
 
@@ -77,16 +77,16 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 	 * @param pairs
 	 *            the pairs
 	 */
-	MapExpression(final Iterable<? extends IExpression> pairs) {
+	MapExpression(final Iterable<? extends IExpression<?>> pairs) {
 		final int size = Iterables.size(pairs);
-		keys = new IExpression[size];
-		vals = new IExpression[size];
+		keys = new IExpression<?>[size];
+		vals = new IExpression<?>[size];
 		int i = 0;
-		for (final IExpression e : pairs) {
+		for (final IExpression<?> e : pairs) {
 			if (e instanceof BinaryOperator pair) {
 				keys[i] = pair.exprs[0];
 				vals[i] = pair.exprs[1];
-			} else if (e instanceof ConstantExpression && e.getGamlType().getGamlType() == Types.PAIR) {
+			} else if (e instanceof ConstantExpression<?> && e.getGamlType().getGamlType() == Types.PAIR) {
 				final IPair pair = (IPair) e.getConstValue();
 				final Object left = pair.key();
 				final Object right = pair.value();
@@ -108,11 +108,11 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 	 * @param pairs
 	 *            the pairs
 	 */
-	MapExpression(final IMap<IExpression, IExpression> pairs) {
-		keys = new IExpression[pairs.size()];
-		vals = new IExpression[pairs.size()];
+	MapExpression(final IMap<IExpression<?>, IExpression<?>> pairs) {
+		keys = new IExpression<?>[pairs.size()];
+		vals = new IExpression<?>[pairs.size()];
 		int i = 0;
-		for (final java.util.Map.Entry<IExpression, IExpression> entry : pairs.entrySet()) {
+		for (final java.util.Map.Entry<IExpression<?>, IExpression<?>> entry : pairs.entrySet()) {
 			keys[i] = entry.getKey();
 			vals[i] = entry.getValue();
 			i++;
@@ -125,7 +125,7 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 	}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression.Map resolveAgainst(final IScope scope) {
 		final IMap result = GamaMapFactory.create(type.getKeyType(), type.getContentType(), keys.length);
 		for (int i = 0; i < keys.length; i++) {
 			if (keys[i] == null || vals[i] == null) { continue; }
@@ -135,9 +135,9 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 	}
 
 	@Override
-	public IMap _value(final IScope scope) throws GamaRuntimeException {
+	public IMap<Object, Object> _value(final IScope scope) throws GamaRuntimeException {
 		// Pre-size map and reuse the pre-computed parametric map type without Types.MAP.of(...) lookup per evaluation.
-		final IMap values = GamaMapFactory.createWithType((gama.api.gaml.types.IContainerType) type, keys.length);
+		final IMap<Object, Object> values = GamaMapFactory.createWithType((gama.api.gaml.types.IContainerType) type, keys.length);
 		for (int i = 0; i < keys.length; i++) {
 			if (keys[i] == null || vals[i] == null) // computed = false;
 				return GamaMapFactory.create();
@@ -153,8 +153,8 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 
 	@Override
 	public boolean isConst() {
-		for (final IExpression expr : keys) { if (expr != null && !expr.isConst()) return false; }
-		for (final IExpression expr : vals) { if (expr != null && !expr.isConst()) return false; }
+		for (final IExpression<?> expr : keys) { if (expr != null && !expr.isConst()) return false; }
+		for (final IExpression<?> expr : vals) { if (expr != null && !expr.isConst()) return false; }
 		return true;
 	}
 
@@ -178,7 +178,7 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 	 *
 	 * @return the i expression[]
 	 */
-	public IExpression[] getKeys() { return keys; }
+	public IExpression<?>[] getKeys() { return keys; }
 
 	/**
 	 * Values array.
@@ -186,7 +186,7 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 	 * @return the i expression[]
 	 */
 	@Override
-	public IExpression[] getValues() { return vals; }
+	public IExpression<?>[] getValues() { return vals; }
 
 	/**
 	 * Gets the elements.
@@ -194,7 +194,7 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 	 * @return the elements
 	 */
 	@Override
-	public IMap<IExpression, IExpression> getElements() {
+	public IMap<IExpression<?>, IExpression<?>> getElements() {
 		// TODO Verify the key and content types in that case...
 		final IMap result = GamaMapFactory.create(type.getKeyType(), type.getContentType(), keys.length);
 		for (int i = 0; i < keys.length; i++) {
@@ -224,21 +224,21 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 	 */
 	@Override
 	public void collectMetaInformation(final GamlProperties meta) {
-		for (final IExpression e : keys) { if (e != null) { e.collectMetaInformation(meta); } }
-		for (final IExpression e : vals) { if (e != null) { e.collectMetaInformation(meta); } }
+		for (final IExpression<?> e : keys) { if (e != null) { e.collectMetaInformation(meta); } }
+		for (final IExpression<?> e : vals) { if (e != null) { e.collectMetaInformation(meta); } }
 	}
 
 	@Override
 	public boolean isContextIndependant() {
-		for (final IExpression e : keys) { if (e != null && !e.isContextIndependant()) return false; }
-		for (final IExpression e : vals) { if (e != null && !e.isContextIndependant()) return false; }
+		for (final IExpression<?> e : keys) { if (e != null && !e.isContextIndependant()) return false; }
+		for (final IExpression<?> e : vals) { if (e != null && !e.isContextIndependant()) return false; }
 		return true;
 	}
 
 	@Override
 	public boolean isAllowedInParameters() {
-		for (final IExpression e : keys) { if (e != null && !e.isAllowedInParameters()) return false; }
-		for (final IExpression e : vals) { if (e != null && !e.isAllowedInParameters()) return false; }
+		for (final IExpression<?> e : keys) { if (e != null && !e.isAllowedInParameters()) return false; }
+		for (final IExpression<?> e : vals) { if (e != null && !e.isAllowedInParameters()) return false; }
 		return true;
 	}
 
@@ -247,21 +247,21 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 			final ICollector<IVarDescriptionUser> alreadyProcessed, final ICollector<IVariableDescription> result) {
 		if (alreadyProcessed.contains(this)) return;
 		alreadyProcessed.add(this);
-		for (final IExpression e : keys) { if (e != null) { e.collectUsedVarsOf(species, alreadyProcessed, result); } }
-		for (final IExpression e : vals) { if (e != null) { e.collectUsedVarsOf(species, alreadyProcessed, result); } }
+		for (final IExpression<?> e : keys) { if (e != null) { e.collectUsedVarsOf(species, alreadyProcessed, result); } }
+		for (final IExpression<?> e : vals) { if (e != null) { e.collectUsedVarsOf(species, alreadyProcessed, result); } }
 
 	}
 
 	@Override
 	public void visitSuboperators(final IOperatorVisitor visitor) {
-		for (final IExpression e : keys) { if (e instanceof IOperator) { visitor.visit((IOperator) e); } }
+		for (final IExpression<?> e : keys) { if (e instanceof IOperator<?>) { visitor.visit((IOperator<?>) e); } }
 
-		for (final IExpression e : vals) { if (e instanceof IOperator) { visitor.visit((IOperator) e); } }
+		for (final IExpression<?> e : vals) { if (e instanceof IOperator<?>) { visitor.visit((IOperator<?>) e); } }
 
 	}
 
 	@Override
-	public IExpression arg(final int i) {
+	public IExpression<?> arg(final int i) {
 		if (i < 0 || i > vals.length) return null;
 		return vals[i];
 	}
@@ -278,10 +278,10 @@ public class MapExpression extends AbstractExpression implements IOperator, IExp
 	public boolean isEmpty() { return keys.length == 0; }
 
 	@Override
-	public boolean findAny(final Predicate<IExpression> predicate) {
+	public boolean findAny(final Predicate<IExpression<?>> predicate) {
 		if (predicate.test(this)) return true;
-		if (keys != null) { for (final IExpression e : keys) { if (e.findAny(predicate)) return true; } }
-		if (vals != null) { for (final IExpression e : vals) { if (e.findAny(predicate)) return true; } }
+		if (keys != null) { for (final IExpression<?> e : keys) { if (e.findAny(predicate)) return true; } }
+		if (vals != null) { for (final IExpression<?> e : vals) { if (e.findAny(predicate)) return true; } }
 		return false;
 	}
 

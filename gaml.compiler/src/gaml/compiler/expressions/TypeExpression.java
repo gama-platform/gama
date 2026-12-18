@@ -24,7 +24,7 @@ import gama.api.runtime.scope.IScope;
  * @since 7 sept. 2013
  *
  */
-public class TypeExpression extends AbstractExpression {
+public class TypeExpression extends AbstractExpression<IType<?>> {
 
 	/**
 	 * Instantiates a new type expression.
@@ -85,7 +85,7 @@ public class TypeExpression extends AbstractExpression {
 	public boolean isContextIndependant() { return isConst(); }
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<IType<?>> resolveAgainst(final IScope scope) {
 		return this;
 	}
 

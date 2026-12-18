@@ -27,7 +27,7 @@ import gaml.compiler.expressions.ConstantExpression;
 /**
  * The Class ConstantExpressionDescription.
  */
-public class ConstantExpressionDescription extends ConstantExpression implements IExpressionDescription {
+public class ConstantExpressionDescription<T> extends ConstantExpression<T> implements IExpressionDescription {
 
 	static {
 		DEBUG.OFF();
@@ -39,7 +39,7 @@ public class ConstantExpressionDescription extends ConstantExpression implements
 	 * @param object
 	 *            the object
 	 */
-	public ConstantExpressionDescription(final Object object) {
+	public ConstantExpressionDescription(final T object) {
 		this(object, GamaType.of(object));
 	}
 
@@ -51,7 +51,7 @@ public class ConstantExpressionDescription extends ConstantExpression implements
 	 * @param t
 	 *            the t
 	 */
-	public ConstantExpressionDescription(final Object object, final IType<?> t) {
+	public ConstantExpressionDescription(final T object, final IType<?> t) {
 		// Descriptions serialize their value on demand; the inherited setName is a no-op.
 		super(object, t, null);
 	}
@@ -63,12 +63,12 @@ public class ConstantExpressionDescription extends ConstantExpression implements
 	public void dispose() {}
 
 	@Override
-	public IExpression compile(final IDescription context) {
+	public IExpression<T> compile(final IDescription context) {
 		return this;
 	}
 
 	@Override
-	public void setExpression(final IExpression expr) {}
+	public void setExpression(final IExpression<?> expr) {}
 
 	@Override
 	public IExpressionDescription cleanCopy() {
@@ -81,7 +81,7 @@ public class ConstantExpressionDescription extends ConstantExpression implements
 	}
 
 	@Override
-	public IExpression getExpression() { return this; }
+	public IExpression<T> getExpression() { return this; }
 
 	@Override
 	public IExpressionDescription compileAsLabel() {

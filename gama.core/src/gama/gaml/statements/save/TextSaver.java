@@ -53,7 +53,7 @@ public class TextSaver extends AbstractSaver {
 	 *             Signals that an I/O exception has occurred.
 	 */
 	@Override
-	public void save(final IScope scope, final IExpression item, final File file, final SaveOptions options)
+	public void save(final IScope scope, final IExpression<?> item, final File file, final SaveOptions options)
 			throws GamaRuntimeException {
 		String toSave = Cast.asString(scope, item.value(scope));
 

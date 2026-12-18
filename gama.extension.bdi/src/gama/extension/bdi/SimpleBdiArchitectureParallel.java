@@ -42,7 +42,7 @@ public class SimpleBdiArchitectureParallel extends SimpleBdiArchitecture {
 	public static final String PARALLEL_BDI = "parallel_bdi";
 
 	/** The parallel. */
-	IExpression parallel = GAML.getExpressionFactory().getTrue();
+	IExpression<?> parallel = GAML.getExpressionFactory().getTrue();
 
 	/**
 	 * The Class UpdateEmotions.
@@ -138,7 +138,7 @@ public class SimpleBdiArchitectureParallel extends SimpleBdiArchitecture {
 
 	@Override
 	public void preStep(final IScope scope, final IPopulation<? extends IAgent> gamaPopulation) {
-		final IExpression schedule = gamaPopulation.getSpecies().getSchedule();
+		final IExpression<?> schedule = gamaPopulation.getSpecies().getSchedule();
 		final List<? extends IAgent> agents =
 				schedule == null ? gamaPopulation : GamaListFactory.castToList(scope, schedule.value(scope));
 
@@ -157,7 +157,7 @@ public class SimpleBdiArchitectureParallel extends SimpleBdiArchitecture {
 			for (int i = 0; i < _perceptionNumber; i++) {
 				if (!scope.interrupted()) {
 					PerceiveStatement statement = _perceptions.get(i);
-					IExpression par = statement.getParallel() == null ? parallel : statement.getParallel();
+					IExpression<?> par = statement.getParallel() == null ? parallel : statement.getParallel();
 					GamaExecutorService.execute(scope, statement, agents, par);
 				}
 			}
@@ -165,7 +165,7 @@ public class SimpleBdiArchitectureParallel extends SimpleBdiArchitecture {
 		if (_rulesNumber > 0) {
 			for (int i = 0; i < _rulesNumber; i++) {
 				RuleStatement statement = _rules.get(i);
-				IExpression par = statement.getParallel() == null ? parallel : statement.getParallel();
+				IExpression<?> par = statement.getParallel() == null ? parallel : statement.getParallel();
 				GamaExecutorService.execute(scope, statement, agents, par);
 			}
 		}
@@ -173,7 +173,7 @@ public class SimpleBdiArchitectureParallel extends SimpleBdiArchitecture {
 		if (_lawsNumber > 0) {
 			for (int i = 0; i < _lawsNumber; i++) {
 				LawStatement statement = _laws.get(i);
-				IExpression par = statement.getParallel() == null ? parallel : statement.getParallel();
+				IExpression<?> par = statement.getParallel() == null ? parallel : statement.getParallel();
 				GamaExecutorService.execute(scope, statement, agents, par);
 			}
 		}
@@ -183,7 +183,7 @@ public class SimpleBdiArchitectureParallel extends SimpleBdiArchitecture {
 		if (_copingNumber > 0) {
 			for (int i = 0; i < _copingNumber; i++) {
 				CopingStatement statement = _coping.get(i);
-				IExpression par = statement.getParallel() == null ? parallel : statement.getParallel();
+				IExpression<?> par = statement.getParallel() == null ? parallel : statement.getParallel();
 				GamaExecutorService.execute(scope, statement, agents, par);
 			}
 		}
@@ -192,7 +192,7 @@ public class SimpleBdiArchitectureParallel extends SimpleBdiArchitecture {
 	@Override
 	public Object executeOn(final IScope scope) throws GamaRuntimeException {
 		final Boolean use_personality =
-				scope.getBoolArgIfExists(USE_PERSONALITY, scope.getAgent().getBool(scope, USE_PERSONALITY));
+				scope.getBoolArg(USE_PERSONALITY, scope.getAgent().getBool(scope, USE_PERSONALITY));
 		if (use_personality) {
 			Double expressivity = scope.getAgent().getFloat(scope, EXTRAVERSION);
 			Double neurotisme = scope.getAgent().getFloat(scope, NEUROTISM);

@@ -165,8 +165,8 @@ public class StatementDescription extends SymbolDescription implements IStatemen
 			for (final IDescription equation : equations) {
 				final IExpressionDescription desc = equation.getFacet(IKeyword.EQUATION_LEFT);
 				desc.compile(equation);
-				final IExpression exp = desc.getExpression();
-				if (exp instanceof IOperator op
+				final IExpression<?> exp = desc.getExpression();
+				if (exp instanceof IOperator<?> op
 						&& (op.arg(0).getName().equals(nm) || op.arg(1) != null && op.arg(1).getName().equals(nm)))
 					return true;
 			}
@@ -281,7 +281,7 @@ public class StatementDescription extends SymbolDescription implements IStatemen
 			}
 			return;
 		}
-		final IExpression source = getFacetExpr(FROM);
+		final IExpression<?> source = getFacetExpr(FROM);
 		boolean columnNames = false;
 		if (source != null && source.getGamlType() != NO_TYPE) {
 			for (final ICreateDelegate delegate : GamaAdditionRegistry.getCreateDelegates()) {
@@ -309,7 +309,7 @@ public class StatementDescription extends SymbolDescription implements IStatemen
 			final IVariableDescription vd = denotedSpecies.getAttribute(nm);
 			if (vd != null) { varType = vd.getGamlType(); }
 			if (exp != null) {
-				final IExpression expr = exp.getExpression();
+				final IExpression<?> expr = exp.getExpression();
 				if (expr != null) { initType = expr.getGamlType(); }
 				if (varType != NO_TYPE && !initType.isTranslatableInto(varType)) {
 					if (usesColumnNames && initType.equals(Types.STRING)) return true;
@@ -330,7 +330,7 @@ public class StatementDescription extends SymbolDescription implements IStatemen
 	}
 
 	@Override
-	protected IExpression createVarWithTypes(final String tag) {
+	protected IExpression<?> createVarWithTypes(final String tag) {
 		compileTypeProviderFacets();
 		final var tempFacet = getArtefact().getPossibleFacets().get(tag);
 		final IType<?> t = resolveTemporaryType(tempFacet.getTypesDescribers()[0]);
@@ -366,10 +366,10 @@ public class StatementDescription extends SymbolDescription implements IStatemen
 		IType t = NO_TYPE;
 		// If the type is not defined, we try to infer it from the facets only if the flag is not set (see #385)
 		if (hasFacet(VALUE)) {
-			final IExpression value = getFacetExpr(VALUE);
+			final IExpression<?> value = getFacetExpr(VALUE);
 			if (value != null) { t = value.getGamlType(); }
 		} else if (hasFacet(OVER)) {
-			final IExpression expr = getFacetExpr(OVER);
+			final IExpression<?> expr = getFacetExpr(OVER);
 			if (expr != null) {
 				// If of type pair, find the common supertype of key and contents
 				if (Types.PAIR.isAssignableFrom(expr.getGamlType())) {
@@ -393,7 +393,7 @@ public class StatementDescription extends SymbolDescription implements IStatemen
 	 *            the type
 	 * @return the i var expression
 	 */
-	public IVarExpression addNewTempIfNecessary(final String facetName, final IType type) {
+	public IVarExpression<?> addNewTempIfNecessary(final String facetName, final IType type) {
 		final String varName = getLitteral(facetName);
 		final IDescription sup = getEnclosingDescription();
 		if (!(sup instanceof StatementWithChildrenDescription sc)) {
@@ -401,10 +401,10 @@ public class StatementDescription extends SymbolDescription implements IStatemen
 			return null;
 		}
 		if (IKeyword.RETURNS.equals(facetName)) {
-			final IVarExpression existing = resolveExistingReturnVar(varName, type);
+			final IVarExpression<?> existing = resolveExistingReturnVar(varName, type);
 			if (existing != null) return existing;
 		}
-		return (IVarExpression) sc.addTemp(this, facetName, varName, type);
+		return (IVarExpression<?>) sc.addTemp(this, facetName, varName, type);
 	}
 
 	/**
@@ -418,7 +418,7 @@ public class StatementDescription extends SymbolDescription implements IStatemen
 	 * @return the existing {@link IVarExpression} if found, or {@code null} if a new temporary variable should be
 	 *         declared
 	 */
-	private IVarExpression resolveExistingReturnVar(final String varName, final IType<?> type) {
+	private IVarExpression<?> resolveExistingReturnVar(final String varName, final IType<?> type) {
 		if (varName == null) return null;
 		final IVarDescriptionProvider provider = getDescriptionDeclaringVar(varName);
 		if (provider == null) return null;
@@ -432,8 +432,8 @@ public class StatementDescription extends SymbolDescription implements IStatemen
 				return null;
 			}
 		}
-		final IExpression expr = provider.getVarExpr(varName, false);
-		if (!(expr instanceof IVarExpression varExpr)) return null;
+		final IExpression<?> expr = provider.getVarExpr(varName, false);
+		if (!(expr instanceof IVarExpression<?> varExpr)) return null;
 		if (varExpr.isNotModifiable()) {
 			error("The variable " + varName + " is a constant, a function or a read-only attribute and cannot be assigned a value.",
 					IGamlIssue.NOT_CONST, IKeyword.RETURNS, varName);

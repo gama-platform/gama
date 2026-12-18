@@ -165,7 +165,7 @@ public class GamaContainerType<T extends IContainer<?, ?>> extends GamaType<T> i
 	 * @return the expected content type after casting
 	 */
 	@Override
-	public IType<?> contentsTypeIfCasting(final IExpression exp) {
+	public IType<?> contentsTypeIfCasting(final IExpression<?> exp) {
 		final IType<?> itemType = exp.getGamlType();
 		if (itemType.isContainer() || itemType.isAgentType() || itemType.isCompoundType())
 			return itemType.getContentType();
@@ -180,7 +180,7 @@ public class GamaContainerType<T extends IContainer<?, ?>> extends GamaType<T> i
 	 * @return the container type after casting
 	 */
 	@Override
-	public IContainerType<?> typeIfCasting(final IExpression exp) {
+	public IContainerType<?> typeIfCasting(final IExpression<?> exp) {
 		return (IContainerType<?>) super.typeIfCasting(exp);
 	}
 

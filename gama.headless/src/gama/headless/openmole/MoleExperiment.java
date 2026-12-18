@@ -49,7 +49,7 @@ public class MoleExperiment extends Experiment implements IMoleExperiment {
 
 	@Override
 	public void play(final String exp, final int finalStep) {
-		IExpression endCondition = this.compileExpression(exp);
+		IExpression<?> endCondition = this.compileExpression(exp);
 		if (exp == null || "".equals(exp)) {
 			endCondition = GAML.getExpressionFactory().getFalse();
 		} else {

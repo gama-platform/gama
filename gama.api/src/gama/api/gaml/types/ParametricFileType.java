@@ -488,7 +488,7 @@ public class ParametricFileType extends ParametricType {
 	 * @return this parametric file type
 	 */
 	@Override
-	public IContainerType<?> typeIfCasting(final IExpression exp) {
+	public IContainerType<?> typeIfCasting(final IExpression<?> exp) {
 		return this;
 	}
 

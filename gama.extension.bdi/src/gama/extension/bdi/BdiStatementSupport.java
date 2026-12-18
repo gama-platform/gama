@@ -11,10 +11,10 @@ import gama.api.types.map.IMap;
 /** Shared operations; statement classes retain control of guards, ordering and all-match expansion. */
 final class BdiStatementSupport {
 
-	private final IExpression strength;
-	private final IExpression lifetime;
+	private final IExpression<?> strength;
+	private final IExpression<?> lifetime;
 
-	BdiStatementSupport(final IExpression strength, final IExpression lifetime) {
+	BdiStatementSupport(final IExpression<?> strength, final IExpression<?> lifetime) {
 		this.strength = strength;
 		this.lifetime = lifetime;
 	}
@@ -29,11 +29,11 @@ final class BdiStatementSupport {
 	}
 
 	@SuppressWarnings ("unchecked")
-	static boolean hasPredicates(final IScope scope, final MentalStateKind kind, final IExpression expression) {
+	static boolean hasPredicates(final IScope scope, final MentalStateKind kind, final IExpression<?> expression) {
 		return expression == null || BdiUtils.hasPredicates(scope, kind, (List<Predicate>) expression.value(scope));
 	}
 
-	static boolean hasPredicate(final IScope scope, final MentalStateKind kind, final IExpression expression) {
+	static boolean hasPredicate(final IScope scope, final MentalStateKind kind, final IExpression<?> expression) {
 		if (expression == null) return true;
 		final MentalState state = kind.create((Predicate) expression.value(scope));
 		return BdiUtils.getBase(scope, kind).contains(state);
@@ -46,7 +46,7 @@ final class BdiStatementSupport {
 		return true;
 	}
 
-	void add(final IScope scope, final MentalStateKind kind, final IExpression expression) {
+	void add(final IScope scope, final MentalStateKind kind, final IExpression<?> expression) {
 		if (expression != null) add(scope, kind, prepare(scope, kind, (Predicate) expression.value(scope), null));
 	}
 
@@ -62,7 +62,7 @@ final class BdiStatementSupport {
 	}
 
 	@SuppressWarnings ("unchecked")
-	void addList(final IScope scope, final MentalStateKind kind, final IExpression expression,
+	void addList(final IScope scope, final MentalStateKind kind, final IExpression<?> expression,
 			final boolean indexedParameters) {
 		if (expression == null) return;
 		int index = 0;
@@ -87,7 +87,7 @@ final class BdiStatementSupport {
 		}
 	}
 
-	static void remove(final IScope scope, final MentalStateKind kind, final IExpression expression) {
+	static void remove(final IScope scope, final MentalStateKind kind, final IExpression<?> expression) {
 		if (expression != null) remove(scope, kind, (Predicate) expression.value(scope));
 	}
 
@@ -104,7 +104,7 @@ final class BdiStatementSupport {
 	}
 
 	@SuppressWarnings ("unchecked")
-	static void removeList(final IScope scope, final MentalStateKind kind, final IExpression expression) {
+	static void removeList(final IScope scope, final MentalStateKind kind, final IExpression<?> expression) {
 		if (expression == null) return;
 		removeList(scope, kind, (List<Predicate>) expression.value(scope));
 	}
@@ -115,16 +115,16 @@ final class BdiStatementSupport {
 		}
 	}
 
-	static void addEmotions(final IScope scope, final IExpression expression) {
+	static void addEmotions(final IScope scope, final IExpression<?> expression) {
 		forEachEmotion(scope, expression, emotion -> BdiUtils.addEmotion(scope, emotion));
 	}
 
-	static void removeEmotions(final IScope scope, final IExpression expression) {
+	static void removeEmotions(final IScope scope, final IExpression<?> expression) {
 		forEachEmotion(scope, expression, emotion -> BdiUtils.removeEmotion(scope, emotion));
 	}
 
 	@SuppressWarnings ("unchecked")
-	private static void forEachEmotion(final IScope scope, final IExpression expression, final Consumer<Emotion> action) {
+	private static void forEachEmotion(final IScope scope, final IExpression<?> expression, final Consumer<Emotion> action) {
 		if (expression == null) return;
 		for (final Emotion emotion : (List<Emotion>) expression.value(scope)) {
 			action.accept(emotion);

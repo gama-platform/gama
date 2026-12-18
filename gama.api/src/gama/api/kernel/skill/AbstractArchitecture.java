@@ -262,7 +262,7 @@ public abstract class AbstractArchitecture extends Skill implements IArchitectur
 	}
 
 	@Override
-	public IExpression getFacet(final String... key) {
+	public IExpression<?> getFacet(final String... key) {
 		return null;
 	}
 

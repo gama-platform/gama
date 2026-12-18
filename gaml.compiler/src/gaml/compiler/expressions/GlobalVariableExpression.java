@@ -31,7 +31,7 @@ import gama.api.utils.prefs.GamaPreferences;
 /**
  * The Class GlobalVariableExpression.
  */
-public class GlobalVariableExpression extends VariableExpression implements IVarExpression.Agent {
+public class GlobalVariableExpression extends VariableExpression<Object> implements IVarExpression.Agent<Object> {
 
 	/**
 	 * Creates the.
@@ -46,10 +46,10 @@ public class GlobalVariableExpression extends VariableExpression implements IVar
 	 *            the world
 	 * @return the i expression
 	 */
-	public static IExpression create(final String n, final IType<?> type, final boolean notModifiable,
+	public static IExpression<?> create(final String n, final IType<?> type, final boolean notModifiable,
 			final IDescription world) {
 		final IVariableDescription v = ((ISpeciesDescription) world).getAttribute(n);
-		final IExpression exp = v.getFacetExpr(IKeyword.INIT);
+		final IExpression<?> exp = v.getFacetExpr(IKeyword.INIT);
 		if (exp != null && notModifiable && !v.isFunction()) {
 			// AD Addition of a test on whether the variable is a function or not
 			if (GamaPreferences.Experimental.CONSTANT_OPTIMIZATION.getValue() && exp.isConst())
@@ -88,7 +88,7 @@ public class GlobalVariableExpression extends VariableExpression implements IVar
 	}
 
 	@Override
-	public IExpression getOwner() {
+	public IExpression<?> getOwner() {
 		return this.getDefinitionDescription().getModelDescription().getVarExpr(IKeyword.WORLD_AGENT_NAME, false);
 	}
 
@@ -200,7 +200,7 @@ public class GlobalVariableExpression extends VariableExpression implements IVar
 	}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<?> resolveAgainst(final IScope scope) {
 		return this;
 	}
 

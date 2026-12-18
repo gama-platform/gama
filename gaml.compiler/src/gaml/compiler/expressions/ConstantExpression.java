@@ -116,7 +116,7 @@ import gama.api.utils.StringUtils;
  * @see IExpression#isConst()
  * @see GamaType#of(Object)
  */
-public class ConstantExpression extends AbstractExpression {
+public class ConstantExpression<T> extends AbstractExpression<T> {
 
 	/** 
 	 * The constant value held by this expression.
@@ -129,7 +129,7 @@ public class ConstantExpression extends AbstractExpression {
 	 * <p><strong>Optimization Opportunity:</strong> Declare as final to enable additional
 	 * JVM optimizations and clearly communicate immutability contract.</p>
 	 */
-	protected Object value;
+	protected final T value;
 
 	/**
 	 * Creates a constant expression with explicit type and name.
@@ -140,7 +140,7 @@ public class ConstantExpression extends AbstractExpression {
 	 * @param t the GAML type of the value
 	 * @param name the display name for this constant
 	 */
-	public ConstantExpression(final Object val, final IType<?> t, final String name) {
+	public ConstantExpression(final T val, final IType<?> t, final String name) {
 		value = val;
 		type = t;
 		setName(name);
@@ -154,7 +154,7 @@ public class ConstantExpression extends AbstractExpression {
 	 * @param val the constant value (can be null for nil)
 	 * @param t the GAML type of the value
 	 */
-	public ConstantExpression(final Object val, final IType<?> t) {
+	public ConstantExpression(final T val, final IType<?> t) {
 		this(val, t, val == null ? "nil" : val.toString());
 	}
 
@@ -169,7 +169,7 @@ public class ConstantExpression extends AbstractExpression {
 	 *
 	 * @param val the constant value (can be null for nil)
 	 */
-	public ConstantExpression(final Object val) {
+	public ConstantExpression(final T val) {
 		this(val, GamaType.of(val));
 	}
 
@@ -186,7 +186,7 @@ public class ConstantExpression extends AbstractExpression {
 	 * @return the constant value
 	 */
 	@Override
-	public Object _value(final IScope scope) {
+	public T _value(final IScope scope) {
 		return value;
 	}
 
@@ -270,7 +270,7 @@ public class ConstantExpression extends AbstractExpression {
 	 * @return this constant expression unchanged
 	 */
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<T> resolveAgainst(final IScope scope) {
 		return this;
 	}
 

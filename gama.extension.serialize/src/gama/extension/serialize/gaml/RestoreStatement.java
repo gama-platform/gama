@@ -71,7 +71,7 @@ import gama.api.types.file.IGamaFile;
 public class RestoreStatement extends AbstractStatement {
 
 	/** The header. */
-	private final IExpression from, target;
+	private final IExpression<?> from, target;
 
 	/**
 	 * Instantiates a new statement.

@@ -72,7 +72,7 @@ import gama.api.types.topology.ITopology;
 public class UsingStatement extends AbstractStatementSequence {
 
 	/** The topology. */
-	final IExpression topology;
+	final IExpression<?> topology;
 
 	/**
 	 * Constructor.

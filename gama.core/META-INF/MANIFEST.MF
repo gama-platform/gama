@@ -11,7 +11,8 @@ Require-Bundle: gama.dependencies,
  gama.processor;visibility:=reexport,
  org.eclipse.core.filesystem,
  gama.api;visibility:=reexport,
- com.google.guava;bundle-version="[33.5.0,34.0.0)"
+ com.google.guava;bundle-version="[33.5.0,34.0.0)",
+ gaml.compiler;bundle-version="[0.0.0,1.0.0)"
 Bundle-ActivationPolicy: lazy
 Export-Package: gama.core,
  gama.core.agent;
@@ -64,6 +65,7 @@ Export-Package: gama.core,
    org.locationtech.jts.geom,
    gama.core.util.file.json,
    gama.core.runtime",
+ gama.core.object,
  gama.core.outputs;
   uses:="gama.core.common.preferences,
    gama.annotations.support,

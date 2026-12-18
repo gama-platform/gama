@@ -116,7 +116,7 @@ public class ActionValidator implements IDescriptionValidator<IDescription> {
 		if (at == Types.NO_TYPE) return;
 		
 		final var expressionFactory = getExpressionFactory();
-		final IExpression nilExpression = expressionFactory.getNil();
+		final IExpression<?> nilExpression = expressionFactory.getNil();
 		final String actionName = cd.getName();
 		
 		final ICollector<IDescription> returns = getOrderedSet();
@@ -130,7 +130,7 @@ public class ActionValidator implements IDescriptionValidator<IDescription> {
 			return;
 		}
 		for (final IDescription ret : returns) {
-			final IExpression ie = ret.getFacetExpr(VALUE);
+			final IExpression<?> ie = ret.getFacetExpr(VALUE);
 			if (ie == null) continue;
 			
 			if (ie.equals(nilExpression)) {

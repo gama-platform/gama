@@ -442,7 +442,7 @@ public abstract class SymbolDescription extends DescriptionStateManager {
 	 * @return the first found expression, or null if none are found
 	 */
 	@Override
-	public IExpression getFacetExpr(final String... strings) {
+	public IExpression<?> getFacetExpr(final String... strings) {
 		return !hasFacets() ? null : facets.getExpr(strings);
 	}
 
@@ -510,7 +510,7 @@ public abstract class SymbolDescription extends DescriptionStateManager {
 	 *            the compiled expression
 	 */
 	@Override
-	public void setFacet(final String string, final IExpression exp) {
+	public void setFacet(final String string, final IExpression<?> exp) {
 		if (!hasFacets()) { facets = new Facets(); }
 		facets.putExpression(string, exp);
 	}
@@ -939,7 +939,7 @@ public abstract class SymbolDescription extends DescriptionStateManager {
 	 * @return the variable expression, or null if not found
 	 */
 	@Override
-	public IExpression getVarExpr(final String aName, final boolean asField) {
+	public IExpression<?> getVarExpr(final String aName, final boolean asField) {
 		return null;
 	}
 
@@ -1037,7 +1037,7 @@ public abstract class SymbolDescription extends DescriptionStateManager {
 		if (ct == Types.NO_TYPE || kt == Types.NO_TYPE) {
 			IExpressionDescription ed = getFacet(dynamicTypeProviders);
 			if (ed != null) {
-				IExpression expr = ed.compile(this);
+				IExpression<?> expr = ed.compile(this);
 				IType<?> exprType = expr == null ? Types.NO_TYPE : expr.getGamlType();
 				// If the initial type is assignable from the expression type, use the expression type
 				if (tt.isAssignableFrom(exprType)) {
@@ -1063,7 +1063,7 @@ public abstract class SymbolDescription extends DescriptionStateManager {
 	private IType<?> findInDynamicTypeProviders(final IType<?> tt) {
 		IExpressionDescription ed = getFacet(dynamicTypeProviders);
 		if (ed != null) {
-			IExpression expr = ed.compile(this);
+			IExpression<?> expr = ed.compile(this);
 			if (expr != null) return expr.getGamlType();
 		}
 		return tt;
@@ -1288,7 +1288,7 @@ public abstract class SymbolDescription extends DescriptionStateManager {
 				if (!processMultiValuedFacet(facet, expr, fp)) return false;
 			} else {
 				// Some expressions might not be compiled
-				IExpression exp = compileExpression(facet, expr, fp);
+				IExpression<?> exp = compileExpression(facet, expr, fp);
 				if (exp != null && !isBuiltIn && !fp.isNewTemp()) {
 					if ((IKeyword.ASK.equals(getKeyword()) && IKeyword.TARGET.equals(facet))
 							|| (IKeyword.LOOP.equals(getKeyword()) && IKeyword.OVER.equals(facet))) {
@@ -1377,9 +1377,9 @@ public abstract class SymbolDescription extends DescriptionStateManager {
 	 *            the facet prototype
 	 * @return the compiled expression
 	 */
-	private IExpression compileExpression(final String facet, final IExpressionDescription expr,
+	private IExpression<?> compileExpression(final String facet, final IExpressionDescription expr,
 			final IArtefact.Facet fp) {
-		IExpression exp;
+		IExpression<?> exp;
 		if (fp.isNewTemp()) {
 			exp = createVarWithTypes(facet);
 			// DEBUG.OUT("Type of IExpressionDescription is " + expr.getClass().getSimpleName());
@@ -1440,7 +1440,7 @@ public abstract class SymbolDescription extends DescriptionStateManager {
 	 *            the expected key type
 	 * @return true if the types are compatible, false otherwise
 	 */
-	private boolean verifyFacetTypesCompatibility(final IArtefact.Facet fp, final IExpression exp,
+	private boolean verifyFacetTypesCompatibility(final IArtefact.Facet fp, final IExpression<?> exp,
 			final IType<?> actualType, final IType<?> contentType, final IType<?> keyType) {
 		boolean compatible = false;
 		for (final IType<?> definedType : fp.getTypes()) {
@@ -1529,7 +1529,7 @@ public abstract class SymbolDescription extends DescriptionStateManager {
 	 *            the facet tag
 	 * @return the created expression, or null
 	 */
-	protected IExpression createVarWithTypes(final String tag) {
+	protected IExpression<?> createVarWithTypes(final String tag) {
 		return null;
 	}
 

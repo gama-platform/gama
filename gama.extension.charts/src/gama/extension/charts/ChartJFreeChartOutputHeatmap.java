@@ -43,7 +43,7 @@ import gama.api.ui.displays.IChartDataSource;
  */
 public class ChartJFreeChartOutputHeatmap extends ChartJFreeChartOutput {
 
-	public ChartJFreeChartOutputHeatmap(final IScope scope, final String name, final IExpression typeexp) {
+	public ChartJFreeChartOutputHeatmap(final IScope scope, final String name, final IExpression<?> typeexp) {
 		super(scope, name, typeexp);
 	}
 
@@ -321,7 +321,7 @@ public class ChartJFreeChartOutputHeatmap extends ChartJFreeChartOutput {
 	}
 
 	@Override
-	public void setUseXLabels(final IScope scope, final IExpression expval) {
+	public void setUseXLabels(final IScope scope, final IExpression<?> expval) {
 		if (chart == null) return;
 		final XYPlot pp = (XYPlot) chart.getPlot();
 		((NumberAxis) pp.getDomainAxis()).setNumberFormatOverride(new NumberFormat() {
@@ -339,7 +339,7 @@ public class ChartJFreeChartOutputHeatmap extends ChartJFreeChartOutput {
 	}
 
 	@Override
-	public void setUseYLabels(final IScope scope, final IExpression expval) {
+	public void setUseYLabels(final IScope scope, final IExpression<?> expval) {
 		if (chart == null) return;
 		final XYPlot pp = (XYPlot) chart.getPlot();
 		((NumberAxis) pp.getRangeAxis()).setNumberFormatOverride(new NumberFormat() {

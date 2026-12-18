@@ -116,7 +116,7 @@ public interface ISaveDelegate {
 	 * @throws IOException
 	 *             if an error occurs during file writing
 	 */
-	void save(IScope scope, IExpression item, File file, SaveOptions saveOptions) throws IOException;
+	void save(IScope scope, IExpression<?> item, File file, SaveOptions saveOptions) throws IOException;
 
 	/**
 	 * Saves an expression whose value has already been evaluated by the save statement. Delegates that need the
@@ -135,7 +135,7 @@ public interface ISaveDelegate {
 	 * @throws IOException
 	 *             if writing fails
 	 */
-	default void save(final IScope scope, final IExpression item, final Object value, final File file,
+	default void save(final IScope scope, final IExpression<?> item, final Object value, final File file,
 			final SaveOptions saveOptions) throws IOException {
 		save(scope, item, file, saveOptions);
 	}

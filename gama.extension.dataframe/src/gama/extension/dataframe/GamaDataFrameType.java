@@ -72,12 +72,12 @@ public class GamaDataFrameType extends GamaContainerType<IDataFrame> {
 	public IType<?> getContentType() { return Types.MAP; }
 
 	@Override
-	public IType<?> contentsTypeIfCasting(final IExpression exp) {
+	public IType<?> contentsTypeIfCasting(final IExpression<?> exp) {
 		return Types.MAP;
 	}
 
 	@Override
-	public IType<?> keyTypeIfCasting(final IExpression exp) {
+	public IType<?> keyTypeIfCasting(final IExpression<?> exp) {
 		return Types.STRING;
 	}
 

@@ -66,7 +66,7 @@ public class FocusStatement extends AbstractStatement {
 	}
 
 	/** The value. */
-	final IExpression value;
+	final IExpression<?> value;
 
 	/**
 	 * Instantiates a new focus statement.

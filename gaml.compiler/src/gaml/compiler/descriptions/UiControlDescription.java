@@ -40,10 +40,10 @@ public class UiControlDescription extends StatementWithChildrenDescription {
 	public IDescription validate() {
 		final IDescription result = super.validate();
 		final var binding = getFacetExpr("var");
-		if (binding instanceof TempVariableExpression && !(binding instanceof IVarExpression.Persistent)
-				|| binding instanceof IVarExpression variable
+		if (binding instanceof TempVariableExpression && !(binding instanceof IVarExpression.Persistent<?>)
+				|| binding instanceof IVarExpression<?> variable
 						&& variable.getOwner() instanceof TempVariableExpression
-						&& !(variable.getOwner() instanceof IVarExpression.Persistent)) {
+						&& !(variable.getOwner() instanceof IVarExpression.Persistent<?>)) {
 			error("var: cannot bind a temporary variable; use a persistent output local, model or experiment variable.");
 		}
 		visitFacets((name, expression) -> {

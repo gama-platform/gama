@@ -29,7 +29,7 @@ public final class RdsSaver extends AbstractSaver {
 	public boolean handlesAttributes() { return true; }
 
 	@Override
-	public void save(final IScope scope, final IExpression item, final File file, final SaveOptions options)
+	public void save(final IScope scope, final IExpression<?> item, final File file, final SaveOptions options)
 			throws IOException {
 		write(scope, item.value(scope), file, options.rewrite(), options.attributesToSave());
 	}

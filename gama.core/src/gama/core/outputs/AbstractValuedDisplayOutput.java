@@ -25,7 +25,7 @@ public abstract class AbstractValuedDisplayOutput extends AbstractOutput {
 	protected String expressionText = "";
 
 	/** The value. */
-	protected IExpression value;
+	protected IExpression<?> value;
 
 	/** The last value. */
 	protected Object lastValue = "";
@@ -54,7 +54,7 @@ public abstract class AbstractValuedDisplayOutput extends AbstractOutput {
 	 *
 	 * @return the value
 	 */
-	public IExpression getValue() { return value; }
+	public IExpression<?> getValue() { return value; }
 
 	/**
 	 * Gets the expression text.
@@ -72,7 +72,7 @@ public abstract class AbstractValuedDisplayOutput extends AbstractOutput {
 	 */
 	public boolean setNewExpressionText(final String string) {
 		expressionText = string;
-		IExpression expr;
+		IExpression<?> expr;
 		try {
 			expr = GAML.compileExpression(string, getScope().getSimulation(), true);
 		} catch (GamaRuntimeException e1) {
@@ -91,7 +91,7 @@ public abstract class AbstractValuedDisplayOutput extends AbstractOutput {
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
-	public void setNewExpression(final IExpression expr) throws GamaRuntimeException {
+	public void setNewExpression(final IExpression<?> expr) throws GamaRuntimeException {
 		expressionText = expr == null ? "" : expr.serializeToGaml(false);
 		setValue(expr);
 		getScope().step(this);
@@ -103,6 +103,6 @@ public abstract class AbstractValuedDisplayOutput extends AbstractOutput {
 	 * @param value
 	 *            the new value
 	 */
-	protected void setValue(final IExpression value) { this.value = value; }
+	protected void setValue(final IExpression<?> value) { this.value = value; }
 
 }

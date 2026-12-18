@@ -415,7 +415,7 @@ public interface IExperimentAgent extends ITopLevelAgent {
 	 * @return the stop condition
 	 * @date 15 oct. 2023
 	 */
-	IExpression getStopCondition();
+	IExpression<?> getStopCondition();
 
 	/**
 	 * @param scope

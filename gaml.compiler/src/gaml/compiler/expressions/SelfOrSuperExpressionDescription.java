@@ -78,7 +78,7 @@ public class SelfOrSuperExpressionDescription extends BasicExpressionDescription
 	 *            {@code true} to represent the {@code self} keyword; {@code false} to represent {@code super}
 	 */
 	public SelfOrSuperExpressionDescription(final boolean isSelf) {
-		super((IExpression) null); // no pre-compiled expression, no EObject target
+		super((IExpression<?>) null); // no pre-compiled expression, no EObject target
 		this.isSelf = isSelf;
 	}
 
@@ -111,7 +111,7 @@ public class SelfOrSuperExpressionDescription extends BasicExpressionDescription
 	 *         cannot be determined
 	 */
 	@Override
-	public IExpression compile(final IDescription context) {
+	public IExpression<?> compile(final IDescription context) {
 		if (expression != null) return expression;
 		final ITypeDescription typeContext = context.getTypeContext();
 		if (typeContext == null) {

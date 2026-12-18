@@ -98,7 +98,7 @@ public interface ISpeciesDescription extends IClassDescription {
 	/**
 	 * @return
 	 */
-	IExpression getSpeciesExpr();
+	IExpression<?> getSpeciesExpr();
 
 	/**
 	 * @return

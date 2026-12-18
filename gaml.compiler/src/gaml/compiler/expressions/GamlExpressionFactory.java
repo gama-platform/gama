@@ -65,6 +65,7 @@ import gama.api.ui.layers.LayerCoordinates;
 import gama.api.ui.layers.UserInputEvent;
 import gama.dev.DEBUG;
 import gaml.compiler.descriptions.ConstantExpressionDescription;
+import gaml.compiler.factories.ExpressionDescriptionFactory;
 import gaml.compiler.prototypes.OperatorArtefact;
 import gaml.compiler.resource.GamlSyntheticResourcesServices;
 
@@ -159,7 +160,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 		 *            the argument expression
 		 * @return optimized cache key string
 		 */
-		static String forExactOperator(final String op, final IExpression arg) {
+		static String forExactOperator(final String op, final IExpression<?> arg) {
 			// Pre-allocate StringBuilder with estimated size for performance
 			final StringBuilder key = new StringBuilder(op.length() + 20);
 			key.append(op).append(SEPARATOR);
@@ -305,9 +306,9 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 *      java.lang.String)
 	 */
 	@Override
-	public UnitConstantExpression createUnit(final Object value, final IType t, final String name, final String doc,
+	public UnitConstantExpression<?> createUnit(final Object value, final IType t, final String name, final String doc,
 			final String deprecated, final boolean isTime, final String[] names) {
-		final UnitConstantExpression exp = createSpecialConstant(value, t, name, doc, isTime, names);
+		final UnitConstantExpression<?> exp = createSpecialConstant(value, t, name, doc, isTime, names);
 		if (deprecated != null && !deprecated.isEmpty()) { exp.setDeprecated(deprecated); }
 		return exp;
 
@@ -331,7 +332,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return the unit constant expression
 	 */
 	// Already cached in IExpressionFactory.UNIT_EXPRS
-	public static UnitConstantExpression createSpecialConstant(final Object val, final IType<?> t, final String unit,
+	public static UnitConstantExpression<?> createSpecialConstant(final Object val, final IType<?> t, final String unit,
 			final String doc, final boolean isTime, final String[] names) {
 
 		// Handle display and rendering-related special constants
@@ -503,7 +504,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 		// Handle time units (ms, s, h, etc.)
 		if (isTime) return new TimeUnitCustomExpression(val, t, unit, doc, names);
 		// Default unit constant
-		return new UnitConstantExpression(val, t, unit, doc, names);
+		return new UnitConstantExpression<>(val, t, unit, doc, names);
 	}
 
 	/**
@@ -517,7 +518,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return a new constant expression, never null
 	 */
 	@Override
-	public IExpression createConst(final Object val, final IType type) {
+	public IExpression<?> createConst(final Object val, final IType type) {
 		return createConst(val, type, null);
 	}
 
@@ -545,7 +546,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return the i expression
 	 */
 	@Override
-	public IExpression createSkillConstant(final String name) {
+	public SkillConstantExpression createSkillConstant(final String name) {
 		return new SkillConstantExpression(name, Types.SKILL);
 	}
 
@@ -562,7 +563,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return a new constant expression, never null
 	 */
 	@Override
-	public IExpression createConst(final Object val, final IType type, final String name) {
+	public IExpression<?> createConst(final Object val, final IType type, final String name) {
 		// Handle species types specially - need species description
 		if (type.getGamlType() == Types.SPECIES) return createSpeciesConstant(type);
 		// Skills are identified by string names
@@ -572,7 +573,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 		// Reuse shared boolean constant expressions for efficiency
 		if (val instanceof Boolean) return (Boolean) val ? getTrue() : getFalse();
 		// Default constant expression for all other types
-		return new ConstantExpression(val, type, name);
+		return new ConstantExpression<>(val, type, name);
 	}
 
 	/**
@@ -586,7 +587,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return the compiled expression, or null if compilation fails
 	 */
 	@Override
-	public IExpression createExpr(final IExpressionDescription ied, final IDescription context) {
+	public IExpression<?> createExpr(final IExpressionDescription ied, final IDescription context) {
 		return GamlExpressionCompiler.getInstance().compile(ied, context);
 	}
 
@@ -601,7 +602,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return the compiled expression, or null if the string is null/empty or compilation fails
 	 */
 	@Override
-	public IExpression createExpr(final String s, final IDescription context) {
+	public IExpression<?> createExpr(final String s, final IDescription context) {
 		if (s == null || s.isEmpty()) return null;
 		return GamlExpressionCompiler.getInstance().compile(GAML.getExpressionDescriptionFactory().createStringBased(s),
 				context);
@@ -620,7 +621,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return the compiled expression, or null if the string is null/empty or compilation fails
 	 */
 	@Override
-	public IExpression createExpr(final String s, final IDescription context,
+	public IExpression<?> createExpr(final String s, final IDescription context,
 			final IExecutionContext additionalContext) {
 		if (s == null || s.isEmpty()) return null;
 		return GamlExpressionCompiler.getInstance().compile(s, context, additionalContext);
@@ -665,7 +666,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return a new variable expression appropriate for the specified scope, or null for unknown scope
 	 */
 	@Override
-	public IExpression createVar(final String name, final IType type, final boolean isConst,
+	public IExpression<?> createVar(final String name, final IType type, final boolean isConst,
 			final IVarExpression.Category scope, final IDescription definitionDescription) {
 		// Create appropriate variable expression type based on scope level
 		return switch (scope) {
@@ -698,7 +699,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return a new ListExpression containing all provided expressions
 	 */
 	@Override
-	public IExpression createList(final Iterable<? extends IExpression> elements) {
+	public IExpression.List createList(final Iterable<? extends IExpression<?>> elements) {
 		return ListExpression.create(elements);
 	}
 
@@ -711,7 +712,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 *            the array of expressions to include in the list, may be null or empty
 	 * @return a new ListExpression containing all provided expressions
 	 */
-	public IExpression createList(final IExpression[] elements) {
+	public IExpression.List createList(final IExpression<?>[] elements) {
 		return ListExpression.create(elements);
 	}
 
@@ -724,7 +725,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return a new MapExpression that will evaluate to a GAML map
 	 */
 	@Override
-	public IExpression createMap(final Iterable<? extends IExpression> elements) {
+	public IExpression.Map createMap(final Iterable<? extends IExpression<?>> elements) {
 		return MapExpression.create(elements);
 	}
 
@@ -739,7 +740,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return true if an exact operator match exists, false otherwise
 	 */
 	@Override
-	public boolean hasExactOperator(final String op, final IExpression arg) {
+	public boolean hasExactOperator(final String op, final IExpression<?> arg) {
 		// If arguments are invalid, we have no match
 		if (arg == null || op == null || op.isEmpty()) return false;
 
@@ -834,14 +835,14 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return a new operator expression, or null if no suitable operator found or error occurred
 	 */
 	@Override
-	public IExpression createOperator(final String op, final IDescription context, final EObject eObject,
-			final IExpression... args) {
+	public IExpression<?> createOperator(final String op, final IDescription context, final EObject eObject,
+			final IExpression<?>... args) {
 		// Early validation - check for null or empty arguments
 		if (args == null || args.length == 0 || !GAML.containsOperatorNamed(op))
-			return emitError(op, context, eObject, args == null ? new IExpression[0] : args);
+			return emitError(op, context, eObject, args == null ? new IExpression<?>[0] : args);
 
 		// Validate all arguments are non-null
-		for (final IExpression exp : args) { if (exp == null) return emitError(op, context, eObject, args); }
+		for (final IExpression<?> exp : args) { if (exp == null) return emitError(op, context, eObject, args); }
 
 		// Get the possible sets of types registered in OPERATORS
 		final Map<Signature, IArtefact.Operator> ops = GAML.getOperatorsNamed(op);
@@ -921,7 +922,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 
 		final IArtefact proto = ops.get(userSignature);
 		// Finally make an instance of the operator and init it with the arguments
-		final IExpression operator = createOperator(proto, context, eObject, args);
+		final IExpression<?> operator = createOperator(proto, context, eObject, args);
 		if (operator != null) {
 			// Verify that it is not deprecated and issue warning if needed
 			final String deprecationMessage = proto.getDeprecated();
@@ -966,7 +967,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 *            the definitions sharing that distance, or null when there was no competition
 	 */
 	private void warnIfAmbiguous(final String op, final IDescription context, final EObject eObject,
-			final IExpression[] args, final Signature userSignature, final Signature chosen, final int bestDistance,
+			final IExpression<?>[] args, final Signature userSignature, final Signature chosen, final int bestDistance,
 			final List<Signature> candidates) {
 		if (context == null || candidates == null || candidates.size() < 2 || bestDistance <= 0) return;
 		// // Uncomment to only warn if there's an untyped operand
@@ -1011,7 +1012,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @date 9 janv. 2024
 	 */
 	private IType findCoercingType(final IDescription context, final EObject eObject, final IType originalType,
-			final IType newType, final IExpression argument) {
+			final IType newType, final IExpression<?> argument) {
 		// Allow implicit widening conversion: int -> float (no precision loss)
 		if (originalType == Types.INT && newType == Types.FLOAT) return Types.FLOAT;
 
@@ -1044,8 +1045,8 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
 	 * @date 14 nov. 2023
 	 */
-	private IExpression emitError(final String op, final IDescription context, final EObject eObject,
-			final IExpression... args) {
+	private IExpression<?> emitError(final String op, final IDescription context, final EObject eObject,
+			final IExpression<?>... args) {
 		final Map<Signature, IArtefact.Operator> ops = GAML.getOperatorsNamed(op);
 		final Signature userSignature = new Signature(args).simplified();
 		final StringBuilder msg = new StringBuilder(128).append("No operator found for applying '").append(op)
@@ -1070,7 +1071,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return a new casting expression, or null if the casting operation cannot be created
 	 */
 	@Override
-	public IExpression createAs(final IDescription context, final IExpression toCast, final IExpression type) {
+	public IExpression<?> createAs(final IDescription context, final IExpression<?> toCast, final IExpression<?> type) {
 		return createOperator(OperatorArtefact.AS, context, null, toCast, type);
 	}
 
@@ -1092,8 +1093,8 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return a new operator expression of the appropriate type, or null if validation fails
 	 */
 	@Override
-	public IExpression createOperator(final IArtefact artefact, final IDescription context,
-			final EObject currentEObject, final IExpression... exprs) {
+	public IExpression<?> createOperator(final IArtefact artefact, final IDescription context,
+			final EObject currentEObject, final IExpression<?>... exprs) {
 		// Validate that artefact is an operator and passes validation rules
 		if (artefact instanceof OperatorArtefact proto
 				&& proto.getValidator().validate(context, currentEObject, exprs)) {
@@ -1127,14 +1128,14 @@ public class GamlExpressionFactory implements IExpressionFactory {
 							// Case of experiment.simulation and experiment.simulations (see #3621)
 							// Handle type casting on variable access: (expr.var) as Type
 							TypeExpression typeExpr = (TypeExpression) bo.arg(1);
-							IVarExpression var = (IVarExpression) bo.arg(0);
+							IVarExpression<?> var = (IVarExpression<?>) bo.arg(0);
 							return BinaryOperator.create(OperatorArtefact.AS, context,
 									new BinaryOperator.BinaryVarOperator(proto, context, exprs[0], var), typeExpr);
 
 						}
 						// Regular variable/field access (e.g., agent.attribute)
 						return new BinaryOperator.BinaryVarOperator(proto, context, exprs[0],
-								(IVarExpression) exprs[1]);
+								(IVarExpression<?>) exprs[1]);
 					}
 					// Regular binary operator
 					return BinaryOperator.create(proto, context, exprs);
@@ -1164,8 +1165,8 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return a new ActionCallOperator expression for the action call, or null if argument verification fails
 	 */
 	@Override
-	public IExpression createAction(final String op, final IDescription callerContext, final IActionDescription action,
-			final IExpression call, final Arguments arguments) {
+	public IExpression.ActionCall createAction(final String op, final IDescription callerContext, final IActionDescription action,
+			final IExpression<?> call, final Arguments arguments) {
 		final ITypeDescription receiver = call == null ? callerContext.getTypeContext()
 				: call.getGamlType().getDenotedSpecies();
 		if (action.getTypeContext() instanceof IModelDescription && receiver != null
@@ -1195,9 +1196,9 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @see gama.api.compilation.factories.IExpressionFactory#createCastingExpression(gama.api.gaml.types.IType)
 	 */
 	@Override
-	public IExpression createTypeExpression(final IType type) {
+	public IExpression<IType<?>> createTypeExpression(final IType<?> type) {
 		// Try to reuse existing type expression if available (caching at type level)
-		IExpression exp = type.getExpression();
+		IExpression<IType<?>> exp = type.getExpression();
 		if (exp == null) {
 			// No existing expression - create new one
 			exp = new TypeExpression(type);
@@ -1221,7 +1222,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return an expression that calls the compiled temporary action, or null if compilation fails
 	 */
 	@Override
-	public IExpression createTemporaryActionForAgent(final IAgent agent, final String action,
+	public IExpression<?> createTemporaryActionForAgent(final IAgent agent, final String action,
 			final IExecutionContext tempContext) {
 		// Get the species description that defines the agent's type
 		final ISpeciesDescription context = agent.getSpecies().getDescription();
@@ -1261,10 +1262,10 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return a new anonymous expression that executes the provided function
 	 */
 	@Override
-	public <T> IExpression createExpr(final InScope<T> exp, final IType type) {
+	public <T> IExpression<T> createExpr(final InScope<T> exp, final IType type) {
 		// Create an anonymous expression that wraps the functional interface
 		// This allows lambda expressions to be used as GAML expressions
-		return new IExpression() {
+		return new IExpression<>() {
 
 			@Override
 			public IType<?> getGamlType() { return type; }
@@ -1285,8 +1286,8 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return the constant expression representing 'true', never null
 	 */
 	@Override
-	public ConstantExpressionDescription getTrue() {
-		return (ConstantExpressionDescription) GAML.getExpressionDescriptionFactory().createConstant(true);
+	public ConstantExpressionDescription<Boolean> getTrue() {
+		return ExpressionDescriptionFactory.getInstance().getTrue();
 	}
 
 	/**
@@ -1296,8 +1297,8 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return the constant expression representing 'false', never null
 	 */
 	@Override
-	public ConstantExpressionDescription getFalse() {
-		return (ConstantExpressionDescription) GAML.getExpressionDescriptionFactory().createConstant(false);
+	public ConstantExpressionDescription<Boolean> getFalse() {
+		return ExpressionDescriptionFactory.getInstance().getFalse();
 	}
 
 	/**
@@ -1307,8 +1308,8 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return the constant expression representing null/nil, never null
 	 */
 	@Override
-	public ConstantExpressionDescription getNil() {
-		return (ConstantExpressionDescription) GAML.getExpressionDescriptionFactory().createConstant((Object) null);
+	public ConstantExpressionDescription<Void> getNil() {
+		return ExpressionDescriptionFactory.getInstance().getNull();
 	}
 
 	/**
@@ -1320,7 +1321,7 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return a new DenotedActionExpression that references the given description
 	 */
 	@Override
-	public IExpression getExpressionDenoting(final IDescription desc) {
+	public IExpression<IDescription> getExpressionDenoting(final IDescription desc) {
 		return new DenotedActionExpression(desc);
 	}
 
@@ -1333,8 +1334,8 @@ public class GamlExpressionFactory implements IExpressionFactory {
 	 * @return a new ConstantExpression containing the given value
 	 */
 	@Override
-	public IExpression createConst(final Object val) {
-		return new ConstantExpression(val);
+	public <T> IExpression<T> createConst(final T val) {
+		return new ConstantExpression<>(val);
 	}
 
 }

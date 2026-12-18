@@ -197,7 +197,7 @@ public class GeneticAlgorithm extends AOptimizationAlgorithm {
 	@Override
 	public void initializeFor(final IScope scope, final IExperimentAgent.Batch agent) throws GamaRuntimeException {
 		super.initializeFor(scope, agent);
-		final IExpression impSol = getFacet(IMPROVE_SOL);
+		final IExpression<?> impSol = getFacet(IMPROVE_SOL);
 		if (impSol != null) { improveSolution = Cast.asBool(scope, impSol.value(scope)); }
 		if (improveSolution != null && improveSolution) {
 			final List<IParameter.Batch> v = agent.getParametersToExplore();
@@ -210,7 +210,7 @@ public class GeneticAlgorithm extends AOptimizationAlgorithm {
 		initPop = new InitializationUniform();
 		crossOverOp = new CrossOver1Pt();
 		mutationOp = new Mutation1Var();
-		final IExpression sts = getFacet(STOCHASTIC_SEL);
+		final IExpression<?> sts = getFacet(STOCHASTIC_SEL);
 		if (sts != null) {
 			final Boolean useStoc = Cast.asBool(scope, sts.value(scope));
 			if (useStoc != null && useStoc) {
@@ -222,15 +222,15 @@ public class GeneticAlgorithm extends AOptimizationAlgorithm {
 			selectionOp = new SelectionBest();
 		}
 
-		final IExpression popDim = getFacet(POP_DIM);
+		final IExpression<?> popDim = getFacet(POP_DIM);
 		if (popDim != null) { populationDim = Cast.asInt(scope, popDim.value(scope)); }
-		final IExpression crossOverPb = getFacet(CROSSOVER_PROB);
+		final IExpression<?> crossOverPb = getFacet(CROSSOVER_PROB);
 		if (crossOverPb != null) { crossoverProb = Cast.asFloat(scope, crossOverPb.value(scope)); }
-		final IExpression mutationPb = getFacet(MUTATION_PROB);
+		final IExpression<?> mutationPb = getFacet(MUTATION_PROB);
 		if (mutationPb != null) { mutationProb = Cast.asFloat(scope, mutationPb.value(scope)); }
-		final IExpression nbprelimgen = getFacet(NB_GEN);
+		final IExpression<?> nbprelimgen = getFacet(NB_GEN);
 		if (nbprelimgen != null) { nbPrelimGenerations = Cast.asInt(scope, nbprelimgen.value(scope)); }
-		final IExpression maxgen = getFacet(MAX_GEN);
+		final IExpression<?> maxgen = getFacet(MAX_GEN);
 		if (maxgen != null) { maxGenerations = Cast.asInt(scope, maxgen.value(scope)); }
 	}
 

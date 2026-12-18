@@ -530,7 +530,7 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 	public IList<IMap<String, Object>> preferences(final IScope scope) {
 		final IGamaPreferenceStore store = GAMA.getPreferenceStore();
 		final IList<IMap<String, Object>> result = GamaListFactory.create(Types.MAP);
-		final String name = scope.getTypedArgIfExists("name", IType.STRING);
+		final String name = scope.getStringArg("name");
 		if (name != null) {
 			result.add(preferenceDetails(requirePreference(store, name)));
 		} else {
@@ -558,9 +558,9 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 							optional = true,
 							doc = @doc ("Whether to persist the change beyond this session; defaults to false")) })
 	public IMap<String, Object> setPreference(final IScope scope) {
-		final String name = scope.getTypedArgIfExists("name", IType.STRING);
-		final Object rawValue = scope.getArg("value", IType.NONE);
-		final boolean persist = scope.getTypedArgIfExists("persist", IType.BOOL, false);
+		final String name = scope.getStringArg("name");
+		final Object rawValue = scope.getArg("value");
+		final boolean persist = scope.getBoolArg("persist", false);
 		return updatePreference(scope, requirePreference(GAMA.getPreferenceStore(), name), rawValue, persist);
 	}
 
@@ -577,8 +577,8 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 							optional = true,
 							doc = @doc ("Whether to persist the reset; defaults to false")) })
 	public IMap<String, Object> resetPreference(final IScope scope) {
-		final String name = scope.getTypedArgIfExists("name", IType.STRING);
-		final boolean persist = scope.getTypedArgIfExists("persist", IType.BOOL, false);
+		final String name = scope.getStringArg("name");
+		final boolean persist = scope.getBoolArg("persist", false);
 		final Pref<?> pref = requirePreference(GAMA.getPreferenceStore(), name);
 		return updatePreference(scope, pref, pref.getDefaultValue(), persist);
 	}
@@ -602,9 +602,9 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 	public boolean openModel(final IScope scope) {
 		if (GAMA.isInHeadLessMode())
 			throw GamaRuntimeException.error("Opening GUI experiments is unavailable in headless mode", scope);
-		final String model = scope.getTypedArgIfExists("model", IType.STRING);
-		final String experiment = scope.getTypedArgIfExists("experiment", IType.STRING);
-		final boolean confirm = scope.getTypedArgIfExists("confirm", IType.BOOL, true);
+		final String model = scope.getStringArg("model");
+		final String experiment = scope.getStringArg("experiment");
+		final boolean confirm = scope.getBoolArg("confirm", true);
 		return modelsManager(scope).openModel(model, experiment, confirm);
 	}
 
@@ -616,7 +616,7 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 					type = IType.STRING,
 					doc = @doc ("A model file path or workspace-relative model path")))
 	public IList<String> runTests(final IScope scope) {
-		final String model = scope.getTypedArgIfExists("model", IType.STRING);
+		final String model = scope.getStringArg("model");
 		final java.util.List<TestExperimentSummary> summaries = modelsManager(scope).runHeadlessTests(model);
 		final IList<String> result = GamaListFactory.create(Types.STRING);
 		if (summaries == null || summaries.isEmpty()) {
@@ -630,7 +630,8 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 	}
 
 	/** Compiles and validates every GAML model discoverable in the current workspace. */
-	@action (name = "validate_workspace")
+	@action (
+			name = "validate_workspace")
 	public IList<String> validateWorkspace(final IScope scope) {
 		final IList<String> result = GamaListFactory.create(Types.STRING);
 		result.addAll(modelsManager(scope).validateWorkspace());
@@ -650,8 +651,8 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 							optional = true,
 							doc = @doc ("Whether to perform syntax-only validation; defaults to false")) })
 	public IList<String> validateCode(final IScope scope) {
-		final String code = scope.getTypedArgIfExists("code", IType.STRING);
-		final boolean syntaxOnly = scope.getTypedArgIfExists("syntax_only", IType.BOOL, false);
+		final String code = scope.getStringArg("code");
+		final boolean syntaxOnly = scope.getBoolArg("syntax_only", false);
 		final IList<String> result = GamaListFactory.create(Types.STRING);
 		final java.util.List<GamlCompilationError> errors = GAML.validate(code, syntaxOnly);
 		if (errors.isEmpty()) {
@@ -672,7 +673,7 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 	public boolean playPackage(final IScope scope) {
 		if (GAMA.isInHeadLessMode())
 			throw GamaRuntimeException.error("Playable packages require the GAMA workbench", scope);
-		final String path = scope.getTypedArgIfExists("path", IType.STRING);
+		final String path = scope.getStringArg("path");
 		if (!path.toLowerCase(java.util.Locale.ROOT).endsWith(".gamx"))
 			throw GamaRuntimeException.error("Expected a .gamx playable package: " + path, scope);
 		return GAMA.getGui().openSimulationPackage(path);
@@ -776,7 +777,7 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 	public String getDefiningPlugin() { return "gama.api"; }
 
 	@Override
-	public Object value(final IScope scope) throws GamaRuntimeException {
+	public ITopLevelAgent.Platform value(final IScope scope) throws GamaRuntimeException {
 		return this;
 	}
 
@@ -789,7 +790,7 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 	}
 
 	@Override
-	public IExpression resolveAgainst(final IScope scope) {
+	public IExpression<ITopLevelAgent.Platform> resolveAgainst(final IScope scope) {
 		return this;
 	}
 
@@ -852,7 +853,7 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 					doc = @doc (
 							value = "The message to send")))
 	public Object sendMessageThroughServer(final IScope scope) {
-		Object message = scope.getArg(IKeyword.MESSAGE, IType.NONE);
+		Object message = scope.getArg(IKeyword.MESSAGE);
 		sendMessage(scope, message);
 		return message;
 	}
@@ -1031,7 +1032,9 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 	public void setHost(final IMacroAgent macroAgent) {}
 
 	@Override
-	public IExecutionResult schedule(final IScope scope) {return IExecutionResult.PASSED;}
+	public IExecutionResult schedule(final IScope scope) {
+		return IExecutionResult.PASSED;
+	}
 
 	@Override
 	public int getIndex() { return 0; }

@@ -51,7 +51,7 @@ public class RotationDefinition extends AbstractDefinition implements IRotationD
 	@SuppressWarnings ("unchecked")
 	public RotationDefinition(final RotationStatement symbol) {
 		super(symbol);
-		IExpression expr =
+		final IExpression<IPoint> expr =
 				GAML.getExpressionFactory().createExpr(scope -> scope.getSimulation().getCentroid(), Types.POINT);
 		locationAttribute =
 				create(LOCATION, symbol.hasFacet(LOCATION) ? symbol.getFacet(LOCATION) : expr, Types.POINT, null);

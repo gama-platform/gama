@@ -108,7 +108,7 @@ import gama.api.types.misc.IContainer;
 public class MatchStatement extends AbstractStatementSequence implements IStatement.Match {
 
 	/** The value. */
-	final IExpression value;
+	final IExpression<?> value;
 
 	/** The constant value. */
 	Object constantValue;

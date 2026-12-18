@@ -74,7 +74,7 @@ public class CSVSaver extends AbstractSaver {
 	 *             Signals that an I/O exception has occurred.
 	 */
 	@Override
-	public void save(final IScope scope, final IExpression item, final File file, final SaveOptions saveOptions)
+	public void save(final IScope scope, final IExpression<?> item, final File file, final SaveOptions saveOptions)
 			throws GamaRuntimeException, IOException {
 
 		StringBuilder sb = new StringBuilder();

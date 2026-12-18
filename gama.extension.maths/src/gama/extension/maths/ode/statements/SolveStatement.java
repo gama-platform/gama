@@ -152,7 +152,7 @@ public class SolveStatement extends AbstractStatement implements MathConstants {
 		@Override
 		public void validate(final IDescription desc) {
 
-			final IExpression method = desc.getFacetExpr(IKeyword.METHOD);
+			final IExpression<?> method = desc.getFacetExpr(IKeyword.METHOD);
 			if (method != null && method.isConst() && method.isContextIndependant()) {
 				final String methodName = method.literalValue();
 
@@ -196,7 +196,7 @@ public class SolveStatement extends AbstractStatement implements MathConstants {
 	SystemOfEquationsStatement systemOfEquations;
 
 	/** The time final exp. */
-	final IExpression solverExp, stepExp, nStepsExp, minStepExp, maxStepExp, absTolerExp, relTolerExp, timeInitExp,
+	final IExpression<?> solverExp, stepExp, nStepsExp, minStepExp, maxStepExp, absTolerExp, relTolerExp, timeInitExp,
 			timeFinalExp;// ,discretExp,integrationTimesExp,cycleExp,
 	// integratedValuesExp;
 
@@ -212,7 +212,7 @@ public class SolveStatement extends AbstractStatement implements MathConstants {
 		// IExpression sn = getFacet(IKeyword.METHOD);
 		// solverName = sn == null ? "rk4" : sn.literalValue();
 		solverExp = getFacet(IKeyword.METHOD);
-		stepExp = getFacet("step_size") == null ? new ConstantExpression(0.005d) : getFacet("step_size");
+		stepExp = getFacet("step_size") == null ? new ConstantExpression<>(0.005d) : getFacet("step_size");
 		nStepsExp = getFacet("nSteps");
 		minStepExp = getFacet("min_step");
 		maxStepExp = getFacet("max_step");
@@ -275,7 +275,7 @@ public class SolveStatement extends AbstractStatement implements MathConstants {
 			concept = { IConcept.EQUATION })
 	@doc ("For internal use only. Corresponds to the implementation, for agents, of the access to containers with [index]")
 	@no_test
-	public static IList internal_integrated_value(final IScope scope, final IExpression agent, final IExpression var)
+	public static IList internal_integrated_value(final IScope scope, final IExpression<?> agent, final IExpression<?> var)
 			throws GamaRuntimeException {
 		// if agent not null
 		final IAgent a = Cast.asAgent(scope, agent.value(scope));

@@ -83,13 +83,13 @@ public class StartSoundStatement extends AbstractStatementSequence {
 	}
 
 	/** The source. */
-	private final IExpression source;
+	private final IExpression<?> source;
 
 	/** The mode. */
-	private final IExpression mode;
+	private final IExpression<?> mode;
 
 	/** The repeat. */
-	private final IExpression repeat;
+	private final IExpression<?> repeat;
 
 	/** The sequence. */
 	private AbstractStatementSequence sequence = null;

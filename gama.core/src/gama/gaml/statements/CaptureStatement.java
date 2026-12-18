@@ -172,10 +172,10 @@ public class CaptureStatement extends AbstractStatementSequence {
 	/**
 	 * The target expression. {@code volatile} for safe publication across threads sharing this instance.
 	 */
-	private volatile IExpression target;
+	private volatile IExpression<?> target;
 
 	/** The returns. */
-	private final IVarExpression returns;
+	private final IVarExpression<?> returns;
 
 	/**
 	 * The micro-species name from the {@code as} facet. {@code volatile} for safe publication and
@@ -199,7 +199,7 @@ public class CaptureStatement extends AbstractStatementSequence {
 		super(desc);
 		target = getFacet(IKeyword.TARGET);
 		microSpeciesName = getLiteral(IKeyword.AS);
-		returns = (IVarExpression) getFacet(IKeyword.RETURNS);
+		returns = (IVarExpression<?>) getFacet(IKeyword.RETURNS);
 		if (hasFacet(IKeyword.TARGET)) {
 			setName(IKeyword.CAPTURE + " " + getFacet(IKeyword.TARGET).serializeToGaml(false));
 		}
@@ -207,8 +207,8 @@ public class CaptureStatement extends AbstractStatementSequence {
 
 	@Override
 	public void enterScope(final IScope stack) {
-		if (returns != null && !(returns instanceof IVarExpression.Agent)
-				&& !(returns instanceof IVarExpression.Persistent) && stack.getExecutionContext() != null
+		if (returns != null && !(returns instanceof IVarExpression.Agent<?>)
+				&& !(returns instanceof IVarExpression.Persistent<?>) && stack.getExecutionContext() != null
 				&& !stack.getExecutionContext().hasTempVar(returns.getName())) {
 			stack.addVarWithValue(returns.getName(), null);
 		}

@@ -52,7 +52,7 @@ public abstract class AbstractLayerStatement extends Symbol implements ILayerSta
 
 	protected static void validateCoordinates(final IStatementDescription description) {
 		for (final String facet : new String[] { LayerData.COORDINATES, LayerData.REFERENTIAL }) {
-			final IExpression expression = description.getFacetExpr(facet);
+			final IExpression<?> expression = description.getFacetExpr(facet);
 			if (expression != null && !expression.isConst()) {
 				description.error(facet + " must be a constant #screen or #world", IGamlIssue.WRONG_TYPE, facet);
 			} else if (expression != null && !"screen".equals(expression.getConstValue())
@@ -60,8 +60,8 @@ public abstract class AbstractLayerStatement extends Symbol implements ILayerSta
 				description.error(facet + " must be #screen or #world", IGamlIssue.WRONG_VALUE, facet);
 			}
 		}
-		final IExpression coordinates = description.getFacetExpr(LayerData.COORDINATES);
-		final IExpression content = description.getFacetExpr(LayerData.REFERENTIAL);
+		final IExpression<?> coordinates = description.getFacetExpr(LayerData.COORDINATES);
+		final IExpression<?> content = description.getFacetExpr(LayerData.REFERENTIAL);
 		if (coordinates != null && !coordinates.isConst()) return;
 		if ((coordinates != null || content != null)
 				&& IKeyword.SPECIES_LAYER.equals(description.getEnclosingDescription().getKeyword())) {
@@ -76,7 +76,7 @@ public abstract class AbstractLayerStatement extends Symbol implements ILayerSta
 			description.error("Screen contents require coordinates: #screen", IGamlIssue.CONFLICTING_FACETS,
 					LayerData.REFERENTIAL);
 		}
-		final IExpression rotation = description.getFacetExpr(IKeyword.ROTATE);
+		final IExpression<?> rotation = description.getFacetExpr(IKeyword.ROTATE);
 		if (screen && rotation != null && rotation.isConst()
 				&& rotation.getConstValue() instanceof Number value && value.doubleValue() != 0d) {
 			description.error("Rotating screen layers is not supported; rotate individual drawings instead",
@@ -158,7 +158,7 @@ public abstract class AbstractLayerStatement extends Symbol implements ILayerSta
 	}
 
 	@Override
-	public IExpression getRefreshFacet() { return getFacet(IKeyword.REFRESH); }
+	public IExpression<?> getRefreshFacet() { return getFacet(IKeyword.REFRESH); }
 
 	@Override
 	public int compareTo(final ILayerStatement o) {

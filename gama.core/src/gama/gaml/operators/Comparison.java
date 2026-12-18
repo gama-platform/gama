@@ -89,7 +89,7 @@ public class Comparison {
 	public static class EqualValidator implements IOperatorValidator {
 
 		@Override
-		public boolean validate(final IDescription context, final EObject emfContext, final IExpression... arguments) {
+		public boolean validate(final IDescription context, final EObject emfContext, final IExpression<?>... arguments) {
 			if (arguments.length > 1) {
 				final IType<?> t1 = arguments[0].getGamlType();
 				final IType<?> t2 = arguments[1].getGamlType();

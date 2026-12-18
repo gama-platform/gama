@@ -47,7 +47,7 @@ public class DataFrameCSVSaver extends CSVSaver {
 	 *             Signals that an I/O exception has occurred.
 	 */
 	@Override
-	public void save(final IScope scope, final IExpression item, final File file, final SaveOptions saveOptions)
+	public void save(final IScope scope, final IExpression<?> item, final File file, final SaveOptions saveOptions)
 			throws GamaRuntimeException, IOException {
 
 		// Dataframes are written directly through DFLib, which preserves column names and types.

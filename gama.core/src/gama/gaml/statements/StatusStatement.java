@@ -70,10 +70,10 @@ public class StatusStatement extends AbstractStatement {
 	}
 
 	/** The message. */
-	final IExpression message;
+	final IExpression<?> message;
 
 	/** The color. */
-	final IExpression color;
+	final IExpression<?> color;
 
 	/**
 	 * Instantiates a new status statement.

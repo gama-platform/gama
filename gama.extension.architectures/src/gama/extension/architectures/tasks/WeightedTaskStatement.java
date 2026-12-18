@@ -107,7 +107,7 @@ public class WeightedTaskStatement extends AbstractStatementSequence {
 	protected static final String TASK = "task";
 
 	/** The weight. */
-	protected IExpression weight;
+	protected IExpression<?> weight;
 
 	/**
 	 * Instantiates a new weighted task statement.
