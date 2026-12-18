@@ -70,6 +70,23 @@ jobs:
     name: Publish to windows 🪟
 
     steps:
+      - name: Synchronize WinGet fork
+        env:
+          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          # Fast-forward directly to the upstream commit to avoid merge-upstream timeouts on stale forks.
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if upstream_sha=$(gh api repos/microsoft/winget-pkgs/git/ref/heads/master --jq '.object.sha') &&
+              gh api --method PATCH repos/gama-platform/winget-pkgs/git/refs/heads/master \
+                -f sha="$upstream_sha" -F force=false --silent; then
+              echo "WinGet fork synchronized to $upstream_sha"
+              exit 0
+            fi
+          done
+          echo "::error::Failed to fast-forward gama-platform/winget-pkgs to upstream master"
+          exit 1
+
       - name: Get Previous Release info
         # This version incementation shall be removed when winget-releaser will be able to delete older releases again cf. https://github.com/gama-platform/gama/issues/3917
         if: "${{ !inputs.IS_STABLE_RELEASE }}"
