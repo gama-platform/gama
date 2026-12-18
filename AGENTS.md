@@ -92,7 +92,17 @@ Use current package and bundle names; do not use legacy `msi.gama.*` or
   `setFloat`...): on agents and objects it has GAML `obj.name` semantics, and
   inside a variable's own Java accessor it reaches that variable's storage.
   Do not use the deprecated no-scope or `*DirectVarValue`/`*AgentVarValue`
-  methods in new code. Declare per-agent skill state with
+  methods in new code. Write `@getter`/`@setter` hooks only for genuine
+  behavior (side effects, normalization, lazy initialization, computed
+  values), never to forward to the variable's own storage; use
+  `@variable(..., read_only = true)` instead of setters that ignore GAML
+  writes. Hooks are framework entry points: Java code never calls them
+  directly (that bypasses or duplicates their behavior) and does not add
+  Java wrappers such as `getSpeed(agent)` around the scoped API. Removing a
+  setter that only stores and notifies means initialization writes no longer
+  trigger `on_change:` or listeners; a redeclared skill variable without a
+  setter also inherits the setter of the skill it redefines
+  (`TypeDescription.addOwnAttribute`). Declare per-agent skill state with
   `@variable(..., internal = true)` and a reserved `%%name%%`
   (`IAttributed.isInternalName`) so that it gets a slot, cannot collide with
   model attributes, and stays out of inspectors, attribute lists and exports.

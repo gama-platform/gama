@@ -486,12 +486,12 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 
 	@Override
 	public void acceptVisitor(final IAgent agent) {
-		MovingSkill.storeCurrentPath(agent, this); // ???
+		if (agent != null) { agent.setAttribute(agent.getScope(), MovingSkill.CURRENT_PATH, this); }
 	}
 
 	@Override
 	public void forgetVisitor(final IAgent agent) {
-		MovingSkill.storeCurrentPath(agent, null); // ???
+		if (agent != null) { agent.setAttribute(agent.getScope(), MovingSkill.CURRENT_PATH, null); }
 	}
 
 	@Override

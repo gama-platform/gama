@@ -12,6 +12,7 @@ package gama.extension.traffic.driving;
 
 import java.util.List;
 
+import org.apache.commons.collections4.OrderedBidiMap;
 import org.locationtech.jts.geom.Coordinate;
 
 import gama.api.exceptions.GamaRuntimeException;
@@ -59,6 +60,7 @@ public class DrivingGraph extends GamaSpatialGraph {
 	 *            the nodes
 	 * @return true, if successful
 	 */
+	@SuppressWarnings ("unchecked")
 	@Override
 	public boolean addEdgeWithNodes(final IScope scope, final IShape e, final IMap<IPoint, IShape> nodes) {
 		if (containsEdge(e)) return false;
@@ -74,13 +76,13 @@ public class DrivingGraph extends GamaSpatialGraph {
 			final IAgent roadAgent = e.getAgent();
 			final IAgent source = v1.getAgent();
 			final IAgent target = v2.getAgent();
-			final List<IAgent> v1ro = RoadNodeSkill.getRoadsOut(source);
+			final List<IAgent> v1ro = (List<IAgent>) source.getAttribute(scope, RoadNodeSkill.ROADS_OUT);
 			if (!v1ro.contains(roadAgent)) { v1ro.add(roadAgent); }
-			final List<IAgent> v2ri = RoadNodeSkill.getRoadsIn(target);
+			final List<IAgent> v2ri = (List<IAgent>) target.getAttribute(scope, RoadNodeSkill.ROADS_IN);
 			if (!v2ri.contains(roadAgent)) { v2ri.add(roadAgent); }
-			RoadSkill.setSourceNode(roadAgent, source);
-			RoadSkill.setTargetNode(roadAgent, target);
-			RoadSkill.getVehicleOrdering(roadAgent).clear();
+			roadAgent.setAttribute(scope, RoadSkill.SOURCE_NODE, source);
+			roadAgent.setAttribute(scope, RoadSkill.TARGET_NODE, target);
+			((List<OrderedBidiMap<IAgent, Double>>) roadAgent.getAttribute(scope, RoadSkill.VEHICLE_ORDERING)).clear();
 		}
 
 		addVertex(v1);

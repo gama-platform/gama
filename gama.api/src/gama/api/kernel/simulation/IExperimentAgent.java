@@ -46,6 +46,7 @@ import gama.api.utils.tests.WithTestSummary;
 		name = IKeyword.SIMULATIONS,
 		type = IType.LIST,
 		of = ITypeProvider.MODEL_TYPE,
+		read_only = true,
 		doc = @doc (
 				value = "Contains the list of currently running simulations")),
 		@variable (
@@ -513,17 +514,6 @@ public interface IExperimentAgent extends ITopLevelAgent {
 	 */
 	@getter (IKeyword.SIMULATIONS)
 	IList<? extends IAgent> getSimulations();
-
-	/**
-	 * Sets the simulations.
-	 *
-	 * @param simulations
-	 *            the new simulations
-	 */
-	@setter (IKeyword.SIMULATIONS)
-	default void setSimulations(final IList<IAgent> simulations) {
-		// Forbidden
-	}
 
 	/**
 	 * Gets the simulation.

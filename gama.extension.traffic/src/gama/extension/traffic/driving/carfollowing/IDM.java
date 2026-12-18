@@ -10,17 +10,10 @@
  ********************************************************************************************************/
 package gama.extension.traffic.driving.carfollowing;
 
-import static gama.extension.traffic.driving.DrivingSkill.getDeltaIDM;
-import static gama.extension.traffic.driving.DrivingSkill.getMaxAcceleration;
-import static gama.extension.traffic.driving.DrivingSkill.getMaxDeceleration;
-import static gama.extension.traffic.driving.DrivingSkill.getMaxSpeed;
-import static gama.extension.traffic.driving.DrivingSkill.getMinSafetyDistance;
-import static gama.extension.traffic.driving.DrivingSkill.getSpeed;
-import static gama.extension.traffic.driving.DrivingSkill.getSpeedCoeff;
-import static gama.extension.traffic.driving.DrivingSkill.getTimeHeadway;
-
+import gama.annotations.constants.IKeyword;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
+import gama.extension.traffic.driving.DrivingSkill;
 import gama.extension.traffic.driving.RoadSkill;
 
 /**
@@ -29,7 +22,7 @@ import gama.extension.traffic.driving.RoadSkill;
 public class IDM {
 	/**
 	 * Computes the acceleration according to the Intelligent Driver Model
-	 * (https://traffic-simulation.de/info/info_IDM.html), DrivingSkill.isViolatingOneway(driver)
+	 * (https://traffic-simulation.de/info/info_IDM.html), see also the driving skill's `violating_oneway` attribute
 	 *
 	 * @param scope
 	 * @param vehicle      the vehicle whose acceleration will be computed
@@ -43,15 +36,16 @@ public class IDM {
 			final double leadingDist,
 			final double leadingSpeed) {
 		// IDM params
-		double T = getTimeHeadway(vehicle);
-		double a = getMaxAcceleration(vehicle);
-		double b = getMaxDeceleration(vehicle);
-		double v0 = Math.min(getMaxSpeed(vehicle), getSpeedCoeff(vehicle) * RoadSkill.getMaxSpeed(road));
-		double s0 = getMinSafetyDistance(vehicle);
-		double delta = getDeltaIDM(vehicle);
+		double T = vehicle.getFloat(scope, DrivingSkill.TIME_HEADWAY);
+		double a = vehicle.getFloat(scope, DrivingSkill.MAX_ACCELERATION);
+		double b = vehicle.getFloat(scope, DrivingSkill.MAX_DECELERATION);
+		double v0 = Math.min(vehicle.getFloat(scope, DrivingSkill.MAX_SPEED),
+				vehicle.getFloat(scope, DrivingSkill.SPEED_COEFF) * road.getFloat(scope, RoadSkill.MAXSPEED));
+		double s0 = vehicle.getFloat(scope, DrivingSkill.MIN_SAFETY_DISTANCE);
+		double delta = vehicle.getFloat(scope, DrivingSkill.DELTA_IDM);
 
 		double s = leadingDist;
-		double v = getSpeed(vehicle);
+		double v = vehicle.getFloat(scope, IKeyword.SPEED);
 		double dv = v - leadingSpeed;
 
 		double sStar = s0 + Math.max(0, v * T + v * dv / 2 / Math.sqrt(a * b));

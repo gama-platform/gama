@@ -15,7 +15,6 @@ import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
-import gama.annotations.setter;
 import gama.annotations.skill;
 import gama.annotations.variable;
 import gama.annotations.vars;
@@ -93,19 +92,6 @@ public class MovingSkill3D extends MovingSkill {
 	}
 
 	/**
-	 * Sets the pitch.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param newPitch
-	 *            the new pitch
-	 */
-	@setter (IKeyword.PITCH)
-	public void setPitch(final IAgent agent, final double newPitch) {
-		agent.setFloat(agent.getScope(), IKeyword.PITCH, newPitch);
-	}
-
-	/**
 	 * Gets the roll.
 	 *
 	 * @param agent
@@ -125,19 +111,6 @@ public class MovingSkill3D extends MovingSkill {
 	}
 
 	/**
-	 * Sets the roll.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param newRoll
-	 *            the new roll
-	 */
-	@setter (IKeyword.ROLL)
-	public void setRoll(final IAgent agent, final Double newRoll) {
-		agent.setAttribute(agent.getScope(), IKeyword.ROLL, newRoll);
-	}
-
-	/**
 	 * Compute pitch from amplitude.
 	 *
 	 * @param scope
@@ -150,8 +123,8 @@ public class MovingSkill3D extends MovingSkill {
 	 */
 	protected double computePitchFromAmplitude(final IScope scope, final IAgent agent) throws GamaRuntimeException {
 		final int ampl = scope.hasArg("amplitude") ? scope.getIntArg("amplitude") : 359;
-		setPitch(agent, getPitch(agent) + scope.getRandom().between(-ampl / 2, ampl / 2));
-		return getPitch(agent);
+		agent.setFloat(scope, IKeyword.PITCH, agent.getFloat(scope, IKeyword.PITCH) + scope.getRandom().between(-ampl / 2, ampl / 2));
+		return agent.getFloat(scope, IKeyword.PITCH);
 	}
 
 	/**
@@ -167,8 +140,8 @@ public class MovingSkill3D extends MovingSkill {
 	 */
 	protected double computePitch(final IScope scope, final IAgent agent) throws GamaRuntimeException {
 		final Integer pitch = scope.hasArg(IKeyword.PITCH) ? scope.getIntArg(IKeyword.PITCH) : null;
-		if (pitch != null) { setPitch(agent, pitch); }
-		return getPitch(agent);
+		if (pitch != null) { agent.setFloat(scope, IKeyword.PITCH, pitch); }
+		return agent.getFloat(scope, IKeyword.PITCH);
 	}
 
 	// FIXME: BOUNDS NOT WORKING YET
@@ -212,17 +185,17 @@ public class MovingSkill3D extends MovingSkill {
 		final double pitch = computePitch(scope, agent);
 		final IPoint loc = scope.getTopology().getDestination3D(scope, location, heading, pitch, dist, true);
 		if (loc == null) {
-			setHeading(agent, heading - 180);
-			setPitch(agent, -pitch);
+			agent.setFloat(scope, IKeyword.HEADING, heading - 180);
+			agent.setFloat(scope, IKeyword.PITCH, -pitch);
 		} else {
 			/*
 			 * final Object bounds = scope.getArg(IKeyword.BOUNDS, IType.NONE); if ( bounds != null ) { final IShape
 			 * geom = GamaGeometryType.staticCast(scope, bounds, null); if ( geom != null && geom.getInnerGeometry() !=
 			 * null ) { loc = computeLocationForward(scope, dist, loc, geom.getInnerGeometry()); } }
 			 */
-			setLocation(agent, loc);
-			setHeading(agent, heading);
-			setPitch(agent, pitch);
+			agent.setAttribute(scope, IKeyword.LOCATION, loc);
+			agent.setFloat(scope, IKeyword.HEADING, heading);
+			agent.setFloat(scope, IKeyword.PITCH, pitch);
 		}
 		return null;
 	}
@@ -237,8 +210,8 @@ public class MovingSkill3D extends MovingSkill {
 		final double dist = computeDistance(scope, agent);
 		IPoint loc = scope.getTopology().getDestination3D(scope, location, heading, pitch, dist, true);
 		if (loc == null) {
-			setHeading(agent, heading - 180);
-			setPitch(agent, -pitch);
+			agent.setFloat(scope, IKeyword.HEADING, heading - 180);
+			agent.setFloat(scope, IKeyword.PITCH, -pitch);
 		} else {
 			final Object on = scope.getArg(IKeyword.ON, IType.GRAPH);
 			Double newHeading = null;
@@ -253,11 +226,11 @@ public class MovingSkill3D extends MovingSkill {
 					agent.setFloat(scope, IKeyword.REAL_SPEED,
 							result.travelledDistance / scope.getClock().getStepInSeconds());
 					agent.setInt(scope, INDEX_ON_PATH, result.finalIndex);
-					storeCurrentEdge(agent, result.finalEdge);
+					agent.setAttribute(scope, CURRENT_EDGE, result.finalEdge);
 					agent.setInt(scope, INDEX_ON_PATH_SEGMENT, result.finalIndexSegment);
 					agent.setInt(scope, REVERSE, result.finalReverse);
-					setLocation(agent, result.finalLocation);
-					setHeading(agent, result.computedHeading);
+					agent.setAttribute(scope, IKeyword.LOCATION, result.finalLocation);
+					agent.setFloat(scope, IKeyword.HEADING, result.computedHeading);
 				}
 				return true;
 			}
@@ -281,11 +254,11 @@ public class MovingSkill3D extends MovingSkill {
 					}
 				}
 			}
-			setLocation(agent, loc);
+			agent.setAttribute(scope, IKeyword.LOCATION, loc);
 
 			// only used for particuler case of bounded wandering
 			if (newHeading != null) {
-				setHeading(agent, newHeading);
+				agent.setFloat(scope, IKeyword.HEADING, newHeading);
 
 			}
 
@@ -295,8 +268,8 @@ public class MovingSkill3D extends MovingSkill {
 			// setLocation(agent...) avec le calcul du "vrai" heading et du "vrai" pitch résultant de la
 			// destination
 
-			setHeading(agent, heading);
-			setPitch(agent, pitch);
+			agent.setFloat(scope, IKeyword.HEADING, heading);
+			agent.setFloat(scope, IKeyword.PITCH, pitch);
 		}
 		return true;
 	}
@@ -322,17 +295,17 @@ public class MovingSkill3D extends MovingSkill {
 		final int signumY = Maths.signum(dy);
 		// Heading
 		if (signumX == 0) {
-			setHeading(agent, signumY == 0 ? 0 : signumY > 0 ? 90 : 270);
+			agent.setFloat(scope, IKeyword.HEADING, signumY == 0 ? 0 : signumY > 0 ? 90 : 270);
 		} else {
-			setHeading(agent, Math.atan(dy / dx) * Maths.toDeg + (signumX > 0 ? 0 : 180));
+			agent.setFloat(scope, IKeyword.HEADING, Math.atan(dy / dx) * Maths.toDeg + (signumX > 0 ? 0 : 180));
 		}
 
 		// Pitch
 		if (signumX == 0 && signumY == 0) {
 			final int signumZ = Maths.signum(dz);
-			setPitch(agent, signumZ == 0 ? 0 : signumZ > 0 ? 90 : 270);
+			agent.setFloat(scope, IKeyword.PITCH, signumZ == 0 ? 0 : signumZ > 0 ? 90 : 270);
 		} else {
-			setPitch(agent, Math.atan(dz / Math.sqrt(dx * dx + dy * dy)) * Maths.toDeg);
+			agent.setFloat(scope, IKeyword.PITCH, Math.atan(dz / Math.sqrt(dx * dx + dy * dy)) * Maths.toDeg);
 		}
 
 		return null;

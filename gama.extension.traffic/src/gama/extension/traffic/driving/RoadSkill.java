@@ -22,7 +22,6 @@ import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
-import gama.annotations.setter;
 import gama.annotations.skill;
 import gama.annotations.variable;
 import gama.annotations.vars;
@@ -141,88 +140,8 @@ public class RoadSkill extends Skill {
 	@getter (ALL_AGENTS)
 	public static IList<IAgent> getAgents(final IAgent agent) {
 		IList<IAgent> res = GamaListFactory.create(Types.AGENT);
-		for (OrderedBidiMap<IAgent, Double> map : getVehicleOrdering(agent)) { res.addAll(map.keySet()); }
+		for (OrderedBidiMap<IAgent, Double> map : (List<OrderedBidiMap<IAgent, Double>>) agent.getAttribute(agent.getScope(), VEHICLE_ORDERING)) { res.addAll(map.keySet()); }
 		return Containers.remove_duplicates(GAMA.getRuntimeScope(), res);
-	}
-
-	/**
-	 * Gets the source node.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the source node
-	 */
-	@getter (SOURCE_NODE)
-	public static IAgent getSourceNode(final IAgent agent) {
-		return (IAgent) agent.getAttribute(agent.getScope(), SOURCE_NODE);
-	}
-
-	/**
-	 * Sets the source node.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param nd
-	 *            the nd
-	 */
-	@setter (SOURCE_NODE)
-	public static void setSourceNode(final IAgent agent, final IAgent nd) {
-		agent.setAttribute(agent.getScope(), SOURCE_NODE, nd);
-	}
-
-	/**
-	 * Gets the target node.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the target node
-	 */
-	@getter (TARGET_NODE)
-	public static IAgent getTargetNode(final IAgent agent) {
-		return (IAgent) agent.getAttribute(agent.getScope(), TARGET_NODE);
-	}
-
-	/**
-	 * Sets the target node.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param nd
-	 *            the nd
-	 */
-	@setter (TARGET_NODE)
-	public static void setTargetNode(final IAgent agent, final IAgent nd) {
-		agent.setAttribute(agent.getScope(), TARGET_NODE, nd);
-	}
-
-	/**
-	 * Gets the num lanes.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the num lanes
-	 */
-	@getter (NUM_LANES)
-	public static int getNumLanes(final IAgent agent) {
-		return agent.getInt(agent.getScope(), NUM_LANES);
-	}
-
-	/**
-	 * Sets the num lanes.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param numLanes
-	 *            the num lanes
-	 */
-	@setter (NUM_LANES)
-	public static void setNumLanes(final IAgent agent, final int numLanes) {
-		// TODO: this check should be put somewhere else
-		// if (numLanes == 0) {
-		// throw GamaRuntimeException.error(agent.getName() + " has zero lanes",
-		// GAMA.getRuntimeScope());
-		// }
-		agent.setInt(agent.getScope(), NUM_LANES, numLanes);
 	}
 
 	/**
@@ -233,59 +152,9 @@ public class RoadSkill extends Skill {
 	 * @return the num lanes total
 	 */
 	public static int getNumLanesTotal(final IAgent road) {
-		IAgent linkedRoad = getLinkedRoad(road);
-		int numLanesLinked = linkedRoad != null ? getNumLanes(linkedRoad) : 0;
-		return getNumLanes(road) + numLanesLinked;
-	}
-
-	/**
-	 * Gets the max speed.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the max speed
-	 */
-	@getter (MAXSPEED)
-	public static Double getMaxSpeed(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), MAXSPEED);
-	}
-
-	/**
-	 * Sets the max speed.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param sp
-	 *            the sp
-	 */
-	@setter (MAXSPEED)
-	public static void setMaxSpeed(final IAgent agent, final Double sp) {
-		agent.setAttribute(agent.getScope(), MAXSPEED, sp);
-	}
-
-	/**
-	 * Gets the linked road.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the linked road
-	 */
-	@getter (LINKED_ROAD)
-	public static IAgent getLinkedRoad(final IAgent agent) {
-		return (IAgent) agent.getAttribute(agent.getScope(), LINKED_ROAD);
-	}
-
-	/**
-	 * Sets the linked road.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param rd
-	 *            the rd
-	 */
-	@setter (LINKED_ROAD)
-	public static void setLinkedRoad(final IAgent agent, final IAgent rd) {
-		agent.setAttribute(agent.getScope(), LINKED_ROAD, rd);
+		IAgent linkedRoad = (IAgent) road.getAttribute(road.getScope(), LINKED_ROAD);
+		int numLanesLinked = linkedRoad != null ? linkedRoad.getInt(linkedRoad.getScope(), NUM_LANES) : 0;
+		return road.getInt(road.getScope(), NUM_LANES) + numLanesLinked;
 	}
 
 	/**
@@ -329,7 +198,7 @@ public class RoadSkill extends Skill {
 	 * @return the total length
 	 */
 	public static double getTotalLength(final IAgent road) {
-		List<Double> lengths = getSegmentLengths(road);
+		List<Double> lengths = (List<Double>) road.getAttribute(road.getScope(), SEGMENT_LENGTHS);
 		return lengths.stream().reduce(0.0, Double::sum);
 	}
 
@@ -345,7 +214,7 @@ public class RoadSkill extends Skill {
 		List<OrderedBidiMap<IAgent, Double>> res =
 				(List<OrderedBidiMap<IAgent, Double>>) road.getAttribute(road.getScope(), VEHICLE_ORDERING);
 		if (res.isEmpty()) {
-			for (int i = 0; i < getNumLanes(road); i += 1) {
+			for (int i = 0; i < road.getInt(road.getScope(), NUM_LANES); i += 1) {
 				res.add(new CustomDualTreeBidiMap<IAgent, Double>((a, b) -> {
 					int r = a.getSpeciesName().compareTo(b.getSpeciesName());
 					if (r != 0) return r;
@@ -354,19 +223,6 @@ public class RoadSkill extends Skill {
 			}
 		}
 		return res;
-	}
-
-	/**
-	 * Sets the vehicle ordering.
-	 *
-	 * @param road
-	 *            the road
-	 * @param list
-	 *            the list
-	 */
-	@setter (VEHICLE_ORDERING)
-	public static void setVehicleOrdering(final IAgent road, final List<OrderedBidiMap<IAgent, Double>> list) {
-		road.setAttribute(road.getScope(), VEHICLE_ORDERING, list);
 	}
 
 	/**
@@ -388,7 +244,7 @@ public class RoadSkill extends Skill {
 			throw GamaRuntimeException.error(msg, scope);
 		}
 
-		int numLanesCorrect = getNumLanes(correctRoad);
+		int numLanesCorrect = correctRoad.getInt(scope, NUM_LANES);
 		IAgent actualRoad;
 		int actualLane;
 		// Convert the "overflowed" lane to the correct lane index on the linked road.
@@ -396,13 +252,13 @@ public class RoadSkill extends Skill {
 			actualRoad = correctRoad;
 			actualLane = lane;
 		} else {
-			IAgent linkedRoad = getLinkedRoad(correctRoad);
-			int numLanesLinked = getNumLanes(linkedRoad);
+			IAgent linkedRoad = (IAgent) correctRoad.getAttribute(scope, LINKED_ROAD);
+			int numLanesLinked = linkedRoad.getInt(scope, NUM_LANES);
 			actualRoad = linkedRoad;
 			actualLane = numLanesCorrect + numLanesLinked - 1 - lane;
 		}
 
-		return getVehicleOrdering(actualRoad).get(actualLane);
+		return ((List<OrderedBidiMap<IAgent, Double>>) actualRoad.getAttribute(scope, VEHICLE_ORDERING)).get(actualLane);
 	}
 
 	/**
@@ -453,27 +309,28 @@ public class RoadSkill extends Skill {
 			throws GamaRuntimeException {
 		if (vehicle == null) return false;
 
-		int numLanesOccupied = DrivingSkill.getNumLanesOccupied(vehicle);
-		int numSegments = getNumSegments(road);
-		List<Double> lengths = getSegmentLengths(road);
-		IPoint roadEndPt = getTargetNode(road).getLocation();
-		boolean violatingOneway = !DrivingSkill.getCurrentTarget(vehicle).getLocation().equals(roadEndPt);
-		int segmentIdx = !violatingOneway ? 0 : getNumSegments(road) - 1;
+		int numLanesOccupied = vehicle.getInt(scope, DrivingSkill.NUM_LANES_OCCUPIED);
+		int numSegments = road.getInt(scope, NUM_SEGMENTS);
+		List<Double> lengths = (List<Double>) road.getAttribute(scope, SEGMENT_LENGTHS);
+		IPoint roadEndPt = ((IAgent) road.getAttribute(scope, TARGET_NODE)).getLocation();
+		IAgent currentTarget = (IAgent) vehicle.getAttribute(scope, DrivingSkill.CURRENT_TARGET);
+		boolean violatingOneway = !currentTarget.getLocation().equals(roadEndPt);
+		int segmentIdx = !violatingOneway ? 0 : road.getInt(scope, NUM_SEGMENTS) - 1;
 		for (int i = 0; i < numLanesOccupied; i += 1) {
 			int lane = lowestLane + i;
 			getVehicleOrderingMap(scope, road, lane).put(vehicle, getTotalLength(road));
 		}
 
-		DrivingSkill.setViolatingOneway(vehicle, violatingOneway);
+		vehicle.setBool(scope, DrivingSkill.VIOLATING_ONEWAY, violatingOneway);
 		if (!violatingOneway) {
-			DrivingSkill.setDistanceToGoal(vehicle, lengths.get(0));
+			vehicle.setFloat(scope, DrivingSkill.DISTANCE_TO_GOAL, lengths.get(0));
 		} else {
-			DrivingSkill.setDistanceToGoal(vehicle, lengths.get(numSegments - 1));
+			vehicle.setFloat(scope, DrivingSkill.DISTANCE_TO_GOAL, lengths.get(numSegments - 1));
 		}
-		DrivingSkill.setDistanceToCurrentTarget(vehicle, getTotalLength(road));
-		DrivingSkill.setCurrentRoad(vehicle, road);
-		DrivingSkill.setLowestLane(vehicle, lowestLane);
-		DrivingSkill.setSegmentIndex(vehicle, segmentIdx);
+		vehicle.setFloat(scope, DrivingSkill.DISTANCE_TO_CURRENT_TARGET, getTotalLength(road));
+		vehicle.setAttribute(scope, DrivingSkill.CURRENT_ROAD, road);
+		vehicle.setInt(scope, DrivingSkill.LOWEST_LANE, lowestLane);
+		vehicle.setInt(scope, DrivingSkill.SEGMENT_INDEX, segmentIdx);
 		return true;
 	}
 

@@ -124,20 +124,7 @@ public class FsmArchitecture extends ReflexArchitecture {
 	 */
 	@getter (IKeyword.STATE)
 	public String getStateName(final IAgent agent) {
-		return currentStateName(agent.getScope(), agent);
-	}
-
-	/**
-	 * Returns the name of the current state of the agent, as stored in its internal '%%currentState%%' variable.
-	 *
-	 * @param scope
-	 *            the scope
-	 * @param agent
-	 *            the agent
-	 * @return the name of the current state, or null if none
-	 */
-	private String currentStateName(final IScope scope, final IAgent agent) {
-		return (String) agent.getAttribute(scope, IKeyword.CURRENT_STATE);
+		return (String) agent.getAttribute(agent.getScope(), IKeyword.CURRENT_STATE);
 	}
 
 	/**
@@ -204,7 +191,7 @@ public class FsmArchitecture extends ReflexArchitecture {
 	protected Object executeCurrentState(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		if (scope.interrupted()) return null;
-		final FsmStateStatement currentState = getState(currentStateName(scope, agent));
+		final FsmStateStatement currentState = getState(((String) agent.getAttribute(scope, IKeyword.CURRENT_STATE)));
 		if (currentState == null) return null;
 		return scope.execute(currentState).getValue();
 	}
@@ -219,7 +206,7 @@ public class FsmArchitecture extends ReflexArchitecture {
 	 */
 	public void setCurrentState(final IAgent agent, final FsmStateStatement state) {
 		final IScope scope = agent.getScope();
-		final FsmStateStatement currentState = getState(currentStateName(scope, agent));
+		final FsmStateStatement currentState = getState(((String) agent.getAttribute(scope, IKeyword.CURRENT_STATE)));
 		if (currentState == state) return;
 		// if ( currentState != null && currentState.hasExitActions() ) {
 		// agent.setAttribute(IKeyword.STATE_TO_EXIT, currentState);
@@ -235,7 +222,7 @@ public class FsmArchitecture extends ReflexArchitecture {
 	public boolean abort(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		if (scope.interrupted() || agent == null) return true;
-		final FsmStateStatement currentState = getState(currentStateName(scope, agent));
+		final FsmStateStatement currentState = getState(((String) agent.getAttribute(scope, IKeyword.CURRENT_STATE)));
 		if (currentState == null) return true;
 		currentState.haltOn(scope);
 		// and we return the regular abort behavior

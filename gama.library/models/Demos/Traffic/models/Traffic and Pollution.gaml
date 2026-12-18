@@ -33,7 +33,7 @@ global {
 		create road from: road_shapefile; 
 
 		//Creation of the people agents
-		create people number: 1000 {
+		create people number: 3000 {
 		//People agents are located anywhere in one of the building 
 			location <- any_location_in(one_of(building));
 			state <- flip(0.75) ? "ok" : "notok";
@@ -62,6 +62,7 @@ global {
 //Species to represent the people using the skill moving
 species people skills: [moving] {
 //Target point of the agent
+	rgb color <- one_of(brewer_colors("RdYlBu"));
 	point target;
 	//Probability of leaving the building
 	float leaving_proba <- 0.05;
@@ -89,8 +90,8 @@ species people skills: [moving] {
 
 	aspect default {
 		// TODO GAMA 2026-12 Correction to the headings -- needs to be verified
-		draw rectangle(4,10) rotate: (heading+90) color:( #dodgerblue) depth: 3;
-		draw rectangle(4, 6) rotate: (heading+90) color:( #dodgerblue) depth: 4;
+		draw rectangle(4,10) rotate: (heading+90) color:color depth: 3;
+		draw rectangle(4, 6) rotate: (heading+90) color:color depth: 4;
 	} }
 	//Species to represent the buildings
 species building {

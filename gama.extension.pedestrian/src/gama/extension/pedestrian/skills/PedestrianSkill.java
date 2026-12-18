@@ -14,7 +14,6 @@ import gama.annotations.action;
 import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
-import gama.annotations.getter;
 import gama.annotations.setter;
 import gama.annotations.skill;
 import gama.annotations.variable;
@@ -341,696 +340,6 @@ public class PedestrianSkill extends MovingSkill {
 	public final static String ROADS_TARGET = "roads_waypoints";
 
 	/**
-	 * Gets the shoulder length.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the shoulder length
-	 */
-	@getter (SHOULDER_LENGTH)
-	public double getShoulderLength(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), SHOULDER_LENGTH);
-	}
-
-	/**
-	 * Gets the forces.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the forces
-	 */
-	@SuppressWarnings ("unchecked")
-	@getter (FORCES)
-	public IMap<IShape, IPoint> getForces(final IAgent agent) {
-		return (IMap<IShape, IPoint>) agent.getAttribute(agent.getScope(), FORCES);
-	}
-
-	/**
-	 * Sets the shoulder length.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param s
-	 *            the s
-	 */
-	@setter (SHOULDER_LENGTH)
-	public void setShoulderLength(final IAgent agent, final double s) {
-		agent.setAttribute(agent.getScope(), SHOULDER_LENGTH, s);
-	}
-
-	/**
-	 * Gets the min dist.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the min dist
-	 */
-	@getter (MINIMAL_DISTANCE)
-	public double getMinDist(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), MINIMAL_DISTANCE);
-	}
-
-	/**
-	 * Sets the min dist.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param s
-	 *            the s
-	 */
-	@setter (MINIMAL_DISTANCE)
-	public void setMinDist(final IAgent agent, final double s) {
-		agent.setAttribute(agent.getScope(), MINIMAL_DISTANCE, s);
-	}
-
-	/**
-	 * Gets the ksfm.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the ksfm
-	 */
-	@getter (K_SFM)
-	public double getKSFM(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), K_SFM);
-	}
-
-	/**
-	 * Sets the KSFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param s
-	 *            the s
-	 */
-	@setter (K_SFM)
-	public void setKSFM(final IAgent agent, final double s) {
-		agent.setAttribute(agent.getScope(), K_SFM, s);
-	}
-
-	/**
-	 * Gets the kappa SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the kappa SFM
-	 */
-	@getter (KAPPA_SFM)
-	public double getKappaSFM(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), KAPPA_SFM);
-	}
-
-	/**
-	 * Sets the kappa SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param s
-	 *            the s
-	 */
-	@setter (KAPPA_SFM)
-	public void setKappaSFM(final IAgent agent, final double s) {
-		agent.setAttribute(agent.getScope(), KAPPA_SFM, s);
-	}
-
-	/**
-	 * Sets the N PRIM E SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (N_PRIME_SFM)
-	public void setN_PRIME_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(agent.getScope(), N_PRIME_SFM, val);
-	}
-
-	/**
-	 * Gets the n prime sfm.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the n prime sfm
-	 */
-	@getter (N_PRIME_SFM)
-	public Double getN_PRIME_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), N_PRIME_SFM);
-	}
-
-	/**
-	 * Sets the N SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (N_SFM)
-	public void setN_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(agent.getScope(), N_SFM, val);
-	}
-
-	/**
-	 * Gets the n sfm.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the n sfm
-	 */
-	@getter (N_SFM)
-	public Double getN_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), N_SFM);
-	}
-
-	/**
-	 * Gets the obstacle species.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the obstacle species
-	 */
-	@SuppressWarnings ("unchecked")
-	@getter (OBSTACLE_SPECIES)
-	public IList<ISpecies> getObstacleSpecies(final IAgent agent) {
-		return (IList<ISpecies>) agent.getAttribute(agent.getScope(), OBSTACLE_SPECIES);
-	}
-
-	/**
-	 * Sets the obstacle species.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param os
-	 *            the os
-	 */
-	@setter (OBSTACLE_SPECIES)
-	public void setObstacleSpecies(final IAgent agent, final IList<ISpecies> os) {
-		agent.setAttribute(agent.getScope(), OBSTACLE_SPECIES, os);
-	}
-
-	/**
-	 * Gets the pedestrian species.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the pedestrian species
-	 */
-	@SuppressWarnings ("unchecked")
-	@getter (PEDESTRIAN_SPECIES)
-	public IList<ISpecies> getPedestrianSpecies(final IAgent agent) {
-		return (IList<ISpecies>) agent.getAttribute(agent.getScope(), PEDESTRIAN_SPECIES);
-	}
-
-	/**
-	 * Sets the pedestrian species.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param os
-	 *            the os
-	 */
-	@setter (PEDESTRIAN_SPECIES)
-	public void setPedestrianSpecies(final IAgent agent, final IList<ISpecies> os) {
-		agent.setAttribute(agent.getScope(), PEDESTRIAN_SPECIES, os);
-	}
-
-	/**
-	 * Gets the current target.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the current target
-	 */
-	@getter (CURRENT_TARGET)
-	public IShape getCurrentTarget(final IAgent agent) {
-		return (IShape) agent.getAttribute(agent.getScope(), CURRENT_TARGET);
-	}
-
-	/**
-	 * Sets the current target.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param point
-	 *            the point
-	 */
-	@setter (CURRENT_TARGET)
-	public void setCurrentTarget(final IAgent agent, final IShape point) {
-		agent.setAttribute(agent.getScope(), CURRENT_TARGET, point);
-	}
-
-	/**
-	 * Gets the obstacle consideration distance.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the obstacle consideration distance
-	 */
-	@getter (OBSTACLE_CONSIDERATION_DISTANCE)
-	public Double getObstacleConsiderationDistance(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), OBSTACLE_CONSIDERATION_DISTANCE);
-	}
-
-	/**
-	 * Sets the obstacle consideration distance.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (OBSTACLE_CONSIDERATION_DISTANCE)
-	public void setObstacleConsiderationDistance(final IAgent agent, final Double val) {
-		agent.setAttribute(agent.getScope(), OBSTACLE_CONSIDERATION_DISTANCE, val);
-	}
-
-	/**
-	 * Gets the pedestrian consideration distance.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the pedestrian consideration distance
-	 */
-	@getter (PEDESTRIAN_CONSIDERATION_DISTANCE)
-	public Double getPedestrianConsiderationDistance(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), PEDESTRIAN_CONSIDERATION_DISTANCE);
-	}
-
-	/**
-	 * Sets the pedestrian consideration distance.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (PEDESTRIAN_CONSIDERATION_DISTANCE)
-	public void setPedestrianConsiderationDistance(final IAgent agent, final Double val) {
-		agent.setAttribute(agent.getScope(), PEDESTRIAN_CONSIDERATION_DISTANCE, val);
-	}
-
-	/**
-	 * Gets the proba detour.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the proba detour
-	 */
-	@getter (PROBA_DETOUR)
-	public Double getProbaDetour(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), PROBA_DETOUR);
-	}
-
-	/**
-	 * Setl AMBD A SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (lAMBDA_SFM)
-	public void setlAMBDA_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(agent.getScope(), lAMBDA_SFM, val);
-	}
-
-	/**
-	 * Gets the l AMBD A SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the l AMBD A SFM
-	 */
-	@getter (lAMBDA_SFM)
-	public Double getlAMBDA_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), lAMBDA_SFM);
-	}
-
-	/**
-	 * Sets the GAM A SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (GAMA_SFM)
-	public void setGAMA_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(agent.getScope(), GAMA_SFM, val);
-	}
-
-	/**
-	 * Gets the gama sfm.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the gama sfm
-	 */
-	@getter (GAMA_SFM)
-	public Double getGAMA_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), GAMA_SFM);
-	}
-
-	/**
-	 * Sets the proba detour.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (PROBA_DETOUR)
-	public void setProbaDetour(final IAgent agent, final Double val) {
-		agent.setAttribute(agent.getScope(), PROBA_DETOUR, val);
-	}
-
-	/**
-	 * Gets the relaxion sfm.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the relaxion sfm
-	 */
-	@getter (RELAXION_SFM)
-	public Double getRELAXION_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), RELAXION_SFM);
-	}
-
-	/**
-	 * Sets the RELAXIO N SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (RELAXION_SFM)
-	public void setRELAXION_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(agent.getScope(), RELAXION_SFM, val);
-	}
-
-	/**
-	 * Gets the a pedestrian SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the a pedestrian SFM
-	 */
-	@getter (A_PEDESTRIAN_SFM)
-	public Double getAPedestrian_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), A_PEDESTRIAN_SFM);
-	}
-
-	/**
-	 * Sets the A pedestrian SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (A_PEDESTRIAN_SFM)
-	public void setAPedestrian_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(agent.getScope(), A_PEDESTRIAN_SFM, val);
-	}
-
-	/**
-	 * Gets the a obst SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the a obst SFM
-	 */
-	@getter (A_OBSTACLES_SFM)
-	public Double getAObstSFM(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), A_OBSTACLES_SFM);
-	}
-
-	/**
-	 * Sets the A obst SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (A_OBSTACLES_SFM)
-	public void setAObstSFM(final IAgent agent, final Double val) {
-		agent.setAttribute(agent.getScope(), A_OBSTACLES_SFM, val);
-	}
-
-	/**
-	 * Gets the b sfm.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the b sfm
-	 */
-	@getter (B_PEDESTRIAN_SFM)
-	public Double getB_SFM(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), B_PEDESTRIAN_SFM);
-	}
-
-	/**
-	 * Sets the B SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (B_PEDESTRIAN_SFM)
-	public void setB_SFM(final IAgent agent, final Double val) {
-		agent.setAttribute(agent.getScope(), B_PEDESTRIAN_SFM, val);
-	}
-
-	/**
-	 * Gets the b obst SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the b obst SFM
-	 */
-	@getter (B_OBSTACLES_SFM)
-	public Double getBObstSFM(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), B_OBSTACLES_SFM);
-	}
-
-	/**
-	 * Sets the B obst SFM.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (B_OBSTACLES_SFM)
-	public void setBObstSFM(final IAgent agent, final Double val) {
-		agent.setAttribute(agent.getScope(), B_OBSTACLES_SFM, val);
-	}
-
-	/**
-	 * Gets the avoid other.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the avoid other
-	 */
-	@getter (AVOID_OTHER)
-	public Boolean getAvoidOther(final IAgent agent) {
-		return (Boolean) agent.getAttribute(agent.getScope(), AVOID_OTHER);
-	}
-
-	/**
-	 * Sets the avoid other.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (AVOID_OTHER)
-	public void setAvoidOther(final IAgent agent, final Boolean val) {
-		agent.setAttribute(agent.getScope(), AVOID_OTHER, val);
-	}
-
-	/**
-	 * Sets the velocity.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (VELOCITY)
-	public void setVelocity(final IAgent agent, final IPoint val) {
-		agent.setAttribute(agent.getScope(), VELOCITY, val);
-	}
-
-	/**
-	 * Gets the velocity.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the velocity
-	 */
-	@getter (VELOCITY)
-	public IPoint getVelocity(final IAgent agent) {
-		return (IPoint) agent.getAttribute(agent.getScope(), VELOCITY);
-	}
-
-	/**
-	 * Gets the tolerance target.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the tolerance target
-	 */
-	@getter (TOLERANCE_TARGET)
-	public double getToleranceTarget(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), TOLERANCE_TARGET);
-	}
-
-	/**
-	 * Sets the tolerance target.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param s
-	 *            the s
-	 */
-	@setter (TOLERANCE_TARGET)
-	public void setToleranceTarget(final IAgent agent, final double s) {
-		agent.setAttribute(agent.getScope(), TOLERANCE_TARGET, s);
-	}
-
-	/**
-	 * Gets the targets.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the targets
-	 */
-	@SuppressWarnings ("unchecked")
-	@getter (TARGETS)
-	public IList<IShape> getTargets(final IAgent agent) {
-		return (IList<IShape>) agent.getAttribute(agent.getScope(), TARGETS);
-	}
-
-	/**
-	 * Gets the roads targets.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the roads targets
-	 */
-	@getter (ROADS_TARGET)
-	public IMap getRoadsTargets(final IAgent agent) {
-		return (IMap) agent.getAttribute(agent.getScope(), ROADS_TARGET);
-	}
-
-	/**
-	 * Sets the targets.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param points
-	 *            the points
-	 */
-	@setter (TARGETS)
-	public void setTargets(final IAgent agent, final IList<IShape> points) {
-		agent.setAttribute(agent.getScope(), TARGETS, points);
-	}
-
-	/**
-	 * Gets the final target.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the final target
-	 */
-	@getter (FINAL_TARGET)
-	public IShape getFinalTarget(final IAgent agent) {
-		return (IShape) agent.getAttribute(agent.getScope(), FINAL_TARGET);
-	}
-
-	/**
-	 * Sets the final target.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param point
-	 *            the point
-	 */
-	@setter (FINAL_TARGET)
-	public void setFinalTarget(final IAgent agent, final IShape point) {
-		agent.setAttribute(agent.getScope(), FINAL_TARGET, point);
-	}
-
-	/**
-	 * Gets the current index.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the current index
-	 */
-	@getter (CURRENT_INDEX)
-	public Integer getCurrentIndex(final IAgent agent) {
-		return (Integer) agent.getAttribute(agent.getScope(), CURRENT_INDEX);
-	}
-
-	/**
-	 * Sets the current index.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param index
-	 *            the index
-	 */
-	@setter (CURRENT_INDEX)
-	public void setCurrentIndex(final IAgent agent, final Integer index) {
-		agent.setAttribute(agent.getScope(), CURRENT_INDEX, index);
-	}
-
-	/**
-	 * Gets the use geometry target.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the use geometry target
-	 */
-	@getter (USE_GEOMETRY_TARGET)
-	public Boolean getUseGeometryTarget(final IAgent agent) {
-		return (Boolean) agent.getAttribute(agent.getScope(), USE_GEOMETRY_TARGET);
-	}
-
-	/**
-	 * Sets the use geometry target.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param val
-	 *            the val
-	 */
-	@setter (USE_GEOMETRY_TARGET)
-	public void setUseGeometryTarget(final IAgent agent, final Boolean val) {
-		agent.setAttribute(agent.getScope(), USE_GEOMETRY_TARGET, val);
-	}
-
-	/**
-	 * Gets the pedestrian model.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the pedestrian model
-	 */
-	@getter (PEDESTRIAN_MODEL)
-	public String getPedestrianModel(final IAgent agent) {
-		return (String) agent.getAttribute(agent.getScope(), PEDESTRIAN_MODEL);
-	}
-
-	/**
 	 * Sets the pedestrian model.
 	 *
 	 * @param agent
@@ -1049,18 +358,6 @@ public class PedestrianSkill extends MovingSkill {
 	// ----------------------------------- //
 
 	/**
-	 * Gets the path deviation.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the path deviation factor (0.0 = no deviation, 1.0 = maximum deviation)
-	 */
-	@getter (PATH_DEVIATION)
-	public Double getPathDeviation(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), PATH_DEVIATION);
-	}
-
-	/**
 	 * Sets the path deviation.
 	 *
 	 * @param agent
@@ -1071,18 +368,6 @@ public class PedestrianSkill extends MovingSkill {
 	@setter (PATH_DEVIATION)
 	public void setPathDeviation(final IAgent agent, final Double val) {
 		agent.setAttribute(agent.getScope(), PATH_DEVIATION, Math.max(0.0, Math.min(1.0, val)));
-	}
-
-	/**
-	 * Gets the path deviation radius.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the radius used to search alternative via nodes around pivots
-	 */
-	@getter (PATH_DEVIATION_RADIUS)
-	public Double getPathDeviationRadius(final IAgent agent) {
-		return (Double) agent.getAttribute(agent.getScope(), PATH_DEVIATION_RADIUS);
 	}
 
 	/**
@@ -1135,6 +420,7 @@ public class PedestrianSkill extends MovingSkill {
 			doc = @doc (
 					value = "action to walk toward a target",
 					examples = { @example ("do walk_to {10,10};") }))
+	@SuppressWarnings ("unchecked")
 	public boolean primWalkTo(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		if (agent == null || agent.dead()) return false;
@@ -1145,15 +431,17 @@ public class PedestrianSkill extends MovingSkill {
 			final Object obj = scope.getArg(IKeyword.BOUNDS, IType.NONE);
 			bounds = GamaShapeFactory.castToShape(scope, obj, false);
 		}
-		final IContainer<Integer, IAgent> obstacles = getAgentsContainerFromSpecies(getObstacleSpecies(agent));
-		final IContainer<Integer, IAgent> pedestrians = getAgentsContainerFromSpecies(getPedestrianSpecies(agent));
+		final IContainer<Integer, IAgent> obstacles =
+				getAgentsContainerFromSpecies((IList<ISpecies>) agent.getAttribute(scope, OBSTACLE_SPECIES));
+		final IContainer<Integer, IAgent> pedestrians =
+				getAgentsContainerFromSpecies((IList<ISpecies>) agent.getAttribute(scope, PEDESTRIAN_SPECIES));
 
 		IPoint currentTarget = goal.getLocation();
 		double maxDist = computeDistance(scope, agent);
-		double realSpeed = walkWithForceModel(scope, agent, currentTarget, getAvoidOther(agent), bounds, pedestrians,
-				obstacles, maxDist);
+		double realSpeed = walkWithForceModel(scope, agent, currentTarget, agent.getBool(scope, AVOID_OTHER), bounds,
+				pedestrians, obstacles, maxDist);
 
-		setRealSpeed(agent, realSpeed);
+		agent.setFloat(scope, IKeyword.REAL_SPEED, realSpeed);
 		return true;
 	}
 
@@ -1173,7 +461,7 @@ public class PedestrianSkill extends MovingSkill {
 	public double walkWithForceModel(final IScope scope, final IAgent agent, final IShape currentTarget,
 			final boolean avoidOther, final IShape bounds, final IContainer<Integer, IAgent> pedestrianList,
 			final IContainer<Integer, IAgent> obstaclesList, final double maxDist) {
-		IPoint location = getLocation(agent).copy(scope);
+		IPoint location = agent.getLocation().copy(scope);
 		IPoint target = currentTarget.isPoint() ? currentTarget.getLocation()
 				: SpatialPunctal._closest_point_to(location, currentTarget);
 		target.setZ(target.getZ());
@@ -1181,19 +469,19 @@ public class PedestrianSkill extends MovingSkill {
 
 		if (dist == 0.0) return 0.0;
 
-		if (!currentTarget.isPoint() && bounds != null && getCurrentEdge(agent) != null) {
+		if (!currentTarget.isPoint() && bounds != null && (IShape) agent.getAttribute(scope, CURRENT_EDGE) != null) {
 			IList<IShape> pts = GamaListFactory.create();
 			pts.add(agent.getLocation());
 			pts.add(target);
 			IShape line = SpatialCreation.line(scope, pts);
 			if (!bounds.covers(line)) {
-				target = SpatialPunctal._closest_point_to(target, getCurrentEdge(agent));
+				target = SpatialPunctal._closest_point_to(target, (IShape) agent.getAttribute(scope, CURRENT_EDGE));
 				pts.clear();
 				pts.add(agent.getLocation());
 				pts.add(target);
 				line = SpatialCreation.line(scope, pts);
 				if (!bounds.covers(line)) {
-					target = SpatialPunctal._closest_point_to(location, getCurrentEdge(agent));
+					target = SpatialPunctal._closest_point_to(location, (IShape) agent.getAttribute(scope, CURRENT_EDGE));
 				}
 
 			}
@@ -1201,9 +489,9 @@ public class PedestrianSkill extends MovingSkill {
 
 		IPoint velocity = null;
 		if (avoidOther) {
-			double distPercep = Math.max(maxDist, getPedestrianConsiderationDistance(agent));
-			double distPercepObst = Math.max(maxDist, getObstacleConsiderationDistance(agent));
-			if ("simple".equals(getPedestrianModel(agent))) {
+			double distPercep = Math.max(maxDist, agent.getFloat(scope, PEDESTRIAN_CONSIDERATION_DISTANCE));
+			double distPercepObst = Math.max(maxDist, agent.getFloat(scope, OBSTACLE_CONSIDERATION_DISTANCE));
+			if ("simple".equals(agent.getAttribute(scope, PEDESTRIAN_MODEL))) {
 				velocity = avoidSFMSimple(scope, agent, location, target, distPercep, distPercepObst, pedestrianList,
 						obstaclesList);
 
@@ -1233,14 +521,14 @@ public class PedestrianSkill extends MovingSkill {
 			location = SpatialPunctal.closest_points_with(location, bounds).get(1);
 		}
 		double realSpeed = 0.0;
-		double proba_detour = getProbaDetour(agent);
+		double proba_detour = agent.getFloat(scope, PROBA_DETOUR);
 		if (!Random.opFlip(scope, 1.0 - proba_detour)
 				|| location.euclidianDistanceTo(target) <= agent.getLocation().euclidianDistanceTo(target)) {
 			realSpeed = agent.euclidianDistanceTo(location) / scope.getSimulation().getTimeStep(scope);
-			setVelocity(agent, location.copy(scope).minus(getLocation(agent)));
-			setLocation(agent, location);
+			agent.setAttribute(scope, VELOCITY, location.copy(scope).minus(agent.getLocation()));
+			agent.setAttribute(scope, IKeyword.LOCATION, location);
 		} else {
-			setVelocity(agent, GamaPointFactory.create(0, 0, 0));
+			agent.setAttribute(scope, VELOCITY, GamaPointFactory.create(0, 0, 0));
 		}
 
 		return realSpeed;
@@ -1263,10 +551,10 @@ public class PedestrianSkill extends MovingSkill {
 			final IContainer<Integer, IAgent> pedestriansList, final IContainer<Integer, IAgent> obstaclesList) {
 		IMap<IShape, IPoint> forcesMap = GamaMapFactory.create();
 
-		IPoint current_velocity = getVelocity(agent).copy(scope);
+		IPoint current_velocity = ((IPoint) agent.getAttribute(scope, VELOCITY)).copy(scope);
 		IPoint fsoc = GamaPointFactory.create(0, 0, 0);
 		double dist = location.euclidianDistanceTo(currentTarget);
-		if (dist == 0 || getSpeed(agent) <= 0.0) return GamaPointFactory.create(0, 0, 0);
+		if (dist == 0 || agent.getFloat(scope, IKeyword.SPEED) <= 0.0) return GamaPointFactory.create(0, 0, 0);
 		IList<IAgent> obstacles = GamaListFactory.create(Types.AGENT);
 		IList<IAgent> pedestrians = GamaListFactory.create(Types.AGENT);
 
@@ -1275,16 +563,16 @@ public class PedestrianSkill extends MovingSkill {
 
 		pedestrians.remove(agent);
 		pedestrians.removeIf(IAgent::dead);
-		double lambda = getlAMBDA_SFM(agent);
-		double gama_ = getGAMA_SFM(agent);
-		double A = getAPedestrian_SFM(agent);
-		double n = getN_SFM(agent);
-		double n_prime = getN_PRIME_SFM(agent);
+		double lambda = agent.getFloat(scope, lAMBDA_SFM);
+		double gama_ = agent.getFloat(scope, GAMA_SFM);
+		double A = agent.getFloat(scope, A_PEDESTRIAN_SFM);
+		double n = agent.getFloat(scope, N_SFM);
+		double n_prime = agent.getFloat(scope, N_PRIME_SFM);
 		for (IAgent ag : pedestrians) {
 			IPoint force = GamaPointFactory.create(0, 0, 0);
 			double distance = agent.euclidianDistanceTo(ag);
 			IPoint itoj = ag.getLocation().minus(agent.getLocation()).normalize();
-			IPoint D = current_velocity.minus(getVelocity(ag)).multiplyBy(lambda).add(itoj);
+			IPoint D = current_velocity.minus((IPoint) ag.getAttribute(scope, VELOCITY)).multiplyBy(lambda).add(itoj);
 			double D_norm = D.norm();
 			double B = gama_ * D_norm;
 			// With zero interaction width, the force tends to zero for separated pedestrians.
@@ -1318,8 +606,8 @@ public class PedestrianSkill extends MovingSkill {
 		}
 
 		IPoint desiredVelo = currentTarget.copy(scope).minus(location)
-				.divideBy(dist / Math.min(getSpeed(agent), dist / scope.getSimulation().getClock().getStepInSeconds()));
-		IPoint fdest = desiredVelo.minus(current_velocity).dividedBy(getRELAXION_SFM(agent));
+				.divideBy(dist / Math.min(agent.getFloat(scope, IKeyword.SPEED), dist / scope.getSimulation().getClock().getStepInSeconds()));
+		IPoint fdest = desiredVelo.minus(current_velocity).dividedBy(agent.getFloat(scope, RELAXION_SFM));
 
 		forcesMap.put(agent, fdest);
 		agent.setAttribute(scope, FORCES, forcesMap);
@@ -1352,14 +640,14 @@ public class PedestrianSkill extends MovingSkill {
 	public IPoint avoidSFM(final IScope scope, final IAgent agent, final IPoint location, final IPoint currentTarget,
 			final double distPercepPedestrian, final double distPercepObstacle,
 			final IContainer<Integer, IAgent> pedestriansList, final IContainer<Integer, IAgent> obstaclesList) {
-		IPoint current_velocity = getVelocity(agent).copy(scope);
-		double BWall = getBObstSFM(agent);
-		double Bpedestrian = getB_SFM(agent);
-		Double distMin = getMinDist(agent);
-		double shoulderL = getShoulderLength(agent) / 2.0 + distMin;
+		IPoint current_velocity = ((IPoint) agent.getAttribute(scope, VELOCITY)).copy(scope);
+		double BWall = agent.getFloat(scope, B_OBSTACLES_SFM);
+		double Bpedestrian = agent.getFloat(scope, B_PEDESTRIAN_SFM);
+		double distMin = agent.getFloat(scope, MINIMAL_DISTANCE);
+		double shoulderL = agent.getFloat(scope, SHOULDER_LENGTH) / 2.0 + distMin;
 		IMap<IShape, IPoint> forcesMap = GamaMapFactory.create();
 		double dist = location.euclidianDistanceTo(currentTarget);
-		if (dist == 0 || getSpeed(agent) <= 0.0) return GamaPointFactory.create(0, 0, 0);
+		if (dist == 0 || agent.getFloat(scope, IKeyword.SPEED) <= 0.0) return GamaPointFactory.create(0, 0, 0);
 		IList<IAgent> obstacles = GamaListFactory.create(Types.AGENT);
 		IList<IAgent> pedestrians = GamaListFactory.create(Types.AGENT);
 
@@ -1368,18 +656,18 @@ public class PedestrianSkill extends MovingSkill {
 
 		obstacles.remove(agent);
 		obstacles.removeIf(IAgent::dead);
-		double lambda = getlAMBDA_SFM(agent);
-		double gama_ = getGAMA_SFM(agent);
-		double APedes = getAPedestrian_SFM(agent);
-		double AWall = getAObstSFM(agent);
+		double lambda = agent.getFloat(scope, lAMBDA_SFM);
+		double gama_ = agent.getFloat(scope, GAMA_SFM);
+		double APedes = agent.getFloat(scope, A_PEDESTRIAN_SFM);
+		double AWall = agent.getFloat(scope, A_OBSTACLES_SFM);
 
-		double k = getKSFM(agent);
-		double kappa = getKappaSFM(agent);
+		double k = agent.getFloat(scope, K_SFM);
+		double kappa = agent.getFloat(scope, KAPPA_SFM);
 		IPoint ei = current_velocity.copy(scope).normalize();
 
 		IPoint desiredVelo = currentTarget.copy(scope).minus(location)
-				.divideBy(dist / Math.min(getSpeed(agent), dist / scope.getSimulation().getClock().getStepInSeconds()));
-		IPoint fdest = desiredVelo.minus(current_velocity).dividedBy(getRELAXION_SFM(agent));
+				.divideBy(dist / Math.min(agent.getFloat(scope, IKeyword.SPEED), dist / scope.getSimulation().getClock().getStepInSeconds()));
+		IPoint fdest = desiredVelo.minus(current_velocity).dividedBy(agent.getFloat(scope, RELAXION_SFM));
 
 		if (ei.equals(GamaPointFactory.create())) { ei = fdest; }
 		IPoint forcesPedestrian = GamaPointFactory.create();
@@ -1387,7 +675,8 @@ public class PedestrianSkill extends MovingSkill {
 			double distance = agent.getLocation().euclidianDistanceTo(ag.getLocation());
 			IPoint force = GamaPointFactory.create();
 			if (distance > 0) {
-				double fact = APedes * Math.exp((shoulderL + getShoulderLength(ag) / 2.0 - distance) / Bpedestrian);
+				double fact =
+						APedes * Math.exp((shoulderL + ag.getFloat(scope, SHOULDER_LENGTH) / 2.0 - distance) / Bpedestrian);
 
 				IPoint nij = agent.getLocation().minus(ag.getLocation());
 				nij = nij.dividedBy(distance);
@@ -1396,18 +685,19 @@ public class PedestrianSkill extends MovingSkill {
 				IPoint fnorm = nij.multiplyBy(fact * (lambda + (1 - lambda) * (1 + Math.cos(phi)) / 2.0));
 
 				IPoint tij = GamaPointFactory.create(-1 * nij.getY(), nij.getX());
-				IPoint ej = getVelocity(ag).copy(scope).normalize();
+				IPoint ej = ((IPoint) ag.getAttribute(scope, VELOCITY)).copy(scope).normalize();
 				double phiij = ei.dotProductWith(ej);
 				IPoint ftang = phiij <= 0 ? tij.multiplyBy(gama_ * fnorm.norm()) : GamaPointFactory.create(0, 0, 0);
 				IPoint fsoc = fnorm.add(ftang);
 				force = fsoc.copy(scope);
 
-				double omega = shoulderL + getShoulderLength(ag) / 2.0 - distance;
+				double omega = shoulderL + ag.getFloat(scope, SHOULDER_LENGTH) / 2.0 - distance;
 
 				if (omega > 0) {
 					IPoint fphys = GamaPointFactory.create();
 					fphys = fphys.add(nij.copy(scope).multiplyBy(omega * k));
-					double deltaSpeed = getVelocity(ag).minus(current_velocity).dotProductWith(tij);
+					double deltaSpeed =
+							((IPoint) ag.getAttribute(scope, VELOCITY)).minus(current_velocity).dotProductWith(tij);
 					fphys = fphys.add(tij.copy(scope).multiplyBy(omega * kappa * deltaSpeed));
 					force = force.add(fphys);
 				}
@@ -1488,7 +778,7 @@ public class PedestrianSkill extends MovingSkill {
 	public IPath primComputeVirtualPath(final IScope scope) throws GamaRuntimeException {
 		final ISpatialGraph graph = (ISpatialGraph) scope.getArg(PEDESTRIAN_GRAPH, IType.GRAPH);
 		final IAgent agent = getCurrentAgent(scope);
-		final boolean useGeometryTarget = getUseGeometryTarget(agent);
+		final boolean useGeometryTarget = agent.getBool(scope, USE_GEOMETRY_TARGET);
 		IShape target = (IShape) scope.getArg("target", IType.GEOMETRY);
 		IShape source = agent.getLocation();
 		final GraphTopology topology = (GraphTopology) graph.getTopology(scope);
@@ -1501,8 +791,8 @@ public class PedestrianSkill extends MovingSkill {
 		// path_deviation controls how many shortest-path pivots are altered.
 		// path_deviation_radius controls where alternative via nodes are searched.
 		final IList<IPath> pathLegs = GamaListFactory.create();
-		final double pathDeviation = getPathDeviation(agent);
-		final double pathDeviationRadius = getPathDeviationRadius(agent);
+		final double pathDeviation = agent.getFloat(scope, PATH_DEVIATION);
+		final double pathDeviationRadius = agent.getFloat(scope, PATH_DEVIATION_RADIUS);
 		boolean detouring = false;
 
 		if (pathDeviation > 0.0 && pathDeviationRadius > 0.0) {
@@ -1605,14 +895,15 @@ public class PedestrianSkill extends MovingSkill {
 			for (int i = 0; i < segments.size(); i++) {
 				IShape cSeg = segments.get(i);
 				IShape cRoad = currentLegPath.getRealObject(cSeg);
-				IMap<IAgent, IShape> map = PedestrianRoadSkill.getConnectedSegmentsIntersection((IAgent) cRoad);
+				@SuppressWarnings ("unchecked") IMap<IAgent, IShape> map = (IMap<IAgent, IShape>) ((IAgent) cRoad)
+						.getAttribute(scope, PedestrianRoadSkill.INTERSECTION_AREAS);
 
 				IShape geom = null, cRoadNext = null, geomNext = null;
 				if (useGeometryTarget) {
-					geom = PedestrianRoadSkill.getFreeSpace(cRoad.getAgent());
+					geom = ((IShape) cRoad.getAgent().getAttribute(scope, PedestrianRoadSkill.FREE_SPACE));
 					if (i < segments.size() - 1) {
 						cRoadNext = currentLegPath.getRealObject(segments.get(i + 1));
-						geomNext = PedestrianRoadSkill.getFreeSpace(cRoadNext.getAgent());
+						geomNext = ((IShape) cRoadNext.getAgent().getAttribute(scope, PedestrianRoadSkill.FREE_SPACE));
 					}
 				}
 
@@ -1645,7 +936,7 @@ public class PedestrianSkill extends MovingSkill {
 			if (road == null) {
 				agent.setLocation(targets.get(0).getLocation());
 			} else {
-				IShape fS = PedestrianRoadSkill.getFreeSpace(road);
+				IShape fS = ((IShape) road.getAttribute(scope, PedestrianRoadSkill.FREE_SPACE));
 				if (!fS.intersects(agent.getLocation())) {
 					agent.setLocation(SpatialPunctal._closest_point_to(agent.getLocation(), fS));
 				}
@@ -1653,14 +944,14 @@ public class PedestrianSkill extends MovingSkill {
 		}
 
 		agent.setAttribute(scope, ROADS_TARGET, roadTarget);
-		setCurrentIndex(agent, 0);
-		setTargets(agent, targets);
+		agent.setInt(scope, CURRENT_INDEX, 0);
+		agent.setAttribute(scope, TARGETS, targets);
 
-		setFinalTarget(agent, target);
-		setCurrentTarget(agent, targ);
+		agent.setAttribute(scope, FINAL_TARGET, target);
+		agent.setAttribute(scope, CURRENT_TARGET, targ);
 
 		// current_path is read-only in GAML: store it through the moving skill
-		MovingSkill.storeCurrentPath(agent, thePath);
+		agent.setAttribute(scope, CURRENT_PATH, thePath);
 		return thePath;
 	}
 
@@ -1684,14 +975,14 @@ public class PedestrianSkill extends MovingSkill {
 	public boolean primArrivedAtDestination(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		IAgent road = (IAgent) scope.getArg("current_road", IType.AGENT);
-		setCurrentIndex(agent, 0);
-		setCurrentTarget(agent, null);
-		setTargets(agent, GamaListFactory.create());
-		setFinalTarget(agent, null);
+		agent.setInt(scope, CURRENT_INDEX, 0);
+		agent.setAttribute(scope, CURRENT_TARGET, null);
+		agent.setAttribute(scope, TARGETS, GamaListFactory.create());
+		agent.setAttribute(scope, FINAL_TARGET, null);
 		// Former no-op calls: release_path now really clears the (read-only) path and edge, as documented
-		storeCurrentPath(agent, null);
-		storeCurrentEdge(agent, null);
-		setRealSpeed(agent, 0.0);
+		agent.setAttribute(scope, CURRENT_PATH, null);
+		agent.setAttribute(scope, CURRENT_EDGE, null);
+		agent.setFloat(scope, IKeyword.REAL_SPEED, 0.0);
 		if (road != null) return PedestrianRoadSkill.unregister(scope, road, agent);
 		return false;
 	}
@@ -1714,13 +1005,13 @@ public class PedestrianSkill extends MovingSkill {
 	public boolean primWalk(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		if (agent == null || agent.dead()) return false;
-		final IShape finalTarget = getFinalTarget(agent);
+		final IShape finalTarget = (IShape) agent.getAttribute(scope, FINAL_TARGET);
 		if (finalTarget == null) return false;
 
-		final IList<IShape> targets = getTargets(agent);
+		final IList<IShape> targets = (IList<IShape>) agent.getAttribute(scope, TARGETS);
 		if (targets == null || targets.isEmpty()) return false;
 
-		IPoint location = getLocation(agent).copy(scope);
+		IPoint location = agent.getLocation().copy(scope);
 		double maxDist = computeDistance(scope, agent);
 
 		boolean movement = true;
@@ -1728,38 +1019,41 @@ public class PedestrianSkill extends MovingSkill {
 		while (movement) {
 
 			movement = false;
-			int index = getCurrentIndex(agent);
-			IShape currentTarget = getCurrentTarget(agent);
-			IAgent road = (IAgent) getRoadsTargets(agent).get(currentTarget);
+			int index = agent.getInt(scope, CURRENT_INDEX);
+			IShape currentTarget = (IShape) agent.getAttribute(scope, CURRENT_TARGET);
+			IAgent road = (IAgent) ((IMap<?, ?>) agent.getAttribute(scope, ROADS_TARGET)).get(currentTarget);
 
 			IShape bounds = null;
-			boolean avoidOther = getAvoidOther(agent);
+			boolean avoidOther = agent.getBool(scope, AVOID_OTHER);
 
 			if (road != null) {
 
-				avoidOther = PedestrianRoadSkill.getRoadStatus(scope, road) == PedestrianRoadSkill.SIMPLE_STATUS ? false
+				avoidOther = road.getInt(scope, PedestrianRoadSkill.PEDESTRIAN_ROAD_STATUS) == PedestrianRoadSkill.SIMPLE_STATUS ? false
 						: avoidOther;
-				bounds = PedestrianRoadSkill.getFreeSpace(scope, road);
+				bounds = ((IShape) road.getAttribute(scope, PedestrianRoadSkill.FREE_SPACE));
 
 			}
 
 			IContainer<Integer, IAgent> pedestrians =
-					road == null ? GamaListFactory.create(Types.AGENT) : PedestrianRoadSkill.getCloseAgents(road);
-			IContainer<Integer, IAgent> obstacles = getAgentsContainerFromSpecies(getObstacleSpecies(agent));
+					road == null ? GamaListFactory.create(Types.AGENT) : PedestrianRoadSkill.getCloseAgents(scope, road);
+			IContainer<Integer, IAgent> obstacles =
+					getAgentsContainerFromSpecies((IList<ISpecies>) agent.getAttribute(scope, OBSTACLE_SPECIES));
 
 			IPoint prevLoc = location.copy(scope);
 			walkWithForceModel(scope, agent, currentTarget, avoidOther, bounds, pedestrians, obstacles, maxDist);
 			location = agent.getLocation();
 
-			if (arrivedAtTarget(scope, location, currentTarget, getToleranceTarget(agent), index, maxIndex, targets)) {
+			if (arrivedAtTarget(scope, location, currentTarget, agent.getFloat(scope, TOLERANCE_TARGET), index, maxIndex,
+					targets)) {
 				if (road != null) { PedestrianRoadSkill.unregister(scope, road, agent); }
 
 				if (index < maxIndex) {
 					index++;
 
-					setCurrentIndex(agent, index);
-					setCurrentTarget(agent, targets.get(index));
-					road = (IAgent) getRoadsTargets(agent).get(getCurrentTarget(agent));
+					agent.setInt(scope, CURRENT_INDEX, index);
+					agent.setAttribute(scope, CURRENT_TARGET, targets.get(index));
+					road = (IAgent) ((IMap<?, ?>) agent.getAttribute(scope, ROADS_TARGET))
+							.get(agent.getAttribute(scope, CURRENT_TARGET));
 
 					if (road != null) { PedestrianRoadSkill.register(scope, road, agent); }
 

@@ -13,8 +13,6 @@ package gama.extension.architectures.user;
 import java.util.ArrayList;
 
 import gama.annotations.doc;
-import gama.annotations.getter;
-import gama.annotations.setter;
 import gama.annotations.variable;
 import gama.annotations.vars;
 import gama.annotations.constants.IKeyword;
@@ -53,33 +51,10 @@ public abstract class UserControlArchitecture extends FsmArchitecture {
 		}
 	}
 
-	/**
-	 * Checks if is user controlled.
-	 *
-	 * @param agent the agent
-	 * @return the boolean
-	 */
-	@getter (IKeyword.USER_CONTROLLED)
-	public Boolean isUserControlled(final IAgent agent) {
-		// Within the accessors of 'user_controlled', scoped accesses reach its stored value
-		return (Boolean) agent.getAttribute(agent.getScope(), IKeyword.USER_CONTROLLED);
-	}
-
-	/**
-	 * Sets the user controlled.
-	 *
-	 * @param agent the agent
-	 * @param b the b
-	 */
-	@setter (IKeyword.USER_CONTROLLED)
-	public void setUserControlled(final IAgent agent, final Boolean b) {
-		agent.setAttribute(agent.getScope(), IKeyword.USER_CONTROLLED, b);
-	}
-
 	@Override
 	protected Object executeCurrentState(final IScope scope) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
-		if (agent.dead() || !isUserControlled(agent)) { return null; }
+		if (agent.dead() || !agent.getBool(scope, IKeyword.USER_CONTROLLED)) { return null; }
 		return super.executeCurrentState(scope);
 	}
 

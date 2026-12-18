@@ -10,17 +10,9 @@
  ********************************************************************************************************/
 package gama.extension.traffic.driving.carfollowing;
 
-import static gama.extension.traffic.driving.DrivingSkill.getCurrentRoad;
-import static gama.extension.traffic.driving.DrivingSkill.getCurrentTarget;
-import static gama.extension.traffic.driving.DrivingSkill.getDistanceToCurrentTarget;
-import static gama.extension.traffic.driving.DrivingSkill.getLinkedLaneLimit;
-import static gama.extension.traffic.driving.DrivingSkill.getMinSafetyDistance;
-import static gama.extension.traffic.driving.DrivingSkill.getNextRoad;
-import static gama.extension.traffic.driving.DrivingSkill.getNumLanesOccupied;
-import static gama.extension.traffic.driving.DrivingSkill.getProbaUseLinkedRoad;
-import static gama.extension.traffic.driving.DrivingSkill.getVehicleLength;
-import static gama.extension.traffic.driving.DrivingSkill.isViolatingOneway;
 import static gama.extension.traffic.driving.DrivingSkill.readyToCross;
+
+import java.util.List;
 
 import org.apache.commons.collections4.OrderedBidiMap;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
@@ -29,6 +21,7 @@ import org.apache.commons.lang3.tuple.Triple;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.IPoint;
+import gama.extension.traffic.driving.DrivingSkill;
 import gama.extension.traffic.driving.RoadNodeSkill;
 import gama.extension.traffic.driving.RoadSkill;
 
@@ -60,11 +53,11 @@ public class Utils {
 	 * @return the int
 	 */
 	public static int computeLinkedLaneLimit(final IAgent vehicle, final IAgent road) {
-		double probaUseLinkedRoad = getProbaUseLinkedRoad(vehicle);
-		int linkedLaneLimit = getLinkedLaneLimit(vehicle);
+		double probaUseLinkedRoad = vehicle.getFloat(vehicle.getScope(), DrivingSkill.PROBA_USE_LINKED_ROAD);
+		int linkedLaneLimit = vehicle.getInt(vehicle.getScope(), DrivingSkill.LINKED_LANE_LIMIT);
 
-		IAgent linkedRoad = RoadSkill.getLinkedRoad(road);
-		int numLinkedLanes = linkedRoad != null ? RoadSkill.getNumLanes(linkedRoad) : 0;
+		IAgent linkedRoad = (IAgent) road.getAttribute(road.getScope(), RoadSkill.LINKED_ROAD);
+		int numLinkedLanes = linkedRoad != null ? linkedRoad.getInt(linkedRoad.getScope(), RoadSkill.NUM_LANES) : 0;
 
 		if (probaUseLinkedRoad == 0.0) {
 			linkedLaneLimit = 0;
@@ -98,12 +91,12 @@ public class Utils {
 	 */
 	public static Triple<IAgent, Double, Boolean> findLeader(final IScope scope, final IAgent vehicle,
 			final int lowestLane) {
-		IAgent road = getCurrentRoad(vehicle);
-		IAgent target = getCurrentTarget(vehicle);
-		double distToCurrentTarget = getDistanceToCurrentTarget(vehicle);
-		double vL = getVehicleLength(vehicle);
-		double minSafetyDist = getMinSafetyDistance(vehicle);
-		int numLanesOccupied = getNumLanesOccupied(vehicle);
+		IAgent road = (IAgent) vehicle.getAttribute(scope, DrivingSkill.CURRENT_ROAD);
+		IAgent target = (IAgent) vehicle.getAttribute(scope, DrivingSkill.CURRENT_TARGET);
+		double distToCurrentTarget = vehicle.getFloat(scope, DrivingSkill.DISTANCE_TO_CURRENT_TARGET);
+		double vL = vehicle.getFloat(scope, DrivingSkill.VEHICLE_LENGTH);
+		double minSafetyDist = vehicle.getFloat(scope, DrivingSkill.MIN_SAFETY_DISTANCE);
+		int numLanesOccupied = vehicle.getInt(scope, DrivingSkill.NUM_LANES_OCCUPIED);
 
 		// The second condition can be false when moving to a new road having more lanes than the previous one.
 		if (road != null && lowestLane <= RoadSkill.getNumLanesTotal(road) - numLanesOccupied) {
@@ -115,7 +108,7 @@ public class Utils {
 		IAgent leader = null;
 		double minGap = Double.MAX_VALUE;
 		boolean sameDirection = false;
-		IAgent nextRoad = getNextRoad(vehicle);
+		IAgent nextRoad = (IAgent) vehicle.getAttribute(scope, DrivingSkill.NEXT_ROAD);
 		// If vehicle is approaching an intersection, we need to slow down if
 		// 1. The intersection is the final target, the vehicle hasn't decide the next road yet
 		// 2. It is not possible to enter the next road (e.g. traffic lights)
@@ -124,9 +117,10 @@ public class Utils {
 			// NOTE: the added minSafetyDist is necessary for the vehicle to ignore the safety dist when stopping at an
 			// endpoint
 			return ImmutableTriple.of(target, distToCurrentTarget + minSafetyDist, false);
-		boolean willViolateOneway = target == RoadSkill.getTargetNode(nextRoad);
-		IAgent nextTarget = !willViolateOneway ? RoadSkill.getTargetNode(nextRoad) : RoadSkill.getSourceNode(nextRoad);
-		int numLanesNext = RoadSkill.getNumLanes(nextRoad);
+		boolean willViolateOneway = target == (IAgent) nextRoad.getAttribute(scope, RoadSkill.TARGET_NODE);
+		IAgent nextTarget = (IAgent) nextRoad.getAttribute(scope,
+				!willViolateOneway ? RoadSkill.TARGET_NODE : RoadSkill.SOURCE_NODE);
+		int numLanesNext = nextRoad.getInt(scope, RoadSkill.NUM_LANES);
 		int linkedLaneLimit = computeLinkedLaneLimit(vehicle, nextRoad);
 		int lowestLaneToCheck = Math.min(lowestLane, numLanesNext + linkedLaneLimit - numLanesOccupied);
 
@@ -142,9 +136,9 @@ public class Utils {
 			double tmpLeaderDist = !wrongDirection ? distMap.firstKey() : distMap.lastKey();
 			IAgent tmpLeader = distMap.get(tmpLeaderDist);
 			if (tmpLeader == null || tmpLeader.dead()) { continue; }
-			boolean tmpSameDirection = nextTarget == getCurrentTarget(tmpLeader);
+			boolean tmpSameDirection = nextTarget == (IAgent) tmpLeader.getAttribute(scope, DrivingSkill.CURRENT_TARGET);
 			double extraGap = !wrongDirection ? RoadSkill.getTotalLength(nextRoad) - tmpLeaderDist : tmpLeaderDist;
-			double otherVL = getVehicleLength(tmpLeader);
+			double otherVL = tmpLeader.getFloat(scope, DrivingSkill.VEHICLE_LENGTH);
 			double gap = distToCurrentTarget + extraGap - 0.5 * vL - 0.5 * otherVL;
 
 			if (gap < 0) return ImmutableTriple.of(tmpLeader, gap, tmpSameDirection);
@@ -171,13 +165,14 @@ public class Utils {
 	 *            the lowest lane
 	 * @return the triple
 	 */
+	@SuppressWarnings ("unchecked")
 	public static Triple<IAgent, Double, Boolean> findFollower(final IScope scope, final IAgent vehicle,
 			final int lowestLane) {
-		IAgent road = getCurrentRoad(vehicle);
-		IAgent target = getCurrentTarget(vehicle);
-		double distToCurrentTarget = getDistanceToCurrentTarget(vehicle);
-		double vL = getVehicleLength(vehicle);
-		int numLanesOccupied = getNumLanesOccupied(vehicle);
+		IAgent road = (IAgent) vehicle.getAttribute(scope, DrivingSkill.CURRENT_ROAD);
+		IAgent target = (IAgent) vehicle.getAttribute(scope, DrivingSkill.CURRENT_TARGET);
+		double distToCurrentTarget = vehicle.getFloat(scope, DrivingSkill.DISTANCE_TO_CURRENT_TARGET);
+		double vL = vehicle.getFloat(scope, DrivingSkill.VEHICLE_LENGTH);
+		int numLanesOccupied = vehicle.getInt(scope, DrivingSkill.NUM_LANES_OCCUPIED);
 
 		// The second condition can be false when moving to a bigger road.
 		// In case there's new lane with higher index, consider that there's no back vehicle.
@@ -190,31 +185,32 @@ public class Utils {
 		IAgent follower = null;
 		double minGap = Double.MAX_VALUE;
 		boolean sameDirection = false;
-		IAgent sourceNode = target == RoadSkill.getTargetNode(road) ? RoadSkill.getSourceNode(road) : target;
-		for (IAgent prevRoad : RoadNodeSkill.getRoadsIn(sourceNode)) {
-			int numLanes = RoadSkill.getNumLanes(prevRoad);
+		IAgent sourceNode = target == road.getAttribute(scope, RoadSkill.TARGET_NODE)
+				? (IAgent) road.getAttribute(scope, RoadSkill.SOURCE_NODE) : target;
+		for (IAgent prevRoad : (List<IAgent>) sourceNode.getAttribute(scope, RoadNodeSkill.ROADS_IN)) {
+			int numLanes = prevRoad.getInt(scope, RoadSkill.NUM_LANES);
 			int numLanesTotal = RoadSkill.getNumLanesTotal(prevRoad);
 			for (int i = 0; i < numLanesOccupied; i += 1) {
 				int lane = lowestLane + i;
 				if (lane >= numLanesTotal - numLanesOccupied) { break; }
 
 				boolean isLinkedLane = lane >= numLanes;
-				if (isLinkedLane) { prevRoad = RoadSkill.getLinkedRoad(prevRoad); }
+				if (isLinkedLane) { prevRoad = (IAgent) prevRoad.getAttribute(scope, RoadSkill.LINKED_ROAD); }
 				OrderedBidiMap<Double, IAgent> distMap =
 						RoadSkill.getVehicleOrderingMap(scope, prevRoad, lane).inverseBidiMap();
 				if (distMap.isEmpty()) { continue; }
 				double distQuery = !isLinkedLane ? distMap.lastKey() : distMap.firstKey();
 
 				IAgent tmpFollower = distMap.get(distQuery);
-				if (getCurrentTarget(tmpFollower) != sourceNode) {
+				if ((IAgent) tmpFollower.getAttribute(scope, DrivingSkill.CURRENT_TARGET) != sourceNode) {
 					// This vehicle is not following the current one, but it's going the other way
 					continue;
 				}
 
-				boolean tmpSameDirection = sourceNode == getCurrentTarget(tmpFollower);
+				boolean tmpSameDirection = sourceNode == (IAgent) tmpFollower.getAttribute(scope, DrivingSkill.CURRENT_TARGET);
 				double extraGap = !isLinkedLane ? distQuery : RoadSkill.getTotalLength(prevRoad) - distQuery;
 				double gap = RoadSkill.getTotalLength(road) - distToCurrentTarget + extraGap - 0.5 * vL
-						- 0.5 * getVehicleLength(tmpFollower);
+						- 0.5 * tmpFollower.getFloat(scope, DrivingSkill.VEHICLE_LENGTH);
 				if (gap < 0) return ImmutableTriple.of(tmpFollower, gap, tmpSameDirection);
 				if (gap < minGap) {
 					minGap = gap;
@@ -243,13 +239,13 @@ public class Utils {
 	 */
 	private static Triple<IAgent, Double, Boolean> findNeighborOnCurrentRoad(final IScope scope, final IAgent vehicle,
 			final int lowestLane, final boolean isLeader) {
-		IAgent road = getCurrentRoad(vehicle);
-		IAgent target = getCurrentTarget(vehicle);
-		double distToCurrentTarget = getDistanceToCurrentTarget(vehicle);
-		double vL = getVehicleLength(vehicle);
-		boolean violatingOneway = isViolatingOneway(vehicle);
-		int numRoadLanes = RoadSkill.getNumLanes(road);
-		int numLanesOccupied = getNumLanesOccupied(vehicle);
+		IAgent road = (IAgent) vehicle.getAttribute(scope, DrivingSkill.CURRENT_ROAD);
+		IAgent target = (IAgent) vehicle.getAttribute(scope, DrivingSkill.CURRENT_TARGET);
+		double distToCurrentTarget = vehicle.getFloat(scope, DrivingSkill.DISTANCE_TO_CURRENT_TARGET);
+		double vL = vehicle.getFloat(scope, DrivingSkill.VEHICLE_LENGTH);
+		boolean violatingOneway = vehicle.getBool(scope, DrivingSkill.VIOLATING_ONEWAY);
+		int numRoadLanes = road.getInt(scope, RoadSkill.NUM_LANES);
+		int numLanesOccupied = vehicle.getInt(scope, DrivingSkill.NUM_LANES_OCCUPIED);
 
 		IAgent neighbor = null;
 		double minGap = Double.MAX_VALUE;
@@ -279,8 +275,8 @@ public class Utils {
 			double tmpNeighborDist = k;
 			IAgent tmpNeighbor = distMap.get(tmpNeighborDist);
 			if (tmpNeighbor == null || tmpNeighbor.dead()) { continue; }
-			boolean tmpSameDirection = target == getCurrentTarget(tmpNeighbor);
-			double otherVL = getVehicleLength(tmpNeighbor);
+			boolean tmpSameDirection = target == (IAgent) tmpNeighbor.getAttribute(scope, DrivingSkill.CURRENT_TARGET);
+			double otherVL = tmpNeighbor.getFloat(scope, DrivingSkill.VEHICLE_LENGTH);
 			double gap = Math.abs(tmpNeighborDist - tmpDistQuery) - 0.5 * vL - 0.5 * otherVL;
 
 			if (gap < 0)

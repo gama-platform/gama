@@ -996,9 +996,6 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 	}
 
 	@Override
-	public void setPeers(final IList<IAgent> peers) {}
-
-	@Override
 	public IList<IAgent> getPeers() throws GamaRuntimeException { return GamaListFactory.getEmptyList(); }
 
 	@Override

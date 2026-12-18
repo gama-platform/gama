@@ -10,25 +10,6 @@
  ********************************************************************************************************/
 package gama.extension.traffic.driving.carfollowing;
 
-import static gama.extension.traffic.driving.DrivingSkill.getAccBias;
-import static gama.extension.traffic.driving.DrivingSkill.getAccGainThreshold;
-import static gama.extension.traffic.driving.DrivingSkill.getAllowedLanes;
-import static gama.extension.traffic.driving.DrivingSkill.getLCCooldown;
-import static gama.extension.traffic.driving.DrivingSkill.getLaneChangeLimit;
-import static gama.extension.traffic.driving.DrivingSkill.getLeadingDistance;
-import static gama.extension.traffic.driving.DrivingSkill.getMaxSafeDeceleration;
-import static gama.extension.traffic.driving.DrivingSkill.getNumLanesOccupied;
-import static gama.extension.traffic.driving.DrivingSkill.getPolitenessFactor;
-import static gama.extension.traffic.driving.DrivingSkill.getProbaUseLinkedRoad;
-import static gama.extension.traffic.driving.DrivingSkill.getRightSideDriving;
-import static gama.extension.traffic.driving.DrivingSkill.getSpeed;
-import static gama.extension.traffic.driving.DrivingSkill.getTimeSinceLC;
-import static gama.extension.traffic.driving.DrivingSkill.getVehicleLength;
-import static gama.extension.traffic.driving.DrivingSkill.setFollower;
-import static gama.extension.traffic.driving.DrivingSkill.setLeadingDistance;
-import static gama.extension.traffic.driving.DrivingSkill.setLeadingSpeed;
-import static gama.extension.traffic.driving.DrivingSkill.setLeadingVehicle;
-import static gama.extension.traffic.driving.DrivingSkill.setTimeSinceLC;
 import static gama.extension.traffic.driving.carfollowing.Utils.findFollower;
 import static gama.extension.traffic.driving.carfollowing.Utils.findLeader;
 import static gama.extension.traffic.driving.carfollowing.Utils.rescaleProba;
@@ -40,8 +21,10 @@ import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import gama.api.exceptions.GamaRuntimeException;
+import gama.annotations.constants.IKeyword;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
+import gama.extension.traffic.driving.DrivingSkill;
 import gama.extension.traffic.driving.RoadSkill;
 
 /**
@@ -60,18 +43,19 @@ public class MOBIL {
 	 *            the distance to the endpoint of the segment
 	 * @return a pair composed of the optimal lowest lane index and the resulting acceleration of the vehicle
 	 */
+	@SuppressWarnings ("unchecked")
 	public static ImmutablePair<Integer, Double> chooseLane(final IScope scope, final IAgent vehicle, final IAgent road,
 			final int currentLowestLane) {
-		double VL = getVehicleLength(vehicle);
-		int numLanesOccupied = getNumLanesOccupied(vehicle);
+		double VL = vehicle.getFloat(scope, DrivingSkill.VEHICLE_LENGTH);
+		int numLanesOccupied = vehicle.getInt(scope, DrivingSkill.NUM_LANES_OCCUPIED);
 
 		// Rescale probabilities based on step duration
 		double timeStep = scope.getSimulation().getClock().getStepInSeconds();
-		Double probaUseLinkedRoad = rescaleProba(getProbaUseLinkedRoad(vehicle), timeStep);
+		Double probaUseLinkedRoad = rescaleProba(vehicle.getFloat(scope, DrivingSkill.PROBA_USE_LINKED_ROAD), timeStep);
 
-		int numCurrentLanes = RoadSkill.getNumLanes(road);
+		int numCurrentLanes = road.getInt(scope, RoadSkill.NUM_LANES);
 		int linkedLaneLimit = Utils.computeLinkedLaneLimit(vehicle, road);
-		List<Integer> allowedLanes = getAllowedLanes(vehicle);
+		List<Integer> allowedLanes = (List<Integer>) vehicle.getAttribute(scope, DrivingSkill.ALLOWED_LANES);
 
 		int numValidRoadLanes = numCurrentLanes + linkedLaneLimit;
 		if (numLanesOccupied > numValidRoadLanes) {
@@ -82,7 +66,7 @@ public class MOBIL {
 		}
 
 		// Determine the lanes which is considered for switching
-		int laneChangeLimit = getLaneChangeLimit(vehicle);
+		int laneChangeLimit = vehicle.getInt(scope, DrivingSkill.LANE_CHANGE_LIMIT);
 		int lower = 0;
 		int upper = numCurrentLanes + linkedLaneLimit - numLanesOccupied;
 		if (laneChangeLimit != -1) {
@@ -103,21 +87,21 @@ public class MOBIL {
 			IAgent leadingVehicle = leaderTriple.getLeft();
 			double leadingDist = leaderTriple.getMiddle();
 			boolean leadingSameDirection = leaderTriple.getRight();
-			double leadingSpeed = getSpeed(leadingVehicle);
+			double leadingSpeed = leadingVehicle.getFloat(scope, IKeyword.SPEED);
 			leadingSpeed = leadingSameDirection ? leadingSpeed : -leadingSpeed;
-			setLeadingVehicle(vehicle, leadingVehicle);
-			setLeadingDistance(vehicle, leadingDist);
-			setLeadingSpeed(vehicle, leadingSpeed);
-			setFollower(vehicle, currentBackVehicle);
+			vehicle.setAttribute(scope, DrivingSkill.LEADING_VEHICLE, leadingVehicle);
+			vehicle.setFloat(scope, DrivingSkill.LEADING_DISTANCE, leadingDist);
+			vehicle.setFloat(scope, DrivingSkill.LEADING_SPEED, leadingSpeed);
+			vehicle.setAttribute(scope, DrivingSkill.FOLLOWER, currentBackVehicle);
 			// Calculate acc(M) - Acceleration of current vehicle M if no lane change occurs
 			stayAccelM = IDM.computeAcceleration(scope, vehicle, road, leadingDist, leadingSpeed);
 			// Do not allow changing lane when approaching intersections
 			// Reason: in some cases the vehicle is forced to slow down (e.g. approaching final target in path),
 			// but it can gain acceleration by switching lanes to follow another moving vehicle.
 			if (leadingVehicle != null && leadingVehicle.getSpecies().implementsSkill("intersection")
-					|| getTimeSinceLC(vehicle) < getLCCooldown(vehicle)) {
-				double t = getTimeSinceLC(vehicle);
-				setTimeSinceLC(vehicle, t + timeStep);
+					|| vehicle.getFloat(scope, DrivingSkill.TIME_SINCE_LC) < vehicle.getFloat(scope, DrivingSkill.LC_COOLDOWN)) {
+				double t = vehicle.getFloat(scope, DrivingSkill.TIME_SINCE_LC);
+				vehicle.setFloat(scope, DrivingSkill.TIME_SINCE_LC, t + timeStep);
 				return ImmutablePair.of(currentLowestLane, stayAccelM);
 			}
 		}
@@ -150,7 +134,7 @@ public class MOBIL {
 			IAgent leadingVehicle = newLeaderTriple.getLeft();
 			double leadingDist = newLeaderTriple.getMiddle();
 			boolean leadingSameDirection = newLeaderTriple.getRight();
-			double leadingSpeed = getSpeed(leadingVehicle);
+			double leadingSpeed = leadingVehicle.getFloat(scope, IKeyword.SPEED);
 			leadingSpeed = leadingSameDirection ? leadingSpeed : -leadingSpeed;
 
 			// Calculate acc'(M) - acceleration of M on new lane
@@ -164,7 +148,7 @@ public class MOBIL {
 			// 2. New follower if switch lanes is still the old one
 			// 3. The follower is actually following another vehicle
 			if (newFollowerTriple.getLeft() == null || newFollowerTriple.getLeft() == currentBackVehicle
-					|| getLeadingDistance(newFollowerTriple.getLeft()) < newFollowerTriple.getMiddle()) {
+					|| newFollowerTriple.getLeft().getFloat(scope, DrivingSkill.LEADING_DISTANCE) < newFollowerTriple.getMiddle()) {
 				stayAccelB = 0;
 				changeAccelB = 0;
 			} else {
@@ -176,20 +160,20 @@ public class MOBIL {
 						IDM.computeAcceleration(scope, backVehicle, road, backDist + VL + leadingDist, leadingSpeed);
 				// Calculate acc'(B') - acceleration of B' if M changes to this lane
 				// NOTE: in this case, M is the new leading vehicle of B'
-				changeAccelB = IDM.computeAcceleration(scope, backVehicle, road, backDist, getSpeed(vehicle));
+				changeAccelB = IDM.computeAcceleration(scope, backVehicle, road, backDist, vehicle.getFloat(scope, IKeyword.SPEED));
 			}
 
 			// MOBIL params
-			double p = getPolitenessFactor(vehicle);
-			double bSave = getMaxSafeDeceleration(vehicle);
-			double aThr = getAccGainThreshold(vehicle);
-			double aBias = getAccBias(vehicle);
+			double p = vehicle.getFloat(scope, DrivingSkill.POLITENESS_FACTOR);
+			double bSave = vehicle.getFloat(scope, DrivingSkill.MAX_SAFE_DECELERATION);
+			double aThr = vehicle.getFloat(scope, DrivingSkill.ACC_GAIN_THRESHOLD);
+			double aBias = vehicle.getFloat(scope, DrivingSkill.ACC_BIAS);
 
 			// Safety criterion
 			if (changeAccelB <= -bSave) { continue; }
 
 			// Incentive criterion
-			boolean biasCond = getRightSideDriving(vehicle) ? tmpLowestLane < currentLowestLane
+			boolean biasCond = vehicle.getBool(scope, DrivingSkill.RIGHT_SIDE_DRIVING) ? tmpLowestLane < currentLowestLane
 					: tmpLowestLane > currentLowestLane;
 			int biasSign = biasCond ? 1 : -1;
 			double incentive = changeAccelM - stayAccelM + p * (changeAccelB - stayAccelB) + aBias * biasSign;
@@ -197,18 +181,18 @@ public class MOBIL {
 				bestIncentive = incentive;
 				bestLowestLane = tmpLowestLane;
 				bestAccel = changeAccelM;
-				setLeadingVehicle(vehicle, leadingVehicle);
-				setLeadingDistance(vehicle, leadingDist);
-				setLeadingSpeed(vehicle, leadingSpeed);
-				setFollower(vehicle, newFollowerTriple.getLeft());
+				vehicle.setAttribute(scope, DrivingSkill.LEADING_VEHICLE, leadingVehicle);
+				vehicle.setFloat(scope, DrivingSkill.LEADING_DISTANCE, leadingDist);
+				vehicle.setFloat(scope, DrivingSkill.LEADING_SPEED, leadingSpeed);
+				vehicle.setAttribute(scope, DrivingSkill.FOLLOWER, newFollowerTriple.getLeft());
 			}
 		}
 
 		if (bestLowestLane != currentLowestLane) {
-			setTimeSinceLC(vehicle, 0.0);
+			vehicle.setFloat(scope, DrivingSkill.TIME_SINCE_LC, 0.0);
 		} else {
-			double t = getTimeSinceLC(vehicle);
-			setTimeSinceLC(vehicle, t + timeStep);
+			double t = vehicle.getFloat(scope, DrivingSkill.TIME_SINCE_LC);
+			vehicle.setFloat(scope, DrivingSkill.TIME_SINCE_LC, t + timeStep);
 		}
 		return ImmutablePair.of(bestLowestLane, bestAccel);
 	}

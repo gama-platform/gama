@@ -105,6 +105,19 @@ public class GridSkill extends Skill {
 	}
 
 	/**
+	 * Gets the y. grid_y is computed from the grid, like grid_x: without this getter it would be read from an
+	 * (unset) storage.
+	 *
+	 * @param agent
+	 *            the agent
+	 * @return the y
+	 */
+	@getter ("grid_y")
+	public final int getY(final IAgent agent) {
+		return getGrid(agent).getY(agent);
+	}
+
+	/**
 	 * Gets the value.
 	 *
 	 * @param agent
@@ -136,17 +149,6 @@ public class GridSkill extends Skill {
 	}
 
 	/**
-	 * Sets the X.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param i
-	 *            the i
-	 */
-	@setter ("grid_x")
-	public final void setX(final IAgent agent, final Integer i) {}
-
-	/**
 	 * Sets the value.
 	 *
 	 * @param agent
@@ -158,17 +160,6 @@ public class GridSkill extends Skill {
 	public final void setValue(final IAgent agent, final Double d) {
 		getGrid(agent).setValue(agent.getIndex(), d);
 	}
-
-	/**
-	 * Sets the Y.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param i
-	 *            the i
-	 */
-	@setter ("grid_y")
-	public final void setY(final IAgent agent, final Integer i) {}
 
 	/**
 	 * Gets the color.

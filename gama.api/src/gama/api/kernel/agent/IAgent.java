@@ -219,6 +219,7 @@ import gama.api.utils.interfaces.INamed;
 				name = IKeyword.PEERS,
 				type = IType.LIST,
 				of = ITypeProvider.OWNER_TYPE,
+				read_only = true,
 				doc = { @doc ("Returns the population of agents of the same species, in the same host, minus the receiver agent") }),
 		@variable (
 				name = IKeyword.HOST,
@@ -245,17 +246,6 @@ public interface IAgent extends IObject, IDelegatingShape, INamed, Comparable<IA
 	 * @return
 	 */
 	ITopology getTopology();
-
-	/**
-	 * Sets the peers.
-	 *
-	 * @param peers
-	 *            the new peers
-	 */
-	@setter (IKeyword.PEERS)
-	default void setPeers(final IList<IAgent> peers) {
-		// "peers" is read-only attribute
-	}
 
 	/**
 	 * Returns agents having the same species and sharing the same direct host with this agent.

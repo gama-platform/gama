@@ -432,7 +432,7 @@ public class NetworkSkill extends MessagingSkill {
 							}""") }))
 	public IMessage fetchMessage(final IScope scope) {
 		final IAgent agent = scope.getAgent();
-		final GamaMailbox<GamaMessage> box = getMailbox(scope, agent);
+		final GamaMailbox<GamaMessage> box = ((GamaMailbox<GamaMessage>) agent.getAttribute(scope, MAILBOX));
 		IMessage msg = null;
 		if (!box.isEmpty()) {
 			msg = box.get(0);
@@ -460,7 +460,7 @@ public class NetworkSkill extends MessagingSkill {
 							}""") }))
 	public boolean hasMoreMessage(final IScope scope) {
 		final IAgent agent = scope.getAgent();
-		final GamaMailbox<GamaMessage> box = getMailbox(scope, agent);
+		final GamaMailbox<GamaMessage> box = ((GamaMailbox<GamaMessage>) agent.getAttribute(scope, MAILBOX));
 		return !box.isEmpty();
 	}
 

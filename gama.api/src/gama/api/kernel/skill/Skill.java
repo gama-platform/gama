@@ -110,6 +110,11 @@ import gama.api.types.topology.ITopology;
  * <h3>Java Usage - Creating Custom Skill</h3>
  * Java code reads and writes attributes with the scoped API ({@code agent.getFloat(scope, "energy")},
  * {@code agent.setFloat(scope, "energy", v)}...), with the semantics of GAML. Declared attributes get typed storage.
+ * Write {@code @getter}/{@code @setter} hooks only when they implement behavior (side effects, normalization, lazy
+ * initialization, computed values), never to forward to the attribute's own storage; use
+ * {@code @variable(..., read_only = true)} for attributes that models may read but not assign. Hooks are called by the
+ * framework only: Java callers (including the skill's own actions) use the scoped API rather than calling hooks or
+ * adding forwarding wrappers around them.
  * 
  * <pre>
  * <code>

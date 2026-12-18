@@ -253,13 +253,13 @@ public class GamaPath<V, E, G extends IGraph<V, E>> implements Comparable, Graph
 	@Override
 	// FIXME
 	public void acceptVisitor(final IAgent agent) {
-		MovingSkill.storeCurrentPath(agent, this); // ???
+		if (agent != null) { agent.setAttribute(agent.getScope(), MovingSkill.CURRENT_PATH, this); }
 	}
 
 	@Override
 	// FIXME
 	public void forgetVisitor(final IAgent agent) {
-		MovingSkill.storeCurrentPath(agent, null); // ???
+		if (agent != null) { agent.setAttribute(agent.getScope(), MovingSkill.CURRENT_PATH, null); }
 	}
 
 	@Override

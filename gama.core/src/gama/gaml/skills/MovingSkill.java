@@ -179,35 +179,8 @@ public class MovingSkill extends Skill {
 	public static final String REVERSE = "%%reverse%%";
 
 	/**
-	 * Stores the current path of the agent (read-only in GAML).
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param path
-	 *            the path, possibly null
-	 */
-	public static void storeCurrentPath(final IAgent agent, final IPath path) {
-		// current_path is read_only: models cannot assign it, but this write stores it
-		if (agent != null) { agent.setAttribute(agent.getScope(), CURRENT_PATH, path); }
-	}
-
-	/**
-	 * Stores the current edge of the agent (read-only in GAML). Edges that are not geometries (e.g. edges of
-	 * non-spatial graphs) cannot be held by this geometry attribute and are stored as nil.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param edge
-	 *            the edge, possibly null
-	 */
-	public static void storeCurrentEdge(final IAgent agent, final Object edge) {
-		// current_edge is read_only: models cannot assign it, but this write stores it
-		if (agent != null) { agent.setAttribute(agent.getScope(), CURRENT_EDGE, edge instanceof IShape ? edge : null); }
-	}
-
-	/**
-	 * Gets the heading. Also the getter of {@code heading}: when it runs as such, the scoped accesses to
-	 * {@code heading} below reach its storage; when called directly from Java, they go through the variable.
+	 * Getter of {@code heading} (framework hook: Java callers read {@code agent.getFloat(scope, IKeyword.HEADING)}
+	 * instead). Draws a random initial heading when none is stored yet.
 	 *
 	 * @param agent
 	 *            the agent
@@ -225,21 +198,8 @@ public class MovingSkill extends Skill {
 	}
 
 	/**
-	 * Sets the heading of the agent through its {@code heading} variable (i.e. through
-	 * {@link #setHeadingForSpecies(IAgent, double)} for moving agents).
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param heading
-	 *            the heading
-	 */
-	public void setHeading(final IAgent agent, final double heading) {
-		if (agent == null) return;
-		agent.setFloat(agent.getScope(), IKeyword.HEADING, heading);
-	}
-
-	/**
-	 * Setter of {@code heading}: normalizes the value, stores it and notifies the change when it differs.
+	 * Setter of {@code heading} (framework hook: Java callers write {@code agent.setFloat(scope, IKeyword.HEADING, h)}
+	 * instead): normalizes the value, stores it and notifies the change when it differs.
 	 *
 	 * @param agent
 	 *            the agent
@@ -247,7 +207,7 @@ public class MovingSkill extends Skill {
 	 *            the heading
 	 */
 	@setter (IKeyword.HEADING)
-	public void setHeadingForSpecies(final IAgent agent, final double heading) {
+	public void setHeading(final IAgent agent, final double heading) {
 		if (agent == null) return;
 		storeHeading(agent.getScope(), agent, heading % 360);
 	}
@@ -262,88 +222,6 @@ public class MovingSkill extends Skill {
 			agent.setFloat(scope, IKeyword.HEADING, headingValue);
 			agent.notifyVarValueChange(IKeyword.HEADING, headingValue);
 		}
-	}
-
-	/**
-	 * Gets the speed of the agent through its {@code speed} variable.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the speed (0 if absent)
-	 */
-	public static Double getSpeed(final IAgent agent) {
-		if (agent == null) return 0.0;
-		return agent.getFloat(agent.getScope(), IKeyword.SPEED);
-	}
-
-	/**
-	 * Getter of {@code speed}: returns the stored speed.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the speed
-	 */
-	@getter (IKeyword.SPEED)
-	public Double getSpeedForSpecies(final IAgent agent) {
-		if (agent == null) return 0.0;
-		return agent.getFloat(agent.getScope(), IKeyword.SPEED);
-	}
-
-	/**
-	 * Gets the real speed of the agent.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the real speed (0 if absent)
-	 */
-	public static Double getRealSpeed(final IAgent agent) {
-		if (agent == null) return 0.0;
-		return agent.getFloat(agent.getScope(), IKeyword.REAL_SPEED);
-	}
-
-	/**
-	 * Sets the speed of the agent through its {@code speed} variable.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param s
-	 *            the s
-	 */
-	public static void setSpeed(final IAgent agent, final Double s) {
-		if (agent == null) return;
-		agent.setAttribute(agent.getScope(), IKeyword.SPEED, s);
-	}
-
-	/**
-	 * Setter of {@code speed}: stores the value and notifies its change when it differs.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param s
-	 *            the speed
-	 */
-	@setter (IKeyword.SPEED)
-	public void setSpeedForSpecies(final IAgent agent, final Double s) {
-		if (agent == null) return;
-		final IScope scope = agent.getScope();
-		final Object oldValue = agent.getAttribute(scope, IKeyword.SPEED);
-		if (!(oldValue instanceof Double d) || d.doubleValue() != s) {
-			agent.setAttribute(scope, IKeyword.SPEED, s);
-			agent.notifyVarValueChange(IKeyword.SPEED, s);
-		}
-	}
-
-	/**
-	 * Sets the real speed.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param s
-	 *            the s
-	 */
-	public static void setRealSpeed(final IAgent agent, final Double s) {
-		if (agent == null) return;
-		agent.setAttribute(agent.getScope(), IKeyword.REAL_SPEED, s);
 	}
 
 	/**
@@ -377,33 +255,9 @@ public class MovingSkill extends Skill {
 		final IPoint oldLocation = agent.getLocation();
 		if (!topology.isTorus() && p != null && !p.equalsWithTolerance(oldLocation, 0.01)) {
 			final Double newHeading = topology.directionInDegreesTo(agent.getScope(), oldLocation, p);
-			if (newHeading != null) { setHeading(agent, newHeading); }
+			if (newHeading != null) { agent.setFloat(agent.getScope(), IKeyword.HEADING, newHeading); }
 		}
 		agent.setLocation(p);
-	}
-
-	/**
-	 * Gets the current path of the agent through its {@code current_path} variable.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the current path
-	 */
-	public static IPath getCurrentPath(final IAgent agent) {
-		if (agent == null) return null;
-		return (IPath) agent.getAttribute(agent.getScope(), CURRENT_PATH);
-	}
-
-	/**
-	 * Gets the current edge.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the current edge
-	 */
-	public IShape getCurrentEdge(final IAgent agent) {
-		if (agent == null) return null;
-		return (IShape) agent.getAttribute(agent.getScope(), CURRENT_EDGE);
 	}
 
 	/**
@@ -417,7 +271,11 @@ public class MovingSkill extends Skill {
 	public void setCurrentEdge(final IAgent agent, final IPath path) {
 		if (path != null) {
 			final int index = agent.getInt(agent.getScope(), INDEX_ON_PATH);
-			if (index < path.getEdgeList().size()) { storeCurrentEdge(agent, path.getEdgeList().get(index)); }
+			if (index < path.getEdgeList().size()) {
+				final Object edge = path.getEdgeList().get(index);
+				// Edges of non-spatial graphs cannot be held by this geometry attribute
+				agent.setAttribute(agent.getScope(), CURRENT_EDGE, edge instanceof IShape ? edge : null);
+			}
 		}
 	}
 
@@ -433,8 +291,9 @@ public class MovingSkill extends Skill {
 		if (graph != null) {
 			final int index = agent.getInt(agent.getScope(), INDEX_ON_PATH);
 			if (index < graph.getEdges().size()) {
-				storeCurrentEdge(agent, graph instanceof GamaSpatialGraph spatial ? spatial.getEdgeAt(index)
-						: graph.getEdges().get(index));
+				final Object edge = graph instanceof GamaSpatialGraph spatial ? spatial.getEdgeAt(index)
+						: graph.getEdges().get(index);
+				agent.setAttribute(agent.getScope(), CURRENT_EDGE, edge instanceof IShape ? edge : null);
 			}
 		}
 	}
@@ -453,8 +312,8 @@ public class MovingSkill extends Skill {
 	 */
 	protected double computeHeadingFromAmplitude(final IScope scope, final IAgent agent) throws GamaRuntimeException {
 		final double ampl = scope.hasArg("amplitude") ? scope.getFloatArg("amplitude") : 359;
-		setHeading(agent, getHeading(agent) + scope.getRandom().between(-ampl / 2.0, ampl / 2.0));
-		return getHeading(agent);
+		agent.setFloat(scope, IKeyword.HEADING, agent.getFloat(scope, IKeyword.HEADING) + scope.getRandom().between(-ampl / 2.0, ampl / 2.0));
+		return agent.getFloat(scope, IKeyword.HEADING);
 	}
 
 	/**
@@ -471,8 +330,8 @@ public class MovingSkill extends Skill {
 	 */
 	protected double computeHeading(final IScope scope, final IAgent agent) throws GamaRuntimeException {
 		final Double heading = scope.hasArg(IKeyword.HEADING) ? scope.getFloatArg(IKeyword.HEADING) : null;
-		if (heading != null) { setHeading(agent, heading); }
-		return getHeading(agent);
+		if (heading != null) { agent.setFloat(scope, IKeyword.HEADING, heading); }
+		return agent.getFloat(scope, IKeyword.HEADING);
 	}
 
 	/**
@@ -492,7 +351,7 @@ public class MovingSkill extends Skill {
 	protected Double computeDistance(final IScope scope, final IAgent agent) throws GamaRuntimeException {
 		// We do not change the speed of the agent anymore. Only the current
 		// primitive is affected
-		Double s = scope.hasArg(IKeyword.SPEED) ? scope.getFloatArg(IKeyword.SPEED) : getSpeed(agent);
+		Double s = scope.hasArg(IKeyword.SPEED) ? scope.getFloatArg(IKeyword.SPEED) : agent.getFloat(scope, IKeyword.SPEED);
 		// 20/1/2012 Change : The speed of the agent is multiplied by the
 		// timestep in order to
 		// obtain the maximal distance it can cover in one step.
@@ -625,7 +484,7 @@ public class MovingSkill extends Skill {
 
 		IPoint loc = scope.getTopology().getDestination(scope, location, heading, dist, true);
 		if (loc == null) {
-			setHeading(agent, heading - 180);
+			agent.setFloat(scope, IKeyword.HEADING, heading - 180);
 			// pathFollowed = null;
 		} else {
 			final Object on = scope.getArg(IKeyword.ON, IType.GRAPH);
@@ -640,11 +499,11 @@ public class MovingSkill extends Skill {
 				if (result != null) {
 					agent.setFloat(scope, IKeyword.REAL_SPEED, result.travelledDistance / scope.getClock().getStepInSeconds());
 					agent.setInt(scope, INDEX_ON_PATH, result.finalIndex);
-					storeCurrentEdge(agent, result.finalEdge);
+					agent.setAttribute(scope, CURRENT_EDGE, result.finalEdge);
 					agent.setInt(scope, INDEX_ON_PATH_SEGMENT, result.finalIndexSegment);
 					agent.setInt(scope, REVERSE, result.finalReverse);
-					setLocation(agent, result.finalLocation);
-					setHeading(agent, result.computedHeading);
+					agent.setAttribute(scope, IKeyword.LOCATION, result.finalLocation);
+					agent.setFloat(scope, IKeyword.HEADING, result.computedHeading);
 				}
 				return true;
 			}
@@ -674,9 +533,9 @@ public class MovingSkill extends Skill {
 			loc.setZ(agent.getLocation().getZ());
 			agent.setFloat(scope, IKeyword.REAL_SPEED, loc.euclidianDistanceTo(location) / scope.getClock().getStepInSeconds());
 
-			setLocation(agent, loc);
+			agent.setAttribute(scope, IKeyword.LOCATION, loc);
 			if (newHeading != null) {
-				setHeading(agent, newHeading);
+				agent.setFloat(scope, IKeyword.HEADING, newHeading);
 
 			}
 		}
@@ -746,7 +605,7 @@ public class MovingSkill extends Skill {
 
 		IPoint loc = scope.getTopology().getDestination(scope, location, heading, dist, true);
 		if (loc == null) {
-			setHeading(agent, heading - 180);
+			agent.setFloat(scope, IKeyword.HEADING, heading - 180);
 		} else {
 			final Object bounds = scope.getArg(IKeyword.BOUNDS, IType.NONE);
 			if (bounds != null) {
@@ -755,7 +614,7 @@ public class MovingSkill extends Skill {
 					loc = computeLocationForward(scope, dist, loc, geom);
 				}
 			}
-			setLocation(agent, loc);
+			agent.setAttribute(scope, IKeyword.LOCATION, loc);
 		}
 		if (loc != null) {
 			agent.setFloat(scope, IKeyword.REAL_SPEED, loc.euclidianDistanceTo(location) / scope.getClock().getStepInSeconds());
@@ -846,8 +705,8 @@ public class MovingSkill extends Skill {
 			path.setIndexOf(agent, result.finalIndex);
 			agent.setFloat(scope, IKeyword.REAL_SPEED, result.travelledDistance / scope.getClock().getStepInSeconds());
 			setCurrentEdge(agent, path);
-			setLocation(agent, result.finalLocation);
-			setHeading(agent, result.computedHeading);
+			agent.setAttribute(scope, IKeyword.LOCATION, result.finalLocation);
+			agent.setFloat(scope, IKeyword.HEADING, result.computedHeading);
 			path.setSource(agent.getLocation());
 
 			return result.pathFollowed;
@@ -1002,9 +861,9 @@ public class MovingSkill extends Skill {
 
 		Boolean recomputePath = (Boolean) scope.getArg("recompute_path", IType.NONE);
 		if (recomputePath == null) { recomputePath = true; }
-		IPath path = (GamaPath) getCurrentPath(agent);
+		IPath path = (GamaPath) agent.getAttribute(scope, CURRENT_PATH);
 		if (recomputePath && topo instanceof GridTopology) {
-			storeCurrentPath(agent, null);
+			agent.setAttribute(scope, CURRENT_PATH, null);
 			path = null;
 		}
 		if (path == null || path.getTopology(scope) != null && !path.getTopology(scope).equals(topo)
@@ -1048,10 +907,10 @@ public class MovingSkill extends Skill {
 			path.setIndexSegementOf(agent, result.finalIndexSegment);
 			path.setIndexOf(agent, result.finalIndex);
 			setCurrentEdge(agent, path);
-			setLocation(agent, result.finalLocation);
+			agent.setAttribute(scope, IKeyword.LOCATION, result.finalLocation);
 			path.setSource(result.finalLocation.copy(scope));
 			agent.setFloat(scope, IKeyword.REAL_SPEED, result.travelledDistance / scope.getClock().getStepInSeconds());
-			setHeading(agent, result.computedHeading);
+			agent.setFloat(scope, IKeyword.HEADING, result.computedHeading);
 
 			return result.pathFollowed;
 		}
@@ -1064,8 +923,8 @@ public class MovingSkill extends Skill {
 			path.setIndexOf(agent, result.finalIndex);
 			agent.setFloat(scope, IKeyword.REAL_SPEED, result.travelledDistance / scope.getClock().getStepInSeconds());
 			setCurrentEdge(agent, path);
-			setLocation(agent, result.finalLocation);
-			setHeading(agent, result.computedHeading);
+			agent.setAttribute(scope, IKeyword.LOCATION, result.finalLocation);
+			agent.setFloat(scope, IKeyword.HEADING, result.computedHeading);
 			path.setSource(agent.getLocation());
 		}
 		return null;
@@ -1080,8 +939,8 @@ public class MovingSkill extends Skill {
 	 */
 	private void notMoving(final IAgent agent) {
 		agent.setFloat(agent.getScope(), IKeyword.REAL_SPEED, 0.0);
-		storeCurrentEdge(agent, null);
-		storeCurrentPath(agent, null);
+		agent.setAttribute(agent.getScope(), CURRENT_EDGE, null);
+		agent.setAttribute(agent.getScope(), CURRENT_PATH, null);
 	}
 
 	/**
