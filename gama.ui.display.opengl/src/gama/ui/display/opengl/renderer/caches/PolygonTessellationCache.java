@@ -12,7 +12,10 @@ package gama.ui.display.opengl.renderer.caches;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.locationtech.jts.geom.Polygon;
 
@@ -94,6 +97,18 @@ public final class PolygonTessellationCache implements ITesselator {
 	private final Cache<Contours, Tessellation> meshes = CacheBuilder.newBuilder().maximumWeight(16 * 1024 * 1024)
 			.weigher((Contours key, Tessellation mesh) -> mesh.weight()).build();
 
+	/**
+	 * Identity-keyed side table so repeated draws of the same polygon instance skip rebuilding the content snapshot
+	 * (which walks every coordinate of every ring) on each frame. Geometry instances are normally replaced rather
+	 * than mutated in place; a retained instance whose ring structure changed is re-snapshotted. Coordinate-level
+	 * in-place edits of a retained instance are not detected, an accepted narrowing of the snapshot guarantee for
+	 * the same benign cross-thread race the snapshot itself already has. The table is bounded and cleared wholesale
+	 * on overflow, which only costs one re-snapshot per geometry afterwards.
+	 */
+	private static final int MAX_IDENTITY_ENTRIES = 4096;
+
+	private final Map<Polygon, Contours> contoursByIdentity = Collections.synchronizedMap(new IdentityHashMap<>());
+
 	private final GLUtessellator tessellator = GLU.gluNewTess();
 	private final List<Primitive> primitives = new ArrayList<>();
 	private double[] vertices = new double[96];
@@ -114,7 +129,12 @@ public final class PolygonTessellationCache implements ITesselator {
 	}
 
 	public Tessellation get(final Polygon polygon, final ICoordinates exterior, final RenderDiagnostics diagnostics) {
-		final Contours key = new Contours(polygon, exterior);
+		Contours key = contoursByIdentity.get(polygon);
+		if (key == null || key.vertices.length != 1 + polygon.getNumInteriorRing()) {
+			key = new Contours(polygon, exterior);
+			if (contoursByIdentity.size() >= MAX_IDENTITY_ENTRIES) contoursByIdentity.clear();
+			contoursByIdentity.put(polygon, key);
+		}
 		Tessellation mesh = meshes.getIfPresent(key);
 		diagnostics.polygonCacheLookup(mesh != null);
 		if (mesh == null) {
@@ -169,6 +189,7 @@ public final class PolygonTessellationCache implements ITesselator {
 
 	public void dispose() {
 		meshes.invalidateAll();
+		contoursByIdentity.clear();
 		primitives.clear();
 		vertices = new double[0];
 		GLU.gluDeleteTess(tessellator);
