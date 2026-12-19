@@ -1161,6 +1161,11 @@ public class GraphTopology extends AbstractTopology {
 		IShape tcr = null;
 		if (graph.containsEdge(source)) {
 			realS = source;
+		} else if (graph.containsVertex(source)) {
+			// Adjacency shortcut: incident edges are at distance 0 from the vertex, so the nearest-edge scan below
+			// always resolves realS to this same vertex; use the O(1) vertex lookup instead of the O(E) scan.
+			// Only exactly-coincident vertex geometry could make the scan resolve to a different vertex.
+			realS = source;
 		} else {
 			double minDist = Double.POSITIVE_INFINITY;
 			for (final IShape e : graph.getEdges()) {
@@ -1204,6 +1209,20 @@ public class GraphTopology extends AbstractTopology {
 				IShape rd = null;
 				if (graph.containsEdge(ag)) {
 					rd = ag;
+				} else if (graph.containsVertex(ag)) {
+					// Adjacency shortcut: incident edges are at distance 0 from the vertex, so the global
+					// nearest edge is always incident to it. Restricting the argmin to the incident set
+					// turns this O(E) per-candidate scan into an O(deg) lookup. Deviations are limited to
+					// exactly-coincident vertex geometry, or ties among several distance-0 incident edges
+					// split by the BFS frontier, where the previous selection was iteration-order dependent.
+					double minDist = Double.POSITIVE_INFINITY;
+					for (final IShape e : graph.edgesOf(ag)) {
+						final double d = e.euclidianDistanceTo(ag);
+						if (d < minDist) {
+							minDist = d;
+							rd = e;
+						}
+					}
 				} else {
 					double minDist = Double.POSITIVE_INFINITY;
 					for (final IShape e : graph.getEdges()) {
