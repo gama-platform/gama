@@ -47,6 +47,7 @@ import gama.api.kernel.simulation.ISimulationAgent;
 import gama.api.kernel.skill.ISkill;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.GamaExecutorService;
+import gama.api.runtime.scope.Invocation;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
@@ -58,6 +59,7 @@ import gama.api.types.matrix.IMatrix;
 import gama.api.types.misc.IContainer;
 import gama.api.utils.MathUtils;
 import gama.api.utils.StringUtils;
+import gama.api.utils.benchmark.StopWatch;
 
 /**
  * Small, HotSpot-inlineable static runtime helpers invoked by bytecode emitted by {@link GamlBytecodeCompiler}.
@@ -410,6 +412,15 @@ public final class BytecodeRuntime {
 	// Operator fallback invokers (exact error-context wrapping)
 	// -------------------------------------------------------------------------
 
+	/**
+	 * Guard collected in front of a linked instance-method operator: raises the same error the registered
+	 * helper lambda raises for a nil receiver, before the method's own code runs.
+	 */
+	public static Object nilReceiver(final String opName, final Object receiver, final IScope scope) {
+		if (receiver == null) throw GamaRuntimeException.error("Cannot apply " + opName + " to nil", scope);
+		return receiver;
+	}
+
 	/** Cold path shared by linked Java targets and the registered helper fallback. */
 	static Object throwOperatorFailure(final String opName, final Throwable ex, final IScope scope,
 			final Object... operands) {
@@ -426,40 +437,52 @@ public final class BytecodeRuntime {
 
 	public static Object callUnary(final IScope scope, final IGamaGetter helper, final String opName, final Object a) {
 		BytecodeCounters.operator("unary", opName); // TEMPORARY instrumentation (do not commit)
+		final long t0 = BytecodeProfiler.start(opName); // TEMPORARY profiling (do not commit)
 		try {
 			return helper.getUnary(scope, a);
 		} catch (final Throwable ex) {
 			return throwOperatorFailure(opName, ex, scope, a);
+		} finally {
+			BytecodeProfiler.stop(opName, t0); // TEMPORARY profiling (do not commit)
 		}
 	}
 
 	public static Object callBinary(final IScope scope, final IGamaGetter helper, final String opName, final Object a,
 			final Object b) {
 		BytecodeCounters.operator("binary", opName); // TEMPORARY instrumentation (do not commit)
+		final long t0 = BytecodeProfiler.start(opName); // TEMPORARY profiling (do not commit)
 		try {
 			return helper.getBinary(scope, a, b);
 		} catch (final Throwable ex) {
 			return throwOperatorFailure(opName, ex, scope, a, b);
+		} finally {
+			BytecodeProfiler.stop(opName, t0); // TEMPORARY profiling (do not commit)
 		}
 	}
 
 	public static Object callTernary(final IScope scope, final IGamaGetter helper, final String opName, final Object a,
 			final Object b, final Object c) {
 		BytecodeCounters.operator("ternary", opName); // TEMPORARY instrumentation (do not commit)
+		final long t0 = BytecodeProfiler.start(opName); // TEMPORARY profiling (do not commit)
 		try {
 			return helper.getTernary(scope, a, b, c);
 		} catch (final Throwable ex) {
 			return throwOperatorFailure(opName, ex, scope, a, b, c);
+		} finally {
+			BytecodeProfiler.stop(opName, t0); // TEMPORARY profiling (do not commit)
 		}
 	}
 
 	public static Object callQuaternary(final IScope scope, final IGamaGetter helper, final String opName,
 			final Object a, final Object b, final Object c, final Object d) {
 		BytecodeCounters.operator("quaternary", opName); // TEMPORARY instrumentation (do not commit)
+		final long t0 = BytecodeProfiler.start(opName); // TEMPORARY profiling (do not commit)
 		try {
 			return helper.getQuaternary(scope, a, b, c, d);
 		} catch (final Throwable ex) {
 			return throwOperatorFailure(opName, ex, scope, a, b, c, d);
+		} finally {
+			BytecodeProfiler.stop(opName, t0); // TEMPORARY profiling (do not commit)
 		}
 	}
 
@@ -499,7 +522,52 @@ public final class BytecodeRuntime {
 	}
 
 	public static Object execFallback(final IScope scope, final IStatement statement) {
-		return scope.executeInCurrentContext(statement);
+		// TEMPORARY profiling (do not commit): aggregate wall time of interpreted statement execution.
+		final long t0 = BytecodeProfiler.start(BytecodeProfiler.STATEMENTS_LABEL);
+		try {
+			return scope.executeInCurrentContext(statement);
+		} finally {
+			BytecodeProfiler.stop(BytecodeProfiler.STATEMENTS_LABEL, t0);
+		}
+	}
+
+	/**
+	 * Executes a bare {@code create} statement from compiled bytecode (static form only: the compiler declines
+	 * source-driven and non-agent-species creates to the interpreted fallback). All creation semantics stay inside
+	 * {@link IStatement#executeOn}, which reaches {@code CreateStatement.privateExecuteIn}: species resolution,
+	 * population validity, {@code number <= 0}, the {@code with:} init delegates, scheduling, the {@code returns:}
+	 * assignment and the per-agent block. The compiled path therefore only skips the generic interpreted dispatch
+	 * of {@code IScope.executeInCurrentContext}, whose caller-side bookkeeping for a create statement is mirrored
+	 * below (benchmark stopwatch, current invocation, target/death precondition, failure reporting), so behaviour
+	 * is identical to the interpreted path by construction.
+	 */
+	public static Object execCompiledCreate(final IScope scope, final IStatement statement) {
+		// TEMPORARY instrumentation (do not commit): every compiled create resolves its species at runtime
+		// through CreateStatement.findPopulation; this counts the resolutions baking a species constant would
+		// remove. Remove with BytecodeCounters.
+		BytecodeCounters.speciesLookup("create");
+		// Mirror of ExecutionScope.canContinue: the interpreted dispatch never runs a statement on an absent
+		// or dead target, nor on an interrupted scope.
+		final IObject target = scope.getCurrentObjectOrAgent();
+		if (target == null || (target instanceof IAgent agent && agent.dead()) || scope.interrupted()) {
+			return IScope.EXECUTION_FAILED;
+		}
+		// Mirror of the WithArgs invocation bookkeeping in executeInCurrentContext (create is WithArgs, not
+		// Remote, so `myself` is the current target agent). No consumer reads a create invocation today, but
+		// keeping it identical avoids observable differences in diagnostics or future consumers.
+		final Invocation previous = scope.setInvocation(new Invocation(statement, null, null,
+				target instanceof IAgent a ? a : scope.getAgent()));
+		final StopWatch w = GAMA.isBenchmarking() ? GAMA.benchmark(scope, statement) : null;
+		try {
+			return statement.executeOn(scope);
+		} catch (final Exception e) {
+			GAMA.reportAndThrowIfNeeded(scope,
+					e instanceof GamaRuntimeException gre ? gre : GamaRuntimeException.create(e, scope), true);
+			return IScope.EXECUTION_FAILED;
+		} finally {
+			if (w != null) { w.close(); }
+			scope.setInvocation(previous);
+		}
 	}
 
 	/** Reports an exception caught inside a compiled block with the owning statement context. */

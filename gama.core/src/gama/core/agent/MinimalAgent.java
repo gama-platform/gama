@@ -130,6 +130,13 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	/** The population that this agent belongs to. */
 	protected final IPopulation<? extends IAgent> population;
 
+	/**
+	 * The species of {@link #population}, cached at construction. A population's species is immutable (an agent can
+	 * never be moved to another species), and {@code getSpecies()} is on hot paths (every move, spatial index
+	 * update, type test), so the two dereferences and indirection per call are avoided here.
+	 */
+	protected final ISpecies species;
+
 	/** The name. */
 	protected String name;
 
@@ -193,10 +200,10 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 			final IShape geometry, final boolean allocateSlotArrays) {
 		this.index = index;
 		this.population = population;
+		this.species = population != null ? population.getSpecies() : null;
 		this.hashCode = hashcode;
 		this.geometry = geometry;
-		final AttributeLayout layout = population != null && population.getSpecies() != null
-				? population.getSpecies().getAttributeLayout() : AttributeLayout.EMPTY;
+		final AttributeLayout layout = this.species != null ? this.species.getAttributeLayout() : AttributeLayout.EMPTY;
 		this.attributeLayout = layout;
 		if (allocateSlotArrays) {
 			this.intSlots = layout.intCount() > 0 ? new int[layout.intCount()] : null;
@@ -672,7 +679,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	@Override
-	public ISpecies getSpecies() { return getPopulation().getSpecies(); }
+	public ISpecies getSpecies() { return species; }
 
 	@Override
 	@Deprecated

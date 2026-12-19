@@ -1228,6 +1228,45 @@ public class GAMA {
 		experimentStateListeners.remove(listener);
 	}
 
+	// ==================================================================================
+	// TEMPORARY INSTRUMENTATION HOOK (do not commit)
+	// ==================================================================================
+
+	/**
+	 * The hook called when an experiment ends or stops, installed by optional instrumentation (currently the
+	 * bytecode accelerator's temporary profiler/counters, which dump when a run ends because in the GUI the JVM
+	 * usually outlives the run). Null unless such instrumentation is enabled.
+	 *
+	 * @deprecated temporary instrumentation, remove together with gaml.bytecode.compiler's BytecodeInstrumentation
+	 */
+	@Deprecated(since = "temporary instrumentation", forRemoval = true)
+	private static volatile Runnable experimentEndInstrumentationHook;
+
+	/**
+	 * Sets the hook called when an experiment ends or stops (temporary instrumentation).
+	 *
+	 * @param hook
+	 *            the hook to run, or null to clear it
+	 */
+	public static void setExperimentEndInstrumentationHook(final Runnable hook) {
+		experimentEndInstrumentationHook = hook;
+	}
+
+	/**
+	 * Notifies that an experiment ended or stopped, running the installed instrumentation hook if any. Never
+	 * throws: instrumentation must not break a run.
+	 */
+	public static void notifyExperimentEndForInstrumentation() {
+		final Runnable hook = experimentEndInstrumentationHook;
+		if (hook != null) {
+			try {
+				hook.run();
+			} catch (final Throwable t) {
+				DEBUG.ERR("Experiment-end instrumentation hook failed", t);
+			}
+		}
+	}
+
 	/**
 	 * Gets the current state of the given experiment.
 	 *

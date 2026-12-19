@@ -93,16 +93,83 @@ public final class LoweringRules {
 	}
 
 	/**
-	 * Returns true when the {@code to:}, {@code at:} and {@code item:} expressions of an {@code add}, {@code put} or
-	 * {@code remove} statement can be evaluated by compiled code and passed to
-	 * {@link AbstractContainerStatement#applyEvaluated}. Graphs, species-attribute indices and dotted targets keep
-	 * the interpreted statement, which needs the unevaluated expressions.
+	 * Returns the reason the {@code to:}, {@code at:} and {@code item:} expressions of an {@code add}, {@code put} or
+	 * {@code remove} statement cannot be evaluated by compiled code and passed to
+	 * {@link AbstractContainerStatement#applyEvaluated}, or {@code null} when the statement is compilable.
+	 *
+	 * <p>
+	 * Graphs and species-attribute indices keep the interpreted statement, which needs its specialized
+	 * build-index/build-value handling. Dotted targets ({@code agent.attr[key] <- value}) ARE compilable: the
+	 * attribute holds the container reference itself, the compiled path evaluates the same live reference
+	 * ({@code emitDotRead}) and {@code applyEvaluated} mutates it in place exactly like the interpreted
+	 * {@code identifyContainer}/{@code apply} sequence does (including the Issue #1048 agent-variable writeback).
+	 * A dotted target whose owner chain reaches an {@code each} variable stays interpreted, though: compiled
+	 * frameless bodies bind their iterator only through explicit loop bindings that this static rule cannot see,
+	 * so reading {@code each} from the scope could observe the wrong agent.
 	 */
-	public static boolean isCompilableContainer(final AbstractContainerStatement statement) {
+	public static String containerDeclineReason(final AbstractContainerStatement statement) {
+		return containerDeclineReason(statement, name -> false);
+	}
+
+	/**
+	 * Same check with binding visibility context: {@code isCompiledLocalBinding} returns true for variable names
+	 * the compiled body binds only as JVM locals (non-escaped let/loop/action-parameter bindings invisible to the
+	 * scope). A dotted target owned by such a local must stay interpreted: the Issue #1048 writeback in
+	 * {@link AbstractContainerStatement#applyEvaluated} re-evaluates the owner through the scope, and so does the
+	 * interpreted fallback, which cannot see a JVM local (this caused the "Invalid object : null" startup error).
+	 * Callers declining on this reason must make the owner local escape into the scope's ExecutionContext
+	 * (see {@code BlockAnalyzer}) so the interpreted statement can resolve it.
+	 */
+	public static String containerDeclineReason(final AbstractContainerStatement statement,
+			final java.util.function.Predicate<String> isCompiledLocalBinding) {
 		final IExpression<?> list = statement.getContainerExpr();
-		return list != null && !list.getGamlType().isTranslatableInto(Types.GRAPH)
-				&& !(statement.getIndexExpr() instanceof IVarExpression.SpeciesAttribute<?>)
-				&& !(list instanceof IVarExpression<?> ve && GamlBytecodeCompiler.isDotVarAccess(ve));
+		if (list == null) return "no-container";
+		if (list.getGamlType().isTranslatableInto(Types.GRAPH)) return "graph-container";
+		if (statement.getIndexExpr() instanceof IVarExpression.SpeciesAttribute<?>) return "species-attribute-index";
+		if (list instanceof IVarExpression<?> ve && GamlBytecodeCompiler.isDotVarAccess(ve)) {
+			if (dotChainHasEach(ve)) return "dot-access-on-each";
+			if (ownerNeedsScopeResolution(ve.getOwner(), isCompiledLocalBinding)) return "dot-owner-not-scope-visible";
+		}
+		return null;
+	}
+
+	public static boolean isCompilableContainer(final AbstractContainerStatement statement) {
+		return containerDeclineReason(statement) == null;
+	}
+
+	/**
+	 * Returns true when a dotted target's owner expression contains variable references an interpreted
+	 * re-evaluation through the scope cannot resolve to the compiled value: JVM local bindings
+	 * ({@code isCompiledLocalBinding} says so) or an {@code each} iterator anywhere in the owner tree
+	 * ({@code (each.x)[0].attr} reaches the iterator outside the plain owner chain).
+	 */
+	private static boolean ownerNeedsScopeResolution(final IExpression<?> owner,
+			final java.util.function.Predicate<String> isCompiledLocalBinding) {
+		if (owner == null) return false;
+		final boolean[] found = { false };
+		owner.findAny(e -> {
+			if (e instanceof IVarExpression<?> ve
+					&& (ve.isEach() || isCompiledLocalBinding.test(ve.getName()))) {
+				found[0] = true;
+				return true;
+			}
+			return false;
+		});
+		return found[0];
+	}
+
+	/**
+	 * Returns true when a dotted variable expression's owner chain reaches an {@code each} variable
+	 * ({@code each.a.b}, {@code each.a}), whose value compiled code may only read through a loop binding.
+	 */
+	private static boolean dotChainHasEach(final IExpression<?> expr) {
+		IExpression<?> e = expr;
+		while (e instanceof IVarExpression<?> ve && GamlBytecodeCompiler.isDotVarAccess(ve)) {
+			final IExpression<?> owner = ve.getOwner();
+			if (owner instanceof IVarExpression<?> ove && ove.isEach()) return true;
+			e = owner;
+		}
+		return false;
 	}
 
 	/**

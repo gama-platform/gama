@@ -90,6 +90,21 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	private IAgent[] stepBuffer;
 	private boolean inStep = false;
 
+	/**
+	 * Monotonic version bumped on every structural change of {@link #agentsContainer} (see the mutation methods),
+	 * guarded by {@link #agentsContainer}. It keys {@link #livingAgentsSnapshot} so repeated
+	 * {@link #toLivingAgentsArray()} calls while the population is unchanged return the same snapshot instead of
+	 * re-scanning and re-allocating an array per call. A (size, tombstoneCount) pair is NOT sufficient as the key
+	 * (a remove-at-end followed by an add can restore both), hence the dedicated counter.
+	 */
+	private long livingAgentsVersion = 0;
+
+	/** Living-agents snapshot returned by {@link #toLivingAgentsArray()} while {@link #livingAgentsVersion} is unchanged; guarded by {@link #agentsContainer}. */
+	private IAgent[] livingAgentsSnapshot;
+
+	/** {@link #livingAgentsVersion} value at which {@link #livingAgentsSnapshot} was built. */
+	private long livingAgentsSnapshotVersion = -1L;
+
 	private void setSlot(final T agent, final int idx) {
 		if (agent instanceof gama.core.agent.MinimalAgent ma) {
 			ma.setPopulationSlot(idx);
@@ -620,16 +635,30 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public IAgent[] toLivingAgentsArray() {
 		synchronized (agentsContainer) {
+			// Version-keyed snapshot cache: while the population is structurally unchanged, return the same
+			// snapshot instance instead of re-scanning and re-allocating an agent array on every call. All
+			// consumers (loop/ask batch execution, container operators) treat the returned array as a read-only
+			// snapshot, so sharing one instance across calls is observationally equivalent to fresh copies with
+			// identical content. A concurrent agent death is harmless here: consumers skip dead agents anyway,
+			// exactly as they do for agents dying mid-iteration of a fresh snapshot.
+			if (livingAgentsSnapshot != null && livingAgentsSnapshotVersion == livingAgentsVersion) {
+				return livingAgentsSnapshot;
+			}
 			final int n = agentsContainer.size();
 			final int approx = Math.max(0, n - tombstoneCount);
-			if (approx == 0) return new IAgent[0];
-			final IAgent[] buf = new IAgent[approx];
-			int count = 0;
-			for (int i = 0; i < n; i++) {
-				final T a = agentsContainer.get(i);
-				if (a != null && !a.dead()) { buf[count++] = a; }
+			if (approx == 0) {
+				livingAgentsSnapshot = new IAgent[0];
+			} else {
+				final IAgent[] buf = new IAgent[approx];
+				int count = 0;
+				for (int i = 0; i < n; i++) {
+					final T a = agentsContainer.get(i);
+					if (a != null && !a.dead()) { buf[count++] = a; }
+				}
+				livingAgentsSnapshot = count == buf.length ? buf : java.util.Arrays.copyOf(buf, count);
 			}
-			return count == buf.length ? buf : java.util.Arrays.copyOf(buf, count);
+			livingAgentsSnapshotVersion = livingAgentsVersion;
+			return livingAgentsSnapshot;
 		}
 	}
 
@@ -690,6 +719,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public boolean add(final T e) {
 		synchronized (agentsContainer) {
+			livingAgentsVersion++; // invalidates the living-agents snapshot cache
 			final int idx = agentsContainer.size();
 			if (indicesMonotonic && idx > 0 && e != null) {
 				final T prev = agentsContainer.get(idx - 1);
@@ -704,6 +734,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public void add(final int index, final T e) {
 		synchronized (agentsContainer) {
+			livingAgentsVersion++; // invalidates the living-agents snapshot cache
 			if (tombstoneCount > 0) { compactTombstones(); }
 			indicesMonotonic = false;
 			agentsContainer.add(index, e);
@@ -714,6 +745,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public boolean addAll(final Collection<? extends T> c) {
 		synchronized (agentsContainer) {
+			livingAgentsVersion++; // invalidates the living-agents snapshot cache
 			int idx = agentsContainer.size();
 			final boolean changed = agentsContainer.addAll(c);
 			if (changed) {
@@ -735,6 +767,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public boolean addAll(final int index, final Collection<? extends T> c) {
 		synchronized (agentsContainer) {
+			livingAgentsVersion++; // invalidates the living-agents snapshot cache
 			if (tombstoneCount > 0) { compactTombstones(); }
 			indicesMonotonic = false;
 			final boolean changed = agentsContainer.addAll(index, c);
@@ -746,6 +779,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public boolean remove(final Object o) {
 		synchronized (agentsContainer) {
+			livingAgentsVersion++; // invalidates the living-agents snapshot cache (unconditional: a failed removal only costs one extra rebuild)
 			final int idx = removeSlot(o);
 			if (idx >= 0) {
 				final int last = agentsContainer.size() - 1;
@@ -769,6 +803,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public T remove(final int index) {
 		synchronized (agentsContainer) {
+			livingAgentsVersion++; // invalidates the living-agents snapshot cache
 			if (tombstoneCount > 0) { compactTombstones(); }
 			final T removed = agentsContainer.remove(index);
 			if (removed instanceof gama.core.agent.MinimalAgent ma) { ma.setPopulationSlot(-1); }
@@ -780,6 +815,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public boolean removeAll(final Collection<?> c) {
 		synchronized (agentsContainer) {
+			livingAgentsVersion++; // invalidates the living-agents snapshot cache
 			for (final Object o : c) {
 				if (o instanceof gama.core.agent.MinimalAgent ma && ma.getPopulation() == this) {
 					ma.setPopulationSlot(-1);
@@ -797,6 +833,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public boolean retainAll(final Collection<?> c) {
 		synchronized (agentsContainer) {
+			livingAgentsVersion++; // invalidates the living-agents snapshot cache
 			for (int i = 0, n = agentsContainer.size(); i < n; i++) {
 				final T a = agentsContainer.get(i);
 				if (a instanceof gama.core.agent.MinimalAgent ma) { ma.setPopulationSlot(-1); }
@@ -811,6 +848,7 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public T set(final int index, final T element) {
 		synchronized (agentsContainer) {
+			livingAgentsVersion++; // invalidates the living-agents snapshot cache (in-place replacement keeps size/tombstoneCount)
 			indicesMonotonic = false;
 			final T prev = agentsContainer.set(index, element);
 			if (prev instanceof gama.core.agent.MinimalAgent ma) { ma.setPopulationSlot(-1); }
@@ -822,6 +860,8 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	@Override
 	public void clear() {
 		synchronized (agentsContainer) {
+			livingAgentsVersion++; // invalidates the living-agents snapshot cache
+			livingAgentsSnapshot = null; // do not pin disposed agents through a stale snapshot
 			for (int i = 0, n = agentsContainer.size(); i < n; i++) {
 				final T a = agentsContainer.get(i);
 				if (a instanceof gama.core.agent.MinimalAgent ma) { ma.setPopulationSlot(-1); }

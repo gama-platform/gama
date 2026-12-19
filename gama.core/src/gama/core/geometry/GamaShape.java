@@ -21,6 +21,9 @@ import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.MultiLineString;
 import org.locationtech.jts.geom.MultiPolygon;
 import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.geom.Polygonal;
+import org.locationtech.jts.geom.prep.PreparedGeometry;
+import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
 
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
@@ -80,6 +83,35 @@ public class GamaShape implements IShape {
 
 	/** The geometry. */
 	protected Geometry geometry;
+
+	/**
+	 * Cached perimeter of the current geometry, or a negative value when not computed yet (a valid
+	 * perimeter is never negative). Geometries that do not change during a run (graph edges, the
+	 * world shape, trip paths) have their perimeter read many times per cycle; recomputing it walks
+	 * every coordinate. Every in-place mutation of {@link #geometry} must call
+	 * {@link #invalidateGeometryCaches()}. Reads may happen from several agent threads, but the
+	 * computation is deterministic, so a benign race can only duplicate the work, never corrupt it.
+	 */
+	private double cachedPerimeter = -1;
+
+	/**
+	 * Lazily built prepared view of {@link #geometry}, used to answer repeated point-in-shape tests
+	 * (for example locations against the world shape) in O(log n) instead of a full relate. Invalidated
+	 * with the perimeter cache whenever the geometry changes. Prepared geometries are read-only thread-safe.
+	 */
+	private PreparedGeometry cachedPrepared;
+
+	private static final PreparedGeometryFactory PREPARED_FACTORY = new PreparedGeometryFactory();
+
+	/**
+	 * Drops the caches derived from the current {@link #geometry}. Must be called by every method that
+	 * replaces or mutates the geometry in place, so that no derived value outlives the geometry it was
+	 * computed from.
+	 */
+	private void invalidateGeometryCaches() {
+		cachedPerimeter = -1;
+		cachedPrepared = null;
+	}
 
 	/** The agent. */
 	private IAgent agent;
@@ -155,6 +187,8 @@ public class GamaShape implements IShape {
 	@Override
 	public GamaShape withScaling(final Double scaling) {
 		if (scaling != null && !isPoint()) {
+			// scaling() moves the coordinates in place and changes the perimeter: drop derived caches.
+			invalidateGeometryCaches();
 			final IPoint previous = getLocation();
 			geometry.apply(Scaling3D.of(scaling));
 			setLocation(previous);
@@ -177,6 +211,8 @@ public class GamaShape implements IShape {
 	@Override
 	public GamaShape withScaling(final Scaling3D bounds, final boolean isBoundingBox) {
 		if (bounds != null && !isPoint()) {
+			// scaling() moves the coordinates in place and changes the perimeter: drop derived caches.
+			invalidateGeometryCaches();
 			final IEnvelope env = getEnvelope();
 			final IPoint previous = getLocation();
 			if (isBoundingBox) {
@@ -202,6 +238,8 @@ public class GamaShape implements IShape {
 	@Override
 	public GamaShape withRotation(final AxisAngle rotation) {
 		if (!isPoint() && rotation != null) {
+			// rotate() moves the coordinates in place: derived caches must not survive it.
+			invalidateGeometryCaches();
 			Double normalZ = null;
 			if (is3D()) { normalZ = GamaCoordinateSequenceFactory.pointsOf(geometry).getNormal(true).getZ(); }
 			rotate(geometry, getLocation(), rotation);
@@ -294,6 +332,8 @@ public class GamaShape implements IShape {
 
 	@Override
 	public IPoint setLocation(final IPoint l) {
+		// setLocation replaces or moves the coordinates in place: derived caches must not survive it.
+		invalidateGeometryCaches();
 		if (isPoint()) {
 			geometry = getGeometryFactory().createPoint(l.toCoordinate());
 		} else {
@@ -348,14 +388,29 @@ public class GamaShape implements IShape {
 
 	@Override
 	public double getPerimeter() {
-		if (geometry instanceof GeometryCollection) {
-			final int[] result = new int[1];
-			GeometryUtils.applyToInnerGeometries((GeometryCollection) geometry,
-					g -> result[0] += GamaCoordinateSequenceFactory.pointsOf(g).getLength());
-			return result[0];
+		// Memoized: the perimeter only depends on the geometry, which is stable between mutations.
+		// A NaN result (NaN coordinates) is never cached, so such shapes keep the uncached recompute behavior.
+		if (cachedPerimeter >= 0) {
+			GeometryInstrumentation.perimeterHit(); // TEMPORARY instrumentation, do not commit
+			return cachedPerimeter;
 		}
-		final ICoordinates seq = GamaCoordinateSequenceFactory.pointsOf(geometry);
-		return seq.getLength();
+		final double result;
+		if (geometry instanceof GeometryCollection) {
+			// NOTE: the accumulator is an int, truncating sub-unit perimeters of the collection members.
+			// This preserves the historical (buggy) behavior exactly; the cached value keeps the same truncation.
+			final int[] sum = new int[1];
+			GeometryUtils.applyToInnerGeometries((GeometryCollection) geometry,
+					g -> sum[0] += GamaCoordinateSequenceFactory.pointsOf(g).getLength());
+			result = sum[0];
+		} else {
+			final ICoordinates seq = GamaCoordinateSequenceFactory.pointsOf(geometry);
+			result = seq.getLength();
+		}
+		if (Double.isNaN(result) == false) {
+			cachedPerimeter = result;
+			GeometryInstrumentation.perimeterMiss(this); // TEMPORARY instrumentation, do not commit
+		}
+		return result;
 	}
 
 	@Override
@@ -466,10 +521,12 @@ public class GamaShape implements IShape {
 	public void setInnerGeometry(final Geometry geom) {
 		if (geom == null) {
 			geometry = null;
+			invalidateGeometryCaches();
 			return;
 		}
 		if (geom.isEmpty()) // See Issue 725
 			return;
+		invalidateGeometryCaches();
 		if (geom instanceof GeometryCollection && geom.getNumGeometries() == 1) {
 			geometry = geom.getGeometryN(0);
 		} else {
@@ -577,8 +634,41 @@ public class GamaShape implements IShape {
 	@Override
 	public boolean intersects(final IShape g) {
 		if (g == null) return false;
+		// Point detection uses the same "single-point geometry" test as GeometryUtils.robustIntersects
+		// (getNumPoints() == 1) rather than g.isPoint(), so a point wrapped in any IShape implementation
+		// reaches the fast path, and so does the entry counter below: it makes a dump able to prove
+		// whether point-in-shape tests are dispatched through this method at all, and with which
+		// argument kinds (GamaPoint wrapper vs GamaShape vs line/area argument).
+		final Geometry other = g.getInnerGeometry();
+		final boolean singlePoint = other != null && other.getNumPoints() == 1;
+		GeometryInstrumentation.intersectsEntry(g, singlePoint); // TEMPORARY instrumentation, do not commit
+		// Fast path for repeated point-in-polygonal-shape tests (agent locations or trip endpoints
+		// against the world shape): a geometry prepared once answers the test through an STRtree in
+		// O(log n) with the same OGC intersects result, instead of the full O(n) relate the general
+		// path performs. Any failure (invalid geometry, unexpected state) falls back to the robust
+		// path, so robustness semantics are unchanged. The prepared view is cached and invalidated
+		// whenever the geometry changes.
+		if (singlePoint && geometry instanceof Polygonal) {
+			try {
+				PreparedGeometry prepared = cachedPrepared;
+				if (prepared == null) {
+					prepared = PREPARED_FACTORY.prepare(geometry);
+					cachedPrepared = prepared;
+					GeometryInstrumentation.preparedBuilt(geometry); // TEMPORARY instrumentation, do not commit
+				}
+				boolean result = prepared.intersects(other);
+				GeometryInstrumentation.fastPathHit(); // TEMPORARY instrumentation, do not commit
+				return result;
+			} catch (final Exception e) {
+				GeometryInstrumentation.fallback( // TEMPORARY instrumentation, do not commit
+						"exception " + e.getClass().getSimpleName());
+				// fall through to the robust path
+			}
+		} else if (singlePoint) {
+			GeometryInstrumentation.fallback("geometry not Polygonal: "
+					+ (geometry == null ? "null" : geometry.getClass().getSimpleName())); // TEMPORARY instrumentation
+		}
 		Geometry myself = getInnerGeometry();
-		Geometry other = g.getInnerGeometry();
 		return GeometryUtils.robustIntersects(myself, other);
 	}
 

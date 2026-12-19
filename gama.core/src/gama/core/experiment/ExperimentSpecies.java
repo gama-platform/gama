@@ -336,10 +336,15 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 				final List<String> names = new ArrayList(inits.keySet());
 				for (final IVariable var : orderedVars) {
 					String s = var.getName();
-					final Object initGet = empty/*
-												 * || !allowVarInitToBeOverridenByExternalInit(var)
-												 */ ? null : inits.get(s);
-					var.initializeWith(scope, agent, initGet, inits.containsKey(s));
+					// Mirror GamaPopulation.createVariablesFor: externally provided inits are applied as given, but
+					// default initialization only runs for variables that actually need it. Initializing every var
+					// unconditionally made getter-only built-in experiment attributes (cycle, status, parameters,
+					// project_path, ...) store dead default entries in the overflow map on every experiment agent.
+					if (!empty && inits.containsKey(s)) {
+						var.initializeWith(scope, agent, inits.get(s), true);
+					} else if (var.needsDefaultInitialization()) {
+						var.initializeWith(scope, agent, null, false);
+					}
 					names.remove(s);
 				}
 				if (!names.isEmpty()) {

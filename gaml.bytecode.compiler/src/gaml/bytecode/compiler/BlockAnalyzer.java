@@ -67,8 +67,8 @@ final class BlockAnalyzer {
 	}
 
 	/** Analysis outcome for a statement sequence. */
-	record Analysis(Map<String, JvmKind> localKinds, Set<String> escapedLocals, boolean needsLocalFrame,
-			boolean hasCompilableWork, boolean usesMyself) {
+	record Analysis(Map<String, JvmKind> localKinds, Set<String> escapedLocals, Set<String> isolatedLocals,
+			boolean needsLocalFrame, boolean hasCompilableWork, boolean usesMyself) {
 
 		boolean isJvmLocal(final String name) {
 			return localKinds.containsKey(name) && !escapedLocals.contains(name);
@@ -79,6 +79,15 @@ final class BlockAnalyzer {
 	private final IClass modelSpecies;
 	private final Map<String, JvmKind> declaredLocals = new HashMap<>();
 	private final Set<String> escapedLocals = new HashSet<>();
+	/**
+	 * Subset of {@link #escapedLocals} whose escape is caused by a name collision (an inner binding shadowing an
+	 * outer one, or a pre-declaration reference to the same temp name). Such names MUST NOT be rebound inline by
+	 * a compiled branch: the interpreted IfStatement/TryStatement isolates the inner binding in its own
+	 * ExecutionContext frame, while an inline emission would leave the inner value visible after the branch and
+	 * corrupt the outer binding. Escapes caused purely by fallback-statement reads are NOT isolated: those lets
+	 * are already scope-bound by the compiled emission and readable from any fallback statement in the branch.
+	 */
+	private final Set<String> isolatedLocals = new HashSet<>();
 	private final Set<String> activeLexicalScope = new HashSet<>();
 	private final Set<String> outerReferencedTemps = new HashSet<>();
 	private final List<IStatement> ifStatements = new ArrayList<>();
@@ -110,7 +119,10 @@ final class BlockAnalyzer {
 		if (cmds != null) { analyzer.visitStatements(cmds); }
 		// Any local that also appeared as an outer temp before declaration (shadowing) must escape.
 		for (final String name : analyzer.outerReferencedTemps) {
-			if (analyzer.declaredLocals.containsKey(name)) { analyzer.escapedLocals.add(name); }
+			if (analyzer.declaredLocals.containsKey(name)) {
+				analyzer.escapedLocals.add(name);
+				analyzer.isolatedLocals.add(name);
+			}
 		}
 		// Sequences whose locals can be observed externally (e.g. FSM state/enter/exit saving into state_memory)
 		// must keep every declared local in ExecutionContext.
@@ -152,8 +164,8 @@ final class BlockAnalyzer {
 			changed = analyzer.escapedLocals.size() > before;
 		}
 		final boolean needsFrame = analyzer.hasFallbackStatement || !analyzer.escapedLocals.isEmpty();
-		return new Analysis(analyzer.declaredLocals, analyzer.escapedLocals, needsFrame, analyzer.hasCompilableWork,
-				analyzer.usesMyself);
+		return new Analysis(analyzer.declaredLocals, analyzer.escapedLocals, analyzer.isolatedLocals,
+				needsFrame, analyzer.hasCompilableWork, analyzer.usesMyself);
 	}
 
 	private boolean isJvmLocal(final String name) {
@@ -162,12 +174,34 @@ final class BlockAnalyzer {
 
 	private boolean ifWillFallBack(final IStatement stmt) {
 		if (!(stmt instanceof AbstractStatementSequence ifSeq)) return true;
-		if (containsEscapedLet(ifSeq.getCommands())) return true;
+		if (containsIsolatedLetDecl(ifSeq.getCommands())) return true;
 		final IStatement alt = findElseBranch(ifSeq);
 		if (alt instanceof AbstractStatementSequence altSeq) {
-			if (containsEscapedLet(altSeq.getCommands())) return true;
+			if (containsIsolatedLetDecl(altSeq.getCommands())) return true;
 		} else if (alt != null) {
 			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * True when {@code commands} directly declares a {@code let} that forces the enclosing construct to fall
+	 * back: a malformed target, or a name in {@link #isolatedLocals} whose inline rebinding would corrupt an
+	 * outer binding (the interpreted IfStatement isolates such bindings in its own ExecutionContext frame).
+	 * A plain escaped {@code let} (one merely read by a fallback statement of the branch) does NOT force the
+	 * fallback: the compiled emission binds it through the scope, where every fallback statement can read it.
+	 */
+	private boolean containsIsolatedLetDecl(final IStatement[] commands) {
+		if (commands == null) return false;
+		for (final IStatement s : commands) {
+			if (s == null) { continue; }
+			if (IKeyword.LET.equals(s.getKeyword())) {
+				final IExpression<?> n = s.getFacet(IKeyword.NAME);
+				if (!(n instanceof IVarExpression<?> ve) || ve.getCategory() != IVarExpression.Category.TEMP
+						|| isolatedLocals.contains(ve.getName())) {
+					return true;
+				}
+			}
 		}
 		return false;
 	}
@@ -295,7 +329,10 @@ final class BlockAnalyzer {
 				}
 				case IKeyword.SET, IKeyword.BREAK, IKeyword.CONTINUE, IKeyword.RETURN -> {}
 				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
-					if (!(s instanceof AbstractContainerStatement acs) || !LoweringRules.isCompilableContainer(acs)) return true;
+					// Binding-aware: a dotted target owned by a still-compiled local is declined (its writeback
+					// re-resolves the owner through the scope), which must propagate the enclosing-block fallback.
+					if (!(s instanceof AbstractContainerStatement acs)
+							|| LoweringRules.containerDeclineReason(acs, this::isJvmLocal) != null) return true;
 				}
 				case IKeyword.DO -> {
 					final IExpression<?> fn = s.getFacet(IInternalFacets.INTERNAL_FUNCTION);
@@ -478,11 +515,24 @@ final class BlockAnalyzer {
 					}
 				}
 				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
-					if (stmt instanceof AbstractContainerStatement acs && LoweringRules.isCompilableContainer(acs)) {
-						hasCompilableWork = true;
-						visitExpression(acs.getContainerExpr(), false);
-						if (acs.getIndexExpr() != null) { visitExpression(acs.getIndexExpr(), false); }
-						if (acs.getItemExpr() != null) { visitExpression(acs.getItemExpr(), false); }
+					if (stmt instanceof AbstractContainerStatement acs) {
+						final String decline = LoweringRules.containerDeclineReason(acs, this::isJvmLocal);
+						if (decline == null) {
+							hasCompilableWork = true;
+							visitExpression(acs.getContainerExpr(), false);
+							if (acs.getIndexExpr() != null) { visitExpression(acs.getIndexExpr(), false); }
+							if (acs.getItemExpr() != null) { visitExpression(acs.getItemExpr(), false); }
+						} else {
+							markFallbackStatement(stmt);
+							// The interpreted fallback (and the Issue #1048 writeback it performs) re-resolves a
+							// dotted target's owner chain through the scope, so JVM local bindings read there
+							// must escape into ExecutionContext; otherwise setVal would read null ("Invalid
+							// object : null" startup error). Only the compile-bound owner case needs this;
+							// other declines are unrelated to local visibility.
+							if ("dot-owner-not-scope-visible".equals(decline)) {
+								escapeAllTempsInExpression(acs.getContainerExpr());
+							}
+						}
 					} else {
 						markFallbackStatement(stmt);
 					}
@@ -784,8 +834,10 @@ final class BlockAnalyzer {
 
 	private void declareLocal(final String name, final JvmKind kind) {
 		if (!activeLexicalScope.add(name)) {
-			// Inner block shadows an already-active local variable of the same name: escape to ExecutionContext.
+			// Inner block shadows an already-active local variable of the same name: escape to ExecutionContext
+			// and isolate it, so an enclosing if/try branch cannot rebind it inline (see isolatedLocals).
 			escapedLocals.add(name);
+			isolatedLocals.add(name);
 		}
 		final JvmKind existing = declaredLocals.get(name);
 		if (existing == null) {

@@ -111,7 +111,10 @@ public class OperatorProcessor extends ElementProcessor<operator> {
 		final String methodCall = isStatic ? declClass + "." + methodName : methodName;
 		// param() produces boxed values for primitive operands; Java overload resolution may then
 		// choose a different overload than getMethod(). Only certify exact reference parameters.
-		final boolean exact = isStatic && !op.iterator() && classes.length <= 4 && !executableMethod.isVarArgs()
+		// Instance operators are certified too: the compiler links the receiver separately and the
+		// runtime guard reproduces the lambda's nil-receiver error, so the registered Method alone
+		// identifies the target.
+		final boolean exact = !op.iterator() && classes.length <= 4 && !executableMethod.isVarArgs()
 				&& executableMethod.getTypeParameters().isEmpty()
 				&& executableMethod.getParameters().stream().allMatch(p -> p.asType().getKind() == TypeKind.DECLARED);
 		generateOperatorCode(sb, names, classes, methodCall, returnType, isStatic, paramInfo.hasScope, op, exact);
@@ -449,9 +452,12 @@ public class OperatorProcessor extends ElementProcessor<operator> {
 		sb.append(',').append(toBoolean(op.iterator()));
 		if (exact) {
 			// Class shortcuts in the reflected registration are not proof: e.g. GS denotes IShape, not GamaShape.
-			sb.append(',').append(extractClass(methodCall, classes[0], true)).append(".class");
+			// For an instance operator, methodCall is the bare method name (so extractClass cannot apply) and
+			// classes[0] IS the declaring class; the receiver is not a Java parameter of the method.
+			sb.append(',').append(isStatic ? extractClass(methodCall, classes[0], true) : classes[0]).append(".class");
 			if (hasScope) { sb.append(",gama.api.runtime.scope.IScope.class"); }
-			for (final String c : classes) {
+			for (int i = isStatic ? 0 : 1; i < classes.length; i++) {
+				final String c = classes[i];
 				final String javaArg = switch (c) {
 					case INTEGER, DOUBLE, BOOLEAN, OBJECT -> "java.lang." + c;
 					default -> c;

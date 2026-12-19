@@ -34,6 +34,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -58,13 +59,17 @@ import gama.api.compilation.acceleration.ICompiledStatement;
 import gama.api.compilation.acceleration.ICompiledWorldStep;
 import gama.api.compilation.artefacts.IArtefact;
 import gama.api.compilation.descriptions.IDescription;
+import gama.api.compilation.descriptions.IModelDescription;
+import gama.api.compilation.descriptions.ISpeciesDescription;
 import gama.api.compilation.descriptions.IStatementDescription;
+import gama.api.compilation.descriptions.ITypeDescription;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.expressions.IOperator;
 import gama.api.gaml.expressions.IVarExpression;
 import gama.api.gaml.statements.AbstractContainerStatement;
 import gama.api.gaml.statements.AbstractStatementSequence;
 import gama.api.gaml.statements.ActionStatement;
+import gama.api.gaml.statements.ArgStatement;
 import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.statements.PrimitiveStatement;
 import gama.api.gaml.symbols.Arguments;
@@ -185,9 +190,12 @@ public final class GamlBytecodeCompiler {
 	private static final MethodTypeDesc MTD_TYPE_DEFAULT = MethodTypeDesc.of(CD_Object, CD_ISCOPE);
 	private static final MethodTypeDesc MTD_SCOPE_GET_VAR = MethodTypeDesc.of(CD_Object, CD_String);
 	private static final MethodTypeDesc MTD_EXEC_FALLBACK = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_ISTMT);
+	private static final MethodTypeDesc MTD_EXEC_CREATE = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_ISTMT);
 	// TEMPORARY instrumentation descriptor (do not commit): remove with BytecodeCounters.
 	private static final ClassDesc CD_COUNTERS = ClassDesc.of(BytecodeCounters.class.getName());
 	private static final MethodTypeDesc MTD_COUNTER_FALLBACK = MethodTypeDesc.of(CD_void, CD_String);
+	// TEMPORARY instrumentation descriptor (do not commit): remove with BytecodeCounters.
+	private static final MethodTypeDesc MTD_COUNTER_FALLBACK_REASON = MethodTypeDesc.of(CD_void, CD_String, CD_String);
 	private static final MethodTypeDesc MTD_IS_EXEC_FAILED = MethodTypeDesc.of(CD_boolean, CD_Object);
 
 	private static final MethodTypeDesc MTD_BOX_INT = MethodTypeDesc.of(CD_Integer, CD_int);
@@ -954,7 +962,8 @@ public final class GamlBytecodeCompiler {
 		try {
 			if (ownerClass != null) { ownerClass.getAttributeLayout(); }
 			if (modelSpecies != null) { modelSpecies.getAttributeLayout(); }
-			final Analysis emptyAnalysis = new Analysis(Map.of(), java.util.Set.of(), false, true, false);
+			final Analysis emptyAnalysis = new Analysis(Map.of(), java.util.Set.of(), java.util.Set.of(), false, true,
+					false);
 			final Emitter emitter = new Emitter(emptyAnalysis, ownerClass, modelSpecies);
 			emitter.rootCompiledExpr = expr;
 			final String internalName = PKG_INTERNAL + "GamlExpr$" + CLASS_COUNTER.incrementAndGet();
@@ -1025,7 +1034,7 @@ public final class GamlBytecodeCompiler {
 			final ClassDesc agentBase, final ISpecies species, final IClass model, final IVariable[] vars,
 			final IStatement[] reflexes, final IArchitecture.FsmSpec fsmSpec) {
 		model.getAttributeLayout();
-		final Analysis analysis = new Analysis(Map.of(), Set.of(), false, true, false);
+		final Analysis analysis = new Analysis(Map.of(), Set.of(), Set.of(), false, true, false);
 		final Emitter emitter = new Emitter(analysis, species, model, 0, 3, 4, 5);
 		emitter.inlineAgentClass = agentClass;
 		emitter.inlineAgentBase = agentBase;
@@ -1182,7 +1191,8 @@ public final class GamlBytecodeCompiler {
 	private static ICompiledSpeciesStep buildStandaloneStep(final ISpecies species, final IClass modelSpecies,
 			final IVariable[] vars, final IStatement[] refs, final ICompiledStatement[] compiledReflexes,
 			final CompiledFsmState[] compiledStates, final boolean notifyStateListeners) throws ReflectiveOperationException {
-		final Analysis emptyAnalysis = new Analysis(Map.of(), java.util.Set.of(), false, true, false);
+		final Analysis emptyAnalysis = new Analysis(Map.of(), java.util.Set.of(), java.util.Set.of(), false, true,
+				false);
 		final Emitter emitter = new Emitter(emptyAnalysis, species, modelSpecies, 1, 4, 5, 6);
 		final String internalName = PKG_INTERNAL + "GamlStep$" + CLASS_COUNTER.incrementAndGet();
 		final ClassDesc classDesc = ClassDesc.ofInternalName(internalName);
@@ -1286,6 +1296,10 @@ public final class GamlBytecodeCompiler {
 	private static void emitPopulationDispatch(final CodeBuilder cb, final ClassDesc population) {
 		final ClassDesc result = ClassDesc.of(IExecutionResult.class.getName());
 		final Label loop = cb.newLabel(), next = cb.newLabel(), done = cb.newLabel();
+		// TEMPORARY instrumentation (do not commit): count compiled world-step dispatches (one per simulation
+		// step), remove with BytecodeCounters.
+		cb.loadConstant("world step");
+		cb.invokestatic(CD_COUNTERS, "experimentStep", MTD_COUNTER_FALLBACK);
 		cb.iconst_0();
 		cb.istore(3);
 		cb.labelBinding(loop);
@@ -1621,6 +1635,11 @@ public final class GamlBytecodeCompiler {
 			final int pushedSlot = allocLocal(JvmKind.BOOL);
 			final int exSlot = allocLocal(JvmKind.REF);
 			final int stNameSlot = compiledStates != null ? allocLocal(JvmKind.REF) : -1;
+
+			// TEMPORARY instrumentation (do not commit): count compiled species batch dispatches (one per
+			// simulation step per species), remove with BytecodeCounters.
+			cb.loadConstant("species step " + species.getName());
+			cb.invokestatic(CD_COUNTERS, "experimentStep", MTD_COUNTER_FALLBACK);
 
 			cb.aconst_null();
 			cb.astore(SELF_SLOT);
@@ -2174,9 +2193,18 @@ public final class GamlBytecodeCompiler {
 		}
 
 		private void emitStatement(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
+			// ArgStatement carries compile-time metadata only and executes no runtime code (its
+			// privateExecuteIn returns null). Emit the null last-result inline instead of an interpreted stub,
+			// which would only pay a call to do nothing. Tested by exact class, never by instanceof: the sibling
+			// placeholder subclass UserInputStatement overrides privateExecuteIn and is not a no-op.
+			if (stmt.getClass() == ArgStatement.class) {
+				cb.aconst_null();
+				cb.astore(LAST_RESULT_SLOT);
+				return;
+			}
 			final String kw = stmt.getKeyword();
 			if (kw == null) {
-				emitFallbackStatement(cb, stmt);
+				emitFallbackStatement(cb, stmt, "anonymous-statement");
 				return;
 			}
 			switch (kw) {
@@ -2189,13 +2217,14 @@ public final class GamlBytecodeCompiler {
 				case IKeyword.RETURN -> emitReturn(cb, stmt);
 				case IKeyword.DO -> emitDo(cb, stmt, needResult);
 				case IKeyword.ASK -> emitAsk(cb, stmt, needResult);
+				case IKeyword.CREATE -> emitCreate(cb, stmt, needResult);
 				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> emitContainerMutation(cb, stmt, needResult);
 				case IKeyword.TRY -> emitTry(cb, stmt, needResult);
 				case IKeyword.SWITCH -> emitSwitch(cb, stmt, needResult);
 				// Bare `die` (no IKeyword constant: parsed as a generic statement with keyword "die").
 				// `do die` never reaches this switch: it goes through emitDo / the primitive-call path.
 				case "die" -> emitDieStatement(cb, stmt, needResult);
-				default -> emitFallbackStatement(cb, stmt);
+				default -> emitFallbackStatement(cb, stmt, "keyword-" + kw);
 			}
 		}
 
@@ -2204,7 +2233,7 @@ public final class GamlBytecodeCompiler {
 			final IExpression<?> nameExpr = stmt.getFacet(IKeyword.NAME);
 			final IExpression<?> valExpr = stmt.getFacet(IKeyword.VALUE);
 			if (!(nameExpr instanceof IVarExpression<?> varExpr)) {
-				emitFallbackStatement(cb, stmt);
+				emitFallbackStatement(cb, stmt, "assignment-target-not-a-variable");
 				return;
 			}
 
@@ -2574,18 +2603,20 @@ public final class GamlBytecodeCompiler {
 
 		private void emitIf(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
 			if (!(stmt instanceof AbstractStatementSequence ifSeq)) {
-				emitFallbackStatement(cb, stmt);
+				emitFallbackStatement(cb, stmt, "if-not-a-sequence");
 				return;
 			}
-			// If either branch declares an escaped local (e.g. shadowing an outer local of the same name),
-			// delegate to IfStatement so its own ExecutionContext frame isolates the inner binding.
-			if (containsEscapedLet(ifSeq.getCommands())) {
-				emitFallbackStatement(cb, stmt);
+			// If either branch declares a let whose name collides with an outer local (or is otherwise malformed),
+			// delegate to IfStatement so its own ExecutionContext frame isolates the inner binding. A plain
+			// escaped let (read only by fallback statements of the branch) compiles inline: the emission binds it
+			// through the scope, where those fallback statements resolve it.
+			if (containsIsolatedLetDecl(ifSeq.getCommands())) {
+				emitFallbackStatement(cb, stmt, "isolated-let");
 				return;
 			}
 			final IStatement alt = BlockAnalyzer.findElseBranch(ifSeq);
-			if (alt instanceof AbstractStatementSequence altSeq && containsEscapedLet(altSeq.getCommands())) {
-				emitFallbackStatement(cb, stmt);
+			if (alt instanceof AbstractStatementSequence altSeq && containsIsolatedLetDecl(altSeq.getCommands())) {
+				emitFallbackStatement(cb, stmt, "isolated-let-in-else");
 				return;
 			}
 			final IExpression<?> cond = stmt.getFacet(IKeyword.CONDITION);
@@ -2603,7 +2634,7 @@ public final class GamlBytecodeCompiler {
 				if (alt instanceof AbstractStatementSequence altSeq) {
 					emitStatements(cb, altSeq.getCommands(), needResult);
 				} else {
-					emitFallbackStatement(cb, alt);
+					emitFallbackStatement(cb, alt, "else-not-a-sequence");
 				}
 				cb.labelBinding(endLabel);
 			} else {
@@ -2623,9 +2654,31 @@ public final class GamlBytecodeCompiler {
 			return false;
 		}
 
+		/**
+		 * True when {@code commands} directly declares a {@code let} that must force the enclosing {@code if} to
+		 * fall back: a malformed target, or a name in {@link Analysis#isolatedLocals} whose inline rebinding
+		 * would corrupt an outer binding of the same name (the interpreted IfStatement isolates such bindings in
+		 * its own ExecutionContext frame). Kept separate from {@link #containsEscapedLet}, which still declines
+		 * ANY non-local {@code let} for the constructs that cannot rebind inline (loop, try, switch).
+		 */
+		private boolean containsIsolatedLetDecl(final IStatement[] commands) {
+			if (commands == null) return false;
+			for (final IStatement s : commands) {
+				if (s == null) { continue; }
+				if (IKeyword.LET.equals(s.getKeyword())) {
+					final IExpression<?> n = s.getFacet(IKeyword.NAME);
+					if (!(n instanceof IVarExpression<?> ve) || ve.getCategory() != IVarExpression.Category.TEMP
+							|| analysis.isolatedLocals().contains(ve.getName())) {
+						return true;
+					}
+				}
+			}
+			return false;
+		}
+
 		private void emitLoop(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
 			if (!(stmt instanceof AbstractStatementSequence loopSeq)) {
-				emitFallbackStatement(cb, stmt);
+				emitFallbackStatement(cb, stmt, "loop-not-a-sequence");
 				return;
 			}
 			final IExpression<?> times = stmt.getFacet(IKeyword.TIMES);
@@ -2638,8 +2691,9 @@ public final class GamlBytecodeCompiler {
 
 			// If this loop's body has escaped locals or fallback statements, we fall back to LoopStatement itself so
 			// per-iteration frame reset (resetLoopContext) and try/finally semantics stay exact with zero complexity.
-			if (loopNeedsFrame(loopSeq, varName)) {
-				emitFallbackStatement(cb, stmt);
+			final String decline = loopDeclineReason(loopSeq, varName);
+			if (decline != null) {
+				emitFallbackStatement(cb, stmt, decline);
 				return;
 			}
 
@@ -2661,91 +2715,119 @@ public final class GamlBytecodeCompiler {
 			} else if (over != null) {
 				emitLoopOver(cb, over, varSlot, body, needResult);
 			} else {
-				emitFallbackStatement(cb, stmt);
+				emitFallbackStatement(cb, stmt, "no-loop-facet");
 			}
 		}
 
-		/** Returns true if executing this loop requires pushing/resetting an ExecutionContext frame per iteration. */
-		private boolean loopNeedsFrame(final AbstractStatementSequence loopSeq, final String varName) {
-			if (varName != null && !jvmLocals.containsKey(varName)) return true;
-			return containsEscapedOrFallback(loopSeq.getCommands());
+		/**
+		 * Returns the reason this loop must fall back to its interpreted form (a short tag feeding the temporary
+		 * BytecodeCounters dump), or {@code null} when the loop body is fully compilable.
+		 */
+		private String loopDeclineReason(final AbstractStatementSequence loopSeq, final String varName) {
+			if (varName != null && !jvmLocals.containsKey(varName)) return "escaped-loop-var";
+			return firstFallbackReason(loopSeq.getCommands());
 		}
 
-		private boolean containsEscapedOrFallback(final IStatement[] commands) {
-			if (commands == null) return false;
+		/**
+		 * Returns the reason of the first statement in {@code commands} that forces its enclosing compiled
+		 * construct (loop, switch, try) to fall back, or {@code null} when every statement is compilable.
+		 * Compiled loop bodies bind their iterator only as a JVM local, so any statement that would read the
+		 * scope (an escaped {@code let}, an unresolved action call, a non-whitelisted keyword, a container the
+		 * compiled mutation path cannot handle, ...) rejects the whole construct.
+		 */
+		private String firstFallbackReason(final IStatement[] commands) {
+			if (commands == null) return null;
 			for (final IStatement s : commands) {
 				if (s == null) { continue; }
 				final String kw = s.getKeyword();
-				if (kw == null) return true;
+				if (kw == null) return "anonymous-statement";
 				switch (kw) {
 					case IKeyword.LET -> {
 						final IExpression<?> n = s.getFacet(IKeyword.NAME);
-						if (!(n instanceof IVarExpression<?> ve) || !jvmLocals.containsKey(ve.getName())) return true;
+						if (!(n instanceof IVarExpression<?> ve) || !jvmLocals.containsKey(ve.getName()))
+							return "escaped-let";
 					}
 					case IKeyword.SET, IKeyword.BREAK, IKeyword.CONTINUE, IKeyword.RETURN -> {}
 					case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
-						if (!(s instanceof AbstractContainerStatement acs) || !LoweringRules.isCompilableContainer(acs)) return true;
+						if (!(s instanceof AbstractContainerStatement acs)) return "container-not-a-statement";
+						// Binding-aware: a dotted target owned by a JVM local would be declined too, but
+						// BlockAnalyzer already escaped such owners (or fell the enclosing block back), so this
+						// safety net only fires if an owner slipped past the analysis.
+						final String decline = LoweringRules.containerDeclineReason(acs, jvmLocals::containsKey);
+						if (decline != null) return "container-" + decline;
 					}
 					case IKeyword.DO -> {
 						final IExpression<?> fn = s.getFacet(IInternalFacets.INTERNAL_FUNCTION);
 						if (!(fn instanceof IExpression.ActionCall ac)
 								|| (resolveDirectActionCall(ac, ownerClass, modelSpecies) == null
 										&& resolvePrimitiveActionCall(ac, ownerClass, modelSpecies) == null))
-							return true;
+							return "unresolved-do";
 					}
 					case IKeyword.IF -> {
 						if (s instanceof AbstractStatementSequence seq) {
-							if (containsEscapedOrFallback(seq.getCommands())) return true;
+							final String inner = firstFallbackReason(seq.getCommands());
+							if (inner != null) return "if-" + inner;
 							final IStatement alt = BlockAnalyzer.findElseBranch(seq);
 							if (alt instanceof AbstractStatementSequence altSeq) {
-								if (containsEscapedOrFallback(altSeq.getCommands())) return true;
+								final String elseInner = firstFallbackReason(altSeq.getCommands());
+								if (elseInner != null) return "else-" + elseInner;
 							} else if (alt != null) {
-								return true;
+								return "else-not-a-sequence";
 							}
 						}
 					}
 					case IKeyword.LOOP -> {
 						if (s instanceof AbstractStatementSequence seq) {
 							final String innerVar = BlockAnalyzer.extractLoopVarName(s);
-							if (innerVar != null && !jvmLocals.containsKey(innerVar)) return true;
-							if (containsEscapedOrFallback(seq.getCommands())) return true;
+							if (innerVar != null && !jvmLocals.containsKey(innerVar)) return "escaped-loop-var";
+							final String inner = firstFallbackReason(seq.getCommands());
+							if (inner != null) return "loop-" + inner;
 						}
 					}
 					case IKeyword.TRY -> {
-						if (!(s instanceof AbstractStatementSequence seq)) return true;
-						if (BlockAnalyzer.containsDirectControlTransfer(seq.getCommands(), ownerClass, modelSpecies)
-								|| containsEscapedOrFallback(seq.getCommands()))
-							return true;
+						if (!(s instanceof AbstractStatementSequence seq)) return "try-not-a-sequence";
+						if (BlockAnalyzer.containsDirectControlTransfer(seq.getCommands(), ownerClass, modelSpecies))
+							return "control-transfer";
+						final String inner = firstFallbackReason(seq.getCommands());
+						if (inner != null) return "try-" + inner;
 						final IStatement c = BlockAnalyzer.findCatchBranch(seq);
 						if (c instanceof AbstractStatementSequence cSeq) {
-							if (containsEscapedOrFallback(cSeq.getCommands())) return true;
+							final String catchInner = firstFallbackReason(cSeq.getCommands());
+							if (catchInner != null) return "catch-" + catchInner;
 						} else if (c != null) {
-							return true;
+							return "catch-not-a-sequence";
 						}
 					}
 					case IKeyword.SWITCH -> {
-						if (!(s instanceof IStatement.Switch sw) || sw.getSwitchValue() == null) return true;
+						if (!(s instanceof IStatement.Switch sw) || sw.getSwitchValue() == null)
+							return "switch-malformed";
 						final IStatement[] ms = sw.getMatchStatements();
 						if (ms != null) {
 							for (final IStatement m : ms) {
-								if (!(m instanceof AbstractStatementSequence mSeq) || !(m instanceof IStatement.Match)
-										|| containsEscapedOrFallback(mSeq.getCommands()))
-									return true;
+								if (!(m instanceof AbstractStatementSequence mSeq) || !(m instanceof IStatement.Match))
+									return "match-not-a-sequence";
+								final String matchInner = firstFallbackReason(mSeq.getCommands());
+								if (matchInner != null) return "match-" + matchInner;
 							}
 						}
 						final IStatement def = sw.getDefaultStatement();
 						if (def instanceof AbstractStatementSequence defSeq) {
-							if (containsEscapedOrFallback(defSeq.getCommands())) return true;
+							final String defInner = firstFallbackReason(defSeq.getCommands());
+							if (defInner != null) return "default-" + defInner;
 						} else if (def != null) {
-							return true;
+							return "default-not-a-sequence";
 						}
 					}
 					default -> {
-						return true;
+						return "keyword-" + kw;
 					}
 				}
 			}
-			return false;
+			return null;
+		}
+
+		private boolean containsEscapedOrFallback(final IStatement[] commands) {
+			return firstFallbackReason(commands) != null;
 		}
 
 		private void emitLoopTimes(final CodeBuilder cb, final IExpression<?> times, final LocalSlot varSlot,
@@ -3301,7 +3383,7 @@ public final class GamlBytecodeCompiler {
 					return;
 				}
 			}
-			emitFallbackStatement(cb, stmt);
+			emitFallbackStatement(cb, stmt, "do-not-resolved");
 		}
 
 		/**
@@ -3314,7 +3396,7 @@ public final class GamlBytecodeCompiler {
 		private void emitDieStatement(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
 			final IClass selfSpecies = ownerClass;
 			if (!isNativeDieCompilable(selfSpecies)) {
-				emitFallbackStatement(cb, stmt);
+				emitFallbackStatement(cb, stmt, "die-not-native");
 				return;
 			}
 			final PrimitiveStatement prim = (PrimitiveStatement) selfSpecies.getAction("die");
@@ -3337,6 +3419,62 @@ public final class GamlBytecodeCompiler {
 			cb.ifeq(noFlow);
 			emitEarlyExit(cb);
 			cb.labelBinding(noFlow);
+		}
+
+		/**
+		 * Native compilation of the bare {@code create} statement. Creation itself stays in the runtime
+		 * ({@code BytecodeRuntime.execCompiledCreate} delegates to the statement's own {@code executeOn}), so the
+		 * compiled path only skips the generic interpreted statement dispatch. Species constants are not baked
+		 * into generated code: the runtime {@code CreateStatement.findPopulation} already resolves the species
+		 * directly, and the temporary species-lookup counter quantifies whether baking it would pay off.
+		 */
+		private void emitCreate(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
+			if (!isNativeCreateCompilable(stmt)) {
+				emitFallbackStatement(cb, stmt, "create-not-native");
+				return;
+			}
+			cb.aload(SCOPE_SLOT);
+			emitLoadConst(cb, stmt, CD_ISTMT);
+			cb.invokestatic(CD_RUNTIME, "execCompiledCreate", MTD_EXEC_CREATE);
+			final int resSlot = allocLocal(JvmKind.REF);
+			cb.astore(resSlot);
+			final Label okLabel = cb.newLabel();
+			cb.aload(resSlot);
+			cb.invokestatic(CD_RUNTIME, "isExecutionFailed", MTD_IS_EXEC_FAILED);
+			cb.ifeq(okLabel);
+			emitEarlyExit(cb);
+			cb.labelBinding(okLabel);
+			if (needResult) {
+				cb.aload(resSlot);
+				cb.astore(LAST_RESULT_SLOT);
+			}
+			// A compiled create may have run its per-agent init block, which can contain die or return; stop as
+			// soon as the scope is interrupted, like the interpreted dispatch does.
+			final Label noFlow = cb.newLabel();
+			cb.aload(SCOPE_SLOT);
+			cb.invokeinterface(CD_ISCOPE, "interrupted", MTD_SCOPE_BOOL);
+			cb.ifeq(noFlow);
+			emitEarlyExit(cb);
+			cb.labelBinding(noFlow);
+		}
+
+		/**
+		 * True for the static forms of {@code create} compiled natively. Declined (interpreted fallback):
+		 * source-driven creation ({@code from:} CSV/GIS/geometry/data) which the create delegates handle, and
+		 * creation whose statically denoted type is a simulation/experiment model or an abstract, mirror or grid
+		 * species. A species expression resolved only at runtime is accepted: the compiled path resolves it
+		 * through the statement's own runtime path, exactly like the interpreted dispatch does.
+		 */
+		private static boolean isNativeCreateCompilable(final IStatement stmt) {
+			if (!(stmt instanceof IStatement.Create)) return false;
+			if (stmt.getFacet(IKeyword.FROM) != null) return false;
+			final IExpression<?> speciesExpr = stmt.getFacet(IKeyword.SPECIES);
+			if (speciesExpr == null) return true; // species inferred from the type context, resolved at runtime
+			final ITypeDescription denoted = speciesExpr.getGamlType().getDenotedSpecies();
+			if (denoted == null) return true; // dynamic species expression: resolved at runtime
+			if (denoted instanceof IModelDescription) return false; // create sim/exp: experiment machinery
+			// Defensive: the GAML validator already rejects abstract/mirror/grid creation targets.
+			return denoted instanceof ISpeciesDescription sd && !sd.isAbstract() && !sd.isMirror() && !sd.isGrid();
 		}
 
 		private void emitAsk(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
@@ -3363,12 +3501,17 @@ public final class GamlBytecodeCompiler {
 				cb.labelBinding(noFlow);
 				return;
 			}
-			emitFallbackStatement(cb, stmt);
+			emitFallbackStatement(cb, stmt, "ask-not-serial");
 		}
 
 		private void emitContainerMutation(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
-			if (!(stmt instanceof AbstractContainerStatement acs) || !LoweringRules.isCompilableContainer(acs)) {
-				emitFallbackStatement(cb, stmt);
+			if (!(stmt instanceof AbstractContainerStatement acs)) {
+				emitFallbackStatement(cb, stmt, "container-not-a-statement");
+				return;
+			}
+			final String decline = LoweringRules.containerDeclineReason(acs, jvmLocals::containsKey);
+			if (decline != null) {
+				emitFallbackStatement(cb, stmt, decline);
 				return;
 			}
 			final int contSlot = allocLocal(JvmKind.REF);
@@ -3404,24 +3547,24 @@ public final class GamlBytecodeCompiler {
 
 		private void emitTry(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
 			if (!(stmt instanceof AbstractStatementSequence trySeq)) {
-				emitFallbackStatement(cb, stmt);
+				emitFallbackStatement(cb, stmt, "try-not-a-sequence");
 				return;
 			}
 			if (containsEscapedLet(trySeq.getCommands())
 					|| BlockAnalyzer.containsDirectControlTransfer(trySeq.getCommands(), ownerClass, modelSpecies)) {
-				emitFallbackStatement(cb, stmt);
+				emitFallbackStatement(cb, stmt, "escaped-let-or-control-transfer");
 				return;
 			}
 			final IStatement catchStmt = BlockAnalyzer.findCatchBranch(trySeq);
 			final IStatement[] catchBody;
 			if (catchStmt instanceof AbstractStatementSequence catchSeq) {
 				if (containsEscapedLet(catchSeq.getCommands())) {
-					emitFallbackStatement(cb, stmt);
+					emitFallbackStatement(cb, stmt, "catch-escaped-let");
 					return;
 				}
 				catchBody = catchSeq.getCommands();
 			} else if (catchStmt != null) {
-				emitFallbackStatement(cb, stmt);
+				emitFallbackStatement(cb, stmt, "catch-not-a-sequence");
 				return;
 			} else {
 				catchBody = null;
@@ -3445,7 +3588,7 @@ public final class GamlBytecodeCompiler {
 
 		private void emitSwitch(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
 			if (!(stmt instanceof IStatement.Switch sw) || sw.getSwitchValue() == null) {
-				emitFallbackStatement(cb, stmt);
+				emitFallbackStatement(cb, stmt, "switch-malformed");
 				return;
 			}
 			final IStatement[] matches = sw.getMatchStatements();
@@ -3453,7 +3596,7 @@ public final class GamlBytecodeCompiler {
 				for (final IStatement m : matches) {
 					if (!(m instanceof AbstractStatementSequence mSeq) || !(m instanceof IStatement.Match)
 							|| containsEscapedOrFallback(mSeq.getCommands())) {
-						emitFallbackStatement(cb, stmt);
+						emitFallbackStatement(cb, stmt, "match-not-compilable");
 						return;
 					}
 				}
@@ -3462,12 +3605,12 @@ public final class GamlBytecodeCompiler {
 			final IStatement[] defBody;
 			if (defStmt instanceof AbstractStatementSequence defSeq) {
 				if (containsEscapedOrFallback(defSeq.getCommands())) {
-					emitFallbackStatement(cb, stmt);
+					emitFallbackStatement(cb, stmt, "default-not-compilable");
 					return;
 				}
 				defBody = defSeq.getCommands();
 			} else if (defStmt != null) {
-				emitFallbackStatement(cb, stmt);
+				emitFallbackStatement(cb, stmt, "default-not-a-sequence");
 				return;
 			} else {
 				defBody = null;
@@ -3518,12 +3661,17 @@ public final class GamlBytecodeCompiler {
 			cb.labelBinding(switchExit);
 		}
 
-		private void emitFallbackStatement(final CodeBuilder cb, final IStatement stmt) {
-			// TEMPORARY instrumentation (do not commit): count fallback executions per keyword, remove with
+		/**
+		 * Emits the interpreted-statement fallback stub, tagged with the compile-time reason the statement was
+		 * declined so the temporary BytecodeCounters dump attributes each fallback to its cause.
+		 */
+		private void emitFallbackStatement(final CodeBuilder cb, final IStatement stmt, final String reason) {
+			// TEMPORARY instrumentation (do not commit): count fallback executions per keyword and reason, remove with
 			// BytecodeCounters.
 			final String fallbackKeyword = stmt.getKeyword();
 			cb.loadConstant(fallbackKeyword == null ? "?" : fallbackKeyword);
-			cb.invokestatic(CD_COUNTERS, "fallback", MTD_COUNTER_FALLBACK);
+			cb.loadConstant(reason);
+			cb.invokestatic(CD_COUNTERS, "fallback", MTD_COUNTER_FALLBACK_REASON);
 			final int resSlot = allocLocal(JvmKind.REF);
 			cb.aload(SCOPE_SLOT);
 			emitLoadConst(cb, stmt, CD_ISTMT);
@@ -5299,8 +5447,31 @@ public final class GamlBytecodeCompiler {
 			return JvmKind.REF;
 		}
 
+		/**
+		 * Proves the receiver of an instance-method operator is reference-compatible with the method's declaring
+		 * class before linking directly to it: the expression's static GAML type support class and the declaring
+		 * class must be mutually assignable. Container types such as {@code GamaMatrixType} report an interface
+		 * (e.g. {@code IMatrix}), so the mutual check accepts both directions and rejects only clearly
+		 * unrelated types; a wrongly accepted receiver still fails through the linked handle's checkcast, whose
+		 * wrapped error matches the interpreted lambda's cast failure.
+		 */
+		private static boolean provesReceiver(final IExpression<?> receiver, final Class<?> declaringClass) {
+			final IType<?> t = receiver == null ? null : receiver.getGamlType();
+			if (t == null) return false;
+			try {
+				final Class<?> support = t.toClass();
+				return support != null
+						&& (declaringClass.isAssignableFrom(support) || support.isAssignableFrom(declaringClass));
+			} catch (final RuntimeException unsupported) {
+				return false;
+			}
+		}
+
 		private JvmKind tryEmitJavaOperator(final CodeBuilder cb, final IOperator<?> op, final Method method,
 				final int arity, final boolean[] lazy) {
+			// For an instance method operator the GAML signature counts the receiver first, so op.arg(0) is
+			// the receiver and arity already includes it.
+			final boolean instance = !Modifier.isStatic(method.getModifiers());
 			final Class<?>[] inputs = new Class<?>[arity];
 			final LocalSlot[] slots = new LocalSlot[arity];
 			for (int i = 0; i < arity; i++) {
@@ -5317,7 +5488,19 @@ public final class GamlBytecodeCompiler {
 					case REF -> Object.class;
 				};
 			}
-			final MethodHandle target = JavaOperatorLinker.link(method, op.literalValue(), inputs);
+			final MethodHandle target;
+			if (instance) {
+				// A receiver is always an object reference, whatever local kind the expression resolved to.
+				slots[0] = null;
+				inputs[0] = Object.class;
+				if (!provesReceiver(op.arg(0), method.getDeclaringClass())) {
+					if (BytecodeCounters.isEnabled()) BytecodeCounters.declinedLink(op.literalValue(), "instance receiver");
+					return null;
+				}
+				target = JavaOperatorLinker.linkInstance(method, op.literalValue(), inputs);
+			} else {
+				target = JavaOperatorLinker.link(method, op.literalValue(), inputs);
+			}
 			if (target == null) return null;
 			emitLoadConst(cb, target, CD_METHOD_HANDLE);
 			cb.aload(SCOPE_SLOT);

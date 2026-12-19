@@ -739,6 +739,10 @@ public interface IPopulation<T extends IAgent>
 	 * Returns an array of all currently living agents for iteration/execution (avoiding copies where backed by a
 	 * fixed array such as {@code GridPopulation}).
 	 *
+	 * <p>
+	 * The returned array is a read-only snapshot: callers must iterate it without modification. Implementations may
+	 * cache it and return the same instance across calls while the underlying population is unchanged.
+	 *
 	 * @return an array of living agents (as {@link IShape}[] so grid matrices can be returned without copying)
 	 */
 	default IShape[] toLivingAgentsArray() {

@@ -14,6 +14,7 @@ import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -166,6 +167,7 @@ public final class AttributeStorageDiagnostics {
 		final AttributeLayout layout;
 		final String layoutReport;
 		final Set<String> declared = new HashSet<>();
+		final Map<String, IVariable> declaredVars = new HashMap<>();
 		final LongAdder created = new LongAdder(), observed = new LongAdder(), withOverflow = new LongAdder(),
 				overflowEntries = new LongAdder(), withUntrackedKey = new LongAdder(), otherLayout = new LongAdder(),
 				unreadable = new LongAdder();
@@ -187,6 +189,7 @@ public final class AttributeStorageDiagnostics {
 			for (final IVariable v : cls.getVars()) {
 				count++;
 				declared.add(v.getName());
+				declaredVars.put(v.getName(), v);
 				sb.append(String.format("    %-24s %-12s %s%n", v.getName(), typeOf(v), storageOf(cls, v)));
 			}
 			return String.format("  Layout: %d declared attributes; slots: %d int, %d float, %d bool, %d object%n",
@@ -262,6 +265,11 @@ public final class AttributeStorageDiagnostics {
 
 		private String categoryOf(final String key) {
 			if (layout.get(key) != null) return "declared slot, value held in overflow";
+			// A declared attribute with a Java setter should have been written through it (runSetter stores nothing
+			// in the overflow map), so an overflow entry under that name means a writer bypassed the accessor.
+			if (declaredVars.get(key) instanceof AttributeDeclaration ad && ad.setter != null) {
+				return "declared, not slotted, has Java setter";
+			}
 			if (declared.contains(key)) return "declared, not slotted";
 			return IAttributed.isInternalName(key) ? "undeclared (internal)" : "undeclared (dynamic)";
 		}

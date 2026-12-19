@@ -903,6 +903,16 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	public boolean needsDefaultInitialization() {
 		// User-declared init facets and variables with change listeners must always run initialization.
 		if (initExpression != null || hasChangeListeners()) return true;
+		if ((getter != null || functionExpression != null) && setter == null && initer == null) {
+			// Computed getter-only variables hold no value: every read runs the Java getter or the '->' function
+			// expression (function facet), so default-initializing them only stored a dead entry in the agent
+			// overflow map (one per instance per computed var). User '->' declarations carry only the function
+			// expression (no Java getter), which is why both must be tested here, as in isSlottable. Getters paired
+			// with a setter or an initer keep their current behaviour, since the write path or the initer may have
+			// creation side effects. Reads, is_present? and externally provided inits are unaffected: they never
+			// relied on this dead entry.
+			return false;
+		}
 		if (getDescription() != null && getDescription().isBuiltIn() && getter != null) {
 			// Getter-only built-ins (index, grid_x, grid_y, neighbors, host, members...) have no setter; calling
 			// initializeWith would only force MinimalAgent.attributes allocation to store a dead entry.
@@ -951,9 +961,15 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 				final Object val = initer.run(scope, gamaObject instanceof IAgent agent ? agent : scope.getAgent(),
 						gSkill == null ? gamaObject : gSkill);
 				_setVal(gamaObject, scope, val);
-			} else {
+			} else if (setter != null || hasChangeListeners() || (getter == null && functionExpression == null)) {
 				_setVal(gamaObject, scope, getType().createDefaultValue(scope));
 			}
+			// Otherwise: computed variable with no Java setter, no init, no initer and no listener (a Java getter
+			// or a '->' function expression provides the value on every read — note user '->' declarations carry
+			// only the function expression, no getter, so both must be tested). Storing the type default here would
+			// only write a dead entry into the object's overflow map. This is the path IObject.initializeAttributes
+			// takes for every variable on every create, so guarding it here covers all creation paths; variables
+			// with listeners keep their creation-time default so on_change still fires.
 		} catch (final GamaRuntimeException e) {
 			e.addContext("in initializing attribute " + getName());
 			throw e;

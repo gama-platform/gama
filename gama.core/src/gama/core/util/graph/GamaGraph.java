@@ -123,6 +123,18 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 	/** Monotonic counter incremented whenever vertices are added to or removed from {@link #vertexMap}. */
 	protected int vertexVersion;
 
+	/**
+	 * The map instance last fully applied by {@link #setWeights(Map)}, for identity memoization: re-applying the
+	 * very same instance cannot change any weight, so it is skipped, avoiding a repeated O(edges) application and
+	 * the routing-cache busting it triggers (models that re-apply a shared strategy weight map per trip or per
+	 * agent on a shared graph). Dropped by any out-of-band weight change; NOT detectable for in-place mutation of
+	 * the map's own values, so models that mutate a map in place must apply a fresh instance to force application.
+	 */
+	private transient Map<?, ?> weightsMemo;
+
+	/** True while {@link #setWeights(Map)} is applying its map, so setWeightIfChanged does not drop {@link #weightsMemo}. */
+	private transient boolean applyingWeightsMemo;
+
 	private final class VertexSet extends AbstractSet<V> {
 		@Override
 		public int size() { return vertexMap.size(); }
@@ -1165,6 +1177,9 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 
 	private boolean setWeightIfChanged(final GraphObject<?, ?, ?> object, final double weight) {
 		if (object == null || Double.compare(object.getWeight(), weight) == 0) return false;
+		// An out-of-band weight change (set_weight, setEdgeWeights, ...) makes the weightsMemo below no longer
+		// representative of the graph state: drop it so the next setWeights(Map) runs in full.
+		if (!applyingWeightsMemo) weightsMemo = null;
 		object.setWeight(weight);
 		return true;
 	}
@@ -1373,8 +1388,12 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 
 	@Override
 	public void setWeights(final Map w) {
+		// Identity memoization: the same map instance was already fully applied, so weights are unchanged.
+		if (w == weightsMemo) return;
 		final Map<Object, Double> weights = w;
 		boolean changed = false;
+		boolean applied = false;
+		applyingWeightsMemo = true;
 		try {
 			for (final Map.Entry<Object, Double> entry : weights.entrySet()) {
 				final Object target = entry.getKey();
@@ -1383,8 +1402,12 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 						: containsEdge(target) ? getEdge(target) : getVertex(target);
 				changed |= setWeightIfChanged(object, Cast.asFloat(graphScope, entry.getValue()));
 			}
+			applied = true;
 		} finally {
-			// A conversion failure can leave earlier assignments applied.
+			applyingWeightsMemo = false;
+			// A conversion failure can leave earlier assignments applied: memoize only a fully applied map, and
+			// drop any memo otherwise so the next application runs in full.
+			weightsMemo = applied ? w : null;
 			if (changed) { getPathComputer().incVersion(); }
 		}
 	}
