@@ -328,6 +328,9 @@ final class BlockAnalyzer {
 					if (!(n instanceof IVarExpression<?> ve) || !isJvmLocal(ve.getName())) return true;
 				}
 				case IKeyword.SET, IKeyword.BREAK, IKeyword.CONTINUE, IKeyword.RETURN -> {}
+				// A draw compiles as a native executeDraw dispatch: it cannot transfer control out of the
+				// block, and visitStatement already escaped every temp its facets reference.
+				case IKeyword.DRAW -> {}
 				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
 					// Binding-aware: a dotted target owned by a still-compiled local is declined (its writeback
 					// re-resolves the owner through the scope), which must propagate the enclosing-block fallback.
@@ -601,6 +604,15 @@ final class BlockAnalyzer {
 					} else {
 						markFallbackStatement(stmt);
 					}
+				}
+				case IKeyword.DRAW -> {
+					// Dispatch-only compilation: the statement itself still runs interpreted through
+					// IScope.executeDraw, whose facet expressions evaluate at runtime against the scope, so
+					// every temp it references must stay visible there: escape its whole subtree exactly as
+					// a fallback statement would. The draw no longer forces its enclosing construct to fall
+					// back, which is what compiling the dispatch buys.
+					hasCompilableWork = true;
+					escapeAllTempsInStatement(stmt);
 				}
 				default -> markFallbackStatement(stmt);
 		}

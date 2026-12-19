@@ -164,6 +164,7 @@ public final class GamlBytecodeCompiler {
 	private static final ClassDesc CD_ISTMT = ClassDesc.of(IStatement.class.getName());
 	private static final ClassDesc CD_ISTMT_REMOTE = ClassDesc.of(IStatement.Remote.class.getName());
 	private static final ClassDesc CD_ISTMT_MATCH = ClassDesc.of(IStatement.Match.class.getName());
+	private static final ClassDesc CD_ISTMT_DRAW = ClassDesc.of(IStatement.Draw.class.getName());
 	private static final ClassDesc CD_CONTAINER_STMT = ClassDesc.of(AbstractContainerStatement.class.getName());
 	private static final ClassDesc CD_PRIM_STMT = ClassDesc.of(PrimitiveStatement.class.getName());
 	private static final ClassDesc CD_ISYM = ClassDesc.of(ISymbol.class.getName());
@@ -191,6 +192,7 @@ public final class GamlBytecodeCompiler {
 	private static final MethodTypeDesc MTD_SCOPE_GET_VAR = MethodTypeDesc.of(CD_Object, CD_String);
 	private static final MethodTypeDesc MTD_EXEC_FALLBACK = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_ISTMT);
 	private static final MethodTypeDesc MTD_EXEC_CREATE = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_ISTMT);
+	private static final MethodTypeDesc MTD_EXEC_DRAW = MethodTypeDesc.of(CD_boolean, CD_ISTMT_DRAW);
 	private static final MethodTypeDesc MTD_IS_EXEC_FAILED = MethodTypeDesc.of(CD_boolean, CD_Object);
 
 	private static final MethodTypeDesc MTD_BOX_INT = MethodTypeDesc.of(CD_Integer, CD_int);
@@ -2210,6 +2212,7 @@ public final class GamlBytecodeCompiler {
 				// Bare `die` (no IKeyword constant: parsed as a generic statement with keyword "die").
 				// `do die` never reaches this switch: it goes through emitDo / the primitive-call path.
 				case "die" -> emitDieStatement(cb, stmt, needResult);
+				case IKeyword.DRAW -> emitDraw(cb, stmt, needResult);
 				default -> emitFallbackStatement(cb, stmt, "keyword-" + kw);
 			}
 		}
@@ -2734,6 +2737,9 @@ public final class GamlBytecodeCompiler {
 							return "escaped-let";
 					}
 					case IKeyword.SET, IKeyword.BREAK, IKeyword.CONTINUE, IKeyword.RETURN -> {}
+					// A draw compiles as a native executeDraw dispatch: it cannot transfer control out of
+					// the block, and BlockAnalyzer already escaped every temp its facets reference.
+					case IKeyword.DRAW -> {}
 					case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
 						if (!(s instanceof AbstractContainerStatement acs)) return "container-not-a-statement";
 						// Binding-aware: a dotted target owned by a JVM local would be declined too, but
@@ -3398,6 +3404,40 @@ public final class GamlBytecodeCompiler {
 				cb.astore(LAST_RESULT_SLOT);
 			} else {
 				cb.pop();
+			}
+			final Label noFlow = cb.newLabel();
+			cb.aload(SCOPE_SLOT);
+			cb.invokeinterface(CD_ISCOPE, "interrupted", MTD_SCOPE_BOOL);
+			cb.ifeq(noFlow);
+			emitEarlyExit(cb);
+			cb.labelBinding(noFlow);
+		}
+
+		/**
+		 * Native dispatch of a draw statement: the call itself is emitted inline instead of routing through
+		 * the generic fallback dispatch, but the statement still executes via {@link IScope#executeDraw} so its
+		 * facet expressions keep evaluating at runtime against the scope (BlockAnalyzer escapes its subtree
+		 * accordingly). This is the same runtime entry the interpreter's drawsOnly aspect loop uses.
+		 * A false result mirrors the fallback path: executeDraw's canContinue guard (the fallback would have
+		 * returned EXECUTION_FAILED) stops the sequence. The interrupted check afterwards mirrors
+		 * emitFallbackStatement: facets may run code that triggers die/return mid-draw. The interpreted return
+		 * value of a draw (a drawing envelope, or null in headless mode) is not observable through
+		 * executeDraw, so the last-result slot gets null; this matches the long-standing drawsOnly aspect path
+		 * and no GAML code consumes a drawing envelope.
+		 */
+		private void emitDraw(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
+			cb.aload(SCOPE_SLOT);
+			final int index = classData.size();
+			classData.add(stmt);
+			cb.ldc(DynamicConstantDesc.ofNamed(BSM_CLASS_DATA_AT, "_", CD_ISTMT_DRAW, index));
+			cb.invokeinterface(CD_ISCOPE, "executeDraw", MTD_EXEC_DRAW);
+			final Label notInterrupted = cb.newLabel();
+			cb.ifne(notInterrupted);
+			emitEarlyExit(cb);
+			cb.labelBinding(notInterrupted);
+			if (needResult) {
+				cb.aconst_null();
+				cb.astore(LAST_RESULT_SLOT);
 			}
 			final Label noFlow = cb.newLabel();
 			cb.aload(SCOPE_SLOT);
