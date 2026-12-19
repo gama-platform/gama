@@ -81,6 +81,13 @@ public final class BytecodeRuntime {
 	private static final Boolean SYS_PROP_OVERRIDE = parseSysPropOverride();
 	private static final boolean VERIFY_BYTECODE = Boolean.getBoolean("gama.bytecode.verify");
 
+	/**
+	 * Cached value of {@link BytecodeAccelerator#COMPILATION}: emitted code checks it at every execution boundary, so
+	 * reading the preference each time was a measurable cost. Kept consistent with live preference changes by a
+	 * change listener registered when the cache is first filled, so runtime toggling still takes effect.
+	 */
+	private static volatile Boolean cachedCompilation;
+
 	private BytecodeRuntime() {}
 
 	/**
@@ -100,7 +107,20 @@ public final class BytecodeRuntime {
 	 */
 	public static boolean isEnabled() {
 		if (SYS_PROP_OVERRIDE != null) return SYS_PROP_OVERRIDE;
-		return Boolean.TRUE.equals(BytecodeAccelerator.COMPILATION.getValue());
+		Boolean enabled = cachedCompilation;
+		if (enabled == null) {
+			synchronized (BytecodeRuntime.class) {
+				enabled = cachedCompilation;
+				if (enabled == null) {
+					enabled = Boolean.TRUE.equals(BytecodeAccelerator.COMPILATION.getValue());
+					cachedCompilation = enabled;
+					// Registered after the initial read so a change committed during initialization
+					// still updates the cache rather than being overwritten by the stale initial value.
+					BytecodeAccelerator.COMPILATION.onChange(v -> cachedCompilation = Boolean.TRUE.equals(v));
+				}
+			}
+		}
+		return enabled;
 	}
 
 	/**
