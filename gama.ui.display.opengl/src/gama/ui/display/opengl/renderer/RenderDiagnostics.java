@@ -38,7 +38,7 @@ public final class RenderDiagnostics {
 	}
 
 	public void beginFrame() {
-		enabled = GamaPreferences.Displays.OPENGL_DIAGNOSTICS.getValue();
+		enabled = GamaPreferences.Experimental.OPENGL_DIAGNOSTICS.getValue();
 		if (!enabled) {
 			intervalStart = 0;
 			return;

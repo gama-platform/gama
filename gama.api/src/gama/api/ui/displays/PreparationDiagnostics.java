@@ -30,8 +30,8 @@ public final class PreparationDiagnostics {
 	private final Map<String, Long> layers = new LinkedHashMap<>();
 
 	public void begin(final boolean openGL) {
-		enabled = GamaPreferences.Displays.DISPLAY_PREPARATION_DIAGNOSTICS.getValue()
-				|| openGL && GamaPreferences.Displays.OPENGL_DIAGNOSTICS.getValue();
+		enabled = GamaPreferences.Experimental.DISPLAY_PREPARATION_DIAGNOSTICS.getValue()
+				|| openGL && GamaPreferences.Experimental.OPENGL_DIAGNOSTICS.getValue();
 		if (!enabled) {
 			reset();
 			waitNanos.set(0);

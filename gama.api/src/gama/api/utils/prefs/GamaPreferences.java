@@ -1033,16 +1033,6 @@ public class GamaPreferences {
 				create("pref_opengl_map_order", "In OpenGL, draw world layers in map order instead of using 3D depth",
 						false, IType.BOOL, true).in(NAME, RENDERING).inPlayer(false);
 
-		/** Periodically report OpenGL rendering diagnostics to the application log. */
-		public static final Pref<Boolean> OPENGL_DIAGNOSTICS =
-				create("pref_opengl_diagnostics", "Log OpenGL rendering diagnostics", false, IType.BOOL, true)
-						.in(NAME, RENDERING).inPlayer(false);
-
-		/** The Constant DISPLAY_PREPARATION_DIAGNOSTICS. */
-		public static final Pref<Boolean> DISPLAY_PREPARATION_DIAGNOSTICS =
-				create("pref_display_preparation_diagnostics", "Log display preparation diagnostics", false, IType.BOOL,
-						true).in(NAME, RENDERING).inPlayer(false);
-
 		/**
 		 * Whether a small z-increment should be added to objects and layers in OpenGL to prevent z-fighting
 		 * (depth-buffer conflicts that produce visual flickering). Activates {@link #OPENGL_Z_FACTOR}.
@@ -1356,6 +1346,19 @@ public class GamaPreferences {
 		/** Legacy label for the graphical optimizations group. */
 		public static final String GRAPHICAL =
 				"Various graphics optimizations to speed up displays and/or reduce memory usage. Some can produce visual oddities";
+
+		/** Section grouping the runtime diagnostic logging preferences in the Advanced tab. */
+		public static final String DIAGNOSTICS = "Diagnostics";
+
+		/** Periodically report OpenGL rendering diagnostics to the application log. */
+		public static final Pref<Boolean> OPENGL_DIAGNOSTICS =
+				create("pref_opengl_diagnostics", "Log OpenGL rendering diagnostics", false, IType.BOOL, true)
+						.in(NAME, DIAGNOSTICS).inPlayer(false);
+
+		/** The Constant DISPLAY_PREPARATION_DIAGNOSTICS. */
+		public static final Pref<Boolean> DISPLAY_PREPARATION_DIAGNOSTICS =
+				create("pref_display_preparation_diagnostics", "Log display preparation diagnostics", false, IType.BOOL,
+						true).in(NAME, DIAGNOSTICS).inPlayer(false);
 
 		/**
 		 * Whether GAMA should automatically detect and add missing plug-in dependencies when a model is opened for

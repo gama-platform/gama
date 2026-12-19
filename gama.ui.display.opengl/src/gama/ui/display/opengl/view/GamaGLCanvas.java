@@ -741,7 +741,7 @@ public class GamaGLCanvas extends Composite implements GLAutoDrawable, IDelegate
 		if (currentAnimator == null) return;
 		if (!currentAnimator.isStarted()) {
 			currentAnimator.start();
-			if (GamaPreferences.Displays.OPENGL_DIAGNOSTICS.getValue()) {
+			if (GamaPreferences.Experimental.OPENGL_DIAGNOSTICS.getValue()) {
 				DEBUG.ERR("[OpenGL animator] display=" + name + " started=" + currentAnimator.isStarted()
 						+ " visible=" + visible + " realized=" + isRealized());
 			}

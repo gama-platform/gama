@@ -42,7 +42,7 @@ public class JOGLRenderer extends gama.ui.display.opengl.renderer.JOGLRenderer {
 	@Override
 	public void display(final GLAutoDrawable drawable) {
 		super.display(drawable);
-		if (!GamaPreferences.Displays.OPENGL_DIAGNOSTICS.getValue() || startupDiagnosticFrames >= 3) return;
+		if (!GamaPreferences.Experimental.OPENGL_DIAGNOSTICS.getValue() || startupDiagnosticFrames >= 3) return;
 		startupDiagnosticFrames++;
 		final GL gl = drawable.getGL();
 		final int[] viewport = new int[4], framebuffer = new int[1], linked = new int[1];
