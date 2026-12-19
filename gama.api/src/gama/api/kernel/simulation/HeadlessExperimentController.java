@@ -308,8 +308,6 @@ public class HeadlessExperimentController implements IExperimentController {
 			}
 			return false;
 		}
-		// TEMPORARY instrumentation (do not commit): the run loop completed normally.
-		GAMA.notifyExperimentEndForInstrumentation();
 		return true;
 	}
 }

@@ -31,22 +31,6 @@ public final class BytecodeCompilerActivator implements BundleActivator {
 			DEBUG.LOG("GAML bytecode compilation disabled by -Dgama.bytecode; models will be interpreted");
 			return;
 		}
-		// TEMPORARY instrumentation (do not commit): print fallback/operator counters and the sampling profile
-		// whenever an experiment ends or stops, and at JVM exit. In the GUI the JVM usually outlives a run, so the
-		// experiment-end dump is the one you see. Each dump prints the data accumulated since the previous dump
-		// (or JVM start), then resets the tables, so consecutive runs are reported separately. Profiling implies
-		// counting. Remove this block with BytecodeInstrumentation.
-		if (BytecodeCounters.isEnabled()) {
-			if (BytecodeProfiler.PROFILING) {
-				BytecodeProfiler.startSampler();
-				DEBUG.LOG("GAML bytecode profiling enabled (-D" + BytecodeProfiler.PROPERTY + "); sampler running");
-			}
-			DEBUG.LOG("GAML bytecode instrumentation enabled (-D" + BytecodeCounters.PROPERTY
-					+ "); dumps print when an experiment ends or stops, and at JVM exit");
-			Runtime.getRuntime().addShutdownHook(new Thread(() -> BytecodeInstrumentation.dumpAtRunEnd("JVM exit"),
-					"gaml-bytecode-instrumentation"));
-			BytecodeInstrumentation.register();
-		}
 		ExecutionAcceleration.register(new BytecodeAccelerator());
 	}
 

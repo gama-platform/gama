@@ -436,53 +436,37 @@ public final class BytecodeRuntime {
 	}
 
 	public static Object callUnary(final IScope scope, final IGamaGetter helper, final String opName, final Object a) {
-		BytecodeCounters.operator("unary", opName); // TEMPORARY instrumentation (do not commit)
-		final long t0 = BytecodeProfiler.start(opName); // TEMPORARY profiling (do not commit)
 		try {
 			return helper.getUnary(scope, a);
 		} catch (final Throwable ex) {
 			return throwOperatorFailure(opName, ex, scope, a);
-		} finally {
-			BytecodeProfiler.stop(opName, t0); // TEMPORARY profiling (do not commit)
 		}
 	}
 
 	public static Object callBinary(final IScope scope, final IGamaGetter helper, final String opName, final Object a,
 			final Object b) {
-		BytecodeCounters.operator("binary", opName); // TEMPORARY instrumentation (do not commit)
-		final long t0 = BytecodeProfiler.start(opName); // TEMPORARY profiling (do not commit)
 		try {
 			return helper.getBinary(scope, a, b);
 		} catch (final Throwable ex) {
 			return throwOperatorFailure(opName, ex, scope, a, b);
-		} finally {
-			BytecodeProfiler.stop(opName, t0); // TEMPORARY profiling (do not commit)
 		}
 	}
 
 	public static Object callTernary(final IScope scope, final IGamaGetter helper, final String opName, final Object a,
 			final Object b, final Object c) {
-		BytecodeCounters.operator("ternary", opName); // TEMPORARY instrumentation (do not commit)
-		final long t0 = BytecodeProfiler.start(opName); // TEMPORARY profiling (do not commit)
 		try {
 			return helper.getTernary(scope, a, b, c);
 		} catch (final Throwable ex) {
 			return throwOperatorFailure(opName, ex, scope, a, b, c);
-		} finally {
-			BytecodeProfiler.stop(opName, t0); // TEMPORARY profiling (do not commit)
 		}
 	}
 
 	public static Object callQuaternary(final IScope scope, final IGamaGetter helper, final String opName,
 			final Object a, final Object b, final Object c, final Object d) {
-		BytecodeCounters.operator("quaternary", opName); // TEMPORARY instrumentation (do not commit)
-		final long t0 = BytecodeProfiler.start(opName); // TEMPORARY profiling (do not commit)
 		try {
 			return helper.getQuaternary(scope, a, b, c, d);
 		} catch (final Throwable ex) {
 			return throwOperatorFailure(opName, ex, scope, a, b, c, d);
-		} finally {
-			BytecodeProfiler.stop(opName, t0); // TEMPORARY profiling (do not commit)
 		}
 	}
 
@@ -522,13 +506,7 @@ public final class BytecodeRuntime {
 	}
 
 	public static Object execFallback(final IScope scope, final IStatement statement) {
-		// TEMPORARY profiling (do not commit): aggregate wall time of interpreted statement execution.
-		final long t0 = BytecodeProfiler.start(BytecodeProfiler.STATEMENTS_LABEL);
-		try {
-			return scope.executeInCurrentContext(statement);
-		} finally {
-			BytecodeProfiler.stop(BytecodeProfiler.STATEMENTS_LABEL, t0);
-		}
+		return scope.executeInCurrentContext(statement);
 	}
 
 	/**
@@ -542,10 +520,6 @@ public final class BytecodeRuntime {
 	 * is identical to the interpreted path by construction.
 	 */
 	public static Object execCompiledCreate(final IScope scope, final IStatement statement) {
-		// TEMPORARY instrumentation (do not commit): every compiled create resolves its species at runtime
-		// through CreateStatement.findPopulation; this counts the resolutions baking a species constant would
-		// remove. Remove with BytecodeCounters.
-		BytecodeCounters.speciesLookup("create");
 		// Mirror of ExecutionScope.canContinue: the interpreted dispatch never runs a statement on an absent
 		// or dead target, nor on an interrupted scope.
 		final IObject target = scope.getCurrentObjectOrAgent();

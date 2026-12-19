@@ -12,6 +12,7 @@ package gama.core.util.graph;
 import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.RandomAccess;
@@ -190,6 +191,45 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 	/** The shortest path computed. */
 	protected volatile Map<Pair<V, V>, IList<IList<E>>> shortestPathComputed = new ConcurrentHashMap<>();
 
+	/**
+	 * Builds the value cached for an OD pair with no route: an empty entry. A legitimate cache entry always
+	 * holds at least one non-empty route (suffix entries always cover at least one edge), so an empty entry
+	 * unambiguously means "no route" and is treated as a cache HIT by the lookups (see
+	 * {@link #computeBestRouteBetween} and {@link #getShortestPath(Object, Object)}). Caching it stops
+	 * unreachable pairs from re-running the full search on every lookup. Being part of the active generation's
+	 * map, it is swapped or dropped by {@link #switchWeightsGeneration} / {@link #invalidateRoutingData} like
+	 * every other entry, so a weight change that makes the pair reachable is observed.
+	 */
+	@SuppressWarnings("unchecked")
+	private IList<IList<E>> noRouteEntry() {
+		return (IList<IList<E>>) (IList<?>) GamaListFactory.create(Types.LIST);
+	}
+
+	/**
+	 * Sentinel marking the active routing cache as not bound to any weight map (default weights, or after a
+	 * structural invalidation).
+	 */
+	private static final Object NO_WEIGHTS_MARKER = new Object();
+
+	/**
+	 * Maximum number of weight-map generations kept in {@link #weightGenerations}. Routes depend on the graph
+	 * weights, so a graph whose weights are switched between a few maps (e.g. one map per travel strategy applied
+	 * in turn on a shared road graph) can keep one cache per map instead of recomputing everything at each switch.
+	 * The least recently used generation beyond this bound is dropped, which only loses reuse, never validity.
+	 */
+	private static final int MAX_WEIGHT_GENERATIONS = 4;
+
+	/**
+	 * Routing caches stashed per applied weight map, least recently used first. Only {@link #switchWeightsGeneration}
+	 * and {@link #invalidateRoutingData} touch it, from the simulation thread, under {@code this}.
+	 */
+	private final LinkedHashMap<Object, Map<Pair<V, V>, IList<IList<E>>>> weightGenerations =
+			new LinkedHashMap<>(0, 0.75f, true);
+
+	/** The weight map instance the active {@link #shortestPathComputed} cache belongs to, or {@link #NO_WEIGHTS_MARKER}. */
+	private Object currentWeightsMarker = NO_WEIGHTS_MARKER;
+
+
 	/** The shortest path matrix. */
 	protected GamaIntMatrix shortestPathMatrix = null;
 
@@ -239,7 +279,10 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 	public IList<E> getShortestPath(final V s, final V t) {
 		final Pair<V, V> vp = new Pair<>(s, t);
 		final IList<IList<E>> ppc = shortestPathComputed.get(vp);
-		if (ppc == null || ppc.isEmpty()) return null;
+		if (ppc == null) return null;
+		// A cached empty entry is a stored no-route result (see noRouteEntry), not a miss: keep returning an
+		// empty route here as the searches would, rather than null (null means "not computed" for this method).
+		if (ppc.isEmpty()) return GamaListFactory.create(graph.getGamlType().getContentType());
 		return ppc.get(0);
 	}
 
@@ -560,8 +603,14 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 		}
 		IList<IList<E>> sp = null;
 		if (saveComputedShortestPaths) { sp = shortestPathComputed.get(new Pair<>(source, target)); }
+		// A cached empty entry is a stored no-route result (see noRouteEntry): an unreachable pair must hit
+		// instead of re-running the full search. An empty first route can only be a stored no-route result,
+		// since every saved route/suffix entry always covers at least one edge.
+		if (sp != null && (sp.isEmpty() || sp.get(0).isEmpty())) {
+			return GamaListFactory.create(graph.getGamlType().getContentType());
+		}
 		IList<E> spl = null;
-		if (sp == null || sp.isEmpty() || sp.get(0).isEmpty()) {
+		if (sp == null) {
 			switch (pathFindingAlgo) {
 				case NBAStar: {
 					final NBAStarPathfinder<V, E> p = new NBAStarPathfinder<>(graph, false);
@@ -610,8 +659,16 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 					break;
 			}
 
-			if (saveComputedShortestPaths) { saveShortestPaths(spl, source, target); }
-
+			if (saveComputedShortestPaths) {
+				if (spl == null || spl.isEmpty()) {
+					// Nothing computed (no route, or no algorithm configured): cache the no-route entry so the
+					// next lookup hits. Previously an empty result was stored as an entry-with-empty-route and
+					// read back as a miss, so unreachable pairs were re-searched on every lookup.
+					shortestPathComputed.put(new Pair<>(source, target), noRouteEntry());
+				} else {
+					saveShortestPaths(spl, source, target);
+				}
+			}
 		} else {
 			spl = GamaListFactory.create(scope, graph.getGamlType().getContentType(), sp.get(0));
 		}
@@ -630,6 +687,12 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 	 */
 	private void saveShortestPaths(final List<E> edges, final V source, final V target) {
 		final Map<Pair<V, V>, IList<IList<E>>> cache = shortestPathComputed;
+		if (edges == null || edges.isEmpty()) {
+			// No route found (e.g. empty matrix branch result): cache the unambiguous empty no-route entry
+			// (see noRouteEntry) instead of an entry holding an empty route, which lookups read as a miss.
+			cache.put(new Pair<>(source, target), noRouteEntry());
+			return;
+		}
 		final List<E> route = new ArrayList<>(edges);
 		V s = source;
 		final IList<IList<E>> spl = GamaListFactory.create(Types.LIST.of(graph.getGamlType().getContentType()));
@@ -640,10 +703,14 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 			V nwS = graph.getEdgeTarget(edge);
 			if (!graph.isDirected() && nwS.equals(s)) { nwS = graph.getEdgeSource(edge); }
 			final Pair<V, V> pp = new Pair<>(nwS, target);
-			if (!cache.containsKey(pp)) {
+			// Skip only when a real route is already stored (it must not be overwritten by another route's
+			// suffix); a stored no-route entry is stale for this pair and is replaced, so it can never shadow
+			// a reachable suffix within the generation.
+			final IList<IList<E>> existing = cache.get(pp);
+			if (existing == null || existing.isEmpty()) {
 				final IList<IList<E>> spl2 = GamaListFactory.create(graph.getGamlType().getContentType());
 				spl2.add(GamaListFactory.wrap(graph.getGamlType().getContentType(), new RouteSuffix<>(route, i + 1)));
-				cache.putIfAbsent(pp, spl2);
+				cache.put(pp, spl2);
 			}
 			s = nwS;
 
@@ -843,8 +910,51 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 		invalidateRoutingData();
 	}
 
+	/**
+	 * Switches the routing cache to the generation of the given weight map, preserving the routes already computed
+	 * under other weight maps instead of discarding them.
+	 * <p>
+	 * A route is only valid under the weights it was computed with. Models that alternate a few weight maps on one
+	 * graph (e.g. {@code graph with_weights mapPerStrategy} applied in turn per strategy) previously paid a full
+	 * recomputation at each switch because every application discarded all cached routes. Here the version still
+	 * bumps and derived optimizer state is still invalidated (they embed the old weights), but each weight map keeps
+	 * its own bounded route cache. Anything invalidating the graph structure or changing weights out of band still
+	 * goes through {@link #invalidateRoutingData()}, which clears every generation.
+	 *
+	 * @param weightsMarker
+	 *            the weight map instance being applied; cache identity is by reference
+	 */
+	public void switchWeightsGeneration(final Object weightsMarker) {
+		synchronized (this) {
+			if (weightsMarker == currentWeightsMarker) { return; }
+			if (currentWeightsMarker != NO_WEIGHTS_MARKER && !shortestPathComputed.isEmpty()) {
+				weightGenerations.put(currentWeightsMarker, shortestPathComputed);
+				// Access-ordered LinkedHashMap: the head is the least recently used entry.
+				while (weightGenerations.size() > MAX_WEIGHT_GENERATIONS) {
+					final var it = weightGenerations.entrySet().iterator();
+					it.next();
+					it.remove();
+				}
+			}
+			final Map<Pair<V, V>, IList<IList<E>>> next = weightGenerations.remove(weightsMarker);
+			shortestPathComputed = next != null ? next : new ConcurrentHashMap<>();
+			currentWeightsMarker = weightsMarker;
+		}
+		// Same external effect on version as incVersion: existing paths record the graph version to detect change.
+		version++;
+		invalidateNonCacheRoutingData();
+	}
+
 	private void invalidateRoutingData() {
-		if (!shortestPathComputed.isEmpty()) { shortestPathComputed = new ConcurrentHashMap<>(); }
+		synchronized (this) {
+			if (!shortestPathComputed.isEmpty()) { shortestPathComputed = new ConcurrentHashMap<>(); }
+			currentWeightsMarker = NO_WEIGHTS_MARKER;
+			weightGenerations.clear();
+		}
+		invalidateNonCacheRoutingData();
+	}
+
+	private void invalidateNonCacheRoutingData() {
 		optimizer = null;
 		contractionHierarchyBD = null;
 		transitNodeRouting = null;

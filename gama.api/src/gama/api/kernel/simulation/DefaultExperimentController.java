@@ -453,9 +453,6 @@ public class DefaultExperimentController extends AbstractExperimentController {
 				agent = null;
 			}
 		}
-		// TEMPORARY instrumentation (do not commit): the experiment was closed (GUI red stop button, or close
-		// after completion) - let any installed instrumentation dump its data now that the threads are joined.
-		GAMA.notifyExperimentEndForInstrumentation();
 	}
 
 	@Override
@@ -638,8 +635,6 @@ public class DefaultExperimentController extends AbstractExperimentController {
 		paused = true;
 		GAMA.updateExperimentState(experiment, IExperimentStateListener.State.PAUSED);
 		GamaServerMessager.forwardMessage(currentScope, "", MessageType.SimulationEnded);
-		// TEMPORARY instrumentation (do not commit): the server-side stop condition ended the run.
-		GAMA.notifyExperimentEndForInstrumentation();
 		return true;
 	}
 
@@ -688,9 +683,6 @@ public class DefaultExperimentController extends AbstractExperimentController {
 				// Step failed - mark scope for disposal and pause execution
 				currentScope.setDisposeStatus();
 				paused = true;
-				// TEMPORARY instrumentation (do not commit): the run finished (completed, stopped or failed) - let any
-				// installed instrumentation dump its data now, since in the GUI the JVM usually outlives the run.
-				GAMA.notifyExperimentEndForInstrumentation();
 			} else {
 				stopServerExperiment(currentScope);
 			}

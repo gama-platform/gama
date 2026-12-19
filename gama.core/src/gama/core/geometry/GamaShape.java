@@ -390,10 +390,7 @@ public class GamaShape implements IShape {
 	public double getPerimeter() {
 		// Memoized: the perimeter only depends on the geometry, which is stable between mutations.
 		// A NaN result (NaN coordinates) is never cached, so such shapes keep the uncached recompute behavior.
-		if (cachedPerimeter >= 0) {
-			GeometryInstrumentation.perimeterHit(); // TEMPORARY instrumentation, do not commit
-			return cachedPerimeter;
-		}
+		if (cachedPerimeter >= 0) { return cachedPerimeter; }
 		final double result;
 		if (geometry instanceof GeometryCollection) {
 			// NOTE: the accumulator is an int, truncating sub-unit perimeters of the collection members.
@@ -406,10 +403,7 @@ public class GamaShape implements IShape {
 			final ICoordinates seq = GamaCoordinateSequenceFactory.pointsOf(geometry);
 			result = seq.getLength();
 		}
-		if (Double.isNaN(result) == false) {
-			cachedPerimeter = result;
-			GeometryInstrumentation.perimeterMiss(this); // TEMPORARY instrumentation, do not commit
-		}
+		if (Double.isNaN(result) == false) { cachedPerimeter = result; }
 		return result;
 	}
 
@@ -636,12 +630,9 @@ public class GamaShape implements IShape {
 		if (g == null) return false;
 		// Point detection uses the same "single-point geometry" test as GeometryUtils.robustIntersects
 		// (getNumPoints() == 1) rather than g.isPoint(), so a point wrapped in any IShape implementation
-		// reaches the fast path, and so does the entry counter below: it makes a dump able to prove
-		// whether point-in-shape tests are dispatched through this method at all, and with which
-		// argument kinds (GamaPoint wrapper vs GamaShape vs line/area argument).
+		// reaches the fast path.
 		final Geometry other = g.getInnerGeometry();
 		final boolean singlePoint = other != null && other.getNumPoints() == 1;
-		GeometryInstrumentation.intersectsEntry(g, singlePoint); // TEMPORARY instrumentation, do not commit
 		// Fast path for repeated point-in-polygonal-shape tests (agent locations or trip endpoints
 		// against the world shape): a geometry prepared once answers the test through an STRtree in
 		// O(log n) with the same OGC intersects result, instead of the full O(n) relate the general
@@ -654,19 +645,11 @@ public class GamaShape implements IShape {
 				if (prepared == null) {
 					prepared = PREPARED_FACTORY.prepare(geometry);
 					cachedPrepared = prepared;
-					GeometryInstrumentation.preparedBuilt(geometry); // TEMPORARY instrumentation, do not commit
 				}
-				boolean result = prepared.intersects(other);
-				GeometryInstrumentation.fastPathHit(); // TEMPORARY instrumentation, do not commit
-				return result;
+				return prepared.intersects(other);
 			} catch (final Exception e) {
-				GeometryInstrumentation.fallback( // TEMPORARY instrumentation, do not commit
-						"exception " + e.getClass().getSimpleName());
 				// fall through to the robust path
 			}
-		} else if (singlePoint) {
-			GeometryInstrumentation.fallback("geometry not Polygonal: "
-					+ (geometry == null ? "null" : geometry.getClass().getSimpleName())); // TEMPORARY instrumentation
 		}
 		Geometry myself = getInnerGeometry();
 		return GeometryUtils.robustIntersects(myself, other);

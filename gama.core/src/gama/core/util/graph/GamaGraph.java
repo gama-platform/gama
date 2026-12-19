@@ -1408,7 +1408,18 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 			// A conversion failure can leave earlier assignments applied: memoize only a fully applied map, and
 			// drop any memo otherwise so the next application runs in full.
 			weightsMemo = applied ? w : null;
-			if (changed) { getPathComputer().incVersion(); }
+			if (changed) {
+				// Switch the routing cache to this map's generation instead of discarding every previously computed
+				// route: routes stay valid under the weights they were computed with, and models alternating a few
+				// weight maps on one shared graph (e.g. one per travel strategy) no longer recompute everything at
+				// each switch. The version still bumps so path-validity checks observe the change.
+				final IPathComputer pc = getPathComputer();
+				if (pc instanceof PathComputer pathComputerImpl) {
+					pathComputerImpl.switchWeightsGeneration(w);
+				} else {
+					pc.incVersion();
+				}
+			}
 		}
 	}
 

@@ -191,11 +191,6 @@ public final class GamlBytecodeCompiler {
 	private static final MethodTypeDesc MTD_SCOPE_GET_VAR = MethodTypeDesc.of(CD_Object, CD_String);
 	private static final MethodTypeDesc MTD_EXEC_FALLBACK = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_ISTMT);
 	private static final MethodTypeDesc MTD_EXEC_CREATE = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_ISTMT);
-	// TEMPORARY instrumentation descriptor (do not commit): remove with BytecodeCounters.
-	private static final ClassDesc CD_COUNTERS = ClassDesc.of(BytecodeCounters.class.getName());
-	private static final MethodTypeDesc MTD_COUNTER_FALLBACK = MethodTypeDesc.of(CD_void, CD_String);
-	// TEMPORARY instrumentation descriptor (do not commit): remove with BytecodeCounters.
-	private static final MethodTypeDesc MTD_COUNTER_FALLBACK_REASON = MethodTypeDesc.of(CD_void, CD_String, CD_String);
 	private static final MethodTypeDesc MTD_IS_EXEC_FAILED = MethodTypeDesc.of(CD_boolean, CD_Object);
 
 	private static final MethodTypeDesc MTD_BOX_INT = MethodTypeDesc.of(CD_Integer, CD_int);
@@ -1296,10 +1291,6 @@ public final class GamlBytecodeCompiler {
 	private static void emitPopulationDispatch(final CodeBuilder cb, final ClassDesc population) {
 		final ClassDesc result = ClassDesc.of(IExecutionResult.class.getName());
 		final Label loop = cb.newLabel(), next = cb.newLabel(), done = cb.newLabel();
-		// TEMPORARY instrumentation (do not commit): count compiled world-step dispatches (one per simulation
-		// step), remove with BytecodeCounters.
-		cb.loadConstant("world step");
-		cb.invokestatic(CD_COUNTERS, "experimentStep", MTD_COUNTER_FALLBACK);
 		cb.iconst_0();
 		cb.istore(3);
 		cb.labelBinding(loop);
@@ -1635,11 +1626,6 @@ public final class GamlBytecodeCompiler {
 			final int pushedSlot = allocLocal(JvmKind.BOOL);
 			final int exSlot = allocLocal(JvmKind.REF);
 			final int stNameSlot = compiledStates != null ? allocLocal(JvmKind.REF) : -1;
-
-			// TEMPORARY instrumentation (do not commit): count compiled species batch dispatches (one per
-			// simulation step per species), remove with BytecodeCounters.
-			cb.loadConstant("species step " + species.getName());
-			cb.invokestatic(CD_COUNTERS, "experimentStep", MTD_COUNTER_FALLBACK);
 
 			cb.aconst_null();
 			cb.astore(SELF_SLOT);
@@ -2720,8 +2706,8 @@ public final class GamlBytecodeCompiler {
 		}
 
 		/**
-		 * Returns the reason this loop must fall back to its interpreted form (a short tag feeding the temporary
-		 * BytecodeCounters dump), or {@code null} when the loop body is fully compilable.
+		 * Returns the reason this loop must fall back to its interpreted form (a short tag kept for diagnostics
+		 * at the decline call sites), or {@code null} when the loop body is fully compilable.
 		 */
 		private String loopDeclineReason(final AbstractStatementSequence loopSeq, final String varName) {
 			if (varName != null && !jvmLocals.containsKey(varName)) return "escaped-loop-var";
@@ -3662,16 +3648,10 @@ public final class GamlBytecodeCompiler {
 		}
 
 		/**
-		 * Emits the interpreted-statement fallback stub, tagged with the compile-time reason the statement was
-		 * declined so the temporary BytecodeCounters dump attributes each fallback to its cause.
+		 * Emits the interpreted-statement fallback stub for a statement the compiler declined (the compile-time
+		 * reason is kept at the call sites to document why the statement is interpreted).
 		 */
 		private void emitFallbackStatement(final CodeBuilder cb, final IStatement stmt, final String reason) {
-			// TEMPORARY instrumentation (do not commit): count fallback executions per keyword and reason, remove with
-			// BytecodeCounters.
-			final String fallbackKeyword = stmt.getKeyword();
-			cb.loadConstant(fallbackKeyword == null ? "?" : fallbackKeyword);
-			cb.loadConstant(reason);
-			cb.invokestatic(CD_COUNTERS, "fallback", MTD_COUNTER_FALLBACK_REASON);
 			final int resSlot = allocLocal(JvmKind.REF);
 			cb.aload(SCOPE_SLOT);
 			emitLoadConst(cb, stmt, CD_ISTMT);
@@ -5493,10 +5473,7 @@ public final class GamlBytecodeCompiler {
 				// A receiver is always an object reference, whatever local kind the expression resolved to.
 				slots[0] = null;
 				inputs[0] = Object.class;
-				if (!provesReceiver(op.arg(0), method.getDeclaringClass())) {
-					if (BytecodeCounters.isEnabled()) BytecodeCounters.declinedLink(op.literalValue(), "instance receiver");
-					return null;
-				}
+				if (!provesReceiver(op.arg(0), method.getDeclaringClass())) { return null; }
 				target = JavaOperatorLinker.linkInstance(method, op.literalValue(), inputs);
 			} else {
 				target = JavaOperatorLinker.link(method, op.literalValue(), inputs);
