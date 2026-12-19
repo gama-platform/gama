@@ -51,6 +51,17 @@ import gama.api.types.misc.IContainer;
 public class GamaContainerType<T extends IContainer<?, ?>> extends GamaType<T> implements IContainerType<T> {
 
 	/**
+	 * Single-entry inline memo of the last {@link #of(IType)} result. Runtime accessors such as {@code map.values}
+	 * or {@code shape.points} re-parameterize the same container type on every access; the memo avoids repeating the
+	 * most-specific-manager search and the identity-keyed cache lookup in the types manager. Parameterization is
+	 * deterministic for a given receiver and content type, and a benign race can only recompute the same result, so
+	 * the pair is published in one volatile field.
+	 */
+	private record OfMemo(IType<?> content, IContainerType<?> result) {}
+
+	private volatile OfMemo ofMemo;
+
+	/**
 	 * Constructs a new GamaContainerType.
 	 *
 	 * @param typesManager
@@ -208,14 +219,19 @@ public class GamaContainerType<T extends IContainer<?, ?>> extends GamaType<T> i
 	@SuppressWarnings ("unchecked")
 	@Override
 	public IContainerType<?> of(final IType<?> sub1) {
-		final IType<?> kt = getKeyType();
 		IType<?> ct = sub1;
 		if (ct == Types.NO_TYPE) {
+			final IType<?> kt = getKeyType();
 			if (kt == Types.NO_TYPE) return this;
 			ct = getContentType();
 		}
-		return ParametricType.create(typesManager, (IContainerType<IContainer<?, ?>>) this, kt, ct);
-
+		final OfMemo memo = ofMemo;
+		if (memo != null && memo.content() == ct) return memo.result();
+		final IType<?> kt = getKeyType();
+		final IContainerType<?> result = ParametricType.create(typesManager,
+				(IContainerType<IContainer<?, ?>>) this, kt, ct);
+		ofMemo = new OfMemo(ct, result);
+		return result;
 	}
 
 	/**
