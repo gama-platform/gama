@@ -1422,7 +1422,21 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 		if (getter != null) {
 			if (directBuiltinKind != DIRECT_NONE) return runGetter(scope, object);
 			final AccessorFrame frame = ACCESSOR.get();
-			if (frame.owner == object && name.equals(frame.name)) return readStorage(object);
+			if (frame.owner == object && name.equals(frame.name)) {
+				// A re-entrant read from inside the Java getter of this attribute reaches its backing storage.
+				// Getter-only variables with no init, initer, setter or listener hold no storage at creation
+				// (needsDefaultInitialization skips them to avoid dead overflow entries). Materialize the
+				// declared type default on demand, as the creation-time initialization used to store it, so
+				// getters that lazily fill their own backing collection (read the initially-empty list, fill
+				// it, return it) still see and mutate persistent storage instead of getting null.
+				if (!hasStorage(object)) {
+					final Object defaultValue = getType().createDefaultValue(scope);
+					if (defaultValue == null) return null;
+					writeStorage(object, defaultValue);
+					return defaultValue;
+				}
+				return readStorage(object);
+			}
 			final IObject previousOwner = frame.owner;
 			final String previousName = frame.name;
 			frame.owner = object;
