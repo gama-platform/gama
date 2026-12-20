@@ -87,7 +87,10 @@ public class MOBIL {
 			IAgent leadingVehicle = leaderTriple.getLeft();
 			double leadingDist = leaderTriple.getMiddle();
 			boolean leadingSameDirection = leaderTriple.getRight();
-			double leadingSpeed = leadingVehicle.getFloat(scope, IKeyword.SPEED);
+			// findLeader returns a null left agent when the road ahead is completely clear or when the vehicle is
+			// stopped at an intersection: keep the original null-safe speed read (0.0) of the removed forwarding hook
+			double leadingSpeed = leadingVehicle != null && leadingVehicle.hasAttribute(scope, IKeyword.SPEED)
+					? leadingVehicle.getFloat(scope, IKeyword.SPEED) : 0.0;
 			leadingSpeed = leadingSameDirection ? leadingSpeed : -leadingSpeed;
 			vehicle.setAttribute(scope, DrivingSkill.LEADING_VEHICLE, leadingVehicle);
 			vehicle.setFloat(scope, DrivingSkill.LEADING_DISTANCE, leadingDist);
@@ -134,7 +137,9 @@ public class MOBIL {
 			IAgent leadingVehicle = newLeaderTriple.getLeft();
 			double leadingDist = newLeaderTriple.getMiddle();
 			boolean leadingSameDirection = newLeaderTriple.getRight();
-			double leadingSpeed = leadingVehicle.getFloat(scope, IKeyword.SPEED);
+			// null-safe as above: the candidate lane may have a completely clear road ahead
+			double leadingSpeed = leadingVehicle != null && leadingVehicle.hasAttribute(scope, IKeyword.SPEED)
+					? leadingVehicle.getFloat(scope, IKeyword.SPEED) : 0.0;
 			leadingSpeed = leadingSameDirection ? leadingSpeed : -leadingSpeed;
 
 			// Calculate acc'(M) - acceleration of M on new lane

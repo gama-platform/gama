@@ -255,7 +255,9 @@ public class MovingSkill extends Skill {
 		final IPoint oldLocation = agent.getLocation();
 		if (!topology.isTorus() && p != null && !p.equalsWithTolerance(oldLocation, 0.01)) {
 			final Double newHeading = topology.directionInDegreesTo(agent.getScope(), oldLocation, p);
-			if (newHeading != null) { agent.setFloat(agent.getScope(), IKeyword.HEADING, newHeading); }
+			// Route through the setHeading setter hook (not the raw scoped write) so the value
+			// keeps its %360 normalization and the change notification models can observe.
+			if (newHeading != null) { setHeading(agent, newHeading); }
 		}
 		agent.setLocation(p);
 	}

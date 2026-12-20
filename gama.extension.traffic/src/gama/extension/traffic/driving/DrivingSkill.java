@@ -741,11 +741,48 @@ public class DrivingSkill extends MovingSkill {
 		graph.setDirected(true);
 
 		if (path != null && !path.getEdgeGeometry().isEmpty()) {
-			vehicle.setAttribute(scope, CURRENT_PATH, path);
+			setPathAndDrivingStates(scope, vehicle, path);
 			return path;
 		}
 		clearDrivingStates(scope);
 		return null;
+	}
+
+	/**
+	 * Sets the current path of the vehicle together with the driving states that go with it: relocation at the start of
+	 * the path, reset of the current index and assignment of the current and final targets. Setting the path alone is
+	 * not enough: models typically gate their movement reflex on {@code final_target != nil} after calling
+	 * {@code compute_path}, and the moving primitives expect a current target from the first step on.
+	 * <p>
+	 * This restores the side effects of the removed {@code setCurrentPath} helper, which were silently dropped when
+	 * the forwarding hooks were replaced by direct scoped attribute access.
+	 */
+	private void setPathAndDrivingStates(final IScope scope, final IAgent vehicle, final IPath path) {
+		vehicle.setAttribute(scope, CURRENT_PATH, path);
+		if (path == null) {
+			return;
+		}
+		final IAgent source = (IAgent) path.getStartVertex();
+		final IAgent target = (IAgent) path.getEndVertex();
+		vehicle.setLocation(source.getLocation());
+		vehicle.setInt(scope, CURRENT_INDEX, -1);
+		vehicle.setAttribute(scope, CURRENT_TARGET, path.getVertexList().get(0));
+		vehicle.setAttribute(scope, FINAL_TARGET, target);
+		// Orient the vehicle along its first path segment while setting the path, so a vehicle that
+		// has not started moving yet (e.g. queued at a signal) visually faces its road instead of
+		// keeping the random heading from its creation.
+		final IList<?> vertices = path.getVertexList();
+		if (vertices.size() > 1) {
+			final IPoint next = ((IAgent) vertices.get(1)).getLocation();
+			final IPoint start = source.getLocation();
+			if (!start.equals(next)) {
+				final Double initHeading =
+						getTopology(vehicle).directionInDegreesTo(vehicle.getScope(), start, next);
+				if (initHeading != null) {
+					vehicle.setFloat(scope, IKeyword.HEADING, initHeading);
+				}
+			}
+		}
 	}
 
 	/**
@@ -787,7 +824,9 @@ public class DrivingSkill extends MovingSkill {
 			IList<IShape> nodes = graph.getVertices();
 			IShape shape = SpatialQueries.closest_to(scope, nodes, vehicle);
 			initNode = shape.getAgent();
-			vehicle.setAttribute(scope, IKeyword.LOCATION, initNode.getLocation());
+			// Route through the setLocation setter hook (not the scoped attribute API): the raw
+			// attribute write bypasses the @setter(LOCATION) hook that recomputes the heading.
+			setLocation(vehicle, initNode.getLocation());
 			vehicle.setAttribute(scope, CURRENT_TARGET, initNode);
 			vehicle.setAttribute(scope, NEXT_ROAD, chooseNextRoadRandomly(scope, graph, initNode, roadProba));
 		}
@@ -1245,7 +1284,9 @@ public class DrivingSkill extends MovingSkill {
 					// Park at loc (current segment start) first so that setLocation computes
 					// heading along this segment rather than from the step-start position.
 					if (!loc.equals(vehicle.getLocation())) { vehicle.setLocation(loc); }
-					vehicle.setAttribute(scope, IKeyword.LOCATION, endPt);
+					// Route through the setLocation setter hook so the heading is recomputed
+					// (the scoped attribute API write bypasses the @setter(LOCATION) hook).
+					setLocation(vehicle, endPt);
 				} else {
 					vehicle.setLocation(endPt);
 					final IPoint segStart = !violatingOneway ? GamaPointFactory.create(coords[currentSegment])
@@ -1277,7 +1318,11 @@ public class DrivingSkill extends MovingSkill {
 		// agent.getLocation() as oldLocation for heading computation, so we first park the agent
 		// silently at loc (the current segment start) so the heading is computed along this segment.
 		if (!loc.equals(vehicle.getLocation())) { vehicle.setLocation(loc); }
-		vehicle.setAttribute(scope, IKeyword.LOCATION, GamaPointFactory.create(newX, newY));
+		// Route through the setLocation setter hook so the heading is recomputed
+		// (the scoped attribute API write bypasses the @setter(LOCATION) hook).
+		// Route through the setLocation setter hook so the heading is recomputed
+		// (the scoped attribute API write bypasses the @setter(LOCATION) hook).
+		setLocation(vehicle, GamaPointFactory.create(newX, newY));
 		vehicle.setFloat(scope, IKeyword.SPEED, newSpeed);
 		vehicle.setAttribute(scope, ACCELERATION, accel);
 		vehicle.setFloat(scope, DISTANCE_TO_GOAL, distToGoal - remainingDist);
@@ -1404,8 +1449,8 @@ public class DrivingSkill extends MovingSkill {
 			final IPath path = (IPath) scope.getArg("follow", Types.PATH);
 
 			if (path != null && !current_path.equals(path)) {
-				// we changed path, let's update it
-				agent.setAttribute(scope, CURRENT_PATH, path);
+				// we changed path, let's update it (with the full state reset, then the explicit new final target)
+				setPathAndDrivingStates(scope, agent, path);
 				agent.setAttribute(scope, FINAL_TARGET, target);
 				current_path = path;
 			} else {
