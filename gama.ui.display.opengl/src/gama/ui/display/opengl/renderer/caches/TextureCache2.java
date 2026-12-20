@@ -57,6 +57,13 @@ public class TextureCache2 implements ITextureCache/* , IPreferenceAfterChangeLi
 	/** The mipmapped textures. */
 	private final Set<Integer> mipmappedTextures = new HashSet<>();
 
+	/**
+	 * Textures built through the pixel-drawing fast path, keyed by drawing identity. They bypass
+	 * {@link #imageTextures} (which would require materializing a BufferedImage) and are recycled
+	 * by the same per-frame wipe as the other volatile textures.
+	 */
+	private final Map<gama.api.ui.displays.PixelDrawing, Texture> pixelTextures = new IdentityHashMap<>();
+
 	/** Generate missing levels for the texture currently bound to GL_TEXTURE_2D. */
 	public void ensureMipmaps(final int texture) {
 		if (mipmappedTextures.contains(texture)) return;
@@ -118,6 +125,8 @@ public class TextureCache2 implements ITextureCache/* , IPreferenceAfterChangeLi
 		volatileTextures.clear();
 		imageTextures.values().forEach(variants -> variants.values().forEach(this::recycleTexture));
 		imageTextures.clear();
+		pixelTextures.values().forEach(this::recycleTexture);
+		pixelTextures.clear();
 	}
 
 	/*
@@ -219,6 +228,46 @@ public class TextureCache2 implements ITextureCache/* , IPreferenceAfterChangeLi
 		return texture;
 	}
 
+	/*
+	 * (non-Javadoc)
+	 * @see gama.ui.display.opengl.renderer.caches.ITextureCache#getPixelTexture(gama.api.ui.displays.PixelDrawing, boolean)
+	 */
+	@Override
+	public Texture getPixelTexture(final gama.api.ui.displays.PixelDrawing pd, final boolean mipmap) {
+		if (pd == null) return null;
+		// PixelDrawings are immutable: one texture per drawing per frame, uploaded in place into a
+		// recycled same-sized GPU texture when available (the per-frame wipe recycles the previous
+		// frame's), so models regenerating their pixel display never rebuild GPU resources.
+		final Texture known = pixelTextures.get(pd);
+		if (known != null) return known;
+		final GL gl = this.gl.getGL();
+		Texture texture = null;
+		try {
+			final TextureData data = createTextureData(gl.getGLProfile(), pd, mipmap);
+			try {
+				texture = takeReusableTexture(pd.getCols(null), pd.getRows(null));
+				if (texture == null) {
+					texture = new Texture(gl, data);
+				} else {
+					texture.updateSubImage(gl, data, 0, 0, 0);
+					this.gl.invalidateTextureCache();
+				}
+				if (mipmap) { ensureMipmaps(texture.getTextureObject()); }
+			} finally {
+				data.flush();
+			}
+		} catch (final RuntimeException e) {
+			if (texture != null) {
+				mipmappedTextures.remove(texture.getTextureObject());
+				texture.destroy(gl);
+			}
+			DEBUG.ERR("TextureCache2.getPixelTexture failed", e);
+			return null;
+		}
+		pixelTextures.put(pd, texture);
+		return texture;
+	}
+
 	/**
 	 * Builds the texture.
 	 *
@@ -305,6 +354,36 @@ public class TextureCache2 implements ITextureCache/* , IPreferenceAfterChangeLi
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Builds the texture data straight from a pixel drawing's raw storage, producing exactly the
+	 * same pixel stream {@link #createTextureData(GLProfile, BufferedImage, boolean)} would get
+	 * after {@code PixelDrawing.getImage()} copies it into a BufferedImage.
+	 *
+	 * @param profile
+	 *            the GL profile
+	 * @param pd
+	 *            the pixel drawing
+	 * @param mipmap
+	 *            whether mipmaps must be generated
+	 * @return the texture data borrowing the shared direct buffer
+	 */
+	private TextureData createTextureData(final GLProfile profile, final gama.api.ui.displays.PixelDrawing pd,
+			final boolean mipmap) {
+		final int w = pd.getCols(null), h = pd.getRows(null), size = Math.multiplyExact(w, h);
+		if (pixelBuffer == null || pixelBuffer.capacity() < size) { pixelBuffer = Buffers.newDirectIntBuffer(size); }
+		pixelBuffer.clear();
+		final int[] raw = pd.getPixels();
+		if (raw != null) {
+			pixelBuffer.put(raw);
+		} else {
+			final double[] numeric = pd.getNumericPixels();
+			for (int i = 0; i < size; i++) { pixelBuffer.put((int) numeric[i]); }
+		}
+		pixelBuffer.flip();
+		return new TextureData(profile, GL.GL_RGBA, w, h, 0, GL.GL_BGRA, GL2GL3.GL_UNSIGNED_INT_8_8_8_8_REV, mipmap,
+				false, true, pixelBuffer, null);
 	}
 
 	private TextureData createTextureData(final GLProfile profile, final BufferedImage image, final boolean mipmap) {

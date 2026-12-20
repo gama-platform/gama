@@ -141,9 +141,14 @@ public class ModelScene {
 		// }
 		double maxZ = renderer.getMaxEnvDim() * 0.005;
 		long objectNumber = 0, worldLayerNumber = 0;
+		// Count each layer's objects once per frame: counting walks the whole trace and is called repeatedly
+		// by scene-level code, so the second pass below reuses these counts instead of re-walking the layers.
+		final ArrayList<Long> layerCounts = new ArrayList<>(layers.size());
 		for (final LayerObject layer : layers.values()) {
 			if (layer != null && layer.isVisible()) {
-				objectNumber += layer.numberOfZTranslatedObjects();
+				final long count = layer.numberOfZTranslatedObjects();
+				layerCounts.add(count);
+				objectNumber += count;
 				if (!layer.isOverlay()) { worldLayerNumber++; }
 			}
 		}
@@ -160,12 +165,13 @@ public class ModelScene {
 			gl.rotateModel();
 			long objectIndex = 0;
 			long layerIndex = 0;
+			int visibleIndex = 0;
 			for (LayerObject layer : layers.values()) {
 				if (layer != null && layer.isVisible()) {
 					final boolean worldLayer = !layer.isOverlay();
 					if (worldLayer) { layerIndex++; }
 					gl.setCurrentZTranslation(objectIndex * gl.getCurrentZIncrement());
-					objectIndex += layer.numberOfZTranslatedObjects();
+					objectIndex += layerCounts.get(visibleIndex++);
 					gl.push(GLMatrixFunc.GL_MODELVIEW);
 					try {
 						if (worldLayer) { gl.translateBy(0, 0, layerIndex * zIncrement); }

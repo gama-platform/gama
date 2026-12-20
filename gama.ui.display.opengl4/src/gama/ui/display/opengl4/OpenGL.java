@@ -368,6 +368,13 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	/** The current texture smooth. */
 	private boolean currentTextureSmooth;
 
+	/**
+	 * Cached value of {@link GamaPreferences.Displays#OPENGL_TEXTURE_ORIENTATION}. Reading the preference is not free
+	 * and this value was previously read once per vertex; it is refreshed at coarse drawing boundaries instead
+	 * (beginDrawing / computeTextureCoordinates), so a preference change takes effect at most one drawing behind.
+	 */
+	private boolean textureOrientation = GamaPreferences.Displays.OPENGL_TEXTURE_ORIENTATION.getValue();
+
 	/** The gl drawer. */
 	private final ICoordinates.IndexedVisitor glDrawer = this::drawVertex;
 
@@ -1456,6 +1463,8 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	 */
 	@Override
 	public void beginDrawing(final int style) {
+		// Refresh the cached texture-orientation preference once per drawing group rather than per vertex.
+		textureOrientation = GamaPreferences.Displays.OPENGL_TEXTURE_ORIENTATION.getValue();
 		currentDrawStyle = style;
 		currentVertices.clear();
 		currentColors.clear();
@@ -2002,7 +2011,7 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	public void drawVertex(final int i, final double x, final double y, final double z) {
 		if (isTextured()) {
 			textureCoords.setLocation(x, y, z);
-			if (GamaPreferences.Displays.OPENGL_TEXTURE_ORIENTATION.getValue()) {
+			if (textureOrientation) {
 				currentTextureRotation.applyTo(textureCoords);
 			} else {
 				nullTextureRotation.applyTo(textureCoords);
@@ -2102,8 +2111,8 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 		values[offset++] = textureEnvelope.getMinY();
 		values[offset++] = textureEnvelope.getWidth();
 		values[offset++] = textureEnvelope.getHeight();
-		final Rotation3D rotation = GamaPreferences.Displays.OPENGL_TEXTURE_ORIENTATION.getValue()
-				? currentTextureRotation : nullTextureRotation;
+		// Use the cached orientation so the snapshot stays consistent with what drawVertex recorded.
+		final Rotation3D rotation = textureOrientation ? currentTextureRotation : nullTextureRotation;
 		for (int axis = 0; axis < 3; axis++) {
 			textureCoords.setLocation(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0);
 			rotation.applyTo(textureCoords);
@@ -2152,7 +2161,8 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	 */
 	private void computeTextureCoordinates(final ICoordinates yNegatedVertices, final boolean clockwise) {
 		workingVertices.setTo(yNegatedVertices);
-		if (GamaPreferences.Displays.OPENGL_TEXTURE_ORIENTATION.getValue()) {
+		textureOrientation = GamaPreferences.Displays.OPENGL_TEXTURE_ORIENTATION.getValue();
+		if (textureOrientation) {
 			currentTextureRotation.rotateToHorizontal(currentNormal,
 					workingVertices.directionBetweenLastPointAndOrigin(), clockwise);
 			workingVertices.applyRotation(currentTextureRotation);
@@ -2420,6 +2430,13 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	@Override
 	public int getTextureId(final BufferedImage img) {
 		final Texture r = textureCache.getTexture(img, currentTextureSmooth);
+		if (r == null) return NO_TEXTURE;
+		return r.getTextureObject();
+	}
+
+	@Override
+	public int getTextureId(final gama.api.ui.displays.PixelDrawing pixels) {
+		final Texture r = textureCache.getPixelTexture(pixels, currentTextureSmooth);
 		if (r == null) return NO_TEXTURE;
 		return r.getTextureObject();
 	}

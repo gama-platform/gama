@@ -115,7 +115,9 @@ public abstract class AbstractObject<T, ATT extends IDrawingAttributes> implemen
 		final var sources = getAttributes().getTextures();
 		if (sources != null && order < sources.size()
 				&& sources.get(order) instanceof gama.api.ui.displays.PixelDrawing pixels) {
-			textures[order] = gl.getTextureId(pixels.getImage(null, true));
+			// Fast path: upload the drawing's raw pixels straight into a same-sized GPU texture
+			// instead of allocating a BufferedImage per frame just to copy its pixels back out.
+			textures[order] = gl.getTextureId(pixels);
 			return textures[order];
 		}
 		if (sources != null && order < sources.size() && sources.get(order) instanceof BufferedImage image) {

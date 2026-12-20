@@ -486,6 +486,16 @@ public class ExecutionContext implements IExecutionContext {
 		scope = null;
 	}
 
+	/**
+	 * Rebinds a disposed (cleared) frame for a new push. The caller guarantees the frame was disposed and never
+	 * shared, so it is unreachable from any live context chain and reusing it is equivalent to a fresh allocation.
+	 */
+	void rebind(final IScope scope, final IExecutionContext outer, final ISymbol command) {
+		this.scope = scope;
+		this.outer = outer;
+		this.command = command;
+	}
+
 	@Override
 	public IScope getScope() { return scope; }
 

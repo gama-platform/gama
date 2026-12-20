@@ -1473,6 +1473,14 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	@Override
 	public Object getUpdatedValue(final IScope scope) {
 		final IObject self = scope.getCurrentObjectOrAgent();
+		// Fast path: once the compiled update form is cached, skip the per-evaluation acceleration checks
+		// (benchmarking, tracing, accelerator and per-species compilation suppression). They are still applied
+		// when the form is first resolved and after compiledUpdate.clear(); the benchmarking guard keeps the
+		// interpreter-based tracing/benchmarking flow intact, mirroring CompiledBodyExpression.value.
+		if (!GAMA.isBenchmarking()) {
+			final ICompiledExpression cached = compiledUpdate.compiled();
+			if (cached != null) return cached.eval(scope, self);
+		}
 		final ICompiledExpression ce = compiledUpdate.get(scope, self == null ? null : self.getSpecies(),
 				updateExpression, IExecutionAccelerator::compileExpression);
 		return ce == null ? updateExpression.value(scope) : ce.eval(scope, self);

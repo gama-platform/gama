@@ -49,11 +49,18 @@ public class StringObject extends AbstractObject<String, IDrawingAttributes> {
 		this.collected = collected;
 	}
 
+	private int cachedLines = -1;
+
 	public int numberOfLines() {
 		if (!collected) return 1;
-		int count = 0;
-		for (final String line : lineText()) { if (!line.isEmpty()) { count++; } }
-		return count;
+		// Cached: the per-object line count is queried repeatedly by layer counting during drawing, and the
+		// line text of a StringObject instance never changes once split (see lineText()).
+		if (cachedLines < 0) {
+			int count = 0;
+			for (final String line : lineText()) { if (!line.isEmpty()) { count++; } }
+			cachedLines = count;
+		}
+		return cachedLines;
 	}
 
 	private String[] lineText() {

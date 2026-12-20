@@ -92,4 +92,16 @@ public interface ITextureCache {
 	 */
 	Texture getTexture(IImageProvider id, boolean isAnimated, boolean useCache);
 
+	/**
+	 * Gets or updates the texture for a pixel drawing, uploading its raw pixels directly and
+	 * skipping the intermediate BufferedImage the generic path requires.
+	 *
+	 * @param pixels
+	 *            the pixel drawing
+	 * @param mipmap
+	 *            whether mipmaps must be generated for the texture
+	 * @return the texture, or null if it could not be built
+	 */
+	Texture getPixelTexture(gama.api.ui.displays.PixelDrawing pixels, boolean mipmap);
+
 }

@@ -158,6 +158,16 @@ public interface IOpenGL {
 
 	int getTextureId(BufferedImage image);
 
+	/**
+	 * Gets or updates the texture for a pixel drawing, uploading its raw pixels without
+	 * materializing an intermediate BufferedImage.
+	 *
+	 * @param pixels
+	 *            the pixel drawing
+	 * @return the texture id, or {@link #NO_TEXTURE} if unavailable
+	 */
+	int getTextureId(gama.api.ui.displays.PixelDrawing pixels);
+
 	void cacheGeometry(GamaGeometryFile geometry);
 
 	default void cacheGeometry(final GamaGeometryFile geometry, final String key) { cacheGeometry(geometry); }

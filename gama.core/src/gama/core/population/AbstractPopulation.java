@@ -194,7 +194,15 @@ public abstract class AbstractPopulation<T extends IAgent> implements IPopulatio
 	public IMacroAgent getHost() { return host; }
 
 	@Override
-	public void setHost(final IMacroAgent agt) { host = agt; }
+	public void setHost(final IMacroAgent agt) {
+		host = agt;
+		// Keep resident agents' cached host/scope references in sync: a population is only re-hosted after it
+		// already contains agents (nested experiment creation, see CreateStatement.createAgents), and agents may
+		// have cached the previous host during their initialization. Agent-side setHost is otherwise a no-op.
+		for (final IAgent a : this) {
+			a.setHost(agt);
+		}
+	}
 
 	@Override
 	public ITopology getTopology() { return topology; }

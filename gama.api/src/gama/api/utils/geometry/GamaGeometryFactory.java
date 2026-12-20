@@ -179,7 +179,14 @@ public class GamaGeometryFactory extends GeometryFactory {
 	 */
 	private LinearRing turnClockwise(final LinearRing ring) {
 		if (ring == null || ring.isEmpty()) return ring;
-		return createLinearRing(GamaCoordinateSequenceFactory.create(ring.getCoordinateSequence()));
+		final CoordinateSequence sequence = ring.getCoordinateSequence();
+		// When the ring is already clockwise, skipping the copy avoids re-boxing every coordinate
+		// (notably on shapefile/GIS loading, where this ran per record). The polygon then shares
+		// the ring's sequence, which is standard JTS factory behavior; geometries are immutable.
+		if (sequence instanceof GamaCoordinateSequence gamaSequence && gamaSequence.isClockwise()) {
+			return ring;
+		}
+		return createLinearRing(GamaCoordinateSequenceFactory.create(sequence));
 	}
 
 	@Override

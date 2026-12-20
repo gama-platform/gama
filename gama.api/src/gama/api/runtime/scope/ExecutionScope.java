@@ -366,6 +366,28 @@ public class ExecutionScope implements IScope {
 	/** Reuses the last immutable agent frame without allocating a cache for short-lived scope copies. */
 	private AgentExecutionContext cachedAgentFrame;
 
+	/**
+	 * Small pool of popped agent frames, created lazily only when the single-entry cache above is not enough
+	 * (interpreted fallback reads push and pop a frame per nested attribute read, alternating between targets).
+	 * Frames are immutable records reused only for an identical (agent, outer) pair, so sharing a pooled
+	 * instance is semantically identical to allocating an equal one.
+	 */
+	private static final int AGENT_FRAME_POOL_SIZE = 4;
+
+	private AgentExecutionContext[] agentFramePool;
+
+	/**
+	 * Small pool of disposed symbol frames (variable-argument frames pushed for action/primitive calls, statement
+	 * sequences and interpreted fallbacks). {@link #pop(gama.api.gaml.symbols.ISymbol)} already disposes the frame
+	 * (clearing all locals), so a non-shared disposed frame is unreachable and can be rebound on the next
+	 * {@link #push(gama.api.gaml.symbols.ISymbol)} instead of allocating a new {@link ExecutionContext}. This removes
+	 * the per-call frame allocation on hot paths such as compiled update expressions calling primitive actions.
+	 * Frames that were ever shared with a copy or fork are never pooled.
+	 */
+	private static final int SYMBOL_FRAME_POOL_SIZE = 4;
+
+	private ExecutionContext[] symbolFramePool;
+
 	/** Cached owner of agent-bound services for the current agent context. */
 	private AgentExecutionContext cachedServiceOwnerContext;
 
@@ -516,6 +538,20 @@ public class ExecutionScope implements IScope {
 	public AgentExecutionContext createChildContext(final IObject agent) {
 		if (cachedAgentFrame != null && cachedAgentFrame.agent() == agent && cachedAgentFrame.outer() == agentContext)
 			return cachedAgentFrame;
+		final AgentExecutionContext[] pool = agentFramePool;
+		if (pool != null) {
+			for (int i = 0; i < pool.length; i++) {
+				final AgentExecutionContext frame = pool[i];
+				if (frame != null && frame.agent() == agent && frame.outer() == agentContext) {
+					pool[i] = null;
+					return frame;
+				}
+			}
+		} else if (agentContext != null) {
+			// The single-entry cache did not hit: alternate targets are being pushed and popped,
+			// so pay for the pool once instead of one frame per read.
+			agentFramePool = new AgentExecutionContext[AGENT_FRAME_POOL_SIZE];
+		}
 		cachedAgentFrame = new AgentExecutionContext(agent, agentContext);
 		return cachedAgentFrame;
 	}
@@ -536,6 +572,8 @@ public class ExecutionScope implements IScope {
 		setExecutionContext(null);
 		agentContext = null;
 		cachedAgentFrame = null;
+		agentFramePool = null;
+		symbolFramePool = null;
 		cachedServiceOwnerContext = null;
 		cachedServiceOwner = null;
 		serviceOwnerCached = false;
@@ -692,7 +730,18 @@ public class ExecutionScope implements IScope {
 			DEBUG.OUT("Agents stack is empty");
 			return;
 		}
+		final AgentExecutionContext frame = agentContext;
 		agentContext = agentContext.getOuterContext();
+		// Offer the frame to the pool for reuse; the single-entry cache keeps its own slot.
+		final AgentExecutionContext[] pool = agentFramePool;
+		if (pool != null && frame != cachedAgentFrame) {
+			for (int i = 0; i < pool.length; i++) {
+				if (pool[i] == null) {
+					pool[i] = frame;
+					break;
+				}
+			}
+		}
 		getAndClearDeathStatus();
 	}
 
@@ -704,10 +753,46 @@ public class ExecutionScope implements IScope {
 	@Override
 	public void push(final ISymbol statement) {
 		setCurrentSymbol(statement);
+		final ExecutionContext pooled = pollSymbolFrame();
+		if (pooled != null) {
+			// Mirrors ExecutionContext.create(outer, command): the frame's scope follows its outer context.
+			pooled.rebind(executionContext == null ? this : executionContext.getScope(), executionContext, statement);
+			setExecutionContext(pooled);
+			return;
+		}
 		if (executionContext != null) {
 			setExecutionContext(executionContext.createChildContext(statement));
 		} else {
 			setExecutionContext(ExecutionContext.create(this, statement));
+		}
+	}
+
+	private ExecutionContext pollSymbolFrame() {
+		final ExecutionContext[] pool = symbolFramePool;
+		if (pool == null) return null;
+		for (int i = 0; i < pool.length; i++) {
+			final ExecutionContext frame = pool[i];
+			if (frame != null) {
+				pool[i] = null;
+				return frame;
+			}
+		}
+		return null;
+	}
+
+	private void offerSymbolFrame(final IExecutionContext frame) {
+		// Only never-shared frames: a shared frame may still be read by forked scopes.
+		if (frame instanceof ExecutionContext ec && !ec.isShared()) {
+			ExecutionContext[] pool = symbolFramePool;
+			if (pool == null) {
+				pool = symbolFramePool = new ExecutionContext[SYMBOL_FRAME_POOL_SIZE];
+			}
+			for (int i = 0; i < pool.length; i++) {
+				if (pool[i] == null) {
+					pool[i] = ec;
+					return;
+				}
+			}
 		}
 	}
 
@@ -751,6 +836,7 @@ public class ExecutionScope implements IScope {
 			final IExecutionContext previous = executionContext;
 			setExecutionContext(executionContext.getOuterContext());
 			previous.dispose();
+			offerSymbolFrame(previous);
 		}
 	}
 

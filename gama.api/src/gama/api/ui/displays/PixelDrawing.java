@@ -66,6 +66,25 @@ public final class PixelDrawing implements IImageProvider {
 		return new PixelDrawing(w, h, image.getRGB(0, 0, w, h, null, 0, w), false);
 	}
 
+	/**
+	 * Raw ARGB pixel storage of this drawing, or null when built from numeric values (see
+	 * {@link #getNumericPixels()}). The returned array is the drawing's own storage and must not be
+	 * modified by callers. The OpenGL texture fast path uploads it directly, skipping the
+	 * intermediate {@link BufferedImage} that per-step pixel displays would otherwise allocate.
+	 *
+	 * @return the raw ARGB pixels, or null for numeric drawings
+	 */
+	public int[] getPixels() { return pixels; }
+
+	/**
+	 * Numeric pixel values of this drawing, or null when built from an int array (see
+	 * {@link #getPixels()}). The returned array is the drawing's own storage and must not be
+	 * modified by callers.
+	 *
+	 * @return the numeric pixels, or null for int-array drawings
+	 */
+	public double[] getNumericPixels() { return numericPixels; }
+
 	@Override
 	public String getId() { return id; }
 

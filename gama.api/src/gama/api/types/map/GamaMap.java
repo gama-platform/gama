@@ -229,6 +229,14 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 	/** Lazily cached {@code map<string, unknown>} type (used by every agent attribute map). */
 	private static volatile IContainerType stringNoTypeMapType;
 
+	/**
+	 * Lazily cached wrapper for {@link #values()} (the GAML {@code values} keyword). The wrapper is a stateless
+	 * live view over this map and the content type never changes after construction, so reusing one instance
+	 * is equivalent to allocating one per access; {@code sum(someMap values)} in agent loops made that allocation
+	 * a hot path. Transient because {@link IList} wrappers are not part of the serialized state.
+	 */
+	private transient IList<V> cachedValues;
+
 	/** Resolves common map parametric types without hitting {@link Types#MAP}'s lookup table. */
 	static IContainerType resolveMapType(final IType key, final IType content) {
 		if (key == Types.STRING && content == Types.NO_TYPE) {
@@ -759,7 +767,12 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 	 */
 	@Override
 	public IList<V> getValues() {
-		return GamaListFactory.<V> wrap((IType<V>) getGamlType().getContentType(), values());
+		IList<V> result = cachedValues;
+		if (result == null) {
+			result = GamaListFactory.<V> wrap((IType<V>) getGamlType().getContentType(), values());
+			cachedValues = result;
+		}
+		return result;
 	}
 
 	/**

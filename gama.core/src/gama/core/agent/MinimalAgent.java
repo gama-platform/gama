@@ -137,6 +137,17 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 */
 	protected final ISpecies species;
 
+	/**
+	 * Lazily resolved host and scope, cached because {@code getHost()} ({@code getPopulation().getHost()}) and
+	 * {@code getScope()} sit on hot paths (global reads/writes, spatial queries, simulation access). A population's
+	 * host is stable for the agents' lifetime, except when the population is re-hosted as a whole (nested experiment
+	 * creation, see {@code CreateStatement.createAgents}): {@code AbstractPopulation.setHost} then notifies its
+	 * agents through {@link #setHost(IMacroAgent)} so these caches cannot go stale. A host agent's own scope is final,
+	 * so caching it together with the host is safe.
+	 */
+	private transient IMacroAgent cachedHost;
+	private transient IScope cachedScope;
+
 	/** The name. */
 	protected String name;
 
@@ -613,9 +624,14 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 */
 	@Override
 	public IScope getScope() {
-		final IMacroAgent a = getHost();
-		if (a == null) return null;
-		return a.getScope();
+		IScope scope = cachedScope;
+		if (scope == null) {
+			final IMacroAgent a = getHost();
+			if (a == null) return null;
+			scope = a.getScope();
+			cachedScope = scope;
+		}
+		return scope;
 	}
 
 	@Override
@@ -737,10 +753,31 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	@Override
-	public IMacroAgent getHost() { return getPopulation().getHost(); }
+	public IMacroAgent getHost() {
+		IMacroAgent host = cachedHost;
+		if (host == null) {
+			host = getPopulation().getHost();
+			cachedHost = host;
+		}
+		return host;
+	}
+
+	/**
+	 * Cache-update channel (previously a no-op with no callers): {@code AbstractPopulation.setHost} notifies its
+	 * resident agents when a population is re-hosted (nested experiment creation), so the cached host/scope are
+	 * refreshed here instead of going stale.
+	 */
+	@Override
+	public void setHost(final IMacroAgent macroAgent) {
+		cachedHost = macroAgent;
+		cachedScope = macroAgent != null ? macroAgent.getScope() : null;
+	}
 
 	@Override
-	public void setHost(final IMacroAgent macroAgent) {}
+	public ISimulationAgent getSimulation() {
+		// Same resolution as the IAgent default, but through the cached host.
+		return getHost().getSimulation();
+	}
 
 	@Override
 	public IExecutionResult schedule(final IScope scope) {

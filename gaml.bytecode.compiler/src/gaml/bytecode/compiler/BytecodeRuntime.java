@@ -245,6 +245,8 @@ public final class BytecodeRuntime {
 	}
 
 	public static double toDouble(final IScope scope, final Object v) {
+		// nil maps to 0.0 in GAML; handle it here so the cast does not allocate a boxed Double (measured hotspot)
+		if (v == null) return 0d;
 		if (v instanceof Double d) return d;
 		if (v instanceof Integer i) return i.doubleValue();
 		return Cast.asFloat(scope, v);

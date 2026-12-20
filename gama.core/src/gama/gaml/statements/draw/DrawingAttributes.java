@@ -59,8 +59,12 @@ public class DrawingAttributes implements IDrawingAttributes, Cloneable {
 	/** The rotation. */
 	protected AxisAngle rotation;
 
-	/** The line width. */
-	Double depth = null, lineWidth = GamaPreferences.Displays.CORE_LINE_WIDTH.getValue();
+	/**
+	 * The line width. A {@code null} value means "use the {@link GamaPreferences.Displays#CORE_LINE_WIDTH} default",
+	 * resolved lazily by {@link #getLineWidth()}: drawing attributes are created per draw, and reading the
+	 * preference in the field initializer made that a per-creation preference lookup.
+	 */
+	Double depth = null, lineWidth = null;
 
 	/** The type. */
 	public IShape.Type type;
@@ -278,11 +282,9 @@ public class DrawingAttributes implements IDrawingAttributes, Cloneable {
 	 */
 	@Override
 	public void setLineWidth(final Double d) {
-		if (d == null) {
-			lineWidth = GamaPreferences.Displays.CORE_LINE_WIDTH.getValue();
-		} else {
-			lineWidth = d;
-		}
+		// null keeps the lazy CORE_LINE_WIDTH default (see the field comment) instead of snapshotting the
+		// preference here.
+		lineWidth = d;
 	}
 
 	/**
@@ -291,7 +293,9 @@ public class DrawingAttributes implements IDrawingAttributes, Cloneable {
 	 * @return the line width
 	 */
 	@Override
-	public Double getLineWidth() { return lineWidth; }
+	public Double getLineWidth() {
+		return lineWidth != null ? lineWidth : GamaPreferences.Displays.CORE_LINE_WIDTH.getValue();
+	}
 
 	/**
 	 * Gets the type.
