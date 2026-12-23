@@ -127,7 +127,7 @@ public class ActionProcessor extends ElementProcessor<action> {
 		final String method = e.getSimpleName().toString();
 		final String clazz = rawNameOf(e.getEnclosingElement().asType());
 		final String ret = checkPrim(getReturnType((ExecutableElement) e));
-		final String actionName = action.name();
+		final String actionName = actionNameOf(ex, action);
 		final String clazzObject = toClassObject(clazz);
 		final String retObject = toClassObject(ret);
 		final boolean isVoid = "void".equals(ret);
@@ -178,6 +178,20 @@ public class ActionProcessor extends ElementProcessor<action> {
 	}
 
 	/**
+	 * Returns the GAML name of an action: the explicit {@code @action.name} when present, otherwise the Java method
+	 * name verbatim (no camelCase conversion), matching how operators fall back to their method name.
+	 *
+	 * @param ex
+	 *            the annotated method
+	 * @param action
+	 *            the action annotation
+	 * @return the GAML action name
+	 */
+	private String actionNameOf(final ExecutableElement ex, final action action) {
+		return action.name().isEmpty() ? ex.getSimpleName().toString() : action.name();
+	}
+
+	/**
 	 * Detects overload collisions within a single class: two {@code @action} methods that would register the same
 	 * action name with the same number of GAML arguments.
 	 *
@@ -191,7 +205,7 @@ public class ActionProcessor extends ElementProcessor<action> {
 		for (final Element e : elements) {
 			final action action = e.getAnnotation(action.class);
 			if (action == null || !(e instanceof ExecutableElement ex)) continue;
-			final String key = action.name() + "/" + countGamlArgs(ex.getParameters());
+			final String key = actionNameOf(ex, action) + "/" + countGamlArgs(ex.getParameters());
 			byNameAndArity.computeIfAbsent(key, k -> new ArrayList<>()).add(ex);
 		}
 		for (final List<ExecutableElement> methods : byNameAndArity.values()) {
@@ -202,7 +216,7 @@ public class ActionProcessor extends ElementProcessor<action> {
 					.anyMatch(m -> isSignatureDeduced(m, m.getAnnotation(action.class)));
 			if (!involvesDeduced) continue;
 			final ExecutableElement first = methods.get(0);
-			final String actionName = first.getAnnotation(action.class).name();
+			final String actionName = actionNameOf(first, first.getAnnotation(action.class));
 			context.emitError("Two @action methods of this class map to the same action '" + actionName
 					+ "' with the same number of arguments; rename one of them or change its signature",
 					methods.get(1));
@@ -350,7 +364,7 @@ public class ActionProcessor extends ElementProcessor<action> {
 		final String method = ex.getSimpleName().toString();
 		final String clazz = rawNameOf(e.getEnclosingElement().asType());
 		final String ret = checkPrim(getReturnType(ex));
-		final String actionName = action.name();
+		final String actionName = actionNameOf(ex, action);
 		final String clazzObject = toClassObject(clazz);
 		final String retObject = toClassObject(ret);
 		final boolean isVoid = "void".equals(ret);

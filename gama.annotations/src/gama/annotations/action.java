@@ -96,6 +96,11 @@ public @interface action {
 	 * </p>
 	 *
 	 * <p>
+	 * When left empty (the default), the action takes the Java method name <strong>verbatim</strong> as its GAML name
+	 * (no camelCase conversion), matching how operators fall back to their method name.
+	 * </p>
+	 *
+	 * <p>
 	 * <strong>Examples:</strong>
 	 * </p>
 	 * <ul>
@@ -104,9 +109,9 @@ public @interface action {
 	 * <li>{@code "update_energy_level"} - Complex action name</li>
 	 * </ul>
 	 *
-	 * @return the name of the action as it can be used in GAML
+	 * @return the name of the action as it can be used in GAML, or an empty string to default to the method name
 	 */
-	String name();
+	String name() default "";
 
 	/**
 	 * Indicates whether this action is virtual (abstract).
