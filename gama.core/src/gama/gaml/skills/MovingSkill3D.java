@@ -22,13 +22,13 @@ import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.IType;
-import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.GamaShapeFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
 import gama.api.types.graph.IPath;
+import gama.api.types.graph.ISpatialGraph;
 import gama.api.types.map.IMap;
 import gama.core.topology.graph.GamaSpatialGraph;
 import gama.gaml.operators.Maths;
@@ -122,10 +122,16 @@ public class MovingSkill3D extends MovingSkill {
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
-	protected double computePitchFromAmplitude(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		final int ampl = scope.hasArg("amplitude") ? scope.getIntArg("amplitude") : 359;
+	protected double computePitchFromAmplitude(final IScope scope, final IAgent agent, final Double amplitudeArg)
+			throws GamaRuntimeException {
+		// Integer division is preserved on purpose (matches the legacy scope-argument behaviour)
+		final int ampl = amplitudeArg != null ? amplitudeArg.intValue() : 359;
 		agent.setFloat(scope, IKeyword.PITCH, agent.getFloat(scope, IKeyword.PITCH) + scope.getRandom().between(-ampl / 2, ampl / 2));
 		return agent.getFloat(scope, IKeyword.PITCH);
+	}
+
+	protected double computePitchFromAmplitude(final IScope scope, final IAgent agent) throws GamaRuntimeException {
+		return computePitchFromAmplitude(scope, agent, scope.hasArg("amplitude") ? scope.getFloatArg("amplitude") : null);
 	}
 
 	/**
@@ -146,7 +152,8 @@ public class MovingSkill3D extends MovingSkill {
 	}
 
 	// FIXME: BOUNDS NOT WORKING YET
-	@Override
+	// NOTE: kept as a legacy @action (not an override): the 3D 'move' exposes INT heading/pitch/roll arguments that
+	// differ from the 2D MovingSkill.move signature, so it is registered as its own shadowing action.
 	@action (
 			name = "move",
 			args = { @arg (
@@ -202,25 +209,22 @@ public class MovingSkill3D extends MovingSkill {
 	}
 
 	@Override
-	public boolean primMoveRandomly(final IScope scope) throws GamaRuntimeException {
+	public boolean primMoveRandomly(final IScope scope, final Double speed, final Double amplitude, final IShape bounds,
+			final ISpatialGraph on, final IMap<IShape, Double> proba_edges) throws GamaRuntimeException {
 
 		final IAgent agent = getCurrentAgent(scope);
 		final IPoint location = agent.getLocation();
-		final double heading = computeHeadingFromAmplitude(scope, agent);
-		final double pitch = computePitchFromAmplitude(scope, agent);
-		final double dist = computeDistance(scope, agent);
+		final double heading = computeHeadingFromAmplitude(scope, agent, amplitude);
+		final double pitch = computePitchFromAmplitude(scope, agent, amplitude);
+		final double dist = computeDistance(scope, agent, speed);
 		IPoint loc = scope.getTopology().getDestination3D(scope, location, heading, pitch, dist, true);
 		if (loc == null) {
 			agent.setFloat(scope, IKeyword.HEADING, heading - 180);
 			agent.setFloat(scope, IKeyword.PITCH, -pitch);
 		} else {
-			final Object on = scope.getArg(IKeyword.ON, Types.GRAPH);
 			Double newHeading = null;
 			if (on instanceof final GamaSpatialGraph graph) {
-				IMap<IShape, Double> probaDeplacement = null;
-				if (scope.hasArg("proba_edges")) {
-					probaDeplacement = (IMap<IShape, Double>) scope.getVarValue("proba_edges");
-				}
+				IMap<IShape, Double> probaDeplacement = proba_edges;
 				PathMovementHelper.MovementResult result =
 						PathMovementHelper.moveAlongGraph(scope, agent, graph, dist, probaDeplacement);
 				if (result != null) {
@@ -235,7 +239,6 @@ public class MovingSkill3D extends MovingSkill {
 				}
 				return true;
 			}
-			final Object bounds = scope.getArg(IKeyword.BOUNDS);
 			if (bounds != null) {
 				IShape geom = GamaShapeFactory.castToShape(scope, bounds, false);
 
@@ -276,17 +279,18 @@ public class MovingSkill3D extends MovingSkill {
 	}
 
 	@Override
-	public IPath primGoto(final IScope scope) throws GamaRuntimeException {
+	public IPath primGoto(final IScope scope, final IShape target, final Double speed, final Object on,
+			final Boolean recompute_path, final Boolean return_path, final IMap<IShape, Double> move_weights)
+			throws GamaRuntimeException {
 
 		// WARNING Je ne vois pas l'intérêt de redéfinir cette méthode. Il suffirait de redéfinir setLocation(IAgent...)
 		// dans laquelle seraient mis les calculs effectués ci-dessous sur le heading et
 		// le pitch, et cette méthode serait ainsi appelée par super.primGoto()
 
-		final Object target = scope.getArg("target");
 		if (target == null) return null;
 		final IAgent agent = getCurrentAgent(scope);
 		final IPoint oldLocation = agent.getLocation();
-		super.primGoto(scope);
+		super.primGoto(scope, target, speed, on, recompute_path, return_path, move_weights);
 		final IPoint newLocation = agent.getLocation();
 		final IPoint diff = newLocation.minus(oldLocation);
 		final double dx = diff.getX();

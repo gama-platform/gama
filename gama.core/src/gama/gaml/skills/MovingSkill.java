@@ -9,13 +9,11 @@
  ********************************************************************************************************/
 package gama.gaml.skills;
 
-import java.util.Map;
-
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
+import gama.annotations.optional;
 import gama.annotations.setter;
 import gama.annotations.skill;
 import gama.annotations.variable;
@@ -35,6 +33,7 @@ import gama.api.types.geometry.IShape;
 import gama.api.types.graph.GamaPathFactory;
 import gama.api.types.graph.IGraph;
 import gama.api.types.graph.IPath;
+import gama.api.types.graph.ISpatialGraph;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
 import gama.api.types.map.GamaMapFactory;
@@ -312,11 +311,17 @@ public class MovingSkill extends Skill {
 	 * @throws GamaRuntimeException
 	 *             if computation fails
 	 */
-	protected double computeHeadingFromAmplitude(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		final double ampl = scope.hasArg("amplitude") ? scope.getFloatArg("amplitude") : 359;
+	protected double computeHeadingFromAmplitude(final IScope scope, final IAgent agent, final Double amplitudeArg)
+			throws GamaRuntimeException {
+		final double ampl = amplitudeArg != null ? amplitudeArg : 359;
 		agent.setFloat(scope, IKeyword.HEADING,
 				agent.getFloat(scope, IKeyword.HEADING) + scope.getRandom().between(-ampl / 2.0, ampl / 2.0));
 		return agent.getFloat(scope, IKeyword.HEADING);
+	}
+
+	protected double computeHeadingFromAmplitude(final IScope scope, final IAgent agent) throws GamaRuntimeException {
+		return computeHeadingFromAmplitude(scope, agent,
+				scope.hasArg("amplitude") ? scope.getFloatArg("amplitude") : null);
 	}
 
 	/**
@@ -331,10 +336,15 @@ public class MovingSkill extends Skill {
 	 * @throws GamaRuntimeException
 	 *             if computation fails
 	 */
-	protected double computeHeading(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		final Double heading = scope.hasArg(IKeyword.HEADING) ? scope.getFloatArg(IKeyword.HEADING) : null;
-		if (heading != null) { agent.setFloat(scope, IKeyword.HEADING, heading); }
+	protected double computeHeading(final IScope scope, final IAgent agent, final Double headingArg)
+			throws GamaRuntimeException {
+		if (headingArg != null) { agent.setFloat(scope, IKeyword.HEADING, headingArg); }
 		return agent.getFloat(scope, IKeyword.HEADING);
+	}
+
+	protected double computeHeading(final IScope scope, final IAgent agent) throws GamaRuntimeException {
+		return computeHeading(scope, agent,
+				scope.hasArg(IKeyword.HEADING) ? scope.getFloatArg(IKeyword.HEADING) : null);
 	}
 
 	/**
@@ -351,16 +361,20 @@ public class MovingSkill extends Skill {
 	 * @throws GamaRuntimeException
 	 *             if computation fails
 	 */
-	protected Double computeDistance(final IScope scope, final IAgent agent) throws GamaRuntimeException {
+	protected Double computeDistance(final IScope scope, final IAgent agent, final Double speedArg)
+			throws GamaRuntimeException {
 		// We do not change the speed of the agent anymore. Only the current
 		// primitive is affected
-		Double s = scope.hasArg(IKeyword.SPEED) ? scope.getFloatArg(IKeyword.SPEED)
-				: agent.getFloat(scope, IKeyword.SPEED);
+		Double s = speedArg != null ? speedArg : agent.getFloat(scope, IKeyword.SPEED);
 		// 20/1/2012 Change : The speed of the agent is multiplied by the
 		// timestep in order to
 		// obtain the maximal distance it can cover in one step.
 		if (s == null) { s = 0.0; }
 		return s * scope.getClock().getStepInSeconds();
+	}
+
+	protected Double computeDistance(final IScope scope, final IAgent agent) throws GamaRuntimeException {
+		return computeDistance(scope, agent, scope.hasArg(IKeyword.SPEED) ? scope.getFloatArg(IKeyword.SPEED) : null);
 	}
 
 	/**
@@ -374,44 +388,15 @@ public class MovingSkill extends Skill {
 	 * @throws GamaRuntimeException
 	 *             if target extraction fails
 	 */
-	protected IShape computeTarget(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		final Object target = scope.getArg("target");
+	protected IShape computeTarget(final IScope scope, final IAgent agent, final Object targetArg)
+			throws GamaRuntimeException {
 		IShape result = null;
-		if (target instanceof IShape) { result = (IShape) target; }
+		if (targetArg instanceof IShape) { result = (IShape) targetArg; }
 		return result;
 	}
 
-	/**
-	 * Computes the topology for agent movement. If an 'on' argument is provided, tries to cast it to a topology.
-	 * Otherwise, returns the default topology from the scope.
-	 *
-	 * @param scope
-	 *            the execution scope
-	 * @param agent
-	 *            the agent for which the topology is computed
-	 * @return the topology to use for movement
-	 * @throws GamaRuntimeException
-	 *             if topology computation fails
-	 */
-	protected ITopology computeTopology(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		final Object on = scope.getArg("on");
-		final ITopology topo = GamaTopologyFactory.castToTopology(scope, on, false);
-		if (topo == null) return scope.getTopology();
-		return topo;
-	}
-
-	/**
-	 * Extracts movement weights from scope arguments. Weights can be used to modify edge traversal costs in graph-based
-	 * movement.
-	 *
-	 * @param scope
-	 *            the execution scope
-	 * @return a map of weights or null if not provided
-	 * @throws GamaRuntimeException
-	 *             if weight extraction fails
-	 */
-	protected Map computeMoveWeights(final IScope scope) throws GamaRuntimeException {
-		return scope.hasArg("move_weights") ? scope.getArg("move_weights", Types.MAP) : null;
+	protected IShape computeTarget(final IScope scope, final IAgent agent) throws GamaRuntimeException {
+		return computeTarget(scope, agent, scope.getArg("target"));
 	}
 
 	/**
@@ -448,56 +433,29 @@ public class MovingSkill extends Skill {
 	 */
 	@action (
 			name = "wander",
-			args = { @arg (
-					name = IKeyword.SPEED,
-					type = IType.FLOAT,
-					optional = true,
-					doc = @doc ("the speed to use for this move (replaces the current value of speed)")),
-					@arg (
-							name = "amplitude",
-							type = IType.FLOAT,
-							optional = true,
-							doc = @doc ("a restriction placed on the random heading choice. The new heading is chosen in the range (heading - amplitude/2, heading+amplitude/2)")),
-					@arg (
-							name = IKeyword.BOUNDS,
-							type = IType.GEOMETRY,
-							optional = true,
-							doc = @doc ("the geometry (the localized entity geometry) that restrains this move (the agent moves inside this geometry)")),
-					@arg (
-							name = IKeyword.ON,
-							type = IType.GRAPH,
-							of = IType.GEOMETRY,
-							index = IType.GEOMETRY,
-							optional = true,
-							doc = @doc ("the graph that restrains this move (the agent moves on the graph")),
-					@arg (
-							name = "proba_edges",
-							type = IType.MAP,
-							of = IType.FLOAT,
-							index = IType.GEOMETRY,
-							optional = true,
-							doc = @doc ("When the agent moves on a graph, the probability to choose another edge. If not defined, each edge has the same probability to be chosen")) },
 			doc = @doc (
 					examples = { @example ("do wander(speed: speed - 10, amplitude: 120, bounds: agentA);") },
 					value = "Moves the agent towards a random location at the maximum distance (with respect to its speed). The heading of the agent is chosen randomly if no amplitude is specified. This action changes the value of heading."))
-	public boolean primMoveRandomly(final IScope scope) throws GamaRuntimeException {
+	public boolean primMoveRandomly(final IScope scope,
+			@doc ("the speed to use for this move (replaces the current value of speed)") @optional final Double speed,
+			@doc ("a restriction placed on the random heading choice. The new heading is chosen in the range (heading - amplitude/2, heading+amplitude/2)") @optional final Double amplitude,
+			@doc ("the geometry (the localized entity geometry) that restrains this move (the agent moves inside this geometry)") @optional final IShape bounds,
+			@doc ("the graph that restrains this move (the agent moves on the graph") @optional final ISpatialGraph on,
+			@doc ("When the agent moves on a graph, the probability to choose another edge. If not defined, each edge has the same probability to be chosen") @optional final IMap<IShape, Double> proba_edges)
+			throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		final IPoint location = agent.getLocation();
-		final double heading = computeHeadingFromAmplitude(scope, agent);
-		final double dist = computeDistance(scope, agent);
+		final double heading = computeHeadingFromAmplitude(scope, agent, amplitude);
+		final double dist = computeDistance(scope, agent, speed);
 
 		IPoint loc = scope.getTopology().getDestination(scope, location, heading, dist, true);
 		if (loc == null) {
 			agent.setFloat(scope, IKeyword.HEADING, heading - 180);
 			// pathFollowed = null;
 		} else {
-			final Object on = scope.getArg(IKeyword.ON, Types.GRAPH);
 			Double newHeading = null;
 			if (on instanceof GamaSpatialGraph graph) {
-				IMap<IShape, Double> probaDeplacement = null;
-				if (scope.hasArg("proba_edges")) {
-					probaDeplacement = (IMap<IShape, Double>) scope.getVarValue("proba_edges");
-				}
+				IMap<IShape, Double> probaDeplacement = proba_edges;
 				PathMovementHelper.MovementResult result =
 						PathMovementHelper.moveAlongGraph(scope, agent, graph, dist, probaDeplacement);
 				if (result != null) {
@@ -512,7 +470,6 @@ public class MovingSkill extends Skill {
 				}
 				return true;
 			}
-			final Object bounds = scope.getArg(IKeyword.BOUNDS);
 			if (bounds != null) {
 				IShape geom = GamaShapeFactory.castToShape(scope, bounds, false);
 
@@ -581,39 +538,25 @@ public class MovingSkill extends Skill {
 	 */
 	@action (
 			name = "move",
-			args = { @arg (
-					name = IKeyword.SPEED,
-					type = IType.FLOAT,
-					optional = true,
-					doc = @doc ("the speed to use for this move (replaces the current value of speed)")),
-					@arg (
-							name = IKeyword.HEADING,
-							type = IType.FLOAT,
-							optional = true,
-							doc = @doc ("the angle (in degree) of the target direction.")),
-					@arg (
-							name = IKeyword.BOUNDS,
-							type = IType.GEOMETRY,
-							optional = true,
-							doc = @doc ("the geometry (the localized entity geometry) that restrains this move (the agent moves inside this geometry"))
-
-			},
 			doc = @doc (
 					examples = {
 							@example ("do move(speed: speed - 10, heading: heading + rnd (30), bounds: agentA);") },
 					value = "moves the agent forward, the distance being computed with respect to its speed and heading. The value of the corresponding variables are used unless arguments are passed."))
 
-	public IPath primMoveForward(final IScope scope) throws GamaRuntimeException {
+	public IPath primMoveForward(final IScope scope,
+			@doc ("the speed to use for this move (replaces the current value of speed)") @optional final Double speed,
+			@doc ("the angle (in degree) of the target direction.") @optional final Double heading,
+			@doc ("the geometry (the localized entity geometry) that restrains this move (the agent moves inside this geometry") @optional final IShape bounds)
+			throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		final IPoint location = agent.getLocation();
-		final Double dist = computeDistance(scope, agent);
-		final Double heading = computeHeading(scope, agent);
+		final Double dist = computeDistance(scope, agent, speed);
+		final Double headingValue = computeHeading(scope, agent, heading);
 
-		IPoint loc = scope.getTopology().getDestination(scope, location, heading, dist, true);
+		IPoint loc = scope.getTopology().getDestination(scope, location, headingValue, dist, true);
 		if (loc == null) {
-			agent.setFloat(scope, IKeyword.HEADING, heading - 180);
+			agent.setFloat(scope, IKeyword.HEADING, headingValue - 180);
 		} else {
-			final Object bounds = scope.getArg(IKeyword.BOUNDS);
 			if (bounds != null) {
 				final IShape geom = GamaShapeFactory.castToShape(scope, bounds, false);
 				if (geom != null && geom.getInnerGeometry() != null) {
@@ -667,41 +610,22 @@ public class MovingSkill extends Skill {
 	 */
 	@action (
 			name = "follow",
-			args = { @arg (
-					name = IKeyword.SPEED,
-					type = IType.FLOAT,
-					optional = true,
-					doc = @doc ("the speed to use for this move (replaces the current value of speed)")),
-					@arg (
-							name = "path",
-							type = IType.PATH,
-							optional = false,
-							doc = @doc ("a path to be followed.")),
-					@arg (
-							name = "move_weights",
-							type = IType.MAP,
-							of = IType.FLOAT,
-							index = IType.GEOMETRY,
-							optional = true,
-							doc = @doc ("Weights used for the moving.")),
-					@arg (
-							name = "return_path",
-							type = IType.BOOL,
-							optional = true,
-							doc = @doc ("if true, return the path followed (by default: false)")) },
 			doc = @doc (
 					value = "moves the agent along a given path passed in the arguments.",
 					returns = "optional: the path followed by the agent.",
 					examples = { @example ("do follow(speed: speed * 2, path: road_path);") }))
-	public IPath primFollow(final IScope scope) throws GamaRuntimeException {
+	public IPath primFollow(final IScope scope,
+			@doc ("the speed to use for this move (replaces the current value of speed)") @optional final Double speed,
+			@doc ("a path to be followed.") final IPath path,
+			@doc ("Weights used for the moving.") @optional final IMap<IShape, Double> move_weights,
+			@doc ("if true, return the path followed (by default: false)") @optional final Boolean return_path)
+			throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
-		final double dist = computeDistance(scope, agent);
-		final Boolean returnPath = scope.getBoolArg("return_path");
-		final IMap weigths = (IMap) computeMoveWeights(scope);
-		final IPath path = scope.hasArg("path") ? scope.getArg("path", Types.PATH) : null;
+		final double dist = computeDistance(scope, agent, speed);
+		final IMap weigths = move_weights;
 		if (path != null && !path.getEdgeList().isEmpty()) {
 			PathMovementHelper.MovementResult result = PathMovementHelper.moveAlongPath(scope, agent, path, dist,
-					weigths, returnPath != null && returnPath);
+					weigths, return_path != null && return_path);
 			if (result == null) {
 				notMoving(agent);
 				return null;
@@ -772,67 +696,42 @@ public class MovingSkill extends Skill {
 	 */
 	@action (
 			name = "goto",
-			args = { @arg (
-					name = "target",
-					type = IType.GEOMETRY,
-					optional = false,
-					doc = @doc ("the location or entity towards which to move.")),
-					@arg (
-							name = IKeyword.SPEED,
-							type = IType.FLOAT,
-							optional = true,
-							doc = @doc ("the speed to use for this move (replaces the current value of speed)")),
-					@arg (
-							name = "on",
-							type = IType.NONE,
-							optional = true,
-							doc = @doc ("graph, topology, list of geometries or map of geometries that restrain this move")),
-					@arg (
-							name = "recompute_path",
-							type = IType.BOOL,
-							optional = true,
-							doc = @doc ("if false, the path is not recompute even if the graph is modified (by default: true)")),
-					@arg (
-							name = "return_path",
-							type = IType.BOOL,
-							optional = true,
-							doc = @doc ("if true, return the path followed (by default: false)")),
-					@arg (
-							name = "move_weights",
-							type = IType.MAP,
-							of = IType.FLOAT,
-							index = IType.GEOMETRY,
-							optional = true,
-							doc = @doc ("Weights used for the moving.")) },
 			doc = @doc (
 					value = "moves the agent towards the target passed in the arguments.",
 					returns = "optional: the path followed by the agent.",
 					examples = {
 							@example ("do goto(target: (one_of road).location, speed: speed * 2, on: road_network);") }))
-	public IPath primGoto(final IScope scope) throws GamaRuntimeException {
+	public IPath primGoto(final IScope scope,
+			@doc ("the location or entity towards which to move.") final IShape target,
+			@doc ("the speed to use for this move (replaces the current value of speed)") @optional final Double speed,
+			@doc ("graph, topology, list of geometries or map of geometries that restrain this move") @optional final Object on,
+			@doc ("if false, the path is not recompute even if the graph is modified (by default: true)") @optional final Boolean recompute_path,
+			@doc ("if true, return the path followed (by default: false)") @optional final Boolean return_path,
+			@doc ("Weights used for the moving.") @optional final IMap<IShape, Double> move_weights)
+			throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		final IPoint source = agent.getLocation().copy(scope);
-		final double maxDist = computeDistance(scope, agent);
-		IShape goal = computeTarget(scope, agent);
-		final Boolean returnPath = scope.hasArg("return_path") ? scope.getBoolArg("return_path") : false;
-		IContainer on = null;
+		final double maxDist = computeDistance(scope, agent, speed);
+		IShape goal = computeTarget(scope, agent, target);
+		final boolean returnPath = Boolean.TRUE.equals(return_path);
+		IContainer onContainer = null;
 
-		Object onV = scope.getArg("on");
+		Object onV = on;
 		Object rt;
 		if (onV instanceof IShape && ((IShape) onV).isLine()) {
 			rt = onV;
 		} else {
 			if (onV instanceof ISpecies) {
-				on = ((ISpecies) onV).listValue(scope, Types.AGENT, false);
+				onContainer = ((ISpecies) onV).listValue(scope, Types.AGENT, false);
 			} else if (onV instanceof final IList ags) {
 
-				on = GamaListFactory.create(Types.AGENT);
+				onContainer = GamaListFactory.create(Types.AGENT);
 				if (!ags.isEmpty() && ags.get(0) instanceof IAgent) {
-					((IList) on).addAll(ags);
+					((IList) onContainer).addAll(ags);
 					onV = ((IAgent) ags.get(0)).getSpecies();
 				}
 			} else if (onV instanceof IMap monV) {
-				on = GamaMapFactory.wrap(Types.AGENT, Types.NO_TYPE, (IMap) onV);
+				onContainer = GamaMapFactory.wrap(Types.AGENT, Types.NO_TYPE, (IMap) onV);
 				if (monV.isEmpty())
 					throw GamaRuntimeException.error("The 'on' map must contain at least one agent", scope);
 				final Object firstKey = monV.getKeys().get(scope, 0);
@@ -843,7 +742,7 @@ public class MovingSkill extends Skill {
 			rt = GamaTopologyFactory.castToTopology(scope, onV instanceof IMap i ? i.keySet() : onV);
 		}
 
-		if (on != null && on.isEmpty(scope)) { on = null; }
+		if (onContainer != null && onContainer.isEmpty(scope)) { onContainer = null; }
 		final IShape edge = rt instanceof IShape i ? i : null;
 		final ITopology topo = rt instanceof ITopology i ? i : scope.getTopology();
 		if (goal == null || topo == null) {
@@ -865,8 +764,7 @@ public class MovingSkill extends Skill {
 			return null;
 		}
 
-		Boolean recomputePath = scope.getBoolArg("recompute_path");
-		if (recomputePath == null) { recomputePath = true; }
+		boolean recomputePath = recompute_path == null || recompute_path;
 		IPath path = (GamaPath) agent.getAttribute(scope, CURRENT_PATH);
 		if (recomputePath && topo instanceof GridTopology) {
 			agent.setAttribute(scope, CURRENT_PATH, null);
@@ -881,10 +779,10 @@ public class MovingSkill extends Skill {
 				edges.add(edge);
 				path = new GamaSpatialPath(source.getGeometry(), goal, edges, true);
 			} else if (topo instanceof GridTopology) {
-				if (on instanceof IList) {
-					path = ((GridTopology) topo).pathBetween(scope, source, goal, (IList) on);
-				} else if (on instanceof IMap) {
-					path = ((GridTopology) topo).pathBetween(scope, source, goal, (IMap) on);
+				if (onContainer instanceof IList) {
+					path = ((GridTopology) topo).pathBetween(scope, source, goal, (IList) onContainer);
+				} else if (onContainer instanceof IMap) {
+					path = ((GridTopology) topo).pathBetween(scope, source, goal, (IMap) onContainer);
 				}
 
 			} else {
@@ -902,7 +800,7 @@ public class MovingSkill extends Skill {
 			return null;
 		}
 
-		final IMap weigths = (IMap) computeMoveWeights(scope);
+		final IMap weigths = move_weights;
 		if (returnPath) {
 			PathMovementHelper.MovementResult result =
 					PathMovementHelper.moveAlongPath(scope, agent, path, maxDist, weigths, true);

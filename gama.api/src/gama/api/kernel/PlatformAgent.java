@@ -21,9 +21,9 @@ import org.osgi.framework.BundleContext;
 import org.osgi.framework.FrameworkUtil;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.getter;
+import gama.annotations.optional;
 import gama.annotations.species;
 import gama.annotations.variable;
 import gama.annotations.vars;
@@ -521,16 +521,11 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 	 * Lists GAML-accessible preferences with their current values and constraints, or returns one matching preference.
 	 */
 	@action (
-			name = "preferences",
-			args = @arg (
-					name = "name",
-					type = IType.STRING,
-					optional = true,
-					doc = @doc ("The preference key to inspect; omit to list all GAML-accessible preferences")))
-	public IList<IMap<String, Object>> preferences(final IScope scope) {
+			name = "preferences")
+	public IList<IMap<String, Object>> preferences(final IScope scope,
+			@doc ("The preference key to inspect; omit to list all GAML-accessible preferences") @optional final String name) {
 		final IGamaPreferenceStore store = GAMA.getPreferenceStore();
 		final IList<IMap<String, Object>> result = GamaListFactory.create(Types.MAP);
-		final String name = scope.getStringArg("name");
 		if (name != null) {
 			result.add(preferenceDetails(requirePreference(store, name)));
 		} else {
@@ -543,80 +538,42 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 
 	/** Changes an exposed preference in memory by default; set {@code persist: true} to save it permanently. */
 	@action (
-			name = "set_preference",
-			args = { @arg (
-					name = "name",
-					type = IType.STRING,
-					doc = @doc ("The GAML-accessible preference key")),
-					@arg (
-							name = "value",
-							type = IType.NONE,
-							doc = @doc ("The value to assign")),
-					@arg (
-							name = "persist",
-							type = IType.BOOL,
-							optional = true,
-							doc = @doc ("Whether to persist the change beyond this session; defaults to false")) })
-	public IMap<String, Object> setPreference(final IScope scope) {
-		final String name = scope.getStringArg("name");
-		final Object rawValue = scope.getArg("value");
-		final boolean persist = scope.getBoolArg("persist", false);
-		return updatePreference(scope, requirePreference(GAMA.getPreferenceStore(), name), rawValue, persist);
+			name = "set_preference")
+	public IMap<String, Object> setPreference(final IScope scope,
+			@doc ("The GAML-accessible preference key") final String name,
+			@doc ("The value to assign") final Object value,
+			@doc ("Whether to persist the change beyond this session; defaults to false") @optional final Boolean persist) {
+		return updatePreference(scope, requirePreference(GAMA.getPreferenceStore(), name), value,
+				persist != null && persist);
 	}
 
 	/** Restores a preference's compiled-in default, in memory unless {@code persist: true} is supplied. */
 	@action (
-			name = "reset_preference",
-			args = { @arg (
-					name = "name",
-					type = IType.STRING,
-					doc = @doc ("The GAML-accessible preference key")),
-					@arg (
-							name = "persist",
-							type = IType.BOOL,
-							optional = true,
-							doc = @doc ("Whether to persist the reset; defaults to false")) })
-	public IMap<String, Object> resetPreference(final IScope scope) {
-		final String name = scope.getStringArg("name");
-		final boolean persist = scope.getBoolArg("persist", false);
+			name = "reset_preference")
+	public IMap<String, Object> resetPreference(final IScope scope,
+			@doc ("The GAML-accessible preference key") final String name,
+			@doc ("Whether to persist the reset; defaults to false") @optional final Boolean persist) {
 		final Pref<?> pref = requirePreference(GAMA.getPreferenceStore(), name);
-		return updatePreference(scope, pref, pref.getDefaultValue(), persist);
+		return updatePreference(scope, pref, pref.getDefaultValue(), persist != null && persist);
 	}
 
 	/** Opens an experiment; confirmation before replacing an active experiment defaults to true. */
 	@action (
-			name = "open",
-			args = { @arg (
-					name = "model",
-					type = IType.STRING,
-					doc = @doc ("A model file path or workspace-relative model path")),
-					@arg (
-							name = "experiment",
-							type = IType.STRING,
-							doc = @doc ("The experiment name to open")),
-					@arg (
-							name = "confirm",
-							type = IType.BOOL,
-							optional = true,
-							doc = @doc ("Whether to confirm closing an active experiment; defaults to true")) })
-	public boolean openModel(final IScope scope) {
+			name = "open")
+	public boolean openModel(final IScope scope,
+			@doc ("A model file path or workspace-relative model path") final String model,
+			@doc ("The experiment name to open") final String experiment,
+			@doc ("Whether to confirm closing an active experiment; defaults to true") @optional final Boolean confirm) {
 		if (GAMA.isInHeadLessMode())
 			throw GamaRuntimeException.error("Opening GUI experiments is unavailable in headless mode", scope);
-		final String model = scope.getStringArg("model");
-		final String experiment = scope.getStringArg("experiment");
-		final boolean confirm = scope.getBoolArg("confirm", true);
-		return modelsManager(scope).openModel(model, experiment, confirm);
+		return modelsManager(scope).openModel(model, experiment, confirm == null || confirm);
 	}
 
 	/** Runs the test experiments of a model synchronously and returns one summary string per experiment. */
 	@action (
-			name = "run_tests",
-			args = @arg (
-					name = "model",
-					type = IType.STRING,
-					doc = @doc ("A model file path or workspace-relative model path")))
-	public IList<String> runTests(final IScope scope) {
-		final String model = scope.getStringArg("model");
+			name = "run_tests")
+	public IList<String> runTests(final IScope scope,
+			@doc ("A model file path or workspace-relative model path") final String model) {
 		final java.util.List<TestExperimentSummary> summaries = modelsManager(scope).runHeadlessTests(model);
 		final IList<String> result = GamaListFactory.create(Types.STRING);
 		if (summaries == null || summaries.isEmpty()) {
@@ -640,21 +597,12 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 
 	/** Validates a GAML expression, statement, species, or model source string. */
 	@action (
-			name = "validate_code",
-			args = { @arg (
-					name = "code",
-					type = IType.STRING,
-					doc = @doc ("The GAML source to validate")),
-					@arg (
-							name = "syntax_only",
-							type = IType.BOOL,
-							optional = true,
-							doc = @doc ("Whether to perform syntax-only validation; defaults to false")) })
-	public IList<String> validateCode(final IScope scope) {
-		final String code = scope.getStringArg("code");
-		final boolean syntaxOnly = scope.getBoolArg("syntax_only", false);
+			name = "validate_code")
+	public IList<String> validateCode(final IScope scope,
+			@doc ("The GAML source to validate") final String code,
+			@doc ("Whether to perform syntax-only validation; defaults to false") @optional final Boolean syntax_only) {
 		final IList<String> result = GamaListFactory.create(Types.STRING);
-		final java.util.List<GamlCompilationError> errors = GAML.validate(code, syntaxOnly);
+		final java.util.List<GamlCompilationError> errors = GAML.validate(code, syntax_only != null && syntax_only);
 		if (errors.isEmpty()) {
 			result.add("Valid");
 		} else {
@@ -665,15 +613,11 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 
 	/** Starts a playable .gamx package in the separate GAMA player process. */
 	@action (
-			name = "play_package",
-			args = @arg (
-					name = "path",
-					type = IType.STRING,
-					doc = @doc ("Absolute path to a playable .gamx archive")))
-	public boolean playPackage(final IScope scope) {
+			name = "play_package")
+	public boolean playPackage(final IScope scope,
+			@doc ("Absolute path to a playable .gamx archive") final String path) {
 		if (GAMA.isInHeadLessMode())
 			throw GamaRuntimeException.error("Playable packages require the GAMA workbench", scope);
-		final String path = scope.getStringArg("path");
 		if (!path.toLowerCase(java.util.Locale.ROOT).endsWith(".gamx"))
 			throw GamaRuntimeException.error("Expected a .gamx playable package: " + path, scope);
 		return GAMA.getGui().openSimulationPackage(path);
@@ -846,14 +790,9 @@ public class PlatformAgent implements ITopLevelAgent.Platform {
 	 * @date 3 nov. 2023
 	 */
 	@action (
-			name = "send",
-			args = @arg (
-					name = IKeyword.MESSAGE,
-					optional = false,
-					doc = @doc (
-							value = "The message to send")))
-	public Object sendMessageThroughServer(final IScope scope) {
-		Object message = scope.getArg(IKeyword.MESSAGE);
+			name = "send")
+	public Object sendMessageThroughServer(final IScope scope,
+			@doc ("The message to send") final Object message) {
 		sendMessage(scope, message);
 		return message;
 	}
