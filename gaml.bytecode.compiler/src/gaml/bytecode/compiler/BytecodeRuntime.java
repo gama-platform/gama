@@ -1130,7 +1130,9 @@ public final class BytecodeRuntime {
 		scope.push(prim);
 		try {
 			for (int i = 0; i < n; i++) { scope.addVarWithValue(argNames[i], argValues[i]); }
-			return helper.run(scope, scope.getAgent(), receiver);
+			// Hand the evaluated values to the helper in formal-argument order (call-site order may differ for
+			// named or omitted optional arguments); old-style helpers ignore them.
+			return helper.run(scope, scope.getAgent(), receiver, prim.valuesInFormalOrder(argNames, argValues));
 		} finally {
 			scope.pop(prim);
 		}
@@ -1162,7 +1164,9 @@ public final class BytecodeRuntime {
 			scope.push(prim);
 			try {
 				for (int i = 0; i < n; i++) { scope.addVarWithValue(argNames[i], argValues[i]); }
-				return helper.run(scope, scope.getAgent(), receiver);
+				// Hand the evaluated values to the helper in formal-argument order (call-site order may differ for
+				// named or omitted optional arguments); old-style helpers ignore them.
+				return helper.run(scope, scope.getAgent(), receiver, prim.valuesInFormalOrder(argNames, argValues));
 			} finally {
 				scope.pop(prim);
 			}

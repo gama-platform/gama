@@ -28,6 +28,7 @@ import gama.api.gaml.symbols.Arguments;
 import gama.api.gaml.symbols.ISymbol;
 import gama.api.gaml.types.IType;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.object.IObject;
 import gama.api.kernel.skill.ISkill;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
@@ -168,7 +169,9 @@ public class PrimitiveStatement extends ActionStatement {
 	 * <p>
 	 * The arguments of the call (handed by the scope, not complemented with the formal ones) are pushed onto the scope
 	 * stack, then the helper is invoked with either the agent or the skill as
-	 * context depending on whether a skill provides this primitive.
+	 * context depending on whether a skill provides this primitive. The evaluated argument values are also passed to
+	 * the helper (in formal-argument order), so that signature-deduced actions can receive them as typed parameters
+	 * instead of reading them back from the scope.
 	 * </p>
 	 *
 	 * @param scope
@@ -180,9 +183,64 @@ public class PrimitiveStatement extends ActionStatement {
 	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
 		final Invocation invocation = scope.takeInvocation(this);
-		if (invocation != null) { scope.stackArguments(invocation.args(), invocation.caller()); }
+		Object[] values = IGamaHelper.EMPTY_VALUES;
+		if (invocation != null) {
+			Arguments args = invocation.args();
+			if (args != null && !args.isEmpty()) {
+				// Evaluate the arguments in the caller's context before stacking them, so the very same values can be
+				// handed to the helper; stackArguments then takes its already-evaluated fast path.
+				if (!args.hasEvaluatedValues()) {
+					final IObject caller = invocation.caller();
+					final boolean pushed = caller != null && scope.push(caller);
+					try {
+						args = args.evaluateAgainst(scope);
+					} finally {
+						if (pushed) scope.pop(caller);
+					}
+				}
+				values = valuesInFormalOrder(args.getEvaluatedKeys(), args.getEvaluatedValues());
+			}
+			scope.stackArguments(args, invocation.caller());
+		}
 		final IAgent agent = scope.getAgent();
-		return helper.run(scope, agent, skill == null ? scope.getCurrentObjectOrAgent() : skill);
+		return helper.run(scope, agent, skill == null ? scope.getCurrentObjectOrAgent() : skill, values);
+	}
+
+	/**
+	 * Reorders evaluated argument values into formal-argument order, so that the helper's generated lambda receives
+	 * them positionally (signature-deduced actions). Arguments not supplied by the caller (optional ones) are
+	 * {@code null}.
+	 *
+	 * @param names
+	 *            the argument names as supplied by the caller (may be {@code null})
+	 * @param values
+	 *            the corresponding evaluated values (may be {@code null})
+	 * @return the values in formal-argument order, or {@link IGamaHelper#EMPTY_VALUES} when the primitive declares no
+	 *         formal arguments
+	 */
+	public Object[] valuesInFormalOrder(final String[] names, final Object[] values) {
+		final Iterable<IDescription> formal = getDescription().getFormalArgs();
+		if (formal == null) return IGamaHelper.EMPTY_VALUES;
+		int count = 0;
+		for (final IDescription ignored : formal) count++;
+		if (count == 0) return IGamaHelper.EMPTY_VALUES;
+		final Object[] result = new Object[count];
+		if (names != null) {
+			int i = 0;
+			// getFormalArgs() returns a fresh list on each call, so a second pass is safe.
+			for (final IDescription arg : formal) {
+				final String name = arg.getName();
+				Object value = null;
+				for (int k = 0; k < names.length; k++) {
+					if (names[k].equals(name)) {
+						value = values[k];
+						break;
+					}
+				}
+				result[i++] = value;
+			}
+		}
+		return result;
 	}
 
 	/**
