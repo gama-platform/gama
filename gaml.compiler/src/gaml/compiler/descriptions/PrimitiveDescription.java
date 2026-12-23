@@ -14,6 +14,7 @@ import static gama.annotations.constants.IKeyword.DEFAULT;
 
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -123,20 +124,50 @@ public class PrimitiveDescription extends ActionDescription {
 		documentation = new GamlRegularDocumentation(s);
 		if (getArgNames().size() > 0) {
 			Map<String, arg> argAnnotations = getArgs();
-			getFormalArgs().forEach(arg -> {
+			// For actions whose arguments are deduced from the Java signature (#1102), the parameter @doc annotations
+			// are the documentation source. They are matched positionally with the formal arguments, because reflection
+			// cannot see parameter names without the -parameters compiler flag.
+			final List<Parameter> gamlParams = getDeducedSignature() != null ? gamlParameters()
+					: Collections.emptyList();
+			final List<IDescription> formals = new ArrayList<>();
+			getFormalArgs().forEach(formals::add);
+			for (int i = 0; i < formals.size(); i++) {
+				final IDescription arg = formals.get(i);
 				final StringBuilder sb1 = new StringBuilder(100);
 				String name = arg.getName();
-				sb1.append(arg.getGamlType());
+				sb1.append(getFormalArgType(arg));
 				if (arg.hasFacet(DEFAULT) && arg.getFacetExpr(DEFAULT) != null) {
 					sb1.append(" <i>(default: ").append(arg.getFacetExpr(DEFAULT).serializeToGaml(false))
 							.append(")</i>");
 				}
 				arg a = argAnnotations.get(name);
-				if (a != null && a.doc().length > 0) { sb1.append("; ").append(a.doc()[0].value()); }
+				if (a != null && a.doc().length > 0) {
+					sb1.append("; ").append(a.doc()[0].value());
+				} else if (i < gamlParams.size()) {
+					final doc pd = gamlParams.get(i).getAnnotation(doc.class);
+					if (pd != null && !pd.value().isEmpty()) { sb1.append("; ").append(pd.value()); }
+				}
 				documentation.set("Arguments accepted: ", name, new GamlConstantDocumentation(sb1.toString()));
-			});
+			}
 		}
 		return documentation;
+	}
+
+	/**
+	 * Returns the GAML parameters of the Java method (those that are not the leading {@code IScope}), in declaration
+	 * order. Used to match the {@code @doc} annotations of the parameters of actions whose arguments are deduced from
+	 * the signature (#1102).
+	 *
+	 * @return the GAML parameters of the method, or an empty list when the method is not available
+	 */
+	private List<Parameter> gamlParameters() {
+		final List<Parameter> result = new ArrayList<>();
+		if (method instanceof Method m) {
+			for (final Parameter p : m.getParameters()) {
+				if (!IScope.class.isAssignableFrom(p.getType())) result.add(p);
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -183,7 +214,14 @@ public class PrimitiveDescription extends ActionDescription {
 	}
 
 	/**
-	 * Gets the args.
+	 * Gets the explicit {@code @arg} declarations of this action (the legacy path).
+	 *
+	 * <p>
+	 * Returns an empty map for actions whose arguments are deduced from the Java method signature (#1102): those
+	 * actions carry no {@code @arg} annotations, and their argument documentation is rendered by
+	 * {@link #getDocumentation()} from the generated argument descriptions and the {@code @doc} annotations of the
+	 * parameters.
+	 * </p>
 	 *
 	 * @return the args
 	 */

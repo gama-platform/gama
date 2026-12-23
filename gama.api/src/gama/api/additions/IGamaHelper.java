@@ -120,6 +120,14 @@ public interface IGamaHelper<T> extends INamed {
 	 * the operation.
 	 * </p>
 	 *
+	 * <p>
+	 * For helpers generated from {@code @action}-annotated methods, the evaluated call arguments are passed here as an
+	 * {@code Object[]} in formal-argument order (or {@link #EMPTY_VALUES} when the action takes no arguments), so
+	 * signature-deduced actions can receive them as typed parameters instead of reading them back from the scope. The
+	 * scope-based accessors ({@code IScope.getArg}, {@code IScope.getStringArg}, ...) remain fully supported for
+	 * backward compatibility: legacy {@code @arg}-based helpers simply ignore the values they are given.
+	 * </p>
+	 *
 	 * @param scope
 	 *            the execution scope providing the context for running the operation
 	 * @param agent
@@ -127,8 +135,9 @@ public interface IGamaHelper<T> extends INamed {
 	 * @param skill
 	 *            the skill or variable/action support object providing additional context
 	 * @param values
-	 *            the input values or arguments for the operation. Can be a single value, an array, or any other object
-	 *            depending on the operation's requirements
+	 *            the input values or arguments for the operation: for generated action helpers, the evaluated call
+	 *            arguments in formal-argument order as an {@code Object[]}; otherwise a single value, an array, or any
+	 *            other object depending on the operation's requirements
 	 * @return the result of the operation, which can be any object of type T or null
 	 * @throws GamaRuntimeException
 	 *             if an error occurs during the execution of the operation

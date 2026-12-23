@@ -16,10 +16,32 @@ import java.lang.annotation.Target;
  * <strong>Requirements:</strong>
  * </p>
  * <ul>
- * <li>The annotated method must have the signature: {@code Object methodName(IScope) throws GamaRuntimeException}</li>
+ * <li>The annotated method must declare exactly one {@code IScope} parameter, followed by zero or more GAML argument
+ * parameters: {@code Object methodName(IScope, ...)} (see <strong>Signature deduction</strong> below)</li>
  * <li>The method must be contained in a class annotated with {@code @species} or {@code @skill}</li>
  * <li>The method should be public for proper accessibility</li>
  * </ul>
+ *
+ * <p>
+ * <strong>Signature deduction (new style):</strong>
+ * </p>
+ * <p>
+ * Instead of declaring arguments with {@code @arg}, an action can deduce them from its Java method signature: the
+ * parameters following the leading {@code IScope} become the GAML arguments, named after the Java parameter names
+ * verbatim. Their GAML types are resolved from the Java types (the same mapping operators use), and a parameter
+ * annotated with {@code @optional} must use a wrapper or reference type ({@code Integer}, {@code Double}, ...) so an
+ * omitted argument maps to {@code null} &mdash; {@code @optional} on a primitive is a compilation error. When
+ * {@code name} is left empty, the action takes the Java method name verbatim. {@code @arg} remains available as the
+ * explicit override for special cases (e.g. list content types).
+ * </p>
+ *
+ * <pre>
+ * &#64;action
+ * public Object insert(final IScope scope, final String target, @optional final Integer depth) {
+ *     // called from GAML as: do insert(target: "t", depth: 3); or do insert(target: "t");
+ *     return null;
+ * }
+ * </pre>
  *
  * <p>
  * <strong>Architecture:</strong>
@@ -137,6 +159,12 @@ public @interface action {
 
 	/**
 	 * Defines the list of arguments (parameters) that this action accepts.
+	 *
+	 * <p>
+	 * This is the <strong>legacy / special-case</strong> path: when left empty, the arguments are deduced from the Java
+	 * method signature (see the class documentation, <em>Signature deduction</em>). Use it explicitly only when the
+	 * signature cannot express what is needed, e.g. to give a list argument a precise content type.
+	 * </p>
 	 *
 	 * <p>
 	 * Each argument is specified using the {@code @arg} annotation, which defines the parameter's name, type,
