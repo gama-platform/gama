@@ -100,6 +100,10 @@ import java.lang.annotation.RetentionPolicy;
  * @see usage For usage pattern documentation  
  * @see action For action documentation
  * @see variable For variable documentation
+ *
+ * <p><strong>Applicable targets:</strong> this annotation is intentionally unrestricted (no {@code @Target}), so it
+ * can also be attached to method parameters of actions whose arguments are deduced from the Java signature
+ * (see {@code @optional}).</p>
  * 
  * @author Benoit Gaudou
  * @author GAMA Development Team
