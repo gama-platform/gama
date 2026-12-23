@@ -11,7 +11,6 @@
 package gama.core.util.graph;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.getter;
 import gama.annotations.species;
@@ -176,13 +175,8 @@ public class AbstractGraphNodeAgent extends GamlAgent implements IGraphAgent {
 	@action (
 			doc = @doc ("This operator should never be called"),
 			name = "related_to",
-			virtual = true,
-			args = { @arg (
-					doc = @doc ("The other agent"),
-					name = "other",
-					optional = false,
-					type = IType.AGENT) })
-	public Boolean relatedTo(final IScope scope) {
+			virtual = true)
+	public Boolean relatedTo(final IScope scope, @doc ("The other agent") final IAgent other) {
 		DEBUG.OUT("Should never be called !");
 		return false;
 	}

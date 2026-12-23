@@ -22,9 +22,9 @@ import java.util.Set;
 import org.locationtech.jts.geom.Geometry;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.getter;
+import gama.annotations.optional;
 import gama.annotations.setter;
 import gama.annotations.species;
 import gama.annotations.variable;
@@ -783,18 +783,17 @@ public class SimulationAgent extends GamlAgent implements ISimulationAgent {
 	 */
 	@action (
 			name = "sleep",
-			args = { @arg (
-					name = "duration",
-					type = IType.FLOAT,
-					doc = @doc ("Duration to wait in machine time. The default unit is seconds; explicit units such as `10#ms` are supported.")) },
 			doc = @doc (
 					value = "Waits for the specified duration by blocking the current execution thread. Ex: ask simulation {do sleep (duration: 1#s);}"))
-	public final Object primSleep(final IScope scope) throws GamaRuntimeException {
-		final double duration = scope.getFloatArg("duration", 0d);
-		if (!Double.isFinite(duration) || duration < 0 || duration > Long.MAX_VALUE / 1000d) throw GamaRuntimeException
+	public final Object primSleep(final IScope scope,
+			@doc ("Duration to wait in machine time. The default unit is seconds; explicit units such as `10#ms` are supported.") @optional final Double duration)
+			throws GamaRuntimeException {
+		// duration is optional (GAML may omit it); a missing/nil duration means no wait, as before
+		final double delay = duration == null ? 0d : duration;
+		if (!Double.isFinite(delay) || delay < 0 || delay > Long.MAX_VALUE / 1000d) throw GamaRuntimeException
 				.error("The sleep duration must be a finite, non-negative value within range", scope);
 		try {
-			Thread.sleep(Math.round(duration * 1000));
+			Thread.sleep(Math.round(delay * 1000));
 		} catch (final InterruptedException e) {
 			Thread.currentThread().interrupt();
 			throw GamaRuntimeException.error("The sleep action was interrupted", scope);

@@ -19,10 +19,10 @@ import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
+import gama.annotations.optional;
 import gama.annotations.skill;
 import gama.annotations.variable;
 import gama.annotations.vars;
@@ -30,7 +30,6 @@ import gama.annotations.support.IConcept;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
-import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.skill.Skill;
 import gama.api.runtime.scope.IScope;
@@ -335,56 +334,31 @@ public class FloodingSkill extends Skill {
 	 */
 	@action (
 			name = "initialize_flooding",
-			args = { @arg (
-					name = "dem",
-					type = IType.FIELD,
-					optional = false,
-					doc = @doc ("The digital elevation model (m), covering the whole world (use 'geometry shape <- envelope(dem_file)')")),
-					@arg (
-							name = "rivers",
-							type = IType.NONE,
-							optional = false,
-							doc = @doc ("The river: a geometry, an agent, or a container of geometries or agents (e.g. a shape file or a species). Its cells are held at the water level")),
-					@arg (
-							name = "dykes",
-							type = IType.NONE,
-							optional = true,
-							doc = @doc ("The dykes, given like the rivers. Their cells are hard barriers until a breach is opened")),
-					@arg (
-							name = "buildings",
-							type = IType.NONE,
-							optional = true,
-							doc = @doc ("The buildings, given like the rivers. Their cells are hard barriers that no breach can cut (river cells excepted)")),
-					@arg (
-							name = "lakes",
-							type = IType.NONE,
-							optional = true,
-							doc = @doc ("The lakes or ponds, given like the rivers. Their cells start with lake_depth of standing water")),
-					@arg (
-							name = "lake_depth",
-							type = IType.FLOAT,
-							optional = true,
-							doc = @doc ("Initial depth (m) of the lakes (default: 0.5)")) },
 			doc = @doc (
 					value = "Builds the flood engine on the DEM: fills single-cell pits, rasterizes the river, the dykes, the buildings and the lakes, and computes the connectivity and flood-front fields. Must be called before flooding_step.",
 					returns = "true",
 					examples = { @example (
 							value = "do initialize_flooding dem: field(dem_file) rivers: river_file dykes: dyke buildings: building;",
 							isExecutable = false) }))
-	public Boolean initializeFlooding(final IScope scope) throws GamaRuntimeException {
+	public Boolean initializeFlooding(final IScope scope,
+			@doc ("The digital elevation model (m), covering the whole world (use 'geometry shape <- envelope(dem_file)')") final IField dem,
+			@doc ("The river: a geometry, an agent, or a container of geometries or agents (e.g. a shape file or a species). Its cells are held at the water level") final Object rivers,
+			@doc ("The dykes, given like the rivers. Their cells are hard barriers until a breach is opened") @optional final Object dykes,
+			@doc ("The buildings, given like the rivers. Their cells are hard barriers that no breach can cut (river cells excepted)") @optional final Object buildings,
+			@doc ("The lakes or ponds, given like the rivers. Their cells start with lake_depth of standing water") @optional final Object lakes,
+			@doc ("Initial depth (m) of the lakes (default: 0.5)") @optional final Double lake_depth) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
-		final IField dem = (IField) scope.getArg("dem", Types.FIELD);
 		if (dem == null) throw GamaRuntimeException.error("initialize_flooding: the DEM is nil", scope);
 		final int cols = dem.getCols(scope);
 		final int rows = dem.getRows(scope);
 		final Envelope world = scope.getSimulation().getGeometry().getInnerGeometry().getEnvelopeInternal();
 		final FloodingEngine engine = new FloodingEngine(cols, rows, dem.getMatrix(), dem.getNoData(scope),
 				world.getMinX(), world.getMinY(), world.getWidth() / cols, world.getHeight() / rows);
-		for (final Geometry g : geometries(scope, scope.getArg("dykes"))) { engine.addDyke(g); }
-		for (final Geometry g : geometries(scope, scope.getArg("rivers"))) { engine.addRiver(g); }
-		for (final Geometry g : geometries(scope, scope.getArg("buildings"))) { engine.addBuilding(g); }
-		final double lakeDepth = scope.hasArg("lake_depth") ? scope.getFloatArg("lake_depth") : 0.5;
-		for (final Geometry g : geometries(scope, scope.getArg("lakes"))) { engine.addLake(g, lakeDepth); }
+		for (final Geometry g : geometries(scope, dykes)) { engine.addDyke(g); }
+		for (final Geometry g : geometries(scope, rivers)) { engine.addRiver(g); }
+		for (final Geometry g : geometries(scope, buildings)) { engine.addBuilding(g); }
+		final double lakeDepth = lake_depth == null ? 0.5 : lake_depth;
+		for (final Geometry g : geometries(scope, lakes)) { engine.addLake(g, lakeDepth); }
 		engine.finishSetup();
 		engine.computeFields(agent.getFloat(scope, FRONT_CELERITY));
 		final State state = new State(scope, engine, scope.getClock().getTimeElapsedInSeconds());
@@ -403,26 +377,16 @@ public class FloodingSkill extends Skill {
 	 */
 	@action (
 			name = "set_hydrograph",
-			args = { @arg (
-					name = "dates",
-					type = IType.LIST,
-					optional = false,
-					doc = @doc ("The dates of the discharge records")),
-					@arg (
-							name = "discharges",
-							type = IType.LIST,
-							optional = false,
-							doc = @doc ("The discharges (m3/s), one per date")) },
 			doc = @doc (
 					value = "Sets the discharge time series that drives the river stage: from now on, at each flooding_step, the discharge is interpolated in time and turned into a stage by the rating curve (anchored on base_stage at the lowest discharge and peak_stage at the highest one). Empty lists remove the hydrograph, the stage is then set by the model.",
 					returns = "true",
 					examples = { @example (
 							value = "do set_hydrograph dates: q_dates discharges: q_values;",
 							isExecutable = false) }))
-	public Boolean setHydrograph(final IScope scope) throws GamaRuntimeException {
+	public Boolean setHydrograph(final IScope scope,
+			@doc ("The dates of the discharge records") final IList dates,
+			@doc ("The discharges (m3/s), one per date") final IList discharges) throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
-		final IList<Object> dates = scope.getListArg("dates");
-		final IList<Object> discharges = scope.getListArg("discharges");
 		final int size = dates == null ? 0 : dates.size();
 		if (size != (discharges == null ? 0 : discharges.size())) throw GamaRuntimeException
 				.error("set_hydrograph: 'dates' and 'discharges' must have the same length", scope);
@@ -464,44 +428,24 @@ public class FloodingSkill extends Skill {
 	 */
 	@action (
 			name = "open_breach",
-			args = { @arg (
-					name = "dyke",
-					type = IType.GEOMETRY,
-					optional = false,
-					doc = @doc ("The dyke (or the part of a dyke) that breaks")),
-					@arg (
-							name = "search_radius",
-							type = IType.FLOAT,
-							optional = true,
-							doc = @doc ("Radius (m) around the dyke in which the lowest protected-side ground is searched (default: 300)")),
-					@arg (
-							name = "freeboard",
-							type = IType.FLOAT,
-							optional = true,
-							doc = @doc ("Height (m) of the breach invert above that ground (default: 0.2)")),
-					@arg (
-							name = "floor_min",
-							type = IType.FLOAT,
-							optional = true,
-							doc = @doc ("The invert is never lower than this level (m) (default: 2.0)")),
-					@arg (
-							name = "cut_halfwidth",
-							type = IType.FLOAT,
-							optional = true,
-							doc = @doc ("Half-width (m) of the corridor cut through the embankment around the dyke (default: 60)")) },
 			doc = @doc (
 					value = "Opens a breach: a corridor is cut through the dyke down to an invert just above the lowest ground around it. The buildings in the corridor stay intact. Water can cross the corridor from now on; the fields are recomputed at the next flooding_step.",
 					returns = "the number of cells cut",
 					examples = { @example (
 							value = "int cut <- open_breach(dyke: shape, cut_halfwidth: 60.0);",
 							isExecutable = false) }))
-	public Integer openBreach(final IScope scope) throws GamaRuntimeException {
+	public Integer openBreach(final IScope scope,
+			@doc ("The dyke (or the part of a dyke) that breaks") final IShape dyke,
+			@doc ("Radius (m) around the dyke in which the lowest protected-side ground is searched (default: 300)") @optional final Double search_radius,
+			@doc ("Height (m) of the breach invert above that ground (default: 0.2)") @optional final Double freeboard,
+			@doc ("The invert is never lower than this level (m) (default: 2.0)") @optional final Double floor_min,
+			@doc ("Half-width (m) of the corridor cut through the embankment around the dyke (default: 60)") @optional final Double cut_halfwidth)
+			throws GamaRuntimeException {
 		final State state = state(scope);
-		final IShape dyke = scope.getArg("dyke", Types.GEOMETRY);
 		if (dyke == null) return 0;
-		return state.engine.openBreach(dyke.getInnerGeometry(), floatArg(scope, "search_radius", 300),
-				floatArg(scope, "freeboard", 0.2), floatArg(scope, "floor_min", 2.0),
-				floatArg(scope, "cut_halfwidth", 60), elapsed(scope, state));
+		return state.engine.openBreach(dyke.getInnerGeometry(), search_radius == null ? 300 : search_radius,
+				freeboard == null ? 0.2 : freeboard, floor_min == null ? 2.0 : floor_min,
+				cut_halfwidth == null ? 60 : cut_halfwidth, elapsed(scope, state));
 	}
 
 	/**
@@ -684,13 +628,6 @@ public class FloodingSkill extends Skill {
 		agent.setFloat(scope, DISCHARGE, q);
 		agent.setFloat(scope, RIVER_STAGE, stage);
 		return stage;
-	}
-
-	/**
-	 * Reads an optional float argument.
-	 */
-	private static double floatArg(final IScope scope, final String name, final double defaultValue) {
-		return scope.hasArg(name) ? scope.getFloatArg(name) : defaultValue;
 	}
 
 	/**

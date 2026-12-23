@@ -12,9 +12,9 @@ package gama.gaml.skills;
 import java.util.concurrent.TimeUnit;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
+import gama.annotations.optional;
 import gama.annotations.skill;
 import gama.annotations.variable;
 import gama.annotations.vars;
@@ -60,12 +60,6 @@ public class ThreadSkill extends Skill {
 	/** The Constant END_THREAD. */
 	private static final String END_THREAD = "end_thread";
 
-	/** The Constant INTERVAL. */
-	private static final String EVERY = "every";
-
-	/** The Constant INTERVAL. */
-	private static final String INTERVAL = "interval";
-
 	/** The internal attribute holding the running thread of each agent. */
 	static final String THREAD_MEMORY = "%%thread_memory%%";
 
@@ -79,28 +73,19 @@ public class ThreadSkill extends Skill {
 	 */
 	@action (
 			name = START_THREAD,
-			args = { @arg (
-					name = EVERY,
-					type = IType.FLOAT,
-					optional = true,
-					doc = @doc ("Rate in machine time at which this action is run. Default unit is in seconds, use explicit units to specify another, like 10 #ms. If no rate (and no interval) is specified, the action is run once. If the action takes longer than the interval to run, it it run immediately after the previous execution")),
-					@arg (
-							name = INTERVAL,
-							type = IType.FLOAT,
-							optional = true,
-							doc = @doc ("Interval -- or delay -- between two executions of the action. Default unit is in seconds, use explicit units to specify another, like 10 #ms. If no interval (and no rate) is specified, the action is run once. An interval of 0 will make the action run continuously without delays")) },
-
 			doc = @doc (
 					examples = { @example ("do run_thread(every: 10#ms);") },
 					returns = "true if the thread was well created and started, false otherwise",
 					value = "Start a new thread that will run the 'thread_action' either once if no facets are defined, of at a fixed rate if 'every:' is defined or with a fixed delay if 'interval:' is defined."))
-	public Boolean primStartThread(final IScope scope) throws GamaRuntimeException {
+	public Boolean primStartThread(final IScope scope,
+			@doc ("Rate in machine time at which this action is run. Default unit is in seconds, use explicit units to specify another, like 10 #ms. If no rate (and no interval) is specified, the action is run once. If the action takes longer than the interval to run, it it run immediately after the previous execution") @optional final Double every,
+			@doc ("Interval -- or delay -- between two executions of the action. Default unit is in seconds, use explicit units to specify another, like 10 #ms. If no interval (and no rate) is specified, the action is run once. An interval of 0 will make the action run continuously without delays") @optional final Double interval) throws GamaRuntimeException {
 		// First we kill every existing task
 		primEndThread(scope);
-		double interval = scope.hasArg(INTERVAL) ? scope.getFloatArg(INTERVAL) : -1d;
-		double rate = scope.hasArg(EVERY) ? scope.getFloatArg(EVERY) : -1d;
+		double intervalDelay = interval == null ? -1d : interval;
+		double rate = every == null ? -1d : every;
 		ControlSubThread currentThread =
-				new ControlSubThread(scope.getAgent(), (int) (interval * 1000), (int) (rate * 1000));
+				new ControlSubThread(scope.getAgent(), (int) (intervalDelay * 1000), (int) (rate * 1000));
 		scope.getAgent().setAttribute(scope, THREAD_MEMORY, currentThread);
 		currentThread.start();
 
