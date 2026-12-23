@@ -20,15 +20,14 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.google.common.primitives.Ints;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
+import gama.annotations.optional;
 import gama.annotations.species;
 import gama.annotations.constants.IKeyword;
 import gama.api.GAMA;
 import gama.api.compilation.descriptions.IModelDescription;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.symbols.IVariable;
-import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.AgentReference;
@@ -526,29 +525,17 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 */
 
 	@action (
-			name = "debug",
-			args = { @arg (
-					name = "message",
-					type = IType.STRING,
-					doc = @doc ("The message to display.")),
-					@arg (
-							name = "separator",
-							type = IType.STRING,
-							optional = true,
-							doc = @doc ("The string to place between the message and the sender. By default a new line.")),
-					@arg (
-							name = "end",
-							type = IType.STRING,
-							optional = true,
-							doc = @doc ("The string to append at the end. By default a new line.")),
-
-			})
-	public final Object primDebug(final IScope scope) throws GamaRuntimeException {
-		final String message = scope.getStringArg("message");
-		final String end = scope.getStringArg("end", StringUtils.LN);
-		final String separator = scope.getStringArg("separator", StringUtils.LN);
+			name = "debug")
+	public final Object primDebug(final IScope scope,
+			@doc ("The message to display.") final String message,
+			@doc ("The string to place between the message and the sender. By default a new line.") @optional final String separator,
+			@doc ("The string to append at the end. By default a new line.") @optional final String end)
+			throws GamaRuntimeException {
+		// separator and end default to a new line when the optional arguments are omitted
+		final String endStr = end == null ? StringUtils.LN : end;
+		final String separatorStr = separator == null ? StringUtils.LN : separator;
 		scope.getGui().getConsole().debugConsole(scope.getClock().getCycle(),
-				message + separator + "sender: " + GamaMapFactory.castToMap(scope, this) + end, scope.getRoot());
+				message + separatorStr + "sender: " + GamaMapFactory.castToMap(scope, this) + endStr, scope.getRoot());
 		return message;
 	}
 
@@ -572,24 +559,23 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 *
 	 * @param scope
 	 *            the scope
+	 * @param msg
+	 *            the message to display
+	 * @param add_name
+	 *            whether the name of the agent that uses the action should be displayed
 	 * @return the object
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
 	@action (
-			name = "tell",
-			args = { @arg (
-					name = "msg",
-					type = IType.STRING,
-					doc = @doc ("The message to display")),
-					@arg (
-							name = "add_name",
-							optional = true,
-							type = IType.BOOL,
-							doc = @doc ("Should the name of the agent that uses the action be displayed?")) })
-	public final Object primTell(final IScope scope) throws GamaRuntimeException {
-		boolean addName = !scope.hasArg("add_name") || Cast.asBool(scope, scope.getArg("add_name", Types.BOOL));
-		final String s = (addName ? getName() + " says : " : "") + scope.getArg("msg", Types.STRING);
+			name = "tell")
+	public final Object primTell(final IScope scope,
+			@doc ("The message to display") final String msg,
+			@doc ("Should the name of the agent that uses the action be displayed?") @optional final Boolean add_name)
+			throws GamaRuntimeException {
+		// add_name defaults to true when the optional argument is omitted
+		final boolean addName = add_name == null || add_name;
+		final String s = (addName ? getName() + " says : " : "") + msg;
 		scope.getGui().getDialogFactory().inform(scope, s);
 		return s;
 	}
@@ -599,20 +585,18 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	 *
 	 * @param scope
 	 *            the scope
+	 * @param message
+	 *            the message to display
 	 * @return the object
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
 	@action (
-			name = IKeyword.ERROR,
-			args = { @arg (
-					name = "message",
-					type = IType.STRING,
-					doc = @doc ("The message to display")) })
-	public final Object primError(final IScope scope) throws GamaRuntimeException {
-		final String error = scope.getStringArg("message");
-		scope.getGui().getDialogFactory().error(scope, error);
-		return error;
+			name = IKeyword.ERROR)
+	public final Object primError(final IScope scope, @doc ("The message to display") final String message)
+			throws GamaRuntimeException {
+		scope.getGui().getDialogFactory().error(scope, message);
+		return message;
 	}
 
 	/**
