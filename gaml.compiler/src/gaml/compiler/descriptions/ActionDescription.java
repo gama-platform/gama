@@ -184,7 +184,7 @@ public class ActionDescription extends StatementWithChildrenDescription implemen
 				}
 				final IDescription formalArg = Iterables.find(formalArgs, input -> input.getName().equals(s));
 				if (formalArg.isID()) return true;
-				final IType<?> formalType = formalArg.getGamlType();
+				final IType<?> formalType = getFormalArgType(formalArg);
 				final IType<?> callerType = expression.getGamlType();
 				if (!Types.intFloatCase(formalType, callerType)) {
 					boolean accepted = formalType == Types.NO_TYPE || callerType.isTranslatableInto(formalType);
@@ -203,6 +203,23 @@ public class ActionDescription extends StatementWithChildrenDescription implemen
 			return false;
 		});
 	}
+
+	/**
+	 * Returns the GAML type used to validate a formal argument at the call site. The default is the type declared on
+	 * the argument description itself (the {@code type} facet, as produced by the {@code @arg} annotation).
+	 *
+	 * <p>
+	 * Subclasses may override this to resolve the type from another source. {@link PrimitiveDescription} overrides it
+	 * for actions whose arguments are deduced from the Java method signature (issue #1102), where the argument
+	 * descriptions carry no type and the authoritative types come from a {@link gama.api.gaml.types.Signature} built
+	 * from the method, exactly as operators resolve their parameter types.
+	 * </p>
+	 *
+	 * @param formalArg
+	 *            the formal argument description being validated
+	 * @return the GAML type of the formal argument
+	 */
+	protected IType<?> getFormalArgType(final IDescription formalArg) { return formalArg.getGamlType(); }
 
 	/**
 	 * Replace numbered args.

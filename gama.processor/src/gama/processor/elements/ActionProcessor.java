@@ -9,18 +9,25 @@
  ********************************************************************************************************/
 package gama.processor.elements;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 
 import gama.annotations.action;
 import gama.annotations.arg;
 import gama.annotations.constants.IKeyword;
+import gama.annotations.optional;
+import gama.processor.ProcessorContext;
 
 /**
  *
@@ -111,6 +118,12 @@ public class ActionProcessor extends ElementProcessor<action> {
 	 */
 	@Override
 	public void createElement(final StringBuilder sb, final Element e, final action action) {
+		final ExecutableElement ex = (ExecutableElement) e;
+		// New style: no explicit @arg, arguments are deduced from the Java method signature (see #1102).
+		if (isSignatureDeduced(ex, action)) {
+			createElementDeducing(sb, e, ex, action);
+			return;
+		}
 		final String method = e.getSimpleName().toString();
 		final String clazz = rawNameOf(e.getEnclosingElement().asType());
 		final String ret = checkPrim(getReturnType((ExecutableElement) e));
@@ -142,6 +155,59 @@ public class ActionProcessor extends ElementProcessor<action> {
 	 */
 	@Override
 	protected Class<action> getAnnotationClass() { return action.class; }
+
+	/**
+	 * Runs a pre-pass over the annotated methods before code generation to detect overload collisions.
+	 *
+	 * <p>
+	 * When action arguments are deduced from the Java method signature, two methods of the same class could otherwise
+	 * end up registering the same GAML action name with the same arity, which is ambiguous at call time. This pre-pass
+	 * reports a clear compilation error in that case. Only collisions involving at least one signature-deduced action
+	 * are reported, so existing {@code @arg}-based actions are never affected.
+	 *
+	 * @param context
+	 *            the current processor context
+	 */
+	@Override
+	public void process(final ProcessorContext context) {
+		final Class<action> a = getAnnotationClass();
+		for (final List<Element> elements : context.groupElements(a).values()) {
+			detectOverloadCollisions(elements, context);
+		}
+		super.process(context);
+	}
+
+	/**
+	 * Detects overload collisions within a single class: two {@code @action} methods that would register the same
+	 * action name with the same number of GAML arguments.
+	 *
+	 * @param elements
+	 *            the {@code @action}-annotated methods declared in one class
+	 * @param context
+	 *            the current processor context
+	 */
+	private void detectOverloadCollisions(final List<Element> elements, final ProcessorContext context) {
+		final Map<String, List<ExecutableElement>> byNameAndArity = new HashMap<>();
+		for (final Element e : elements) {
+			final action action = e.getAnnotation(action.class);
+			if (action == null || !(e instanceof ExecutableElement ex)) continue;
+			final String key = action.name() + "/" + countGamlArgs(ex.getParameters());
+			byNameAndArity.computeIfAbsent(key, k -> new ArrayList<>()).add(ex);
+		}
+		for (final List<ExecutableElement> methods : byNameAndArity.values()) {
+			if (methods.size() < 2) continue;
+			// Only report when at least one colliding method deduces its arguments from its signature, so that legacy
+			// @arg-based actions are never affected by this check.
+			final boolean involvesDeduced = methods.stream()
+					.anyMatch(m -> isSignatureDeduced(m, m.getAnnotation(action.class)));
+			if (!involvesDeduced) continue;
+			final ExecutableElement first = methods.get(0);
+			final String actionName = first.getAnnotation(action.class).name();
+			context.emitError("Two @action methods of this class map to the same action '" + actionName
+					+ "' with the same number of arguments; rename one of them or change its signature",
+					methods.get(1));
+		}
+	}
 
 	/**
 	 * Builds the argument definitions for an action.
@@ -205,6 +271,193 @@ public class ActionProcessor extends ElementProcessor<action> {
 		return sb;
 	}
 
+	// ------------------------------------------------------------------
+	// Signature deduction (issue #1102): when an @action declares no @arg and the method has parameters
+	// beyond the leading IScope, the GAML arguments are deduced from the Java signature instead.
+	// ------------------------------------------------------------------
+
+	/**
+	 * Tells whether the arguments of this action are deduced from the Java method signature: the action declares no
+	 * explicit {@code @arg} and the method has at least one parameter other than the leading {@code IScope}.
+	 *
+	 * @param ex
+	 *            the annotated method
+	 * @param action
+	 *            the action annotation
+	 * @return true if the arguments must be deduced from the signature
+	 */
+	private boolean isSignatureDeduced(final ExecutableElement ex, final action action) {
+		return action.args().length == 0 && countGamlArgs(ex.getParameters()) > 0;
+	}
+
+	/**
+	 * Counts the GAML arguments of a method, i.e. the parameters that are not the {@code IScope}.
+	 *
+	 * @param params
+	 *            the method parameters
+	 * @return the number of GAML arguments
+	 */
+	private int countGamlArgs(final List<? extends VariableElement> params) {
+		int count = 0;
+		for (final VariableElement p : params) {
+			if (!isScopeParam(p)) count++;
+		}
+		return count;
+	}
+
+	/**
+	 * Tells whether a parameter is the {@code IScope} (the execution scope, not a GAML argument).
+	 *
+	 * @param p
+	 *            the parameter
+	 * @return true if the parameter is an IScope
+	 */
+	private boolean isScopeParam(final VariableElement p) {
+		return p.asType().toString().endsWith(ISCOPE);
+	}
+
+	/**
+	 * Collects the GAML arguments of a method (the parameters that are not the {@code IScope}), in declaration order.
+	 *
+	 * @param params
+	 *            the method parameters
+	 * @return the GAML argument parameters
+	 */
+	private List<VariableElement> collectGamlArgs(final List<? extends VariableElement> params) {
+		final List<VariableElement> gamlArgs = new ArrayList<>();
+		for (final VariableElement p : params) {
+			if (!isScopeParam(p)) gamlArgs.add(p);
+		}
+		return gamlArgs;
+	}
+
+	/**
+	 * Generates the registration code for a signature-deduced action. The generated helper reads the evaluated argument
+	 * values (passed positionally, in formal-argument order) and coerces them to the Java parameter types, mirroring
+	 * the coercion rules already used for operators.
+	 *
+	 * @param sb
+	 *            the StringBuilder to append the generated code to
+	 * @param e
+	 *            the method element annotated with @action
+	 * @param ex
+	 *            the method element as an executable element
+	 * @param action
+	 *            the action annotation containing metadata
+	 */
+	private void createElementDeducing(final StringBuilder sb, final Element e, final ExecutableElement ex,
+			final action action) {
+		final String method = ex.getSimpleName().toString();
+		final String clazz = rawNameOf(e.getEnclosingElement().asType());
+		final String ret = checkPrim(getReturnType(ex));
+		final String actionName = action.name();
+		final String clazzObject = toClassObject(clazz);
+		final String retObject = toClassObject(ret);
+		final boolean isVoid = "void".equals(ret);
+		final boolean isVirtual = action.virtual();
+		final List<? extends VariableElement> params = ex.getParameters();
+		final List<VariableElement> gamlArgs = collectGamlArgs(params);
+
+		sb.append(in).append("_action(");
+		sb.append("new " + rawNameOf("gama.api.additions.GamaHelper") + "(").append(toJavaString(actionName))
+				.append(',').append(clazzObject).append(',').append("(s,a,t,v)->").append(isVoid ? "{" : "");
+		sb.append("((").append(clazz).append(") t).").append(method).append('(');
+		boolean firstArg = true;
+		int gamlIndex = 0;
+		for (final VariableElement p : params) {
+			if (!firstArg) { sb.append(','); }
+			firstArg = false;
+			if (isScopeParam(p)) {
+				sb.append('s');
+			} else {
+				appendCoercion(sb, p, "((Object[]) v)[" + gamlIndex + "]", p.getAnnotation(optional.class) != null);
+				gamlIndex++;
+			}
+		}
+		sb.append(')');
+		sb.append(isVoid ? ";return null;})," : "),");
+		sb.append("desc(PRIM,");
+		buildDeducedArgs(e, gamlArgs, sb);
+		sb.append(",NAME,").append(toJavaString(actionName));
+		sb.append(",TYPE,Ti(").append(retObject).append(")");
+		if (isVirtual) { sb.append(",VIRTUAL,TRUE"); }
+		if (isVoid) { sb.append(",VOID,TRUE"); }
+		sb.append(')').append(',').append(clazzObject).append(".getMethod(").append(toJavaString(method));
+		for (final VariableElement p : params) {
+			sb.append(',').append(toClassObject(rawNameOf(p.asType())));
+		}
+		sb.append("));");
+	}
+
+	/**
+	 * Builds the {@code _arg(...)} children for a signature-deduced action, one per GAML argument. Names come from the
+	 * parameter simple names and optionality from {@code @optional}; the arguments are emitted <em>untyped</em>
+	 * (type id {@code 0}), because their GAML types are resolved at runtime from the Java method signature via a
+	 * {@link gama.api.gaml.types.Signature} built by {@code PrimitiveDescription} (issue #1102), exactly as operators
+	 * resolve their parameter types. This keeps the processor free of any Java-to-IType mapping table.
+	 *
+	 * @param e
+	 *            the method element being processed (for error reporting)
+	 * @param gamlArgs
+	 *            the GAML argument parameters, in declaration order
+	 * @param sb
+	 *            the StringBuilder to append the generated argument code to
+	 */
+	private void buildDeducedArgs(final Element e, final List<VariableElement> gamlArgs, final StringBuilder sb) {
+		sb.append("new Children(");
+		if (gamlArgs.isEmpty()) {
+			sb.append(")");
+			return;
+		}
+		final Set<String> temp = new HashSet<>(gamlArgs.size());
+		for (int i = 0; i < gamlArgs.size(); i++) {
+			final VariableElement p = gamlArgs.get(i);
+			if (i > 0) { sb.append(','); }
+			final String argName = p.getSimpleName().toString();
+			if (RESERVED_FACETS.contains(argName)) {
+				context.emitWarning("Argument '" + argName
+						+ "' prevents this action to be called using facets (e.g. 'do action arg1: val1 arg2: val2;'). Consider renaming it to a non-reserved facet keyword",
+						e);
+			}
+			if (!temp.add(argName)) { context.emitError("Argument '" + argName + "' is declared twice", e); }
+			sb.append("_arg(").append(toJavaString(argName)).append(",0,")
+					.append(toBoolean(p.getAnnotation(optional.class) != null)).append(",0,0)");
+		}
+		sb.append(")");
+	}
+
+	/**
+	 * Appends the expression coercing an evaluated argument value to the Java parameter type, following the same rules
+	 * as the operators' {@code param} helper. Optional parameters additionally guard against {@code null} (an omitted
+	 * argument), which the primitive coercions would otherwise turn into {@code 0}/{@code false}.
+	 *
+	 * @param sb
+	 *            the StringBuilder to append the coercion to
+	 * @param p
+	 *            the parameter
+	 * @param valueExpr
+	 *            the expression yielding the raw evaluated value
+	 * @param optional
+	 *            whether the parameter is optional
+	 */
+	private void appendCoercion(final StringBuilder sb, final VariableElement p, final String valueExpr,
+			final boolean optional) {
+		final String jc = checkPrim(rawNameOf(p.asType()));
+		final String base = switch (jc) {
+			case INTEGER -> "asInt(s," + valueExpr + ")";
+			case DOUBLE -> "asFloat(s," + valueExpr + ")";
+			case BOOLEAN -> "asBool(s," + valueExpr + ")";
+			case "String" -> "asString(s," + valueExpr + ")";
+			case OBJECT -> valueExpr;
+			default -> "((" + jc + ")" + valueExpr + ")";
+		};
+		if (optional) {
+			sb.append(valueExpr).append(" == null ? null : ").append(base);
+		} else {
+			sb.append(base);
+		}
+	}
+
 	/**
 	 * Gets the return type.
 	 *
@@ -228,11 +481,51 @@ public class ActionProcessor extends ElementProcessor<action> {
 	 */
 	@Override
 	protected boolean validateElement(final Element e) {
-		// boolean result = assertNotVoid(false, (ExecutableElement) e);
-		boolean result = assertArgumentsSize(true, (ExecutableElement) e, 1);
-		result &= assertContainsScope(true, (ExecutableElement) e);
+		final ExecutableElement ex = (ExecutableElement) e;
+		final action action = e.getAnnotation(action.class);
+		// An action must declare exactly one IScope parameter; additional parameters are allowed when the
+		// arguments are deduced from the method signature (issue #1102).
+		int scopeCount = 0;
+		for (final VariableElement v : ex.getParameters()) {
+			if (isScopeParam(v)) scopeCount++;
+		}
+		boolean result = true;
+		if (scopeCount == 0) {
+			context.emitError("IScope must be passed as a parameter to this method", e);
+			result = false;
+		} else if (scopeCount > 1) {
+			context.emitError("An action method must declare exactly one IScope parameter", e);
+			result = false;
+		}
 		result &= assertClassIsAgentOrSkill(true, (TypeElement) e.getEnclosingElement());
+		if (result && action != null && isSignatureDeduced(ex, action)) {
+			result &= validateOptionalUsage(e, ex.getParameters());
+		}
 		return result;
+	}
+
+	/**
+	 * Validates the use of {@code @optional} on deduced action parameters: optional parameters must use wrapper or
+	 * reference types so that an omitted argument maps to {@code null} (primitive types cannot be null).
+	 *
+	 * @param e
+	 *            the method element being processed
+	 * @param params
+	 *            the method parameters
+	 * @return true if the usage is valid
+	 */
+	private boolean validateOptionalUsage(final Element e, final List<? extends VariableElement> params) {
+		boolean valid = true;
+		for (final VariableElement p : params) {
+			if (isScopeParam(p)) continue;
+			if (p.getAnnotation(optional.class) != null && p.asType().getKind().isPrimitive()) {
+				context.emitError("Parameter '" + p.getSimpleName()
+						+ "' is a primitive type; @optional requires a wrapper or reference type so that an omitted argument maps to null",
+						e);
+				valid = false;
+			}
+		}
+		return valid;
 	}
 
 }

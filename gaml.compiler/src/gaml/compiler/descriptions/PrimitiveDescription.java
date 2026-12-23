@@ -13,8 +13,11 @@ package gaml.compiler.descriptions;
 import static gama.annotations.constants.IKeyword.DEFAULT;
 
 import java.lang.reflect.AccessibleObject;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.eclipse.emf.ecore.EObject;
@@ -30,7 +33,9 @@ import gama.api.compilation.documentation.GamlRegularDocumentation;
 import gama.api.compilation.documentation.IGamlDocumentation;
 import gama.api.gaml.symbols.Facets;
 import gama.api.gaml.types.IType;
+import gama.api.gaml.types.Signature;
 import gama.api.gaml.types.Types;
+import gama.api.runtime.scope.IScope;
 import gama.api.utils.StringUtils;
 import gama.dev.DEBUG;
 
@@ -53,6 +58,13 @@ public class PrimitiveDescription extends ActionDescription {
 
 	/** The method. */
 	private AccessibleObject method;
+
+	/**
+	 * The GAML signature deduced from the Java method signature, for actions whose arguments are deduced from the
+	 * signature (issue #1102). Built lazily by {@link #getDeducedSignature()}; {@code null} for legacy {@code @arg}-based
+	 * actions (whose method takes only the {@code IScope}).
+	 */
+	private Signature deducedSignature;
 
 	/** The plugin. */
 	private String plugin;
@@ -183,6 +195,49 @@ public class PrimitiveDescription extends ActionDescription {
 		Map<String, arg> result = new LinkedHashMap<>();
 		for (arg a : list) { result.put(a.name(), a); }
 		return result;
+	}
+
+	/**
+	 * Returns the GAML signature deduced from the Java method signature, or {@code null} when this action does not
+	 * deduce its arguments from the signature.
+	 *
+	 * <p>
+	 * An action deduces its arguments from the signature (issue #1102) when its Java method declares parameters beyond
+	 * the leading {@code IScope} &mdash; the legacy {@code @arg}-based actions declare only {@code (IScope)} and are
+	 * therefore unaffected. The signature holds the non-{@code IScope} parameter types, in declaration order, mapped to
+	 * their GAML types via {@link Types#get(Class)} (the same mapping operators use). Unlike operators, the declaring
+	 * class is <em>not</em> prepended: an action is invoked on a target supplied by the helper, not as a GAML argument.
+	 * </p>
+	 *
+	 * @return the deduced signature, or {@code null} for legacy {@code @arg}-based actions
+	 */
+	public Signature getDeducedSignature() {
+		if (deducedSignature == null && method instanceof Method m) {
+			final Class<?>[] params = m.getParameterTypes();
+			final List<Class<?>> gamlParams = new ArrayList<>();
+			for (final Class<?> p : params) {
+				if (!IScope.class.isAssignableFrom(p)) gamlParams.add(p);
+			}
+			if (!gamlParams.isEmpty()) {
+				deducedSignature = new Signature(gamlParams.toArray(new Class<?>[0]));
+			}
+		}
+		return deducedSignature;
+	}
+
+	/**
+	 * Resolves the GAML type of a formal argument from the deduced signature when this action deduces its arguments
+	 * from the Java method signature (issue #1102); otherwise falls back to the type declared on the argument
+	 * description. The argument descriptions of a deduced action carry no type (they are generated untyped), so the
+	 * signature &mdash; positional, in the same order as the formal arguments &mdash; is the authoritative source.
+	 */
+	@Override
+	protected IType<?> getFormalArgType(final IDescription formalArg) {
+		final Signature sig = getDeducedSignature();
+		if (sig == null) return formalArg.getGamlType();
+		final int index = getArgNames().indexOf(formalArg.getName());
+		if (index < 0 || index >= sig.size()) return formalArg.getGamlType();
+		return sig.get(index);
 	}
 
 	/**
