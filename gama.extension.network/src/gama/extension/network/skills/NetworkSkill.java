@@ -21,6 +21,7 @@ import gama.annotations.action;
 import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
+import gama.annotations.optional;
 import gama.annotations.skill;
 import gama.annotations.variable;
 import gama.annotations.vars;
@@ -132,19 +133,13 @@ public class NetworkSkill extends MessagingSkill {
 	 */
 	@action (
 			name = "execute",
-			args = { @arg (
-					name = "command",
-					type = IType.STRING,
-					doc = @doc ("command to execute")) },
 			doc = @doc (
 					deprecated = "use 'command' instead",
 					value = "Action that executes a command in the OS, as if it is executed from a terminal.",
 					returns = "The error message if any"))
-	public String systemExec(final IScope scope) {
+	public String systemExec(final IScope scope, @doc ("command to execute") @optional final String command) {
 		// final IAgent agent = scope.getAgent();
-		final String commandToExecute = (String) scope.getStringArg("command");
-
-		return gama.gaml.operators.System.console(scope, commandToExecute);
+		return gama.gaml.operators.System.console(scope, command);
 
 		// // String res = "";
 		//
@@ -472,24 +467,16 @@ public class NetworkSkill extends MessagingSkill {
 	 */
 	@action (
 			name = INetworkSkill.REGISTER_TO_GROUP,
-			args = {
-
-					@arg (
-							name = INetworkSkill.WITHNAME,
-							type = IType.STRING,
-							optional = false,
-							doc = @doc ("name of the group")) },
 			doc = @doc (
 					value = "Allow an agent to join a group of agents in order to broadcast messages to other members "
 							+ "or to receive messages sent by other members. Note that all members of the group called : \"ALL\".",
 					examples = { @example ("do join_group(with_name: \"group name\");"),
 							@example ("do join_group(with_name: \"group name\");\n"
 									+ "do send(to: \"group name\", contents: \"I am new in this group\");") }))
-	public boolean registerToGroup(final IScope scope) {
+	public boolean registerToGroup(final IScope scope, @doc ("name of the group") final String with_name) {
 		final IAgent agent = scope.getAgent();
-		final String groupName = (String) scope.getStringArg(INetworkSkill.WITHNAME);
-		if (groupName != null) {
-			joinAGroup(scope, agent, groupName);
+		if (with_name != null) {
+			joinAGroup(scope, agent, with_name);
 			return true;
 		}
 		return false;
@@ -542,24 +529,18 @@ public class NetworkSkill extends MessagingSkill {
 	 */
 	@action (
 			name = INetworkSkill.LEAVE_THE_GROUP,
-			args = { @arg (
-					name = INetworkSkill.WITHNAME,
-					type = IType.STRING,
-					optional = false,
-					doc = @doc ("name of the group the agent wants to leave")) },
 			doc = @doc (
 					value = "leave a group of agents. The leaving agent will not receive any "
 							+ "message from the group. Otherwise, it can send messages to the left group",
 					examples = { @example ("do leave_group(with_name: \"my_group\");") }))
-	public boolean leaveTheGroup(final IScope scope) {
+	public boolean leaveTheGroup(final IScope scope, @doc ("name of the group the agent wants to leave") final String with_name) {
 		final IAgent agent = scope.getAgent();
-		final String groupName = (String) scope.getStringArg(INetworkSkill.WITHNAME);
-		if (groupName == null) return false;
+		if (with_name == null) return false;
 		final IList<String> groups = getGroups(scope, agent);
 
-		groups.remove(groupName);
+		groups.remove(with_name);
 		final Collection<IConnector> connectors = getRegisteredServers(scope).values();
-		for (final IConnector con : connectors) { con.leaveTheGroup(agent, groupName); }
+		for (final IConnector con : connectors) { con.leaveTheGroup(agent, with_name); }
 		return true;
 	}
 

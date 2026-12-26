@@ -23,10 +23,10 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.locationtech.jts.geom.Coordinate;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
+import gama.annotations.optional;
 import gama.annotations.setter;
 import gama.annotations.skill;
 import gama.annotations.variable;
@@ -51,6 +51,7 @@ import gama.api.types.graph.IGraph;
 import gama.api.types.graph.IPath;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
+import gama.api.types.map.IMap;
 import gama.core.topology.graph.GamaSpatialGraph;
 import gama.dev.DEBUG;
 import gama.extension.traffic.driving.carfollowing.MOBIL;
@@ -495,25 +496,16 @@ public class DrivingSkill extends MovingSkill {
 	 */
 	@action (
 			name = "ready_to_cross",
-			args = { @arg (
-					name = "node",
-					type = IType.AGENT,
-					optional = false,
-					doc = @doc ("the road node to test")),
-					@arg (
-							name = "new_road",
-							type = IType.AGENT,
-							optional = false,
-							doc = @doc ("the road to test")) },
 			doc = @doc (
 					value = "action to test if the vehicle cross a road node to move to a new road",
 					returns = "true if the vehicle can cross the road node, false otherwise",
 					examples = { @example ("do ready_to_cross(node: a_node, new_road: a_road);") }))
-	public Boolean primReadyToCross(final IScope scope) throws GamaRuntimeException {
+	public Boolean primReadyToCross(final IScope scope,
+			@doc ("the road node to test") final IAgent node,
+			@doc ("the road to test") final IAgent new_road)
+			throws GamaRuntimeException {
 		IAgent vehicle = getCurrentAgent(scope);
-		IAgent node = (IAgent) scope.getArg("node", Types.AGENT);
-		IAgent road = (IAgent) scope.getArg("new_road", Types.AGENT);
-		return readyToCross(scope, vehicle, node, road);
+		return readyToCross(scope, vehicle, node, new_road);
 	}
 
 	/**
@@ -527,16 +519,13 @@ public class DrivingSkill extends MovingSkill {
 	 */
 	@action (
 			name = "test_next_road",
-			args = { @arg (
-					name = "new_road",
-					type = IType.AGENT,
-					optional = false,
-					doc = @doc ("the road to test")) },
 			doc = @doc (
 					value = "action to test if the vehicle can take the given road",
 					returns = "true (the vehicle can take the road) or false (the vehicle cannot take the road)",
 					examples = { @example ("do test_next_road(new_road: a_road);") }))
-	public Boolean primTestNextRoad(final IScope scope) throws GamaRuntimeException {
+	public Boolean primTestNextRoad(final IScope scope,
+			@doc ("the road to test") final IAgent new_road)
+			throws GamaRuntimeException {
 		return true;
 	}
 
@@ -673,41 +662,18 @@ public class DrivingSkill extends MovingSkill {
 	 */
 	@action (
 			name = "compute_path",
-			args = { @arg (
-					name = "graph",
-					type = IType.GRAPH,
-					of = IType.GEOMETRY,
-					index = IType.GEOMETRY,
-					optional = false,
-					doc = @doc ("the graph representing the road network")),
-					@arg (
-							name = "target",
-							type = IType.AGENT,
-							optional = true,
-							doc = @doc ("the target node to reach")),
-					@arg (
-							name = "source",
-							type = IType.AGENT,
-							optional = true,
-							doc = @doc ("the source node (optional, if not defined, closest node to the agent location)")),
-					@arg (
-							name = "nodes",
-							type = IType.LIST,
-							of = IType.GEOMETRY,
-							optional = true,
-							doc = @doc ("the nodes forming the resulting path")) },
 			doc = @doc (
 					value = "Action to compute the shortest path to the target node, or shortest path based on the provided list of nodes",
 					returns = "the computed path, or nil if no valid path is found",
 					comment = "either `nodes` or `target` must be specified",
 					examples = { @example ("do compute_path(graph: road_network, target: target_node);"),
 							@example ("do compute_path(graph: road_network, nodes: [node1, node5, node10]);") }))
-	public IPath primComputePath(final IScope scope) throws GamaRuntimeException {
-		IGraph graph = (IGraph) scope.getArg("graph", Types.GRAPH);
-		IList<IAgent> nodes = (IList) scope.getArg("nodes", Types.LIST);
-		IAgent target = (IAgent) scope.getArg("target", Types.AGENT);
-		IAgent source = (IAgent) scope.getArg("source", Types.AGENT);
-
+	public IPath primComputePath(final IScope scope,
+			@doc ("the graph representing the road network") final IGraph graph,
+			@doc ("the target node to reach") @optional IAgent target,
+			@doc ("the source node (optional, if not defined, closest node to the agent location)") @optional IAgent source,
+			@doc ("the nodes forming the resulting path") @optional final IList<IAgent> nodes)
+			throws GamaRuntimeException {
 		IAgent vehicle = getCurrentAgent(scope);
 		IPath path;
 
@@ -795,27 +761,14 @@ public class DrivingSkill extends MovingSkill {
 	 */
 	@action (
 			name = "drive_random",
-			args = { @arg (
-					name = "graph",
-					type = IType.GRAPH,
-					of = IType.GEOMETRY,
-					index = IType.GEOMETRY,
-					optional = false,
-					doc = @doc ("a graph representing the road network")),
-					@arg (
-							name = "proba_roads",
-							type = IType.MAP,
-							of = IType.FLOAT,
-							index = IType.AGENT,
-							optional = true,
-							doc = @doc ("a map containing for each road (key), the probability to be selected as next road (value)")) },
 			doc = @doc (
 					value = "drive on a road network, selecting the next road randomly",
 					examples = { @example ("do drive_random(graph: road_network);") }))
-	public boolean primDriveRandom(final IScope scope) throws GamaRuntimeException {
+	public boolean primDriveRandom(final IScope scope,
+			@doc ("a graph representing the road network") final GamaSpatialGraph graph,
+			@doc ("a map containing for each road (key), the probability to be selected as next road (value)") @optional final IMap<IAgent, Double> proba_roads)
+			throws GamaRuntimeException {
 		IAgent vehicle = getCurrentAgent(scope);
-		GamaSpatialGraph graph = (GamaSpatialGraph) scope.getArg("graph", Types.GRAPH);
-		Map<IAgent, Double> roadProba = (Map) scope.getArg("proba_roads", Types.MAP);
 		if (graph == null) throw GamaRuntimeException.error("The parameter `graph` must be set", scope);
 
 		IAgent initNode = null;
@@ -828,10 +781,10 @@ public class DrivingSkill extends MovingSkill {
 			// attribute write bypasses the @setter(LOCATION) hook that recomputes the heading.
 			setLocation(vehicle, initNode.getLocation());
 			vehicle.setAttribute(scope, CURRENT_TARGET, initNode);
-			vehicle.setAttribute(scope, NEXT_ROAD, chooseNextRoadRandomly(scope, graph, initNode, roadProba));
+			vehicle.setAttribute(scope, NEXT_ROAD, chooseNextRoadRandomly(scope, graph, initNode, proba_roads));
 		}
 
-		return moveAcrossRoads(scope, true, graph, roadProba);
+		return moveAcrossRoads(scope, true, graph, proba_roads);
 	}
 
 	/**
@@ -890,22 +843,15 @@ public class DrivingSkill extends MovingSkill {
 	 */
 	@action (
 			name = "external_factor_impact",
-			args = { @arg (
-					name = "new_road",
-					type = IType.AGENT,
-					optional = false,
-					doc = @doc ("the road on which to the vehicle wants to go")),
-					@arg (
-							name = "remaining_time",
-							type = IType.FLOAT,
-							optional = false,
-							doc = @doc ("the remaining time")) },
 			doc = @doc (
 					value = "action that allows to define how the remaining time is impacted by external factor",
 					returns = "the remaining time",
 					examples = { @example ("do external_factor_impact(new_road: a_road, remaining_time: 0.5);") }))
-	public Double primExternalFactorOnRemainingTime(final IScope scope) throws GamaRuntimeException {
-		return scope.getFloatArg("remaining_time");
+	public Double primExternalFactorOnRemainingTime(final IScope scope,
+			@doc ("the road on which to the vehicle wants to go") final IAgent new_road,
+			@doc ("the remaining time") final double remaining_time)
+			throws GamaRuntimeException {
+		return remaining_time;
 	}
 
 	/**
@@ -937,11 +883,6 @@ public class DrivingSkill extends MovingSkill {
 	 */
 	@action (
 			name = ACT_CHOOSE_LANE,
-			args = { @arg (
-					name = "new_road",
-					type = IType.AGENT,
-					optional = false,
-					doc = @doc ("the new road that's the vehicle is going to enter")) },
 			doc = @doc (
 					value = """
 							Override this if you want to manually choose a lane when entering new road. \
@@ -949,13 +890,14 @@ public class DrivingSkill extends MovingSkill {
 							If the new road has fewer lanes than the current one and the current lane index is too big, \
 							it tries to enter the most uppermost lane.""",
 					returns = "an integer representing the lane index"))
-	public Integer primChooseLane(final IScope scope) throws GamaRuntimeException {
-		IAgent newRoad = (IAgent) scope.getArg("new_road", Types.AGENT);
-		int numRoadLanes = newRoad.getInt(scope, RoadSkill.NUM_LANES);
+	public Integer primChooseLane(final IScope scope,
+			@doc ("the new road that's the vehicle is going to enter") final IAgent new_road)
+			throws GamaRuntimeException {
+		int numRoadLanes = new_road.getInt(scope, RoadSkill.NUM_LANES);
 		IAgent vehicle = getCurrentAgent(scope);
 		int numLanesOccupied = vehicle.getInt(scope, NUM_LANES_OCCUPIED);
 		int currentLowestLane = vehicle.getInt(scope, LOWEST_LANE);
-		int linkedLaneLimit = Utils.computeLinkedLaneLimit(vehicle, newRoad);
+		int linkedLaneLimit = Utils.computeLinkedLaneLimit(vehicle, new_road);
 		return Math.min(currentLowestLane, numRoadLanes + linkedLaneLimit - numLanesOccupied);
 	}
 
@@ -1208,29 +1150,15 @@ public class DrivingSkill extends MovingSkill {
 	 */
 	@action (
 			name = "force_move",
-			args = { @arg (
-					name = "lane",
-					type = IType.INT,
-					optional = false,
-					doc = @doc ("the lane on which to make the agent move")),
-					@arg (
-							name = ACCELERATION,
-							type = IType.FLOAT,
-							optional = false,
-							doc = @doc ("acceleration of the vehicle")),
-					@arg (
-							name = "time",
-							type = IType.FLOAT,
-							optional = false,
-							doc = @doc ("time of move")) },
 			doc = @doc (
 					value = "move the vehicle on the selected lane using the given acceleration and duration",
 					examples = { @example ("do force_move(lane: 0, acceleration: 1.0, time: 1.0);") }))
-	public double primForceMove(final IScope scope) throws GamaRuntimeException {
-		Integer lane = scope.getIntArg("lane");
-		Double acc = scope.getFloatArg(ACCELERATION);
-		Double time = scope.getFloatArg("time");
-		return moveAcrossSegments(scope, acc, time, lane);
+	public double primForceMove(final IScope scope,
+			@doc ("the lane on which to make the agent move") final int lane,
+			@doc ("acceleration of the vehicle") final double acceleration,
+			@doc ("time of move") final double time)
+			throws GamaRuntimeException {
+		return moveAcrossSegments(scope, acceleration, time, lane);
 	}
 
 	/**
@@ -1399,43 +1327,19 @@ public class DrivingSkill extends MovingSkill {
 	 */
 	@action (
 			name = "goto_drive",
-			args = { @arg (
-					name = "target",
-					type = IType.GEOMETRY,
-					optional = false,
-					doc = @doc ("the entity towards which to move.")),
-					@arg (
-							name = IKeyword.SPEED,
-							type = IType.FLOAT,
-							optional = true,
-							doc = @doc ("the speed to use for this move (replaces the current value of speed)")),
-					@arg (
-							name = "on",
-							type = IType.NONE,
-							optional = true,
-							doc = @doc ("graph, topology, list of geometries or map of geometries that restrain this move")),
-					@arg (
-							name = "recompute_path",
-							type = IType.BOOL,
-							optional = true,
-							doc = @doc ("if false, the path is not recompute even if the graph is modified (by default: true)")),
-					@arg (
-							name = "return_path",
-							type = IType.BOOL,
-							optional = true,
-							doc = @doc ("if true, return the path followed (by default: false)")),
-					@arg (
-							name = "following",
-							type = IType.PATH,
-							optional = true,
-							doc = @doc ("Path to follow.")) },
 			doc = @doc (
 					value = "moves the agent towards the target passed in the arguments.",
 					returns = "optional: the path followed by the agent.",
 					examples = { @example ("do goto_drive(target: one_of road, on: road_network);") }))
-	public IPath primGotoDrive(final IScope scope) throws GamaRuntimeException {
+	public IPath primGotoDrive(final IScope scope,
+			@doc ("the entity towards which to move.") final IShape target,
+			@doc ("currently ignored: the vehicle speed is driven by its speed and max_speed attributes (MOBIL car-following model); set them before calling goto_drive to control the speed of this move") @optional final Double speed,
+			@doc ("graph, topology, list of geometries or map of geometries that restrain this move") @optional final Object on,
+			@doc ("if false, the path is not recompute even if the graph is modified (by default: true)") @optional final Boolean recompute_path,
+			@doc ("if true, return the path followed (by default: false)") @optional final Boolean return_path,
+			@doc ("Path to follow.") @optional final IPath following)
+			throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
-		final IAgent target = (IAgent) scope.getArg("target", Types.GEOMETRY);
 		IPath current_path = (IPath) agent.getAttribute(scope, CURRENT_PATH);
 		final IAgent finalTarget = (IAgent) agent.getAttribute(scope, FINAL_TARGET);
 
@@ -1467,9 +1371,7 @@ public class DrivingSkill extends MovingSkill {
 			primDrive(scope);
 		} else {
 			// compute your path
-			Object o = scope.getArg("on");
-			scope.getExecutionContext().putLocalVar("graph", o);
-			primComputePath(scope);
+			primComputePath(scope, (IGraph) Types.GRAPH.cast(scope, on, null, false), null, null, null);
 
 		}
 		return (IPath) agent.getAttribute(scope, CURRENT_PATH);

@@ -12,15 +12,14 @@ package gama.extension.physics.gaml;
 
 import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.IType;
-import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.GamaPointFactory;
 import gama.api.types.geometry.IPoint;
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.getter;
+import gama.annotations.optional;
 import gama.annotations.setter;
 import gama.annotations.skill;
 import gama.annotations.variable;
@@ -240,42 +239,28 @@ public class DynamicBodySkill extends StaticBodySkill {
 	 */
 	@action (
 			doc = @doc ("An action that allows to apply different effects to the object, like forces, impulses, etc."),
-			name = APPLY,
-			args = { @arg (
-					doc = @doc ("If true clears all forces applied to the agent and clears its veolicity as well"),
-					name = CLEARANCE,
-					type = IType.BOOL),
-					@arg (
-							doc = @doc ("An idealised change of momentum. Adds to the velocity of the object. This is the kind of push that you would use on a pool billiard ball."),
-							name = IMPULSE,
-							type = IType.POINT),
-					@arg (
-							doc = @doc ("Move (push) the object once with a certain moment, expressed as a point (vector). Adds to the existing forces."),
-							name = FORCE,
-							type = IType.POINT),
-					@arg (
-							doc = @doc ("Rotate (twist) the object once around its axes, expressed as a point (vector)"),
-							name = TORQUE,
-							type = IType.POINT) })
-	public Object primApply(final IScope scope) {
+			name = APPLY)
+	public Object primApply(final IScope scope,
+			@doc ("If true clears all forces applied to the agent and clears its veolicity as well") @optional final Boolean clearance,
+			@doc ("An idealised change of momentum. Adds to the velocity of the object. This is the kind of push that you would use on a pool billiard ball.") @optional final IPoint impulse,
+			@doc ("Move (push) the object once with a certain moment, expressed as a point (vector). Adds to the existing forces.") @optional final IPoint force,
+			@doc ("Rotate (twist) the object once around its axes, expressed as a point (vector)") @optional final IPoint torque) {
 		final IAgent agent = getCurrentAgent(scope);
 		IBody body = getBody(agent);
 		if (body == null) return null;
-		if (scope.hasArg(CLEARANCE)) {
-			Boolean clearance = scope.getBoolArg(CLEARANCE);
+		// clearance keeps its legacy semantics: when the argument is supplied, false is a no-op early return and true
+		// clears the forces and velocities; when it is omitted (null) the impulse/force/torque below are applied
+		if (clearance != null) {
 			if (!clearance) return this;
 			body.clearForces();
 			body.setLinearVelocity(null);
 			body.setAngularVelocity(null);
 			return this;
 		}
-		IPoint impulse = GamaPointFactory.castToPoint(scope, scope.getArg(IMPULSE, Types.POINT));
 		if (impulse != null) { body.applyImpulse(impulse); }
 
-		IPoint force = GamaPointFactory.castToPoint(scope, scope.getArg(FORCE, Types.POINT));
 		if (force != null) { body.applyForce(force); }
 
-		IPoint torque = GamaPointFactory.castToPoint(scope, scope.getArg(TORQUE, Types.POINT));
 		if (torque != null) { body.applyTorque(torque); }
 
 		return this;

@@ -319,11 +319,6 @@ public class MovingSkill extends Skill {
 		return agent.getFloat(scope, IKeyword.HEADING);
 	}
 
-	protected double computeHeadingFromAmplitude(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		return computeHeadingFromAmplitude(scope, agent,
-				scope.hasArg("amplitude") ? scope.getFloatArg("amplitude") : null);
-	}
-
 	/**
 	 * Computes the heading for an agent's movement. If a heading argument is provided in the scope, it updates the
 	 * agent's heading. Otherwise, returns the agent's current heading.
@@ -369,7 +364,7 @@ public class MovingSkill extends Skill {
 		// 20/1/2012 Change : The speed of the agent is multiplied by the
 		// timestep in order to
 		// obtain the maximal distance it can cover in one step.
-		if (s == null) { s = 0.0; }
+		// if (s == null) { s = 0.0; }
 		return s * scope.getClock().getStepInSeconds();
 	}
 
@@ -388,15 +383,8 @@ public class MovingSkill extends Skill {
 	 * @throws GamaRuntimeException
 	 *             if target extraction fails
 	 */
-	protected IShape computeTarget(final IScope scope, final IAgent agent, final Object targetArg)
-			throws GamaRuntimeException {
-		IShape result = null;
-		if (targetArg instanceof IShape) { result = (IShape) targetArg; }
-		return result;
-	}
-
-	protected IShape computeTarget(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		return computeTarget(scope, agent, scope.getArg("target"));
+	protected IShape computeTarget(final IScope scope, final IAgent agent, final Object targetArg) {
+		return targetArg instanceof IShape sh ? sh : null;
 	}
 
 	/**

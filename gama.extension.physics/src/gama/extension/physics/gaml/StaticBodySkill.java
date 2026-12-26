@@ -14,7 +14,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.getter;
 import gama.annotations.listener;
@@ -132,7 +131,6 @@ public class StaticBodySkill extends Skill implements IPhysicalConstants {
 	 */
 	@setter (MASS)
 	public void setMass(final IAgent a, final Double value) {}
-
 	/**
 	 * Listens to the change in the location of the agent (whether these changes come from the model in GAML or from
 	 * another plugin/skill in Java) in order to synchronize the location in GAMA with the location in Bullet
@@ -301,13 +299,9 @@ public class StaticBodySkill extends Skill implements IPhysicalConstants {
 	@action (
 			doc = @doc ("This action can be redefined in order for the agent to implement a specific behavior when it comes into contact (collision) with another agent. "
 					+ "It is automatically called by the physics simulation engine on both colliding agents. The default built-in behavior does nothing."),
-			name = CONTACT_ADDED,
-			args = { @arg (
-					doc = @doc ("represents the other agent with which a collision has been detected"),
-					name = OTHER,
-					optional = false,
-					type = IType.AGENT) })
-	public void primContactAdded(final IScope scope) {}
+			name = CONTACT_ADDED)
+	public void primContactAdded(final IScope scope,
+			@doc ("represents the other agent with which a collision has been detected") final IAgent other) {}
 
 	/**
 	 * Prim contact destroyed.
@@ -319,13 +313,9 @@ public class StaticBodySkill extends Skill implements IPhysicalConstants {
 	@action (
 			doc = @doc ("This action can be redefined in order for the agent to implement a specific behavior when a previous contact with another agent is removed. "
 					+ "It is automatically called by the physics simulation engine on both colliding agents. The default built-in behavior does nothing."),
-			name = CONTACT_REMOVED,
-			args = { @arg (
-					doc = @doc ("represents the other agent with which a collision has been detected"),
-					name = OTHER,
-					optional = false,
-					type = IType.AGENT) })
-	public void primContactDestroyed(final IScope scope) {}
+			name = CONTACT_REMOVED)
+	public void primContactDestroyed(final IScope scope,
+			@doc ("represents the other agent with which a collision has been detected") final IAgent other) {}
 
 	/***
 	 * A class used to provide a temporary body to agents before their "bullet" one is built. It allows to store the

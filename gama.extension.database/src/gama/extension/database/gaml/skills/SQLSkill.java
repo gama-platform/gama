@@ -13,13 +13,12 @@ package gama.extension.database.gaml.skills;
 import java.sql.Connection;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
+import gama.annotations.optional;
 import gama.annotations.skill;
 import gama.annotations.support.IConcept;
 import gama.api.exceptions.GamaRuntimeException;
-import gama.api.gaml.types.IType;
 import gama.api.kernel.skill.Skill;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.GamaListFactory;
@@ -64,13 +63,6 @@ public class SQLSkill extends Skill {
 	 */
 	@action (
 			name = "testConnection",
-			args = { @arg (
-					name = "params",
-					type = IType.MAP,
-					of = IType.STRING,
-					index = IType.STRING,
-					optional = false,
-					doc = @doc ("Connection parameters")) },
 			doc = @doc (
 					value = "Action used to test the connection to a database",
 					examples = { @example ("""
@@ -79,9 +71,10 @@ public class SQLSkill extends Skill {
 										do pause();\r
 									}\r
 							""") }))
-	public boolean testConnection(final IScope scope) {
+	public boolean testConnection(final IScope scope,
+			@doc ("Connection parameters") final IMap<String, Object> params) {
 
-		try (final Connection conn = SqlUtils.createConnectionObject(scope).connectDB()) {} catch (final Exception e) {
+		try (final Connection conn = SqlUtils.createConnectionObject(scope, params).connectDB()) {} catch (final Exception e) {
 			return false;
 		}
 		return true;
@@ -104,36 +97,19 @@ public class SQLSkill extends Skill {
 	 */
 	@action (
 			name = "executeUpdate",
-			args = { @arg (
-					name = "params",
-					type = IType.MAP,
-					of = IType.STRING,
-					index = IType.STRING,
-					optional = false,
-					doc = @doc ("Connection parameters")),
-					@arg (
-							name = "updateComm",
-							type = IType.STRING,
-							optional = false,
-							doc = @doc ("SQL commands such as Create, Update, Delete, Drop with question mark")),
-					@arg (
-							name = "values",
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = true,
-							doc = @doc ("List of values that are used to replace question mark. Omitted, nil or empty means no parameters.")) },
 			doc = @doc (
 					value = "Action used to execute any update query (CREATE, DROP, INSERT...) to the database (query written in SQL).",
 					examples = {
 							@example ("do executeUpdate(params: PARAMS, updateComm: \"DROP TABLE IF EXISTS registration\");"),
 							@example ("do executeUpdate(params: PARAMS, updateComm: \"INSERT INTO registration \" + \"VALUES(100, 'Zara', 'Ali', 18);\");"),
 							@example ("do executeUpdate(params: PARAMS, updateComm: \"INSERT INTO registration \" + \"VALUES(?, ?, ?, ?);\", values: [101, 'Mr', 'Mme', 45]);") }))
-	public int executeUpdate_QM(final IScope scope) throws GamaRuntimeException {
+	public int executeUpdate_QM(final IScope scope, @doc ("Connection parameters") final IMap<String, Object> params,
+			@doc ("SQL commands such as Create, Update, Delete, Drop with question mark") final String updateComm,
+			@doc ("List of values that are used to replace question mark. Omitted, nil or empty means no parameters.") @optional final IList<Object> values)
+			throws GamaRuntimeException {
 
-		final String updateComm = scope.getStringArg("updateComm");
-		final IList<Object> values = scope.getListArg("values");
 		int row_count = -1;
-		try (final SqlConnection sqlConn = SqlUtils.createConnectionObject(scope);) {
+		try (final SqlConnection sqlConn = SqlUtils.createConnectionObject(scope, params);) {
 			if (values != null && !values.isEmpty()) {
 				row_count = sqlConn.executeUpdateDB(scope, updateComm, values);
 			} else {
@@ -167,35 +143,19 @@ public class SQLSkill extends Skill {
 	 */
 	@action (
 			name = "insert",
-			args = { @arg (
-					name = "params",
-					type = IType.MAP,
-					of = IType.STRING,
-					index = IType.STRING,
-					optional = false,
-					doc = @doc ("Connection parameters")),
-					@arg (
-							name = "into",
-							type = IType.STRING,
-							optional = false,
-							doc = @doc ("Table name")),
-					@arg (
-							name = "data",
-							type = IType.NONE,
-							optional = false,
-							doc = @doc ("The data to insert. A dataframe inserts all its rows in a single batch (columns = dataframe column names). A map inserts a single row (keys = columns, values = values). A list inserts a single row, one value per column in the table's declaration order.")) },
 			doc = @doc (
 					value = "Action used to insert data into a database table. Accepts a dataframe (several rows, batched), a map (a single named-column row) or a list (a single positional row).",
 					examples = {
 							@example ("do insert(params: PARAMS, into: \"registration\", data: dataframe_with([\"id\",\"first\",\"last\",\"age\"], [[102,'Mahnaz','Fatma',25],[103,'Zaid','Kha',30]]));"),
 							@example ("do insert(params: PARAMS, into: \"registration\", data: [104, 'Bill', 'Clark', 40]);"),
 							@example ("do insert(params: PARAMS, into: \"registration\", data: [\"id\"::105, \"first\"::\"Zara\", \"last\"::\"Ali\"]);") }))
-	public int insert(final IScope scope) throws GamaRuntimeException {
+	public int insert(final IScope scope, @doc ("Connection parameters") final IMap<String, Object> params,
+			@doc ("Table name") final String into,
+			@doc ("The data to insert. A dataframe inserts all its rows in a single batch (columns = dataframe column names). A map inserts a single row (keys = columns, values = values). A list inserts a single row, one value per column in the table's declaration order.") final Object data)
+			throws GamaRuntimeException {
 
-		final String table_name = scope.getStringArg("into");
-		final Object data = scope.getArg("data");
-		try (final SqlConnection sqlConn = SqlUtils.createConnectionObject(scope);) {
-			return insertData(scope, sqlConn, table_name, data);
+		try (final SqlConnection sqlConn = SqlUtils.createConnectionObject(scope, params);) {
+			return insertData(scope, sqlConn, into, data);
 		} catch (final Exception e) {
 			throw GamaRuntimeException.error("SQLSkill.insert: " + e.toString(), scope);
 		}
@@ -247,35 +207,17 @@ public class SQLSkill extends Skill {
 	 */
 	@action (
 			name = "select",
-			args = { @arg (
-					name = "params",
-					type = IType.MAP,
-					of = IType.STRING,
-					index = IType.STRING,
-					optional = false,
-					doc = @doc ("Connection parameters")),
-					@arg (
-							name = "select",
-							type = IType.STRING,
-							optional = false,
-							doc = @doc ("select string with question marks")),
-					@arg (
-							name = "values",
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = true,
-							doc = @doc ("List of values that are used to replace question marks. Omitted, nil or empty means no parameters.")) },
 			doc = @doc (
 					value = "Action used to retrieve data from a database. The result is returned as a dataframe.",
 					examples = { @example ("dataframe t <- select(PARAMS, \"SELECT * FROM registration\");") }))
-	public IDataFrame select_QM(final IScope scope) throws GamaRuntimeException {
+	public IDataFrame select_QM(final IScope scope, @doc ("Connection parameters") final IMap<String, Object> params,
+			@doc ("select string with question marks") final String select,
+			@doc ("List of values that are used to replace question marks. Omitted, nil or empty means no parameters.") @optional final IList<Object> values)
+			throws GamaRuntimeException {
 
-		final String selectComm = scope.getStringArg("select");
-		final IList<Object> values = scope.getListArg("values");
-
-		try (final SqlConnection sqlConn = SqlUtils.createConnectionObject(scope);) {
-			return values != null && !values.isEmpty() ? sqlConn.executeQueryDB(scope, selectComm, values)
-					: sqlConn.selectDB(scope, selectComm);
+		try (final SqlConnection sqlConn = SqlUtils.createConnectionObject(scope, params);) {
+			return values != null && !values.isEmpty() ? sqlConn.executeQueryDB(scope, select, values)
+					: sqlConn.selectDB(scope, select);
 		} catch (final Exception e) {
 			throw GamaRuntimeException.error("SQLSkill.select_QM: " + e.toString(), scope);
 		}

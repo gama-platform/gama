@@ -17,7 +17,6 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
@@ -272,25 +271,15 @@ public class RoadSkill extends Skill {
 	 */
 	@action (
 			name = IKeyword.REGISTER,
-			args = { @arg (
-					name = IKeyword.AGENT,
-					type = IType.AGENT,
-					optional = false,
-					doc = @doc ("the agent to register on the road.")),
-					@arg (
-							name = "lane",
-							type = IType.INT,
-							optional = false,
-							doc = @doc ("the lane index on which to register; if lane index >= number of lanes, then register on the linked road")) },
 			doc = @doc (
 					value = "register the agent on the road at the given lane",
 					examples = { @example ("do register(agent: the_driver, lane: 0);") }))
-	public boolean primRegister(final IScope scope) throws GamaRuntimeException {
+	public boolean primRegister(final IScope scope,
+			@doc ("the agent to register on the road.") final IAgent agent,
+			@doc ("the lane index on which to register; if lane index >= number of lanes, then register on the linked road") final int lane)
+			throws GamaRuntimeException {
 		final IAgent road = getCurrentAgent(scope);
-		final IAgent driver = scope.getArg(IKeyword.AGENT, Types.AGENT);
-		int lane = scope.getIntArg("lane");
-
-		return register(scope, driver, road, lane);
+		return register(scope, agent, road, lane);
 	}
 
 	/**

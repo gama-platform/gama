@@ -962,6 +962,14 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 						gSkill == null ? gamaObject : gSkill);
 				_setVal(gamaObject, scope, val);
 			} else if (setter != null || hasChangeListeners() || (getter == null && functionExpression == null)) {
+				// A bare variable (no accessor, no setter, no init, no listener) is only default-initialized to
+				// pre-allocate its storage. If its storage already holds a value, another variable's initialization
+				// stored it first through a side effect (e.g. an internal lazily-created object such as the physics
+				// body, created by an earlier accessor-driven init): keep it instead of wiping it with the type
+				// default, which would orphan the stored object and silently lose its state.
+				if (getter == null && setter == null && !hasChangeListeners() && hasStorage(gamaObject)) {
+					return;
+				}
 				_setVal(gamaObject, scope, getType().createDefaultValue(scope));
 			}
 			// Otherwise: computed variable with no Java setter, no init, no initer and no listener (a Java getter

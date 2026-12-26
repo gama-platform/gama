@@ -15,8 +15,8 @@ import java.util.Collection;
 import java.util.List;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
+import gama.annotations.optional;
 import gama.annotations.getter;
 import gama.annotations.setter;
 import gama.annotations.species;
@@ -197,18 +197,13 @@ public class PhysicalSimulationAgent extends SimulationAgent implements IPhysica
 	@action (
 			doc = @doc ("An action that allows to register agents in this physical world. Unregistered agents will not be governed by the physical laws of this world. If the world is to play a role in the physical world,"
 					+ "then it needs to register itself (i.e. do register([self]);"),
-			name = REGISTER,
-			args = { @arg (
-					doc = @doc ("the list or container of agents to register in this physical world"),
-					name = BODIES,
-					type = IType.CONTAINER,
-					of = IType.AGENT) })
+			name = REGISTER)
 
-	public Object primRegister(final IScope scope) {
-		IList<IAgent> agents = scope.getListArg(BODIES);
-		if (agents == null) return null;
-		for (IAgent agent : agents) { registerAgent(scope, agent); }
-		return agents;
+	public Object primRegister(final IScope scope,
+			@doc ("the list or container of agents to register in this physical world") @optional final IList<IAgent> bodies) {
+		if (bodies == null) return null;
+		for (IAgent agent : bodies) { registerAgent(scope, agent); }
+		return bodies;
 	}
 
 	/**

@@ -11,9 +11,9 @@
 package gama.extension.pedestrian.skills;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
+import gama.annotations.optional;
 import gama.annotations.setter;
 import gama.annotations.skill;
 import gama.annotations.variable;
@@ -33,6 +33,7 @@ import gama.api.types.geometry.GamaPointFactory;
 import gama.api.types.geometry.GamaShapeFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
+import gama.api.types.graph.IGraph;
 import gama.api.types.graph.IPath;
 import gama.api.types.graph.ISpatialGraph;
 import gama.api.types.list.GamaListFactory;
@@ -404,33 +405,19 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@action (
 			name = WALK_TO,
-			args = { @arg (
-					name = "target",
-					type = IType.GEOMETRY,
-					optional = false,
-					doc = @doc ("Move toward the target using the SFM model")),
-					@arg (
-							name = IKeyword.BOUNDS,
-							type = IType.GEOMETRY,
-							optional = true,
-							doc = @doc ("the geometry (the localized entity geometry) that restrains this move (the agent moves inside this geometry")),
-
-			},
-
 			doc = @doc (
 					value = "action to walk toward a target",
 					examples = { @example ("do walk_to {10,10};") }))
 	@SuppressWarnings ("unchecked")
-	public boolean primWalkTo(final IScope scope) throws GamaRuntimeException {
+	public boolean primWalkTo(final IScope scope,
+			@doc ("Move toward the target using the SFM model") final IShape target,
+			@doc ("the geometry (the localized entity geometry) that restrains this move (the agent moves inside this geometry") @optional final Object bounds)
+			throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		if (agent == null || agent.dead()) return false;
-		IShape goal = computeTarget(scope, agent);
+		IShape goal = computeTarget(scope, agent, target);
 		if (goal == null) return false;
-		IShape bounds = null;
-		if (scope.hasArg(IKeyword.BOUNDS)) {
-			final Object obj = scope.getArg(IKeyword.BOUNDS);
-			bounds = GamaShapeFactory.castToShape(scope, obj, false);
-		}
+		IShape boundsShape = bounds != null ? GamaShapeFactory.castToShape(scope, bounds, false) : null;
 		final IContainer<Integer, IAgent> obstacles =
 				getAgentsContainerFromSpecies((IList<ISpecies>) agent.getAttribute(scope, OBSTACLE_SPECIES));
 		final IContainer<Integer, IAgent> pedestrians =
@@ -438,7 +425,7 @@ public class PedestrianSkill extends MovingSkill {
 
 		IPoint currentTarget = goal.getLocation();
 		double maxDist = computeDistance(scope, agent);
-		double realSpeed = walkWithForceModel(scope, agent, currentTarget, agent.getBool(scope, AVOID_OTHER), bounds,
+		double realSpeed = walkWithForceModel(scope, agent, currentTarget, agent.getBool(scope, AVOID_OTHER), boundsShape,
 				pedestrians, obstacles, maxDist);
 
 		agent.setFloat(scope, IKeyword.REAL_SPEED, realSpeed);
@@ -761,28 +748,17 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@action (
 			name = COMPUTE_VIRTUAL_PATH,
-			args = { @arg (
-					name = PEDESTRIAN_GRAPH,
-					type = IType.GRAPH,
-					of = IType.GEOMETRY,
-					index = IType.GEOMETRY,
-					optional = false,
-					doc = @doc ("the graph on which to compute the path")),
-					@arg (
-							name = "target",
-							type = IType.GEOMETRY,
-							optional = false,
-							doc = @doc ("the target to reach, can be any agent")) },
-
 			doc = @doc (
 					value = "action to compute a path to a location according to a given graph",
 					returns = "the computed path, return nil if no path can be taken",
 					examples = { @example ("do compute_virtual_path(graph: pedestrian_network, target: any_point);") }))
-	public IPath primComputeVirtualPath(final IScope scope) throws GamaRuntimeException {
-		final ISpatialGraph graph = (ISpatialGraph) scope.getArg(PEDESTRIAN_GRAPH, Types.GRAPH);
+	public IPath primComputeVirtualPath(final IScope scope,
+			@doc ("the graph on which to compute the path") final IGraph pedestrian_graph,
+			@doc ("the target to reach, can be any agent") final IShape target)
+			throws GamaRuntimeException {
+		final ISpatialGraph graph = (ISpatialGraph) pedestrian_graph;
 		final IAgent agent = getCurrentAgent(scope);
 		final boolean useGeometryTarget = agent.getBool(scope, USE_GEOMETRY_TARGET);
-		IShape target = scope.getArg("target", Types.GEOMETRY);
 		IShape source = agent.getLocation();
 		final GraphTopology topology = (GraphTopology) graph.getTopology(scope);
 
@@ -970,16 +946,12 @@ public class PedestrianSkill extends MovingSkill {
 	 */
 	@action (
 			name = "release_path",
-			args = { @arg (
-					name = "current_road",
-					type = IType.AGENT,
-					optional = true,
-					doc = @doc ("current road on which the agent is located (can be nil)")), },
 			doc = @doc (
 					value = "clean all the interne state of the agent"))
-	public boolean primArrivedAtDestination(final IScope scope) throws GamaRuntimeException {
+	public boolean primArrivedAtDestination(final IScope scope,
+			@doc ("current road on which the agent is located (can be nil)") @optional final IAgent current_road)
+			throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
-		IAgent road = scope.getArg("current_road", Types.AGENT);
 		agent.setInt(scope, CURRENT_INDEX, 0);
 		agent.setAttribute(scope, CURRENT_TARGET, null);
 		agent.setAttribute(scope, TARGETS, GamaListFactory.create());
@@ -988,7 +960,7 @@ public class PedestrianSkill extends MovingSkill {
 		agent.setAttribute(scope, CURRENT_PATH, null);
 		agent.setAttribute(scope, CURRENT_EDGE, null);
 		agent.setFloat(scope, IKeyword.REAL_SPEED, 0.0);
-		if (road != null) return PedestrianRoadSkill.unregister(scope, road, agent);
+		if (current_road != null) return PedestrianRoadSkill.unregister(scope, current_road, agent);
 		return false;
 	}
 
