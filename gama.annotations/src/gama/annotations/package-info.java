@@ -84,17 +84,16 @@
  *     
  *     @action(
  *         name = "eat",
- *         args = @arg(name = "food_amount", type = IType.FLOAT),
  *         doc = @doc(
  *             value = "Increases the animal's energy by consuming food",
  *             examples = @example("do eat(food_amount: 10.0);")
  *         )
  *     )
- *     public Object eat(final IScope scope) throws GamaRuntimeException {
- *         Double foodAmount = scope.getFloatArg("food_amount");
+ *     public Object eat(final IScope scope,
+ *             @doc("the amount of food consumed") final Double food_amount) throws GamaRuntimeException {
  *         IAgent agent = getCurrentAgent(scope);
  *         Double currentEnergy = (Double) agent.getAttribute("energy");
- *         setEnergy(agent, currentEnergy + foodAmount);
+ *         setEnergy(agent, currentEnergy + food_amount);
  *         return null;
  *     }
  * }
@@ -111,7 +110,6 @@
  *     
  *     @action(
  *         name = "search_food",
- *         args = @arg(name = "search_radius", type = IType.FLOAT, optional = true),
  *         doc = @doc(
  *             value = "Searches for food within the specified radius",
  *             returns = "List of food items found, or empty list if none",
@@ -121,7 +119,9 @@
  *             }
  *         )
  *     )
- *     public Object searchFood(final IScope scope) throws GamaRuntimeException {
+ *     public Object searchFood(final IScope scope,
+ *             @doc("the radius within which to search for food") @optional final Double search_radius)
+ *             throws GamaRuntimeException {
  *         // Implementation here
  *         return GamaListFactory.create();
  *     }

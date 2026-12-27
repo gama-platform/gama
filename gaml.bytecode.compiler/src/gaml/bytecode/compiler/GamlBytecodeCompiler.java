@@ -960,7 +960,7 @@ public final class GamlBytecodeCompiler {
 			if (ownerClass != null) { ownerClass.getAttributeLayout(); }
 			if (modelSpecies != null) { modelSpecies.getAttributeLayout(); }
 			final Analysis emptyAnalysis = new Analysis(Map.of(), java.util.Set.of(), java.util.Set.of(), false, true,
-					false);
+					false, Map.of());
 			final Emitter emitter = new Emitter(emptyAnalysis, ownerClass, modelSpecies);
 			emitter.rootCompiledExpr = expr;
 			final String internalName = PKG_INTERNAL + "GamlExpr$" + CLASS_COUNTER.incrementAndGet();
@@ -1031,7 +1031,7 @@ public final class GamlBytecodeCompiler {
 			final ClassDesc agentBase, final ISpecies species, final IClass model, final IVariable[] vars,
 			final IStatement[] reflexes, final IArchitecture.FsmSpec fsmSpec) {
 		model.getAttributeLayout();
-		final Analysis analysis = new Analysis(Map.of(), Set.of(), Set.of(), false, true, false);
+		final Analysis analysis = new Analysis(Map.of(), Set.of(), Set.of(), false, true, false, Map.of());
 		final Emitter emitter = new Emitter(analysis, species, model, 0, 3, 4, 5);
 		emitter.inlineAgentClass = agentClass;
 		emitter.inlineAgentBase = agentBase;
@@ -1189,7 +1189,7 @@ public final class GamlBytecodeCompiler {
 			final IVariable[] vars, final IStatement[] refs, final ICompiledStatement[] compiledReflexes,
 			final CompiledFsmState[] compiledStates, final boolean notifyStateListeners) throws ReflectiveOperationException {
 		final Analysis emptyAnalysis = new Analysis(Map.of(), java.util.Set.of(), java.util.Set.of(), false, true,
-				false);
+				false, Map.of());
 		final Emitter emitter = new Emitter(emptyAnalysis, species, modelSpecies, 1, 4, 5, 6);
 		final String internalName = PKG_INTERNAL + "GamlStep$" + CLASS_COUNTER.incrementAndGet();
 		final ClassDesc classDesc = ClassDesc.ofInternalName(internalName);
@@ -2213,6 +2213,7 @@ public final class GamlBytecodeCompiler {
 				// `do die` never reaches this switch: it goes through emitDo / the primitive-call path.
 				case "die" -> emitDieStatement(cb, stmt, needResult);
 				case IKeyword.DRAW -> emitDraw(cb, stmt, needResult);
+				case IKeyword.WRITE -> emitWrite(cb, stmt, needResult);
 				default -> emitFallbackStatement(cb, stmt, "keyword-" + kw);
 			}
 		}
@@ -2733,13 +2734,32 @@ public final class GamlBytecodeCompiler {
 				switch (kw) {
 					case IKeyword.LET -> {
 						final IExpression<?> n = s.getFacet(IKeyword.NAME);
-						if (!(n instanceof IVarExpression<?> ve) || !jvmLocals.containsKey(ve.getName()))
+						if (!(n instanceof IVarExpression<?> ve)) return "escaped-let";
+						// A plain escaped let stays bound through the scope frame (emitAssign delegates escaped
+						// temps to emitVarExprSetVal) and each iteration rebinds it in place, so it no longer
+						// forces the enclosing construct to fall back; only an isolated (shadowing) declaration
+						// would corrupt an outer binding inline. Mirrors BlockAnalyzer's LET acceptance.
+						if (!jvmLocals.containsKey(ve.getName()) && analysis.isolatedLocals().contains(ve.getName()))
 							return "escaped-let";
 					}
 					case IKeyword.SET, IKeyword.BREAK, IKeyword.CONTINUE, IKeyword.RETURN -> {}
 					// A draw compiles as a native executeDraw dispatch: it cannot transfer control out of
 					// the block, and BlockAnalyzer already escaped every temp its facets reference.
 					case IKeyword.DRAW -> {}
+					// A write compiles as a dispatch-only statement (emitWrite): same reasoning as draw.
+					case IKeyword.WRITE -> {}
+					// A serial ask compiles as a dispatch-only statement (emitAsk / execCompiledAsk): the body
+					// iterates interpreted agents and break/continue/die inside the batch stay batch-local.
+					case IKeyword.ASK -> {
+						if (!(s instanceof IStatement.Ask ask) || ask.getParallel() != null || ask.getTarget() == null
+								|| ask.getSequence() == null)
+							return "ask-not-serial";
+					}
+					// A create compiles as a dispatch-only statement (emitCreate / execCompiledCreate): the
+					// init block cannot transfer control out of the block.
+					case IKeyword.CREATE -> {
+						if (!(s instanceof IStatement.Create)) return "create-not-a-statement";
+					}
 					case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
 						if (!(s instanceof AbstractContainerStatement acs)) return "container-not-a-statement";
 						// Binding-aware: a dotted target owned by a JVM local would be declined too, but
@@ -3426,11 +3446,42 @@ public final class GamlBytecodeCompiler {
 		 * and no GAML code consumes a drawing envelope.
 		 */
 		private void emitDraw(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
-			cb.aload(SCOPE_SLOT);
+			// Temps of the enclosing compiled block read by this draw would otherwise have to escape to the
+			// ExecutionContext (falling the whole loop back); instead their current values are seeded into a
+			// dedicated frame the interpreted dispatch reads through. The draw still evaluates every facet
+			// at runtime, so its reads keep execution-time semantics on the current values.
+			final String[] reads = dispatchLocalReadsFor(stmt);
+			emitDispatchFrameOpen(cb, stmt, reads);
 			final int index = classData.size();
 			classData.add(stmt);
-			cb.ldc(DynamicConstantDesc.ofNamed(BSM_CLASS_DATA_AT, "_", CD_ISTMT_DRAW, index));
-			cb.invokeinterface(CD_ISCOPE, "executeDraw", MTD_EXEC_DRAW);
+			if (reads.length > 0) {
+				// The frame must be popped even when the interpreted dispatch throws, so the cleanup mirrors the
+				// compiled-action push/pop idiom instead of relying on a straight-line pop.
+				final Label exitLabel = cb.newLabel();
+				final int drawnSlot = allocLocal(JvmKind.BOOL);
+				final int exSlot = allocLocal(JvmKind.REF);
+				cb.trying(tryCb -> {
+					tryCb.aload(SCOPE_SLOT);
+					tryCb.ldc(DynamicConstantDesc.ofNamed(BSM_CLASS_DATA_AT, "_", CD_ISTMT_DRAW, index));
+					tryCb.invokeinterface(CD_ISCOPE, "executeDraw", MTD_EXEC_DRAW);
+					tryCb.istore(drawnSlot);
+					emitDispatchFrameClose(tryCb, stmt);
+					tryCb.goto_(exitLabel);
+				}, catchCb -> catchCb.catchingAll(handlerCb -> {
+					handlerCb.astore(exSlot);
+					emitDispatchFrameClose(handlerCb, stmt);
+					handlerCb.aload(exSlot);
+					handlerCb.athrow();
+				}));
+				cb.labelBinding(exitLabel);
+				// drawnSlot is a boolean stored with istore: load it with iload, not aload (slot-kind mismatch
+				// would fail verification with "integer not assignable to reference type").
+				cb.iload(drawnSlot);
+			} else {
+				cb.aload(SCOPE_SLOT);
+				cb.ldc(DynamicConstantDesc.ofNamed(BSM_CLASS_DATA_AT, "_", CD_ISTMT_DRAW, index));
+				cb.invokeinterface(CD_ISCOPE, "executeDraw", MTD_EXEC_DRAW);
+			}
 			final Label notInterrupted = cb.newLabel();
 			cb.ifne(notInterrupted);
 			emitEarlyExit(cb);
@@ -3445,6 +3496,93 @@ public final class GamlBytecodeCompiler {
 			cb.ifeq(noFlow);
 			emitEarlyExit(cb);
 			cb.labelBinding(noFlow);
+		}
+
+		/**
+		 * Dispatch-only compilation of {@code write}: the statement itself still runs interpreted through the
+		 * same runtime dispatch the fallback path uses ({@code IScope.executeInCurrentContext}), so its VALUE
+		 * facet expressions evaluate against the scope at runtime and the observable write is unchanged. What
+		 * compiling the dispatch buys is that a write (typically in a {@code switch} default branch) no longer
+		 * forces its enclosing switch or loop to fall back. BlockAnalyzer escapes every temp the write
+		 * references exactly as a fallback statement would, keeping those values visible where the interpreted
+		 * dispatch reads them. A write cannot transfer control, but the failure and interruption tails mirror
+		 * the fallback emission so a subclass registered under the same keyword keeps fallback semantics.
+		 */
+		private void emitWrite(final CodeBuilder cb, final IStatement stmt, final boolean needResult) {
+			// Same frame materialization as emitDraw for temps read by the interpreted dispatch.
+			final String[] reads = dispatchLocalReadsFor(stmt);
+			emitDispatchFrameOpen(cb, stmt, reads);
+			final int resSlot = allocLocal(JvmKind.REF);
+			if (reads.length > 0) {
+				// Frame cleanup must run on the throwing path too, mirroring the compiled-action idiom.
+				final Label exitLabel = cb.newLabel();
+				final int exSlot = allocLocal(JvmKind.REF);
+				cb.trying(tryCb -> {
+					tryCb.aload(SCOPE_SLOT);
+					emitLoadConst(tryCb, stmt, CD_ISTMT);
+					tryCb.invokestatic(CD_RUNTIME, "execFallback", MTD_EXEC_FALLBACK);
+					tryCb.astore(resSlot);
+					emitDispatchFrameClose(tryCb, stmt);
+					tryCb.goto_(exitLabel);
+				}, catchCb -> catchCb.catchingAll(handlerCb -> {
+					handlerCb.astore(exSlot);
+					emitDispatchFrameClose(handlerCb, stmt);
+					handlerCb.aload(exSlot);
+					handlerCb.athrow();
+				}));
+				cb.labelBinding(exitLabel);
+			} else {
+				cb.aload(SCOPE_SLOT);
+				emitLoadConst(cb, stmt, CD_ISTMT);
+				cb.invokestatic(CD_RUNTIME, "execFallback", MTD_EXEC_FALLBACK);
+				cb.astore(resSlot);
+			}
+			final Label okLabel = cb.newLabel();
+			cb.aload(resSlot);
+			cb.invokestatic(CD_RUNTIME, "isExecutionFailed", MTD_IS_EXEC_FAILED);
+			cb.ifeq(okLabel);
+			emitEarlyExit(cb);
+			cb.labelBinding(okLabel);
+			cb.aload(resSlot);
+			cb.astore(LAST_RESULT_SLOT);
+			final Label noFlow = cb.newLabel();
+			cb.aload(SCOPE_SLOT);
+			cb.invokeinterface(CD_ISCOPE, "interrupted", MTD_SCOPE_BOOL);
+			cb.ifeq(noFlow);
+			emitEarlyExit(cb);
+			cb.labelBinding(noFlow);
+		}
+
+		/**
+		 * Returns the JVM-local temps this dispatch-only statement (draw, write) reads and that are still compiled
+		 * as JVM locals at emission time; escaped names resolve through the scope at runtime and are skipped. */
+		private String[] dispatchLocalReadsFor(final IStatement stmt) {
+			final Set<String> reads = analysis.dispatchLocalReads().get(stmt);
+			if (reads == null || reads.isEmpty()) return new String[0];
+			return reads.stream().filter(jvmLocals::containsKey).toArray(String[]::new);
+		}
+
+		/** Pushes a fresh ExecutionContext frame and seeds it with the given temps' current values. */
+		private void emitDispatchFrameOpen(final CodeBuilder cb, final IStatement stmt, final String[] reads) {
+			if (reads.length == 0) return;
+			cb.aload(SCOPE_SLOT);
+			emitLoadConst(cb, stmt, CD_ISYM);
+			cb.invokeinterface(CD_ISCOPE, "push", MTD_SCOPE_PUSH_SYM);
+			for (final String name : reads) {
+				final LocalSlot slot = jvmLocals.get(name);
+				cb.aload(SCOPE_SLOT);
+				cb.loadConstant(name);
+				loadLocal(cb, slot);
+				convertKind(cb, slot.kind, JvmKind.REF);
+				cb.invokeinterface(CD_ISCOPE, "addVarWithValue", MTD_SCOPE_ADD_VAR);
+			}
+		}
+
+		/** Pops the dispatch frame seeded by {@link #emitDispatchFrameOpen}. */
+		private void emitDispatchFrameClose(final CodeBuilder cb, final IStatement stmt) {
+			cb.aload(SCOPE_SLOT);
+			emitLoadConst(cb, stmt, CD_ISYM);
+			cb.invokeinterface(CD_ISCOPE, "pop", MTD_SCOPE_POP_SYM);
 		}
 
 		/**
@@ -5441,7 +5579,10 @@ public final class GamlBytecodeCompiler {
 			final boolean[] lazy = proto.getLazyness();
 
 			final var method = proto.getJavaTarget(helper);
-			if (method != null && method.equals(proto.getJavaBase())) {
+			// Operator artefacts carry their supporting Method as Java base; field artefacts carry the
+			// declaring Class instead, with the certified accessor recorded through confirmFieldJavaTarget.
+			final var base = proto.getJavaBase();
+			if (method != null && (method.equals(base) || base instanceof Class<?>)) {
 				final JvmKind linked = tryEmitJavaOperator(cb, op, method, arity, lazy);
 				if (linked != null) return linked;
 			}
@@ -5494,8 +5635,18 @@ public final class GamlBytecodeCompiler {
 			final boolean instance = !Modifier.isStatic(method.getModifiers());
 			final Class<?>[] inputs = new Class<?>[arity];
 			final LocalSlot[] slots = new LocalSlot[arity];
+			final boolean[] lazyEmit = new boolean[arity];
 			for (int i = 0; i < arity; i++) {
-				if (lazy != null && i < lazy.length && lazy[i]) return null;
+				if (lazy != null && i < lazy.length && lazy[i]) {
+					// Lazy operands (IExpression Java parameters, e.g. point/is/::) are emitted as pre-compiled
+					// IExpression constants, exactly as the helper fallback wraps them, and the linker matches
+					// the IExpression parameter by identity. A lazy receiver (never seen in practice) or a null
+					// operand stays on the fallback path, which handles both.
+					if (op.arg(i) == null || (instance && i == 0)) return null;
+					lazyEmit[i] = true;
+					inputs[i] = IExpression.class;
+					continue;
+				}
 				// Only the physical JVM slot proves an exact primitive; the expression's GAML type may allow nil.
 				if (op.arg(i) instanceof IVarExpression<?> v && !v.isEach() && !isDotVarAccess(v)
 						&& v.getCategory() == IVarExpression.Category.TEMP) {
@@ -5522,7 +5673,14 @@ public final class GamlBytecodeCompiler {
 			emitLoadConst(cb, target, CD_METHOD_HANDLE);
 			cb.aload(SCOPE_SLOT);
 			for (int i = 0; i < arity; i++) {
-				emitExprAs(cb, op.arg(i), slots[i] == null ? JvmKind.REF : slots[i].kind);
+				if (lazyEmit[i]) {
+					// Same precompile-then-constant-wrap the helper fallback applies to lazy operands, so the
+					// IExpression evaluates its compiled form against the same scope either way.
+					LoweringRules.precompile(op.arg(i), ownerClass, modelSpecies);
+					emitLoadConst(cb, op.arg(i), CD_IEXPR);
+				} else {
+					emitExprAs(cb, op.arg(i), slots[i] == null ? JvmKind.REF : slots[i].kind);
+				}
 			}
 			cb.invokevirtual(CD_METHOD_HANDLE, "invokeExact", target.type().describeConstable().orElseThrow());
 			final Class<?> result = target.type().returnType();

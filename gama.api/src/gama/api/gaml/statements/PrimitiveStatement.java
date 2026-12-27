@@ -55,10 +55,9 @@ import gama.api.runtime.scope.Invocation;
  * <h2>Example Java Implementation</h2>
  * <pre>
  * {@code
- * @action(name = "wander", args = {
- *     @arg(name = "amplitude", type = IType.INT, optional = true)
- * })
- * public Object primWander(IScope scope) {
+ * @action(name = "wander")
+ * public Object primWander(IScope scope,
+ *         @doc("the wandering amplitude") @optional final Integer amplitude) {
  *     // Java implementation
  *     return null;
  * }

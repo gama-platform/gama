@@ -110,6 +110,9 @@ import gama.api.types.topology.ITopology;
  * <h3>Java Usage - Creating Custom Skill</h3>
  * Java code reads and writes attributes with the scoped API ({@code agent.getFloat(scope, "energy")},
  * {@code agent.setFloat(scope, "energy", v)}...), with the semantics of GAML. Declared attributes get typed storage.
+ * Action arguments are deduced from the Java method signature: each parameter after {@code IScope} becomes a named
+ * GAML argument (its Java name), documented with {@code @doc}; annotate it with {@code @optional} to make it optional
+ * and use wrapper types ({@code Double}, {@code Boolean}, ...) so an omitted argument arrives as {@code null}.
  * Write {@code @getter}/{@code @setter} hooks only when they implement behavior (side effects, normalization, lazy
  * initialization, computed values), never to forward to the attribute's own storage; use
  * {@code @variable(..., read_only = true)} for attributes that models may read but not assign. Hooks are called by the
@@ -126,21 +129,19 @@ import gama.api.types.topology.ITopology;
  * {@literal @}doc("Provides energy management capabilities to agents")
  * public class EnergySkill extends Skill {
  *     
- *     {@literal @}action(name = "consume_energy",
- *           args = {@literal @}arg(name = "amount", type = IType.FLOAT))
+ *     {@literal @}action(name = "consume_energy")
  *     {@literal @}doc("Consumes the specified amount of energy")
- *     public void consumeEnergy(IScope scope) {
+ *     public void consumeEnergy(IScope scope,
+ *           @doc ("the amount of energy to consume") final Double amount) {
  *         IAgent agent = getCurrentAgent(scope);
- *         Double amount = scope.getFloatArg("amount");
  *         double current = agent.getFloat(scope, "energy");
  *         agent.setFloat(scope, "energy", Math.max(0, current - amount));
  *     }
  *     
- *     {@literal @}action(name = "recharge",
- *           args = {@literal @}arg(name = "amount", type = IType.FLOAT))
- *     public void recharge(IScope scope) {
+ *     {@literal @}action(name = "recharge")
+ *     public void recharge(IScope scope,
+ *           @doc ("the amount of energy to recharge") final Double amount) {
  *         IAgent agent = getCurrentAgent(scope);
- *         Double amount = scope.getFloatArg("amount");
  *         double current = agent.getFloat(scope, "energy");
  *         double max = agent.getFloat(scope, "max_energy");
  *         agent.setFloat(scope, "energy", Math.min(max, current + amount));

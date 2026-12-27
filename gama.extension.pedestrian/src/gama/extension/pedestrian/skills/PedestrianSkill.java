@@ -30,7 +30,6 @@ import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.GamaPointFactory;
-import gama.api.types.geometry.GamaShapeFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
 import gama.api.types.graph.IGraph;
@@ -411,22 +410,24 @@ public class PedestrianSkill extends MovingSkill {
 	@SuppressWarnings ("unchecked")
 	public boolean primWalkTo(final IScope scope,
 			@doc ("Move toward the target using the SFM model") final IShape target,
-			@doc ("the geometry (the localized entity geometry) that restrains this move (the agent moves inside this geometry") @optional final Object bounds)
+			@doc ("the geometry (the localized entity geometry) that restrains this move (the agent moves inside this geometry") @optional final IShape bounds)
 			throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		if (agent == null || agent.dead()) return false;
-		IShape goal = computeTarget(scope, agent, target);
+		IShape goal = target;
 		if (goal == null) return false;
-		IShape boundsShape = bounds != null ? GamaShapeFactory.castToShape(scope, bounds, false) : null;
+		// The GEOMETRY formal type already coerces the caller value via GamaShapeFactory.castToShape,
+		// which is an identity for IShape inputs (copy = false): no body-level cast is needed anymore.
+		IShape boundsShape = bounds;
 		final IContainer<Integer, IAgent> obstacles =
 				getAgentsContainerFromSpecies((IList<ISpecies>) agent.getAttribute(scope, OBSTACLE_SPECIES));
 		final IContainer<Integer, IAgent> pedestrians =
 				getAgentsContainerFromSpecies((IList<ISpecies>) agent.getAttribute(scope, PEDESTRIAN_SPECIES));
 
 		IPoint currentTarget = goal.getLocation();
-		double maxDist = computeDistance(scope, agent);
-		double realSpeed = walkWithForceModel(scope, agent, currentTarget, agent.getBool(scope, AVOID_OTHER), boundsShape,
-				pedestrians, obstacles, maxDist);
+		double maxDist = computeDistance(scope, agent, null);
+		double realSpeed = walkWithForceModel(scope, agent, currentTarget, agent.getBool(scope, AVOID_OTHER),
+				boundsShape, pedestrians, obstacles, maxDist);
 
 		agent.setFloat(scope, IKeyword.REAL_SPEED, realSpeed);
 		return true;
@@ -754,8 +755,7 @@ public class PedestrianSkill extends MovingSkill {
 					examples = { @example ("do compute_virtual_path(graph: pedestrian_network, target: any_point);") }))
 	public IPath primComputeVirtualPath(final IScope scope,
 			@doc ("the graph on which to compute the path") final IGraph pedestrian_graph,
-			@doc ("the target to reach, can be any agent") final IShape target)
-			throws GamaRuntimeException {
+			@doc ("the target to reach, can be any agent") final IShape target) throws GamaRuntimeException {
 		final ISpatialGraph graph = (ISpatialGraph) pedestrian_graph;
 		final IAgent agent = getCurrentAgent(scope);
 		final boolean useGeometryTarget = agent.getBool(scope, USE_GEOMETRY_TARGET);
@@ -989,7 +989,7 @@ public class PedestrianSkill extends MovingSkill {
 		if (targets == null || targets.isEmpty()) return false;
 
 		IPoint location = agent.getLocation().copy(scope);
-		double maxDist = computeDistance(scope, agent);
+		double maxDist = computeDistance(scope, agent, null);
 
 		boolean movement = true;
 		int maxIndex = targets.size() - 1;

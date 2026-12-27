@@ -182,8 +182,6 @@
  *         return expression.value(scope);
  *     } catch (Exception e) {
  *         return null; // Errors suppressed
- *     } finally {
- *         scope.enableErrorReporting();
  *     }
  * }
  * }</pre>

@@ -11,10 +11,10 @@
 package gama.gaml.skills;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
+import gama.annotations.optional;
 import gama.annotations.skill;
 import gama.annotations.variable;
 import gama.annotations.vars;
@@ -126,12 +126,9 @@ public class MovingSkill3D extends MovingSkill {
 			throws GamaRuntimeException {
 		// Integer division is preserved on purpose (matches the legacy scope-argument behaviour)
 		final int ampl = amplitudeArg != null ? amplitudeArg.intValue() : 359;
-		agent.setFloat(scope, IKeyword.PITCH, agent.getFloat(scope, IKeyword.PITCH) + scope.getRandom().between(-ampl / 2, ampl / 2));
+		agent.setFloat(scope, IKeyword.PITCH,
+				agent.getFloat(scope, IKeyword.PITCH) + scope.getRandom().between(-ampl / 2, ampl / 2));
 		return agent.getFloat(scope, IKeyword.PITCH);
-	}
-
-	protected double computePitchFromAmplitude(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		return computePitchFromAmplitude(scope, agent, scope.hasArg("amplitude") ? scope.getFloatArg("amplitude") : null);
 	}
 
 	/**
@@ -141,69 +138,49 @@ public class MovingSkill3D extends MovingSkill {
 	 *            the scope
 	 * @param agent
 	 *            the agent
+	 * @param pitchArg
+	 *            the pitch argument of the move action, or null to keep the agent's current pitch
 	 * @return the double
 	 * @throws GamaRuntimeException
 	 *             the gama runtime exception
 	 */
-	protected double computePitch(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		final Integer pitch = scope.hasArg(IKeyword.PITCH) ? scope.getIntArg(IKeyword.PITCH) : null;
-		if (pitch != null) { agent.setFloat(scope, IKeyword.PITCH, pitch); }
+	protected double computePitch(final IScope scope, final IAgent agent, final Integer pitchArg)
+			throws GamaRuntimeException {
+		if (pitchArg != null) { agent.setFloat(scope, IKeyword.PITCH, pitchArg); }
 		return agent.getFloat(scope, IKeyword.PITCH);
 	}
 
 	// FIXME: BOUNDS NOT WORKING YET
-	// NOTE: kept as a legacy @action (not an override): the 3D 'move' exposes INT heading/pitch/roll arguments that
+	// NOTE: kept as its own action (not an override): the 3D 'move' exposes INT heading/pitch/roll arguments that
 	// differ from the 2D MovingSkill.move signature, so it is registered as its own shadowing action.
 	@action (
 			name = "move",
-			args = { @arg (
-					name = IKeyword.SPEED,
-					type = IType.FLOAT,
-					optional = true,
-					doc = @doc ("the speed to use for this move (replaces the current value of speed)")),
-					@arg (
-							name = IKeyword.HEADING,
-							type = IType.INT,
-							optional = true,
-							doc = @doc ("int, optional, the direction to take for this move (replaces the current value of heading)")),
-					@arg (
-							name = IKeyword.PITCH,
-							type = IType.INT,
-							optional = true,
-							doc = @doc ("int, optional, the direction to take for this move (replaces the current value of pitch)")),
-					@arg (
-							name = IKeyword.ROLL,
-							type = IType.INT,
-							optional = true,
-							doc = @doc ("int, optional, the direction to take for this move (replaces the current value of roll)")),
-					@arg (
-							name = IKeyword.BOUNDS,
-							type = IType.GEOMETRY,
-							optional = true,
-							doc = @doc ("the geometry (the localized entity geometry) that restrains this move (the agent moves inside this geometry")) },
 			doc = @doc (
 					examples = {
 							@example ("do move(speed: speed - 10, heading: heading + rnd (30), bounds: agentA);") },
 					value = "moves the agent forward, the distance being computed with respect to its speed and heading. The value of the corresponding variables are used unless arguments are passed."))
-	public IPath primMoveForward(final IScope scope) throws GamaRuntimeException {
+	public IPath primMoveForward(final IScope scope,
+			@doc ("the speed to use for this move (replaces the current value of speed)") @optional final Double speed,
+			@doc ("int, optional, the direction to take for this move (replaces the current value of heading)") @optional final Integer heading,
+			@doc ("int, optional, the direction to take for this move (replaces the current value of pitch)") @optional final Integer pitch,
+			@doc ("int, optional, the direction to take for this move (replaces the current value of roll)") @optional final Integer roll,
+			@doc ("the geometry (the localized entity geometry) that restrains this move (the agent moves inside this geometry") @optional final IShape bounds)
+			throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		final IPoint location = agent.getLocation();
-		final double dist = computeDistance(scope, agent);
-		final double heading = computeHeading(scope, agent);
-		final double pitch = computePitch(scope, agent);
-		final IPoint loc = scope.getTopology().getDestination3D(scope, location, heading, pitch, dist, true);
+		// 'roll' and 'bounds' are intentionally unused here (see FIXME above); they are kept as
+		// parameters to preserve the GAML call signature of the 3D 'move' action.
+		final double dist = computeDistance(scope, agent, speed);
+		final double newHeading = computeHeading(scope, agent, heading == null ? null : heading.doubleValue());
+		final double newPitch = computePitch(scope, agent, pitch);
+		final IPoint loc = scope.getTopology().getDestination3D(scope, location, newHeading, newPitch, dist, true);
 		if (loc == null) {
-			agent.setFloat(scope, IKeyword.HEADING, heading - 180);
-			agent.setFloat(scope, IKeyword.PITCH, -pitch);
+			agent.setFloat(scope, IKeyword.HEADING, newHeading - 180);
+			agent.setFloat(scope, IKeyword.PITCH, -newPitch);
 		} else {
-			/*
-			 * final Object bounds = scope.getArg(IKeyword.BOUNDS); if ( bounds != null ) { final IShape
-			 * geom = GamaGeometryType.staticCast(scope, bounds, null); if ( geom != null && geom.getInnerGeometry() !=
-			 * null ) { loc = computeLocationForward(scope, dist, loc, geom.getInnerGeometry()); } }
-			 */
 			agent.setAttribute(scope, IKeyword.LOCATION, loc);
-			agent.setFloat(scope, IKeyword.HEADING, heading);
-			agent.setFloat(scope, IKeyword.PITCH, pitch);
+			agent.setFloat(scope, IKeyword.HEADING, newHeading);
+			agent.setFloat(scope, IKeyword.PITCH, newPitch);
 		}
 		return null;
 	}

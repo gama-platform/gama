@@ -528,6 +528,14 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 	}
 
 	@Override
+	public void confirmFieldJavaTarget(final Method method, final IGamaGetter<?> original) {
+		// Field prototypes carry no support Method (their support is the declaring Class), so the identity
+		// check of confirmJavaTarget cannot apply; the processor opt-in registration in AbstractGamlAdditions
+		// already verified declaring class and parameter types, and the linker re-verifies at link time.
+		if (isVarOrField && method != null && helper == original) { directJavaTarget = method; }
+	}
+
+	@Override
 	public Method getJavaTarget(final IGamaGetter<?> selected) {
 		return helper == selected ? directJavaTarget : null;
 	}

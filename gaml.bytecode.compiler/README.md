@@ -13,57 +13,6 @@ The compiler runs only when all of the following allow it:
 
 `-Dgama.bytecode.verify=true` additionally verifies every generated class with `ClassFile.verify` before defining it.
 
-**Temporary instrumentation (local experiment, do not commit).** `-Dgama.bytecode.counters=true` enables
-`BytecodeCounters`, which counts interpreted fallback statement executions per GAML keyword and decline reason
-(rows read like `put (dot-access-on-each)`: the parenthesised reason is the compile-time tag emitted where the
-compiler declined the statement — e.g. `escaped-let`, `isolated-let`, `unresolved-do`, `container-graph-container`,
-`container-dot-owner-not-scope-visible`, `keyword-draw` — so each remaining fallback in a dump is attributable to
-its cause), interpreted
-operator invocations per operator name, declined direct operator links per reason, compiled experiment step
-dispatches (one row per kind: `"world step"` and `"species step <name>"` — only steps dispatched through
-compiled batches are observed, interpreted world/species steps are not counted), and runtime species
-resolutions made from compiled statements (currently only `create`; this quantifies how often compiled code
-still resolves a species at runtime, i.e. what baking species constants could remove), and prints the tables
-when an experiment ends or stops, and at JVM exit (after the run's own output). When
-the property is absent, the cost is one static boolean read per call. To remove the instrumentation, delete
-`BytecodeCounters.java` and the call sites marked `TEMPORARY instrumentation`.
-
-**Temporary profiling (local experiment, do not commit).** `-Dgama.bytecode.profile=true` enables
-`BytecodeProfiler`, which answers *where time goes* rather than *what still runs interpreted*. It implies the
-counters above, so one flag gives both dumps at JVM exit. Two complementary outputs:
-
-- **Instrumented call timings** — cumulative wall time and average per call measured with `System.nanoTime`
-  around the existing interpreted-operator hooks (`BytecodeRuntime.callUnary/callBinary/...`, one row per
-  operator name, so `closest_to`, `closest_points_with` or `path_to` get their own lines) and around every
-  interpreted statement fallback (one aggregate row). Linked operators bypass these hooks and appear only in the
-  sample profile. Rows nest: operator time is included in the statements aggregate, so do not sum the rows.
-- **Sampled stack profile** — a daemon thread samples the stacks of runnable threads every ~10 ms (tune with
-  `-Dgama.bytecode.profile.interval.ms`) and buckets each sample by activity category: *GIS / spatial
-  operators*, *Geometry engine (JTS)*, *Network graph / pathfinding*, *Other GAML operators*, *Skill actions*,
-  *Agent architecture step*, *Interpreted GAML statements*, *Interpreter core*, *Display / export*, *Simulation
-  engine*, plus the hottest leaf frames. This is wall time of runnable threads (not CPU time) and is the only
-  place linked operator calls, display refreshes and experiment-step dispatches appear.
-
-To profile a model, add `-Dgama.bytecode.profile=true` to the launch configuration's VM arguments (headless or
-with display; no model change needed) and read the two tables printed when the experiment ends: a high combined share of *GIS /
-spatial operators* + *Geometry engine (JTS)* + *Network graph / pathfinding* in the sample profile — confirmed
-per operator in the timings table — means GIS work dominates and further bytecode-compiler work has little
-headroom, while a large *Bytecode accelerator runtime*, *Interpreter core* or *Interpreted GAML statements*
-share would point at compilation gaps instead. Remove with `BytecodeProfiler.java` and the call sites marked
-`TEMPORARY profiling` (see its class javadoc for the exact list).
-
-**When the dumps print.** `BytecodeInstrumentation` triggers a dump when an experiment ends or stops (run loop
-completion in `DefaultExperimentController` / `HeadlessExperimentController`, the server-side stop condition,
-and — for the GUI red stop button, which goes through close — `DefaultExperimentController.dispose()` once its
-threads are joined) and at JVM exit — in the GUI the JVM usually outlives a run, so the experiment-end dump is
-the one you see. Each dump is labeled with a dump number and its trigger, prints only the data accumulated
-since the previous dump (or JVM start), then resets the tables: consecutive runs in the same JVM are reported
-separately and the JVM-exit dump after a run-end dump prints nothing. A dump triggered by an experiment that
-never ran a step records nothing; compile-time declined-link counts are cleared with each dump but are
-re-recorded when a model is (re)compiled. The wiring is a deprecated hook block in `gama.api.GAMA`
-(`setExperimentEndInstrumentationHook` / `notifyExperimentEndForInstrumentation`) plus four one-line calls in
-the experiment controllers, all marked `TEMPORARY instrumentation (do not commit)`.
-
 When comparing execution modes, compare checksums as well as timings and record the backend setting.
 
 ## What the backend runs
@@ -79,7 +28,7 @@ A compiled model can use generated JVM methods and ordinary GAMA statements in t
 
 Species methods require an eligible generated Java base and attribute layout. Member lookup checks the receiver, model, statement and command array; ordinary dispatch remains available for other receivers. The bare `die` statement (and `do die`) is compiled into the same primitive self-call the interpreter makes: the runtime still checks the species, runs `MinimalAgent.primDie` and applies the standard death flow, so `die` inside a compiled `loop`, `ask` or method terminates exactly as it would interpreted. Compilation of `die` is declined — and the statement interpreted — when the model redefines `die` with its own action, when the primitive's helper cannot be resolved, or when the receiver's species is not covered by the generated hierarchy.
 
-The static form of `create` is also compiled. `create <species>`, with `number:` or `with [...]`, and with an optional per-agent `init` block, run through `BytecodeRuntime.execCompiledCreate`: it reproduces the interpreter's statement prelude (dead-target and interruption checks, invocation binding, benchmark stopwatch) and then delegates to `CreateStatement.executeOn` itself, so creation semantics — population lookup, delegate handling, scheduling, `number <= 0` yielding an empty `returns` list, and `die` inside the `init` block — are identical by construction. The species is resolved at runtime through the normal path; species constants are not baked into the generated code yet (the species-resolution counter above measures how much that could save). Compilation of a `create` statement is declined — and the statement interpreted — when it uses a `from:` source (CSV, GIS, geometry or create delegates), or creates a simulation or experiment model. Dynamic species expressions (e.g. a variable holding the species) remain compilable and resolve at runtime.
+The static form of `create` is also compiled. `create <species>`, with `number:` or `with [...]`, and with an optional per-agent `init` block, run through `BytecodeRuntime.execCompiledCreate`: it reproduces the interpreter's statement prelude (dead-target and interruption checks, invocation binding, benchmark stopwatch) and then delegates to `CreateStatement.executeOn` itself, so creation semantics — population lookup, delegate handling, scheduling, `number <= 0` yielding an empty `returns` list, and `die` inside the `init` block — are identical by construction. The species is resolved at runtime through the normal path; species constants are not baked into the generated code yet. Compilation of a `create` statement is declined — and the statement interpreted — when it uses a `from:` source (CSV, GIS, geometry or create delegates), or creates a simulation or experiment model. Dynamic species expressions (e.g. a variable holding the species) remain compilable and resolve at runtime.
 
 GAML `@no_compilation`, tracing and benchmarking exclude the new fast paths where applicable. When comparing execution modes, compare checksums as well as timings and record the backend setting.
 

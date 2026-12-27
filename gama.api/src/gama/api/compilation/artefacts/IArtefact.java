@@ -580,6 +580,16 @@ public interface IArtefact extends IGamlDescription {
 		/** Record a processor-certified method/helper pair before publishing this prototype. */
 		default void confirmJavaTarget(final Method method, final IGamaGetter<?> helper) {}
 
+		/**
+		 * Record a processor-certified accessor for a field prototype. Field prototypes have no support
+		 * {@link Method} to identity-check against (their support is the declaring class), so certification
+		 * goes through this dedicated entry point instead of {@link #confirmJavaTarget(Method, IGamaGetter)}.
+		 *
+		 * @param method the certified Java accessor the registered helper forwards to
+		 * @param helper the field helper the method backs
+		 */
+		default void confirmFieldJavaTarget(final Method method, final IGamaGetter<?> helper) {}
+
 		/** Returns null for legacy registrations, custom helpers, and factories without direct dispatch support. */
 		default Method getJavaTarget(final IGamaGetter<?> helper) { return null; }
 

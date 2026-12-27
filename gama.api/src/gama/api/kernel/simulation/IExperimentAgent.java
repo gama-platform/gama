@@ -17,6 +17,7 @@ import java.util.Map;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
+import gama.annotations.optional;
 import gama.annotations.setter;
 import gama.annotations.variable;
 import gama.annotations.vars;
@@ -538,9 +539,11 @@ public interface IExperimentAgent extends ITopLevelAgent {
 	 *
 	 * @param scope
 	 *            the scope
+	 * @param recompute
+	 *            whether outputs must be recomputed (output-manager step) instead of only refreshed
 	 * @return the object
 	 */
-	Object updateDisplays(final IScope scope);
+	Object updateDisplays(final IScope scope, @optional final Boolean recompute);
 
 	/**
 	 * Update parameters.

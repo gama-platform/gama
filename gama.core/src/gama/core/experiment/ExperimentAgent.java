@@ -22,10 +22,10 @@ import java.util.concurrent.locks.ReentrantLock;
 import com.google.common.collect.Iterables;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.experiment;
+import gama.annotations.optional;
 import gama.annotations.species;
 import gama.annotations.constants.IKeyword;
 import gama.api.GAMA;
@@ -37,7 +37,6 @@ import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.symbols.IParameter;
 import gama.api.gaml.symbols.ISymbol;
 import gama.api.gaml.types.Cast;
-import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IPopulation;
@@ -960,14 +959,12 @@ public class ExperimentAgent extends GamlAgent implements IExperimentAgent {
 					returns = "This experiment.",
 					examples = @example (
 							value = "ask experiment { do update_outputs(recompute: false); }",
-							isExecutable = false)),
-			args = { @arg (
-					name = "recompute",
-					type = IType.BOOL,
-					doc = @doc ("Required. true runs an output-manager step, respecting output refresh conditions; false only refreshes presentation. Recomputing can have side effects in output expressions and trigger autosave.")) })
+							isExecutable = false)))
 
-	public Object updateDisplays(final IScope scope) {
-		final boolean force = scope.getBoolArg("recompute", false);
+	public Object updateDisplays(final IScope scope,
+			@doc ("true runs an output-manager step, respecting output refresh conditions; false (the default) only refreshes presentation. Recomputing can have side effects in output expressions and trigger autosave.") @optional final Boolean recompute) {
+		// Reproduces the legacy getBoolArg("recompute", false) default when the argument is absent
+		final boolean force = recompute != null && recompute;
 		if (force) {
 			getSpecies().recomputeAndRefreshAllOutputs();
 		} else {

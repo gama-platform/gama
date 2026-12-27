@@ -68,7 +68,8 @@ final class BlockAnalyzer {
 
 	/** Analysis outcome for a statement sequence. */
 	record Analysis(Map<String, JvmKind> localKinds, Set<String> escapedLocals, Set<String> isolatedLocals,
-			boolean needsLocalFrame, boolean hasCompilableWork, boolean usesMyself) {
+			boolean needsLocalFrame, boolean hasCompilableWork, boolean usesMyself,
+			Map<IStatement, Set<String>> dispatchLocalReads) {
 
 		boolean isJvmLocal(final String name) {
 			return localKinds.containsKey(name) && !escapedLocals.contains(name);
@@ -90,6 +91,14 @@ final class BlockAnalyzer {
 	private final Set<String> isolatedLocals = new HashSet<>();
 	private final Set<String> activeLexicalScope = new HashSet<>();
 	private final Set<String> outerReferencedTemps = new HashSet<>();
+	/**
+	 * JVM-local temps read by dispatch-only statements (draw, write), per statement. The compiler materializes their
+	 * current values into the dispatch's ExecutionContext frame instead of the temps escaping to the enclosing block,
+	 * which is what keeps an enclosing loop compilable when its loop var is only read by a draw/write.
+	 */
+	private final Map<IStatement, Set<String>> dispatchLocalReads = new java.util.IdentityHashMap<>();
+	/** Non-null while walking a dispatch-only statement: collect JVM-local reads instead of escaping them. */
+	private Set<String> dispatchCollectTarget;
 	private final List<IStatement> ifStatements = new ArrayList<>();
 	private final List<IStatement> loopStatements = new ArrayList<>();
 	private final List<IStatement> tryStatements = new ArrayList<>();
@@ -165,7 +174,7 @@ final class BlockAnalyzer {
 		}
 		final boolean needsFrame = analyzer.hasFallbackStatement || !analyzer.escapedLocals.isEmpty();
 		return new Analysis(analyzer.declaredLocals, analyzer.escapedLocals, analyzer.isolatedLocals,
-				needsFrame, analyzer.hasCompilableWork, analyzer.usesMyself);
+				needsFrame, analyzer.hasCompilableWork, analyzer.usesMyself, analyzer.dispatchLocalReads);
 	}
 
 	private boolean isJvmLocal(final String name) {
@@ -325,12 +334,31 @@ final class BlockAnalyzer {
 			switch (kw) {
 				case IKeyword.LET -> {
 					final IExpression<?> n = s.getFacet(IKeyword.NAME);
-					if (!(n instanceof IVarExpression<?> ve) || !isJvmLocal(ve.getName())) return true;
+					if (!(n instanceof IVarExpression<?> ve)) return true;
+					// A plain escaped let (read interpreted by a dispatch-only statement of the body) stays
+					// bound through the scope frame and each compiled iteration rebinds it in place; only an
+					// isolated (shadowing) declaration would corrupt an outer binding inline and must fall back.
+					if (!isJvmLocal(ve.getName()) && isolatedLocals.contains(ve.getName())) return true;
 				}
 				case IKeyword.SET, IKeyword.BREAK, IKeyword.CONTINUE, IKeyword.RETURN -> {}
 				// A draw compiles as a native executeDraw dispatch: it cannot transfer control out of the
 				// block, and visitStatement already escaped every temp its facets reference.
 				case IKeyword.DRAW -> {}
+				// A write compiles as a dispatch-only statement (emitWrite): same reasoning as draw.
+				case IKeyword.WRITE -> {}
+				// A serial ask compiles as a dispatch-only statement (emitAsk / execCompiledAsk): the body
+				// iterates interpreted agents and break/continue/die inside the batch stay batch-local, and
+				// visitStatement already escaped every temp the body references.
+				case IKeyword.ASK -> {
+					if (!(s instanceof IStatement.Ask ask) || ask.getParallel() != null || ask.getTarget() == null
+							|| ask.getSequence() == null)
+						return true;
+				}
+				// A create compiles as a dispatch-only statement (emitCreate / execCompiledCreate): same
+				// reasoning as ask; visitStatement already escaped every temp its facets and init block reference.
+				case IKeyword.CREATE -> {
+					if (!(s instanceof IStatement.Create)) return true;
+				}
 				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
 					// Binding-aware: a dotted target owned by a still-compiled local is declined (its writeback
 					// re-resolves the owner through the scope), which must propagate the enclosing-block fallback.
@@ -517,6 +545,20 @@ final class BlockAnalyzer {
 						markFallbackStatement(stmt);
 					}
 				}
+				case IKeyword.CREATE -> {
+					// Dispatch-only like ask (GamlBytecodeCompiler.emitCreate / BytecodeRuntime.execCompiledCreate):
+					// creation and the per-agent init block still run interpreted through the statement itself, but
+					// the statement cannot transfer control out of the enclosing block (an init-block die/return
+					// only affects the created agents and the compiled dispatch stops on interruption), so a create
+					// no longer forces its enclosing loop/if to fall back. Temps read by the facets or the init
+					// block escape to ExecutionContext like an ask body's.
+					if (stmt instanceof IStatement.Create) {
+						hasCompilableWork = true;
+						escapeAllTempsInStatement(stmt);
+					} else {
+						markFallbackStatement(stmt);
+					}
+				}
 				case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
 					if (stmt instanceof AbstractContainerStatement acs) {
 						final String decline = LoweringRules.containerDeclineReason(acs, this::isJvmLocal);
@@ -607,12 +649,22 @@ final class BlockAnalyzer {
 				}
 				case IKeyword.DRAW -> {
 					// Dispatch-only compilation: the statement itself still runs interpreted through
-					// IScope.executeDraw, whose facet expressions evaluate at runtime against the scope, so
-					// every temp it references must stay visible there: escape its whole subtree exactly as
-					// a fallback statement would. The draw no longer forces its enclosing construct to fall
-					// back, which is what compiling the dispatch buys.
+					// IScope.executeDraw, whose facet expressions evaluate at runtime against the scope.
+					// JVM-local temps it reads no longer escape: the compiler materializes their current
+					// values into the dispatch's ExecutionContext frame (see dispatchLocalReads), while
+					// scope-resolved names evaluate as before. The draw therefore no longer forces its
+					// enclosing construct to fall back — not even when it reads the enclosing loop's var.
 					hasCompilableWork = true;
-					escapeAllTempsInStatement(stmt);
+					collectDispatchLocalReads(stmt);
+				}
+				case IKeyword.WRITE -> {
+					// Dispatch-only compilation like draw (GamlBytecodeCompiler.emitWrite): the write still
+					// runs interpreted, with its JVM-local reads materialized into the dispatch frame, but
+					// it no longer forces its enclosing switch or loop to fall back — a `write` in a switch
+					// default branch used to fall the whole switch and, through escape propagation, every
+					// loop enclosing it.
+					hasCompilableWork = true;
+					collectDispatchLocalReads(stmt);
 				}
 				default -> markFallbackStatement(stmt);
 		}
@@ -627,6 +679,27 @@ final class BlockAnalyzer {
 			for (final IExpression<?> e : argExprs) {
 				if (e != null) { visitExpression(e, false); }
 			}
+		}
+	}
+
+	/**
+	 * Walks a dispatch-only statement (draw, write) with the escape walk, but records the JVM-local temps it reads
+	 * instead of escaping them (see dispatchLocalReads). Re-runs on each fixed-point pass replace the entry, so a
+	 * temp that stops being a JVM local (escaped elsewhere) drops out.
+	 */
+	private void collectDispatchLocalReads(final IStatement stmt) {
+		final Set<String> reads = new HashSet<>();
+		final Set<String> previous = dispatchCollectTarget;
+		dispatchCollectTarget = reads;
+		try {
+			escapeAllTempsInStatement(stmt);
+		} finally {
+			dispatchCollectTarget = previous;
+		}
+		if (reads.isEmpty()) {
+			dispatchLocalReads.remove(stmt);
+		} else {
+			dispatchLocalReads.put(stmt, reads);
 		}
 	}
 
@@ -705,7 +778,14 @@ final class BlockAnalyzer {
 			if (e instanceof IVarExpression<?> ve) {
 				final IVarExpression.Category cat = ve.getCategory();
 				if (cat == IVarExpression.Category.TEMP) {
-					escapedLocals.add(ve.getName());
+					if (dispatchCollectTarget != null) {
+						// Walking a dispatch-only statement (draw/write): JVM-local temps are materialized into
+						// the dispatch frame by the compiler, so they need not escape; scope-resolved names are
+						// looked up at runtime exactly like any other interpreted statement.
+						if (isJvmLocal(ve.getName())) { dispatchCollectTarget.add(ve.getName()); }
+					} else {
+						escapedLocals.add(ve.getName());
+					}
 				} else if (cat == IVarExpression.Category.MYSELF) {
 					usesMyself = true;
 				}

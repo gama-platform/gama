@@ -124,12 +124,6 @@ public interface IScope extends Closeable, IBenchmarkable {
 	void disableErrorReporting();
 
 	/**
-	 * Enables error reporting during execution, allowing exceptions to be raised and handled. This is the default
-	 * behavior for normal execution.
-	 */
-	void enableErrorReporting();
-
-	/**
 	 * Checks if error reporting is currently enabled for this scope.
 	 *
 	 * @return true if errors will be reported, false if they will be suppressed
@@ -550,8 +544,8 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @deprecated use {@code agent.getAttribute(scope, name)}. This method pushes the agent on the scope, returns null
 	 *             for a dead agent, and falls back to the host of the agent when the name is not declared.
 	 */
-	@Deprecated
-	Object getAgentVarValue(IObject agent, String name) throws GamaRuntimeException;
+	// @Deprecated
+	// Object getAgentVarValue(IObject agent, String name) throws GamaRuntimeException;
 
 	/**
 	 * Sets the value of a variable of a specific agent.
@@ -567,8 +561,8 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @deprecated use {@code agent.setAttribute(scope, name, v)}. This method pushes the agent on the scope, does
 	 *             nothing for a dead agent, and falls back to the host of the agent when the name is not declared.
 	 */
-	@Deprecated
-	void setAgentVarValue(IObject agent, String name, Object v) throws GamaRuntimeException;
+	// @Deprecated
+	// void setAgentVarValue(IObject agent, String name, Object v) throws GamaRuntimeException;
 
 	/**
 	 * Sets an already resolved variable belonging to the target, retaining the usual scope and setter semantics.
@@ -576,10 +570,10 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @deprecated use {@code agent.setAttribute(scope, variable.getName(), value)}, or {@link IVariable#setVal} when
 	 *             the variable is already resolved.
 	 */
-	@Deprecated
-	default void setAgentVariableValue(final IObject agent, final IVariable variable, final Object value) {
-		setAgentVarValue(agent, variable.getName(), value);
-	}
+	// @Deprecated
+	// default void setAgentVariableValue(final IObject agent, final IVariable variable, final Object value) {
+	// setAgentVarValue(agent, variable.getName(), value);
+	// }
 
 	/**
 	 * Returns the value of a declared attribute resolved from the current target and its hosts, rather than the fixed
@@ -595,15 +589,6 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 *             If the variable doesn't exist or cannot be accessed
 	 */
 	Object getGlobalVarValue(String name) throws GamaRuntimeException;
-
-	/**
-	 * Checks if this scope has access to a global variable with the specified name.
-	 *
-	 * @param name
-	 *            The name of the global variable
-	 * @return true if the scope has access to the variable, false otherwise
-	 */
-	boolean hasAccessToGlobalVar(String name);
 
 	/**
 	 * Sets a global variable using the same ownership lookup as {@link #getGlobalVarValue(String)}.
@@ -655,11 +640,6 @@ public interface IScope extends Closeable, IBenchmarkable {
 	void saveAllVarValuesIn(Map<String, Object> varsToSave);
 
 	/**
-	 * Removes all variables defined in this scope. This effectively clears the local variable context.
-	 */
-	void removeAllVars();
-
-	/**
 	 * Adds a new variable with the specified value to this scope.
 	 *
 	 * @param varName
@@ -688,7 +668,7 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             if the supplied value cannot be converted
 	 */
-	<T> T getArg(String string, IType<T> type) throws GamaRuntimeException;
+	// <T> T getArg(String string, IType<T> type) throws GamaRuntimeException;
 
 	/**
 	 * Returns the raw value of an argument, without any conversion.
@@ -697,13 +677,13 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 *            the name of the argument
 	 * @return the supplied value, or null if the argument has not been supplied
 	 */
-	Object getArg(String string);
+	// Object getArg(String string);
 
 	/**
-	 * Returns the value of an argument converted to the GAML type of the default value ({@link gama.api.gaml.types.GamaType#of(Object)}),
-	 * or the default value if the argument has not been supplied. A null default leaves the value unconverted. Note
-	 * that an {@code int} passed here is a default value, not a type id: use {@link #getArg(String, IType)} to convert to
-	 * a type.
+	 * Returns the value of an argument converted to the GAML type of the default value
+	 * ({@link gama.api.gaml.types.GamaType#of(Object)}), or the default value if the argument has not been supplied. A
+	 * null default leaves the value unconverted. Note that an {@code int} passed here is a default value, not a type
+	 * id: use {@link #getArg(String, IType)} to convert to a type.
 	 *
 	 * @param string
 	 *            the name of the argument
@@ -713,7 +693,7 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             if the supplied value cannot be converted
 	 */
-	<T> T getArg(String string, T def) throws GamaRuntimeException;
+	// <T> T getArg(String string, T def) throws GamaRuntimeException;
 
 	/**
 	 * Returns the value of an argument converted to the given GAML type, or the default value if the argument has not
@@ -729,10 +709,10 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             if the supplied value cannot be converted
 	 */
-	default <T> T getArg(final String string, final IType<T> type, final T defaultValue) {
-		if (hasArg(string)) return getArg(string, type);
-		return defaultValue;
-	}
+	// default <T> T getArg(final String string, final IType<T> type, final T defaultValue) {
+	// if (hasArg(string)) return getArg(string, type);
+	// return defaultValue;
+	// }
 
 	/**
 	 * Returns the value of an argument converted to an int.
@@ -743,7 +723,7 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             if the supplied value cannot be converted
 	 */
-	Integer getIntArg(String string) throws GamaRuntimeException;
+	// Integer getIntArg(String string) throws GamaRuntimeException;
 
 	/**
 	 * Returns the value of an argument converted to an int, or the default value if it has not been supplied.
@@ -756,7 +736,7 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             if the supplied value cannot be converted
 	 */
-	Integer getIntArg(String string, Integer def) throws GamaRuntimeException;
+	// Integer getIntArg(String string, Integer def) throws GamaRuntimeException;
 
 	/**
 	 * Returns the value of an argument converted to a float.
@@ -767,7 +747,7 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             if the supplied value cannot be converted
 	 */
-	Double getFloatArg(String string) throws GamaRuntimeException;
+	// Double getFloatArg(String string) throws GamaRuntimeException;
 
 	/**
 	 * Returns the value of an argument converted to a float, or the default value if it has not been supplied.
@@ -780,7 +760,7 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             if the supplied value cannot be converted
 	 */
-	Double getFloatArg(String string, Double def) throws GamaRuntimeException;
+	// Double getFloatArg(String string, Double def) throws GamaRuntimeException;
 
 	/**
 	 * Returns the value of an argument converted to a list.
@@ -793,7 +773,7 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             if the supplied value cannot be converted
 	 */
-	<T> IList<T> getListArg(String string) throws GamaRuntimeException;
+	// <T> IList<T> getListArg(String string) throws GamaRuntimeException;
 
 	/**
 	 * Returns the value of an argument converted to a string.
@@ -804,7 +784,7 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             if the supplied value cannot be converted
 	 */
-	String getStringArg(String string) throws GamaRuntimeException;
+	// String getStringArg(String string) throws GamaRuntimeException;
 
 	/**
 	 * Returns the value of an argument converted to a string, or the default value if it has not been supplied.
@@ -817,7 +797,7 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             if the supplied value cannot be converted
 	 */
-	String getStringArg(String string, String def) throws GamaRuntimeException;
+	// String getStringArg(String string, String def) throws GamaRuntimeException;
 
 	/**
 	 * Returns the value of an argument converted to a bool.
@@ -828,7 +808,7 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             if the supplied value cannot be converted
 	 */
-	Boolean getBoolArg(String string) throws GamaRuntimeException;
+	// Boolean getBoolArg(String string) throws GamaRuntimeException;
 
 	/**
 	 * Returns the value of an argument converted to a bool, or the default value if it has not been supplied.
@@ -841,7 +821,7 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @throws GamaRuntimeException
 	 *             if the supplied value cannot be converted
 	 */
-	Boolean getBoolArg(String string, Boolean def) throws GamaRuntimeException;
+	// Boolean getBoolArg(String string, Boolean def) throws GamaRuntimeException;
 
 	/**
 	 * Checks whether an argument has been supplied, possibly with an explicit nil value.
@@ -850,7 +830,7 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 *            the name of the argument
 	 * @return true if the argument has been supplied, false otherwise
 	 */
-	boolean hasArg(String string);
+	// boolean hasArg(String string);
 
 	/**
 	 * Returns the GAML type with the specified name.
@@ -1178,13 +1158,13 @@ public interface IScope extends Closeable, IBenchmarkable {
 	 * @param name
 	 * @param v
 	 */
-	void setCurrentAgentOrObjectAttributeValue(String name, Object v);
+	// void setCurrentAgentOrObjectAttributeValue(String name, Object v);
 
 	/**
 	 * @param name
 	 * @return
 	 */
-	Object getCurrentAgentOrObjectAttributeValue(String name);
+	// Object getCurrentAgentOrObjectAttributeValue(String name);
 
 	/**
 	 * @return

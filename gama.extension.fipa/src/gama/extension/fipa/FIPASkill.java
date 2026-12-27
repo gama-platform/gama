@@ -27,16 +27,14 @@ import java.util.Iterator;
 import java.util.List;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.getter;
+import gama.annotations.optional;
 import gama.annotations.skill;
 import gama.annotations.variable;
 import gama.annotations.vars;
-import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
 import gama.api.exceptions.GamaRuntimeException;
-import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.GamaMessageType;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
@@ -46,7 +44,6 @@ import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
 import gama.api.types.message.IMessage;
 import gama.core.util.messaging.GamaMailbox;
-import gama.core.util.messaging.GamaMessage;
 import gama.core.util.messaging.MessagingSkill;
 
 /**
@@ -146,45 +143,27 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "start_conversation",
-			args = { @arg (
-					name = IKeyword.TO,
-					type = IType.LIST,
-					of = IType.AGENT,
-					optional = false,
-					doc = @doc ("A list of receiver agents")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = false,
-							doc = @doc ("The content of the message. A list of any GAML type")),
-					@arg (
-							name = "performative",
-							type = IType.STRING,
-							optional = true,
-							doc = @doc ("A string, representing the message performative")),
-					@arg (
-							name = "protocol",
-							type = IType.STRING,
-							optional = true,
-							doc = @doc ("A string representing the name of interaction protocol")) },
 			doc = @doc (
 					value = "Starts a conversation/interaction protocol."))
-	public FIPAMessage primStartConversation(final IScope scope) throws GamaRuntimeException {
+	public FIPAMessage primStartConversation(final IScope scope,
+			@doc ("A list of receiver agents") final Object to,
+			@doc ("The content of the message. A list of any GAML type") final Object contents,
+			@doc ("A string, representing the message performative") @optional final String performative,
+			@doc ("A string representing the name of interaction protocol") @optional final String protocol)
+			throws GamaRuntimeException {
 
 		final FIPAMessage message = new FIPAMessage(scope);
 
-		final IList receivers = GamaListFactory.castToList(scope, scope.getListArg(IKeyword.TO));
+		// the parameters shadow the GAML argument names: 'to'/'contents' are untyped here because
+		// primSendMessage overrides send with Object arguments and delegates to this method
+		final IList receivers = GamaListFactory.castToList(scope, to);
 		if (receivers == null || receivers.isEmpty() || receivers.contains(null))
 			throw GamaRuntimeException.error("receivers can not be empty or null", scope);
 		message.setReceivers(receivers);
 
 		message.setSender(getCurrentAgent(scope));
 
-		final IList content = scope.getListArg(IMessage.CONTENTS);
-		if (content != null) { message.setContents(content); }
-
-		final String performative = scope.getStringArg("performative");
+		if (contents != null) { message.setContents(GamaListFactory.castToList(scope, contents)); }
 
 		if (performative == null) throw GamaRuntimeException.error("performative can not be null", scope);
 		message.setPerformative(Performative.valueOf(performative));
@@ -192,17 +171,17 @@ public class FIPASkill extends MessagingSkill {
 		if (message.getPerformative() == null)
 			throw GamaRuntimeException.error(performative + " performative is unknown", scope);
 
-		String protocol = scope.getStringArg("protocol");
-		if (protocol == null) { protocol = FIPAProtocol.Names.no_protocol.name(); }
+		final String protocolName = protocol == null ? FIPAProtocol.Names.no_protocol.name() : protocol;
 
-		MessageBroker.getInstance(scope).scheduleForDelivery(scope, message, protocol);
+		MessageBroker.getInstance(scope).scheduleForDelivery(scope, message, protocolName);
 
 		return message;
 	}
 
 	@Override
-	public FIPAMessage primSendMessage(final IScope scope) throws GamaRuntimeException {
-		return primStartConversation(scope);
+	public FIPAMessage primSendMessage(final IScope scope, final Object to, final Object contents)
+			throws GamaRuntimeException {
+		return primStartConversation(scope, to, contents, null, null);
 	}
 
 	/**
@@ -220,32 +199,19 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "reply",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = "performative",
-							type = IType.STRING,
-							optional = false,
-							doc = @doc ("The performative of the replying message")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = true,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc (
 					value = "Replies a message. This action should be only used to reply a message in a 'no-protocol' conversation and with a 'user defined performative'. For performatives supported by GAMA (i.e., standard FIPA performatives), please use the 'action' with the same name of 'performative'. For example, to reply a message with a 'request' performative message, the modeller should use the 'request' action."))
-	public Object primReplyToMessage(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primReplyToMessage(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The performative of the replying message") final String performative,
+			@doc ("The content of the replying message") @optional final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		final String performative = Cast.asString(scope, scope.getArg("performative", Types.STRING));
 		if (performative == null) throw GamaRuntimeException.error("'performative' argument is mandatory", scope);
 
-		return replyMessage(scope, originals, Performative.valueOf(performative), getContentArg(scope));
+		return replyMessage(scope, originals, Performative.valueOf(performative), contents);
 	}
 
 	/**
@@ -292,28 +258,6 @@ public class FIPASkill extends MessagingSkill {
 	}
 
 	/**
-	 * Gets the content arg.
-	 *
-	 * @param scope
-	 *            the scope
-	 * @return the content arg
-	 */
-	private IList getContentArg(final IScope scope) {
-		return GamaListFactory.castToList(scope, scope.getArg(IMessage.CONTENTS, Types.LIST));
-	}
-
-	/**
-	 * Gets the message arg.
-	 *
-	 * @param scope
-	 *            the scope
-	 * @return the message arg
-	 */
-	private IList<FIPAMessage> getMessageArg(final IScope scope) {
-		return GamaListFactory.castToList(scope, scope.getArg(GamaMessageType.MESSAGE_STR, Types.LIST));
-	}
-
-	/**
 	 * Prim accept proposal.
 	 *
 	 * @param args
@@ -326,23 +270,15 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "accept_proposal",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = false,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc ("Replies a message with an 'accept_proposal' performative message."))
-	public Object primAcceptProposal(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primAcceptProposal(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The content of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		return replyMessage(scope, originals, accept_proposal, getContentArg(scope));
+		return replyMessage(scope, originals, accept_proposal, contents);
 	}
 
 	/**
@@ -358,23 +294,15 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "agree",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = false,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc ("Replies a message with an 'agree' performative message. Protocol validity is checked before sending, including earlier replies still queued for delivery; a reply after refusal or completion is rejected immediately."))
-	public Object primAgree(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primAgree(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The content of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) return null;
 
-		return replyMessage(scope, originals, agree, getContentArg(scope));
+		return replyMessage(scope, originals, agree, contents);
 	}
 
 	/**
@@ -390,23 +318,15 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "cancel",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = false,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc ("Replies a message with a 'cancel' peformative message."))
-	public Object primCancel(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primCancel(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The content of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		return replyMessage(scope, originals, cancel, getContentArg(scope));
+		return replyMessage(scope, originals, cancel, contents);
 	}
 
 	/**
@@ -422,23 +342,15 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "cfp",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = false,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc ("Replies a message with a 'cfp' performative message."))
-	public Object primCfp(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primCfp(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The content of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		return replyMessage(scope, originals, cfp, getContentArg(scope));
+		return replyMessage(scope, originals, cfp, contents);
 	}
 
 	/**
@@ -454,26 +366,18 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "end_conversation",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = false,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc ("""
 					Reply a message with an 'end_conversation' peprformative message. This message marks the end of a conversation. \
 					In a 'no-protocol' conversation, it is the responsible of the modeler to explicitly send this message to mark the end of a conversation/interaction protocol. \
 					Please note that if the contents of the messages of the conversation are not read, then this command has no effect (i.e. it  must be read by at least one of the agents in the conversation)"""))
-	public Object primEndConversation(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primEndConversation(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The content of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		return replyMessage(scope, originals, Performative.end_conversation, getContentArg(scope));
+		return replyMessage(scope, originals, Performative.end_conversation, contents);
 	}
 
 	/**
@@ -489,23 +393,15 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "failure",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							of = IType.NONE,
-							type = IType.LIST,
-							optional = false,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc ("Replies a message with a 'failure' performative message."))
-	public Object primFailure(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primFailure(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The content of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		return replyMessage(scope, originals, failure, getContentArg(scope));
+		return replyMessage(scope, originals, failure, contents);
 	}
 
 	/**
@@ -521,23 +417,15 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "inform",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							of = IType.NONE,
-							type = IType.LIST,
-							optional = false,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc ("Replies a message with an 'inform' performative message."))
-	public Object primInform(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primInform(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The content of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		return replyMessage(scope, originals, inform, getContentArg(scope));
+		return replyMessage(scope, originals, inform, contents);
 	}
 
 	/**
@@ -553,23 +441,15 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "propose",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							of = IType.NONE,
-							type = IType.LIST,
-							optional = false,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc ("Replies a message with a 'propose' performative message."))
-	public Object primPropose(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primPropose(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The content of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		return replyMessage(scope, originals, propose, getContentArg(scope));
+		return replyMessage(scope, originals, propose, contents);
 	}
 
 	/**
@@ -585,23 +465,15 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "query",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = false,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc ("Replies a message with a 'query' performative message."))
-	public Object primQuery(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primQuery(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The content of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		return replyMessage(scope, originals, query, getContentArg(scope));
+		return replyMessage(scope, originals, query, contents);
 	}
 
 	/**
@@ -617,23 +489,15 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "refuse",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = false,
-							doc = @doc ("The contents of the replying message")) },
 			doc = @doc ("Replies a message with a 'refuse' performative message."))
-	public Object primRefuse(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primRefuse(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The contents of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		return replyMessage(scope, originals, refuse, getContentArg(scope));
+		return replyMessage(scope, originals, refuse, contents);
 	}
 
 	/**
@@ -649,23 +513,15 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "reject_proposal",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = false,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc ("Replies a message with a 'reject_proposal' performative message."))
-	public Object primRejectProposal(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primRejectProposal(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The content of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		return replyMessage(scope, originals, reject_proposal, getContentArg(scope));
+		return replyMessage(scope, originals, reject_proposal, contents);
 	}
 
 	/**
@@ -681,23 +537,15 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "request",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = false,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc ("Replies a message with a 'request' performative message."))
-	public Object primRequest(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primRequest(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The content of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		return replyMessage(scope, originals, request, getContentArg(scope));
+		return replyMessage(scope, originals, request, contents);
 	}
 
 	/**
@@ -713,23 +561,15 @@ public class FIPASkill extends MessagingSkill {
 	 */
 	@action (
 			name = "subscribe",
-			args = { @arg (
-					name = GamaMessageType.MESSAGE_STR,
-					type = IType.MESSAGE,
-					optional = false,
-					doc = @doc ("The message to be replied")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.LIST,
-							of = IType.NONE,
-							optional = false,
-							doc = @doc ("The content of the replying message")) },
 			doc = @doc ("Replies a message with a 'subscribe' performative message."))
-	public Object primSubscribe(final IScope scope) throws GamaRuntimeException {
-		final IList originals = getMessageArg(scope);
+	public Object primSubscribe(final IScope scope,
+			@doc ("The message to be replied") final IMessage message,
+			@doc ("The content of the replying message") final IList<Object> contents)
+			throws GamaRuntimeException {
+		final IList originals = GamaListFactory.castToList(scope, message);
 		if (originals == null || originals.size() == 0) throw GamaRuntimeException.error("No message to reply", scope);
 
-		return replyMessage(scope, originals, subscribe, getContentArg(scope));
+		return replyMessage(scope, originals, subscribe, contents);
 
 	}
 

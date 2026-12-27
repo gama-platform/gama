@@ -137,9 +137,13 @@ final class JavaOperatorLinker {
 			if (params.length != arity - 1 + offset) return null; // the receiver is not a Java parameter
 			for (int j = 0; j < arity - 1; j++) {
 				// The compiled call site emits a plain cast for DECLARED operand parameters, so an identity
-				// adaptation reproduces it; primitive or IExpression parameters would need a coercion this
-				// cannot express, and the registered helper stays in charge instead.
-				if (params[offset + j].isPrimitive() || IExpression.class.isAssignableFrom(params[offset + j]))
+				// adaptation reproduces it; short/float and IExpression parameters would need a coercion no
+				// asType adaptation can express, and the registered helper stays in charge instead. int/long/
+				// double/boolean parameters get the same null-tolerant Cast coercion the static link() applies.
+				final Class<?> param = params[offset + j];
+				if (IExpression.class.isAssignableFrom(param)
+						|| (param.isPrimitive() && param != int.class && param != long.class
+								&& param != double.class && param != boolean.class))
 					return null;
 			}
 			final Class<?> result = method.getReturnType();
@@ -155,8 +159,30 @@ final class JavaOperatorLinker {
 			reorder[0] = 1; // the receiver feeds new parameter 1; every IScope slot defaults to 0 (the scope)
 			for (int j = arity - 2; j >= 0; j--) {
 				final Class<?> param = params[offset + j], input = inputs[j + 1];
-				final MethodHandle filter = MethodHandles.dropArguments(
-						MethodHandles.identity(param).asType(methodType(param, input)), 0, IScope.class);
+				final MethodHandle filter;
+				if (param.isPrimitive()) {
+					// Primitive Java parameter fed with an object that may be nil: same null-tolerant Cast
+					// coercion the static link() applies (int/long -> asInt, double -> asFloat, boolean ->
+					// asBool); asType unboxes the never-null result and adapts a differing physical input kind.
+					final String cast;
+					final Class<?> boxed;
+					if (param == double.class) {
+						cast = "asFloat";
+						boxed = Double.class;
+					} else if (param == boolean.class) {
+						cast = "asBool";
+						boxed = Boolean.class;
+					} else {
+						// int and long: the processor maps both to an Integer coercion, long then widens.
+						cast = "asInt";
+						boxed = Integer.class;
+					}
+					filter = lookup.findStatic(Cast.class, cast, methodType(boxed, IScope.class, Object.class))
+							.asType(methodType(param, IScope.class, input));
+				} else {
+					filter = MethodHandles.dropArguments(
+							MethodHandles.identity(param).asType(methodType(param, input)), 0, IScope.class);
+				}
 				target = MethodHandles.collectArguments(target, 1 + offset + j, filter);
 				reorder[3 + offset + 2 * j] = 2 + j;
 			}

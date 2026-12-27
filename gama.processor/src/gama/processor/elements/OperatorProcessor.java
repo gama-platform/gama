@@ -114,9 +114,17 @@ public class OperatorProcessor extends ElementProcessor<operator> {
 		// Instance operators are certified too: the compiler links the receiver separately and the
 		// runtime guard reproduces the lambda's nil-receiver error, so the registered Method alone
 		// identifies the target.
+		// Declared parameters only certify when the registered Method and the generated registration agree
+		// exactly, so a future overload cannot silently steal this one. Primitive int/double/boolean/long are
+		// included: the bytecode compiler reproduces the helper's Cast.asInt/asFloat/asBool coercion for them
+		// (see JavaOperatorLinker), and short/float stay out because no matching adaptation exists there.
 		final boolean exact = !op.iterator() && classes.length <= 4 && !executableMethod.isVarArgs()
 				&& executableMethod.getTypeParameters().isEmpty()
-				&& executableMethod.getParameters().stream().allMatch(p -> p.asType().getKind() == TypeKind.DECLARED);
+				&& executableMethod.getParameters().stream().allMatch(p -> {
+					final TypeKind k = p.asType().getKind();
+					return k == TypeKind.DECLARED || k == TypeKind.INT || k == TypeKind.DOUBLE
+							|| k == TypeKind.BOOLEAN || k == TypeKind.LONG;
+				});
 		generateOperatorCode(sb, names, classes, methodCall, returnType, isStatic, paramInfo.hasScope, op, exact);
 	}
 

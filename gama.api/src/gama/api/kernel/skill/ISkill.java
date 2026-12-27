@@ -57,19 +57,22 @@ import gama.api.utils.interfaces.IDisposable;
  * }</pre>
  * 
  * <h3>Implementing a Custom Skill in Java</h3>
+ * <p>Action arguments are deduced from the Java method signature: each parameter after
+ * {@code IScope} becomes a named GAML argument (its Java name), documented with {@code @doc};
+ * annotate it with {@code @optional} to make it optional. Use wrapper types
+ * ({@code Double}, {@code Boolean}, ...) so an omitted optional argument arrives as
+ * {@code null}.</p>
  * <pre>{@code
  * @skill(name = "my_skill")
  * @vars({
  *     @variable(name = "energy", type = IType.FLOAT, init = "100.0")
  * })
  * public class MySkill extends Skill {
- * 
- *     @action(name = "consume_energy", args = {
- *         @arg(name = "amount", type = IType.FLOAT)
- *     })
- *     public void consumeEnergy(IScope scope) {
+ *
+ *     @action(name = "consume_energy")
+ *     public void consumeEnergy(IScope scope,
+ *             @doc ("the amount of energy to consume") final Double amount) {
  *         IAgent agent = scope.getAgent();
- *         double amount = Cast.asFloat(scope, scope.getArg("amount"));
  *         double energy = agent.getFloat(scope, "energy");
  *         agent.setFloat(scope, "energy", energy - amount);
  *     }

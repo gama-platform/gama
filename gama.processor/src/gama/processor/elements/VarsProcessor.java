@@ -20,8 +20,11 @@ import java.util.Map;
 import java.util.Set;
 
 import javax.lang.model.element.Element;
+import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Modifier;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 
 import gama.annotations.getter;
@@ -232,6 +235,53 @@ public class VarsProcessor extends ElementProcessor<vars> {
 		writeHelpers(sb, context, node, clazz, e, true, true);
 		sb.append(',').append(node.type()).append(',').append(clazzObject).append(',').append(node.type()).append(',')
 				.append(node.of()).append(',').append(node.index());
+		writeFieldCertification(sb, node, clazzObject, e);
+	}
+
+	/**
+	 * Emits the processor opt-in certification arguments for a field whose accessor is a simple, linkable Java
+	 * method: no parameter or a single leading {@code IScope}, effectively public, non-static, non-varargs,
+	 * non-void return. Registration in AbstractGamlAdditions re-checks owner and parameter types and the
+	 * bytecode linker re-checks everything else, so anything surprising here simply keeps the lambda helper
+	 * in charge (an inherited accessor fails the owner check and stays uncertified as well).
+	 *
+	 * @param sb
+	 *            the StringBuilder receiving the emitted registration arguments
+	 * @param node
+	 *            the variable node
+	 * @param clazzObject
+	 *            the class object string of the declaring class
+	 * @param e
+	 *            the declaring element
+	 */
+	private void writeFieldCertification(final StringBuilder sb, final variable node, final String clazzObject,
+			final Element e) {
+		final Map<String, ExecutableElement> elements = getters.get(e);
+		if (elements == null) return;
+		final ExecutableElement ex = elements.get(node.name());
+		if (ex == null) return;
+		if (ex.getReturnType().getKind() == TypeKind.VOID || ex.isVarArgs()) return;
+		final Set<Modifier> mods = ex.getModifiers();
+		// Interface members without an explicit modifier are implicitly public; class members must say so.
+		final boolean effectivelyPublic =
+				mods.contains(Modifier.PUBLIC) || (e.getKind() == ElementKind.INTERFACE && !mods.contains(Modifier.PRIVATE));
+		if (mods.contains(Modifier.STATIC) || !effectivelyPublic) return;
+		final List<? extends VariableElement> argParams = ex.getParameters();
+		if (argParams.size() > 1) return;
+		final boolean scope = argParams.size() == 1;
+		if (scope && !"IScope".equals(rawNameOf(argParams.get(0).asType()))) return;
+		// The reflected name must be the Java accessor's own name (e.g. getActionNames), not the GAML
+		// field name (e.g. actions): Class#getMethod looks up methods, and the two rarely coincide.
+		sb.append(',').append(clazzObject).append(".getMethod(")
+				.append(toJavaString(ex.getSimpleName().toString()));
+		if (scope) { sb.append(",SC"); }
+		sb.append(')').append(',').append(clazzObject);
+	}
+
+	@Override
+	public String getExceptions() {
+		// Certified field registrations reflect accessors with Class#getMethod, which throws checked exceptions.
+		return "throws SecurityException, NoSuchMethodException";
 	}
 
 	/**

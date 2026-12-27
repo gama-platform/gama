@@ -53,8 +53,9 @@ import gama.api.gaml.symbols.Arguments;
  *
  * <pre>{@code
  * // Defined in Java and registered with GAMA
- * &#64;action(name = "write", args = {@arg(name = "message", type = IType.STRING)})
- * public void primitiveWrite(IScope scope) { ... }
+ * &#64;action(name = "write")
+ * public void primitiveWrite(IScope scope,
+ *         &#64;doc("the message to write") final String message) { ... }
  * }</pre>
  *
  * <h2>Action Arguments</h2>

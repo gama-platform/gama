@@ -1337,7 +1337,7 @@ public class DrivingSkill extends MovingSkill {
 			@doc ("graph, topology, list of geometries or map of geometries that restrain this move") @optional final Object on,
 			@doc ("if false, the path is not recompute even if the graph is modified (by default: true)") @optional final Boolean recompute_path,
 			@doc ("if true, return the path followed (by default: false)") @optional final Boolean return_path,
-			@doc ("Path to follow.") @optional final IPath following)
+			@doc ("the path to follow when the agent changes course; if omitted, the current path is recomputed") @optional final IPath following)
 			throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 		IPath current_path = (IPath) agent.getAttribute(scope, CURRENT_PATH);
@@ -1350,7 +1350,9 @@ public class DrivingSkill extends MovingSkill {
 			// agent changed course, we have to recompute path
 
 			// check if there is a given path to follow
-			final IPath path = (IPath) scope.getArg("follow", Types.PATH);
+			// the action exposes this as the 'following' parameter; the former getArg("follow") read a name no
+			// caller could ever pass (GAML named arguments must match the signature) and always returned null.
+			final IPath path = following;
 
 			if (path != null && !current_path.equals(path)) {
 				// we changed path, let's update it (with the full state reset, then the explicit new final target)

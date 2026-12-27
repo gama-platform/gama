@@ -10,14 +10,13 @@
 package gama.core.util.messaging;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.getter;
+import gama.annotations.optional;
 import gama.annotations.skill;
 import gama.annotations.variable;
 import gama.annotations.vars;
-import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.IType;
@@ -93,27 +92,20 @@ public class MessagingSkill extends Skill {
 	 */
 	@action (
 			name = "send",
-			args = { @arg (
-					name = IKeyword.TO,
-					type = IType.NONE,
-					optional = true,
-					doc = @doc ("The agent, or server, to which this message will be sent to")),
-					@arg (
-							name = GamaMessage.CONTENTS,
-							type = IType.NONE,
-							optional = false,
-							doc = @doc ("The contents of the message, an arbitrary object")) },
 			doc = @doc (
 					value = "Action used to send a message (that can be of any kind of object) to an agent or a server.",
 					examples = {
 							@example ("do send(to: dest, contents: \"This message is sent by \" + name + \" to \" + dest);") }))
-	public IMessage primSendMessage(final IScope scope) throws GamaRuntimeException {
+	public IMessage primSendMessage(final IScope scope,
+			@doc ("The agent, or server, to which this message will be sent to") @optional final Object to,
+			@doc ("The contents of the message, an arbitrary object") final Object contents) throws GamaRuntimeException {
 		final IAgent sender = scope.getAgent();
-		Object receiver = scope.getArg("to");
+		Object receiver = to;
 		if (receiver == null) { receiver = sender; }
-		final Object contents = effectiveContents(scope, scope.getArg(IMessage.CONTENTS));
-		if (contents == null) return null;
-		final IMessage message = GamaMessageFactory.create(scope, sender, receiver, contents);
+		// the parameter shadows the GAML argument name: keep the effective value in a distinct local
+		final Object messageContents = effectiveContents(scope, contents);
+		if (messageContents == null) return null;
+		final IMessage message = GamaMessageFactory.create(scope, sender, receiver, messageContents);
 		effectiveSend(scope, message, receiver);
 		return message;
 	}

@@ -21,8 +21,6 @@ import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKBReader;
 
 import gama.api.exceptions.GamaRuntimeException;
-import gama.api.gaml.types.IType;
-import gama.api.gaml.types.Types;
 import gama.api.kernel.topology.IProjection;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.list.GamaListFactory;
@@ -73,20 +71,6 @@ public class SqlUtils {
 		// AD: Added to be sure to remember the parameters
 		sqlConn.setParams(params);
 		return sqlConn;
-	}
-
-	/**
-	 * Creates the connection object.
-	 *
-	 * @param scope
-	 *            the scope
-	 * @return the sql connection
-	 * @throws GamaRuntimeException
-	 *             the gama runtime exception
-	 */
-	public static SqlConnection createConnectionObject(final IScope scope) throws GamaRuntimeException {
-		final Map params = scope.getArg("params", Types.MAP);
-		return createConnectionObject(scope, params);
 	}
 
 	/**

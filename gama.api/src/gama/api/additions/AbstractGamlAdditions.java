@@ -549,6 +549,46 @@ public abstract class AbstractGamlAdditions extends UtilsForGamlAdditions implem
 	}
 
 	/**
+	 * Processor opt-in: the field helper forwards to this exact accessor on its receiver. The target is
+	 * certified only when the reflected method matches the declaring class and parameter types, so any
+	 * drift silently keeps the helper in charge.
+	 *
+	 * @param clazz
+	 *            the clazz
+	 * @param name
+	 *            the name
+	 * @param helper
+	 *            the helper
+	 * @param returnType
+	 *            the return type
+	 * @param signature
+	 *            the signature
+	 * @param typeProvider
+	 *            the type provider
+	 * @param contentTypeProvider
+	 *            the content type provider
+	 * @param keyTypeProvider
+	 *            the key type provider
+	 * @param method
+	 *            the reflected accessor the helper forwards to
+	 * @param javaOwner
+	 *            the expected declaring class of the accessor
+	 * @param javaParams
+	 *            the expected accessor parameter types (empty, or a leading {@code IScope})
+	 */
+	protected void _field(final Class clazz, final String name, final IGamaGetter helper, final int returnType,
+			final Class signature, final int typeProvider, final int contentTypeProvider, final int keyTypeProvider,
+			final Executable method, final Class<?> javaOwner, final Class<?>... javaParams) {
+		IArtefact.Operator proto = GAML.getArtefactFactory().createOperatorArtefact(name, null, helper, false, false,
+				true, returnType, signature, typeProvider, contentTypeProvider, keyTypeProvider, AI);
+		if (javaOwner != null && method instanceof Method m && m.getDeclaringClass() == javaOwner
+				&& Arrays.equals(m.getParameterTypes(), javaParams)) {
+			proto.confirmFieldJavaTarget(m, helper);
+		}
+		GAML.addField(clazz, proto);
+	}
+
+	/**
 	 * Constants.
 	 *
 	 * @param strings

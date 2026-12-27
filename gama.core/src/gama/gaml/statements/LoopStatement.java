@@ -400,7 +400,6 @@ public class LoopStatement extends AbstractStatementSequence implements Breakabl
 	@Override
 	public void leaveScope(final IScope scope) {
 		// Should clear any _loop_halted status present
-		// if (varName != null) { scope.removeAllVars(); }
 		// scope.popLoop();
 	}
 

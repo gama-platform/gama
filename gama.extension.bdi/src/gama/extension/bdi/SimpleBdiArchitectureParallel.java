@@ -192,7 +192,7 @@ public class SimpleBdiArchitectureParallel extends SimpleBdiArchitecture {
 	@Override
 	public Object executeOn(final IScope scope) throws GamaRuntimeException {
 		final Boolean use_personality =
-				scope.getBoolArg(USE_PERSONALITY, scope.getAgent().getBool(scope, USE_PERSONALITY));
+				scope.getAgent().getBool(scope, USE_PERSONALITY);
 		if (use_personality) {
 			Double expressivity = scope.getAgent().getFloat(scope, EXTRAVERSION);
 			Double neurotisme = scope.getAgent().getFloat(scope, NEUROTISM);

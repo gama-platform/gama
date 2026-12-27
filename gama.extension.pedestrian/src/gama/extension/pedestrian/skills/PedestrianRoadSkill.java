@@ -16,9 +16,9 @@ import java.util.stream.Stream;
 import org.locationtech.jts.operation.buffer.BufferParameters;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
+import gama.annotations.optional;
 import gama.annotations.skill;
 import gama.annotations.variable;
 import gama.annotations.vars;
@@ -153,64 +153,40 @@ public class PedestrianRoadSkill extends Skill {
 	 */
 	@action (
 			name = "initialize",
-			args = { @arg (
-					name = "distance",
-					type = IType.FLOAT,
-					optional = true,
-					doc = @doc ("the maximal distance to the road")),
-					@arg (
-							name = "obstacles",
-							type = IType.CONTAINER,
-							of = IType.NONE,
-							optional = true,
-							doc = @doc ("the list of geometries, agents or species to consider as obstacles to remove from the free space")),
-					@arg (
-							name = "distance_extremity",
-							type = IType.FLOAT,
-							optional = true,
-							doc = @doc ("the distance added to the extremimity to connect to other road (in meters)")),
-					@arg (
-							name = "bounds",
-							type = IType.CONTAINER,
-							of = IType.GEOMETRY,
-							optional = true,
-							doc = @doc ("the geometries (the localized entity geometries) that restrains the agent movement (the agent moves inside this geometry")),
-					@arg (
-							name = "masked_by",
-							type = IType.CONTAINER,
-							of = IType.NONE,
-							optional = true,
-							doc = @doc ("if defined, keep only the part of the geometry that is visible from the location of the road considering the given obstacles")),
-					@arg (
-							name = "masked_by_precision",
-							type = IType.INT,
-							optional = true,
-							doc = @doc ("if masked_by is defined, number of triangles used to compute the visible geometries (default: 120)")),
-					@arg (
-							name = "status",
-							type = IType.INT,
-							optional = true,
-							doc = @doc ("the status (int) of the road: 1 (default) for roads where agent move on a continuous 2D space and 0 for 1D roads with queu-in queu-out like movement")), },
 			doc = @doc (
 					value = "action to initialize the free space of roads",
 					examples = { @example ("do initialize(distance: 10.0, obstacles: [building]);") }))
 	@SuppressWarnings ("unchecked")
-	public boolean primInitialize(final IScope scope) throws GamaRuntimeException {
+	public boolean primInitialize(final IScope scope,
+			@doc ("the maximal distance to the road") @optional final Double distance,
+			@doc ("the list of geometries, agents or species to consider as obstacles to remove from the free space") @optional final IContainer obstacles,
+			@doc ("the distance added to the extremimity to connect to other road (in meters)") @optional final Double distance_extremity,
+			@doc ("the geometries (the localized entity geometries) that restrains the agent movement (the agent moves inside this geometry") @optional final IContainer bounds,
+			@doc ("if defined, keep only the part of the geometry that is visible from the location of the road considering the given obstacles") @optional final IContainer masked_by,
+			@doc ("if masked_by is defined, number of triangles used to compute the visible geometries (default: 120)") @optional final Integer masked_by_precision,
+			@doc ("the status (int) of the road: 1 (default) for roads where agent move on a continuous 2D space and 0 for 1D roads with queu-in queu-out like movement") @optional final Integer status)
+			throws GamaRuntimeException {
 		final IAgent agent = getCurrentAgent(scope);
 
-		int status =
-				scope.hasArg("status") ? scope.getIntArg("status")
-						: agent.getGeometry().hasAttribute(scope, PEDESTRIAN_ROAD_STATUS) ? GamaIntegerType.staticCast(
-								scope, agent.getGeometry().getAttribute(scope, PEDESTRIAN_ROAD_STATUS), null, false)
-						: 1;
-		agent.setInt(scope, PEDESTRIAN_ROAD_STATUS, status);
-		double distAdd = scope.hasArg("distance_extremity") ? scope.getFloatArg("distance_extremity") : 0.0;
+		// The status argument is optional: when absent, fall back to the PEDESTRIAN_ROAD_STATUS attribute of the
+		// agent's geometry, then to 1 (legacy behaviour of the @arg-based declaration).
+		final int st;
+		if (status != null) {
+			st = status;
+		} else if (agent.getGeometry().hasAttribute(scope, PEDESTRIAN_ROAD_STATUS)) {
+			st = GamaIntegerType.staticCast(scope, agent.getGeometry().getAttribute(scope, PEDESTRIAN_ROAD_STATUS),
+					null, false);
+		} else {
+			st = 1;
+		}
+		agent.setInt(scope, PEDESTRIAN_ROAD_STATUS, st);
+		double distAdd = distance_extremity == null ? 0.0 : distance_extremity;
 		IShape freeSpace = agent.getGeometry().copy(scope);
 		freeSpace = SpatialTransformations.scaled_by(scope, freeSpace,
 				(freeSpace.getPerimeter() + distAdd) / freeSpace.getPerimeter());
 
-		if (status == COMPLEX_STATUS) {
-			double dist = scope.hasArg("distance") ? scope.getFloatArg("distance") : 0.0;
+		if (st == COMPLEX_STATUS) {
+			double dist = distance == null ? 0.0 : distance;
 			agent.setAttribute(scope, DISTANCE, dist);
 
 			if (dist > 0) {
@@ -218,22 +194,21 @@ public class PedestrianRoadSkill extends Skill {
 						BufferParameters.DEFAULT_QUADRANT_SEGMENTS, BufferParameters.CAP_FLAT);
 			}
 
-			if (scope.hasArg("obstacles")) {
-				IContainer obstaclesLC = (IContainer) scope.getArg("obstacles", Types.CONTAINER);
-				if (obstaclesLC instanceof ISpecies) {
-					IContainer<?, IShape> obstacles = SpatialQueries.overlapping(scope, obstaclesLC, freeSpace);
-					IShape obstGeom = SpatialOperators.union(scope, obstacles);
+			if (obstacles != null) {
+				if (obstacles instanceof ISpecies) {
+					IContainer<?, IShape> overlaps = SpatialQueries.overlapping(scope, obstacles, freeSpace);
+					IShape obstGeom = SpatialOperators.union(scope, overlaps);
 					obstGeom = SpatialTransformations.enlarged_by(scope, obstGeom, dist / 1000.0);
 					freeSpace = SpatialOperators.minus(scope, freeSpace, obstGeom);
 				} else {
-					IList obstaclesL = obstaclesLC.listValue(scope, Types.NO_TYPE, false);
+					IList obstaclesL = obstacles.listValue(scope, Types.NO_TYPE, false);
 					if (!obstaclesL.isEmpty()) {
 						IList<ISpecies> speciesList = obstaclesL.get(0) instanceof ISpecies ? obstaclesL : null;
 						if (speciesList != null) {
 							for (ISpecies species : speciesList) {
-								IContainer<?, IShape> obstacles =
+								IContainer<?, IShape> overlaps =
 										(IContainer<?, IShape>) SpatialQueries.overlapping(scope, species, freeSpace);
-								IShape obstGeom = SpatialOperators.union(scope, obstacles);
+								IShape obstGeom = SpatialOperators.union(scope, overlaps);
 								obstGeom = SpatialTransformations.enlarged_by(scope, obstGeom, dist / 1000.0);
 								freeSpace = SpatialOperators.minus(scope, freeSpace, obstGeom);
 							}
@@ -242,9 +217,9 @@ public class PedestrianRoadSkill extends Skill {
 							for (Object obj : obstaclesL) {
 								if (obj instanceof IShape) { obstaclesS.add((IShape) obj); }
 							}
-							IContainer<?, IShape> obstacles =
+							IContainer<?, IShape> overlaps =
 									(IContainer<?, IShape>) SpatialQueries.overlapping(scope, obstaclesS, freeSpace);
-							IShape obstGeom = SpatialOperators.union(scope, obstacles);
+							IShape obstGeom = SpatialOperators.union(scope, overlaps);
 							obstGeom = SpatialTransformations.enlarged_by(scope, obstGeom, dist / 1000.0);
 							freeSpace = SpatialOperators.minus(scope, freeSpace, obstGeom);
 
@@ -253,7 +228,6 @@ public class PedestrianRoadSkill extends Skill {
 				}
 			}
 
-			IContainer bounds = scope.hasArg("bounds") ? (IContainer) scope.getArg("bounds", Types.CONTAINER) : null;
 			if (bounds != null) {
 				IShape bds = SpatialOperators.union(scope, bounds);
 				IShape g = SpatialOperators.inter(scope, freeSpace, bds);
@@ -269,24 +243,25 @@ public class PedestrianRoadSkill extends Skill {
 				}
 			}
 
-			if (scope.hasArg("masked_by")) {
-				IContainer maskedbyLC = (IContainer) scope.getArg("masked_by", Types.CONTAINER);
-				Integer prec = scope.hasArg("masked_by_precision") ? scope.getIntArg("masked_by_precision") : null;
-				if (maskedbyLC instanceof ISpecies) {
-					freeSpace = SpatialOperators.masked_by(scope, freeSpace, maskedbyLC, prec);
+			if (masked_by != null) {
+				Integer prec = masked_by_precision;
+				if (masked_by instanceof ISpecies) {
+					freeSpace = SpatialOperators.masked_by(scope, freeSpace, masked_by, prec);
 				} else {
-					IList maskedbyL = maskedbyLC.listValue(scope, Types.NO_TYPE, false);
+					IList maskedbyL = masked_by.listValue(scope, Types.NO_TYPE, false);
 					if (!maskedbyL.isEmpty()) {
-						IList<IShape> obstacles = GamaListFactory.create();
+						IList<IShape> maskingShapes = GamaListFactory.create();
 						IList<ISpecies> speciesList = maskedbyL.get(0) instanceof ISpecies ? maskedbyL : null;
 						if (speciesList != null) {
 							for (ISpecies species : speciesList) {
-								obstacles.addAll((Collection<? extends IShape>) species.getPopulations(scope));
+								maskingShapes.addAll((Collection<? extends IShape>) species.getPopulations(scope));
 							}
 						} else {
-							for (Object obj : maskedbyL) { if (obj instanceof IShape) { obstacles.add((IShape) obj); } }
+							for (Object obj : maskedbyL) {
+								if (obj instanceof IShape) { maskingShapes.add((IShape) obj); }
+							}
 						}
-						freeSpace = SpatialOperators.masked_by(scope, freeSpace, obstacles, prec);
+						freeSpace = SpatialOperators.masked_by(scope, freeSpace, maskingShapes, prec);
 					}
 				}
 			}
@@ -304,23 +279,18 @@ public class PedestrianRoadSkill extends Skill {
 	 */
 	@action (
 			name = "build_intersection_areas",
-			args = { @arg (
-					name = PedestrianSkill.PEDESTRIAN_GRAPH,
-					type = IType.GRAPH,
-					of = IType.GEOMETRY,
-					index = IType.GEOMETRY,
-					optional = false,
-					doc = @doc ("The pedestrian network from which to find connected corridors")) },
 			doc = @doc (
 					value = "Build intersection areas with connected roads",
 					examples = { @example ("do build_intersection_areas(pedestrian_graph: pedestrian_network);") }))
-	public boolean primIntersectionAreas(final IScope scope) {
+	public boolean primIntersectionAreas(final IScope scope,
+			@doc ("The pedestrian network from which to find connected corridors") final IGraph pedestrian_graph) {
 		final IAgent agent = getCurrentAgent(scope);
 		if (!agent.isInstanceOf(PEDESTRIAN_ROAD_SKILL, true)) throw GamaRuntimeException
 				.error("Trying to manipulate agent with " + PEDESTRIAN_ROAD_SKILL + " while being " + agent, scope);
 		IShape g = (IShape) agent.getAttribute(scope, FREE_SPACE);
-		@SuppressWarnings ("unchecked") final IGraph<IShape, IAgent> graph =
-				(IGraph<IShape, IAgent>) scope.getVarValue(PedestrianSkill.PEDESTRIAN_GRAPH);
+		// The graph now arrives as a deduced typed parameter: the named call argument was previously stacked as a
+		// scope variable and read back through getVarValue, which delivered the very same value.
+		@SuppressWarnings ("unchecked") final IGraph<IShape, IAgent> graph = (IGraph<IShape, IAgent>) pedestrian_graph;
 		IMap<IAgent, IShape> connectedComp = GamaMapFactory.create();
 		IShape target = graph.getEdgeTarget(agent);
 		IShape source = graph.getEdgeSource(agent);
@@ -362,30 +332,22 @@ public class PedestrianRoadSkill extends Skill {
 	 */
 	@action (
 			name = "build_exit_hub",
-			args = { @arg (
-					name = PedestrianSkill.PEDESTRIAN_GRAPH,
-					type = IType.GRAPH,
-					of = IType.GEOMETRY,
-					index = IType.GEOMETRY,
-					optional = false,
-					doc = @doc ("The pedestrian network from which to find connected corridors")),
-					@arg (
-							name = "distance_between_targets",
-							type = IType.FLOAT,
-							optional = false,
-							doc = @doc ("min distances between 2 targets")) },
 			doc = @doc (
 					value = "Add exit hub to pedestrian corridor to reduce angular distance between node of the network",
 					examples = {
 							@example ("do build_exit_hub(pedestrian_graph: pedestrian_network, distance_between_targets: 10.0);") }))
-	public boolean primExitHubEscape(final IScope scope) {
+	// pedestrian_graph is a required GAML call argument (models pass it) but the hub computation never reads the
+	// graph; the parameter is kept so that existing calls keep validating and compiling.
+	public boolean primExitHubEscape(final IScope scope,
+			@doc ("The pedestrian network from which to find connected corridors") final IGraph pedestrian_graph,
+			@doc ("min distances between 2 targets") final Double distance_between_targets) {
 
 		// TODO : Exit hub should probably be symmetric ...
 		final IAgent agent = getCurrentAgent(scope);
 		if (!agent.isInstanceOf(PEDESTRIAN_ROAD_SKILL, true)) throw GamaRuntimeException
 				.error("Trying to manipulate agent with " + PEDESTRIAN_ROAD_SKILL + " while being " + agent, scope);
 
-		final Double dist = scope.getFloatArg("distance_between_targets");
+		final Double dist = distance_between_targets;
 		@SuppressWarnings ("unchecked") IMap<IPoint, IList<IPoint>> exitHub = GamaMapFactory.create();
 		IShape bounds = SpatialTransformations.reduced_by(scope, (IShape) agent.getAttribute(scope, FREE_SPACE), dist);
 		if (agent.getInt(scope, PEDESTRIAN_ROAD_STATUS) == SIMPLE_STATUS) {

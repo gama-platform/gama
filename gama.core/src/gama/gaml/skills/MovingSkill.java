@@ -223,20 +223,9 @@ public class MovingSkill extends Skill {
 		}
 	}
 
-	/**
-	 * Gets the location.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the location
-	 */
-	@getter (
-			value = IKeyword.LOCATION,
-			initializer = true)
-	public IPoint getLocation(final IAgent agent) {
-		if (agent == null) return null;
-		return agent.getLocation();
-	}
+	// The location getter/initer is not redeclared here: it is inherited from the built-in
+	// declaration on IAgent (getLocation, initializer = true) through VariableDescription.copyFrom,
+	// which fills the missing helpers of this redefinition. Only the setter is overridden below.
 
 	/**
 	 * Sets the location.
@@ -269,32 +258,13 @@ public class MovingSkill extends Skill {
 	 * @param path
 	 *            the path
 	 */
-	public void setCurrentEdge(final IAgent agent, final IPath path) {
+	public void setCurrentEdge(final IScope scope, final IAgent agent, final IPath path) {
 		if (path != null) {
-			final int index = agent.getInt(agent.getScope(), INDEX_ON_PATH);
+			final int index = agent.getInt(scope, INDEX_ON_PATH);
 			if (index < path.getEdgeList().size()) {
 				final Object edge = path.getEdgeList().get(index);
 				// Edges of non-spatial graphs cannot be held by this geometry attribute
-				agent.setAttribute(agent.getScope(), CURRENT_EDGE, edge instanceof IShape ? edge : null);
-			}
-		}
-	}
-
-	/**
-	 * Sets the current edge.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @param graph
-	 *            the graph
-	 */
-	public void setCurrentEdge(final IAgent agent, final IGraph graph) {
-		if (graph != null) {
-			final int index = agent.getInt(agent.getScope(), INDEX_ON_PATH);
-			if (index < graph.getEdges().size()) {
-				final Object edge = graph instanceof GamaSpatialGraph spatial ? spatial.getEdgeAt(index)
-						: graph.getEdges().get(index);
-				agent.setAttribute(agent.getScope(), CURRENT_EDGE, edge instanceof IShape ? edge : null);
+				agent.setAttribute(scope, CURRENT_EDGE, edge instanceof IShape ? edge : null);
 			}
 		}
 	}
@@ -337,11 +307,6 @@ public class MovingSkill extends Skill {
 		return agent.getFloat(scope, IKeyword.HEADING);
 	}
 
-	protected double computeHeading(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		return computeHeading(scope, agent,
-				scope.hasArg(IKeyword.HEADING) ? scope.getFloatArg(IKeyword.HEADING) : null);
-	}
-
 	/**
 	 * Computes the maximum distance an agent can travel in the current step. The distance is calculated by multiplying
 	 * the agent's speed (from argument or attribute) by the simulation timestep duration in seconds.
@@ -366,25 +331,6 @@ public class MovingSkill extends Skill {
 		// obtain the maximal distance it can cover in one step.
 		// if (s == null) { s = 0.0; }
 		return s * scope.getClock().getStepInSeconds();
-	}
-
-	protected Double computeDistance(final IScope scope, final IAgent agent) throws GamaRuntimeException {
-		return computeDistance(scope, agent, scope.hasArg(IKeyword.SPEED) ? scope.getFloatArg(IKeyword.SPEED) : null);
-	}
-
-	/**
-	 * Extracts the target shape from the scope arguments. The target can be any IShape (geometry, agent, location).
-	 *
-	 * @param scope
-	 *            the execution scope
-	 * @param agent
-	 *            the agent for which the target is computed
-	 * @return the target shape or null if not found
-	 * @throws GamaRuntimeException
-	 *             if target extraction fails
-	 */
-	protected IShape computeTarget(final IScope scope, final IAgent agent, final Object targetArg) {
-		return targetArg instanceof IShape sh ? sh : null;
 	}
 
 	/**
@@ -623,7 +569,7 @@ public class MovingSkill extends Skill {
 			path.setIndexSegementOf(agent, result.finalIndexSegment);
 			path.setIndexOf(agent, result.finalIndex);
 			agent.setFloat(scope, IKeyword.REAL_SPEED, result.travelledDistance / scope.getClock().getStepInSeconds());
-			setCurrentEdge(agent, path);
+			setCurrentEdge(scope, agent, path);
 			agent.setAttribute(scope, IKeyword.LOCATION, result.finalLocation);
 			agent.setFloat(scope, IKeyword.HEADING, result.computedHeading);
 			path.setSource(agent.getLocation());
@@ -700,7 +646,7 @@ public class MovingSkill extends Skill {
 		final IAgent agent = getCurrentAgent(scope);
 		final IPoint source = agent.getLocation().copy(scope);
 		final double maxDist = computeDistance(scope, agent, speed);
-		IShape goal = computeTarget(scope, agent, target);
+		IShape goal = target;
 		final boolean returnPath = Boolean.TRUE.equals(return_path);
 		IContainer onContainer = null;
 
@@ -798,7 +744,7 @@ public class MovingSkill extends Skill {
 			// Update agent attributes
 			path.setIndexSegementOf(agent, result.finalIndexSegment);
 			path.setIndexOf(agent, result.finalIndex);
-			setCurrentEdge(agent, path);
+			setCurrentEdge(scope, agent, path);
 			agent.setAttribute(scope, IKeyword.LOCATION, result.finalLocation);
 			path.setSource(result.finalLocation.copy(scope));
 			agent.setFloat(scope, IKeyword.REAL_SPEED, result.travelledDistance / scope.getClock().getStepInSeconds());
@@ -814,7 +760,7 @@ public class MovingSkill extends Skill {
 			path.setIndexSegementOf(agent, result.finalIndexSegment);
 			path.setIndexOf(agent, result.finalIndex);
 			agent.setFloat(scope, IKeyword.REAL_SPEED, result.travelledDistance / scope.getClock().getStepInSeconds());
-			setCurrentEdge(agent, path);
+			setCurrentEdge(scope, agent, path);
 			agent.setAttribute(scope, IKeyword.LOCATION, result.finalLocation);
 			agent.setFloat(scope, IKeyword.HEADING, result.computedHeading);
 			path.setSource(agent.getLocation());

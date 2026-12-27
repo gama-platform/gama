@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 
 import gama.annotations.action;
-import gama.annotations.arg;
 import gama.annotations.doc;
 import gama.annotations.example;
 import gama.annotations.optional;
@@ -168,53 +167,6 @@ public class NetworkSkill extends MessagingSkill {
 	@SuppressWarnings ("unchecked")
 	@action (
 			name = INetworkSkill.CONNECT,
-			args = { @arg (
-					name = INetworkSkill.PROTOCOL,
-					type = IType.STRING,
-					doc = @doc ("protocol type (MQTT (by default), TCP, UDP, websocket, arduino): the possible value ares '"
-							+ INetworkSkill.UDP_SERVER + "', '" + INetworkSkill.UDP_CLIENT + "', '"
-							+ INetworkSkill.TCP_SERVER + "', '" + INetworkSkill.TCP_CLIENT + "', '"
-							+ INetworkSkill.WEBSOCKET_SERVER + "', '" + INetworkSkill.WEBSOCKET_CLIENT + "', '"
-							+ INetworkSkill.HTTP_REQUEST + "', '" + INetworkSkill.ARDUINO
-							+ "', otherwise the MQTT protocol is used.")),
-					@arg (
-							name = INetworkSkill.PORT,
-							type = IType.INT,
-							doc = @doc ("Port number")),
-					@arg (
-							name = INetworkSkill.RAW,
-							type = IType.BOOL,
-							doc = @doc ("message type raw or rich")),
-					@arg (
-							name = INetworkSkill.WITHNAME,
-							type = IType.STRING,
-							optional = true,
-							doc = @doc ("ID of the agent (its name) for the simulation")),
-					@arg (
-							name = INetworkSkill.LOGIN,
-							type = IType.STRING,
-							optional = true,
-							doc = @doc ("login for the connection to the server")),
-					@arg (
-							name = INetworkSkill.PASSWORD,
-							type = IType.STRING,
-							optional = true,
-							doc = @doc ("password associated to the login")),
-					@arg (
-							name = INetworkSkill.FORCE_NETWORK_USE,
-							type = IType.BOOL,
-							optional = true,
-							doc = @doc ("force the use of the network even interaction between local agents")),
-					@arg (
-							name = INetworkSkill.SERVER_URL,
-							type = IType.STRING,
-							optional = true,
-							doc = @doc ("server URL (localhost or a server URL)")),
-					@arg (
-							name = INetworkSkill.MAX_DATA_PACKET_SIZE,
-							type = IType.INT,
-							optional = true,
-							doc = @doc ("For UDP connection, it sets the maximum size of received packets (default = 1024bits).")) },
 			doc = @doc (
 					value = "Action used by a networking agent to connect to a server or to create a server. Returns true on success. If the connector throws while connecting, a non-blocking error is reported, #current_error contains its message and false is returned. Inside try/catch, this failure is thrown to the catch block instead. Errors in argument evaluation or connector setup may also propagate.",
 					examples = { @example ("do connect(with_name: \"any_name\");"),
@@ -227,21 +179,35 @@ public class NetworkSkill extends MessagingSkill {
 							@example ("do connect(to: \"localhost\", protocol: \"tcp_server\", port: 9876, raw: true);"),
 							@example ("do connect(to: \"https://openlibrary.org\", protocol: \"http\", port: 443, raw: true);"),
 							@example ("do connect(protocol: \"arduino\");"), }))
-	public boolean connectToServer(final IScope scope) throws GamaRuntimeException {
+	public boolean connectToServer(final IScope scope,
+			@doc ("protocol type (MQTT (by default), TCP, UDP, websocket, arduino): the possible value ares '"
+					+ INetworkSkill.UDP_SERVER + "', '" + INetworkSkill.UDP_CLIENT + "', '"
+					+ INetworkSkill.TCP_SERVER + "', '" + INetworkSkill.TCP_CLIENT + "', '"
+					+ INetworkSkill.WEBSOCKET_SERVER + "', '" + INetworkSkill.WEBSOCKET_CLIENT + "', '"
+					+ INetworkSkill.HTTP_REQUEST + "', '" + INetworkSkill.ARDUINO
+					+ "', otherwise the MQTT protocol is used.") @optional final String protocol,
+			@doc ("Port number") @optional final Integer port,
+			@doc ("message type raw or rich") @optional final Boolean raw,
+			@doc ("ID of the agent (its name) for the simulation") @optional final String with_name,
+			@doc ("login for the connection to the server") @optional final String login,
+			@doc ("password associated to the login") @optional final String password,
+			@doc ("force the use of the network even interaction between local agents") @optional final Boolean force_network_use,
+			@doc ("server URL (localhost or a server URL)") @optional final String to,
+			@doc ("For UDP connection, it sets the maximum size of received packets (default = 1024bits).") @optional final Integer size_packet)
+			throws GamaRuntimeException {
 		if (!scope.getExperiment().hasAttribute(scope, REGISTERED_SERVER)) { this.startSkill(scope); }
 		final IAgent agt = scope.getAgent();
-		final String serverURL = (String) scope.getStringArg(INetworkSkill.SERVER_URL);
-		final String login = (String) scope.getStringArg(INetworkSkill.LOGIN);
-		final String password = (String) scope.getStringArg(INetworkSkill.PASSWORD);
-		final String networkName = (String) scope.getStringArg(INetworkSkill.WITHNAME);
-		final String protocol = (String) scope.getStringArg(INetworkSkill.PROTOCOL);
-		final Boolean force_local = (Boolean) scope.getBoolArg(INetworkSkill.FORCE_NETWORK_USE);
-		final Boolean raw_package = scope.getBoolArg(INetworkSkill.RAW, false);
-		final Integer port = scope.getIntArg(INetworkSkill.PORT, 0);
-		final String packet_size = (String) scope.getStringArg(INetworkSkill.MAX_DATA_PACKET_SIZE);
+		final String serverURL = to;
+		final String networkName = with_name;
+		final Boolean force_local = force_network_use;
+		// Defaults of the former @arg reads are reproduced exactly (getStringArg -> null, getBoolArg(RAW, false),
+		// getIntArg(PORT, 0)).
+		final boolean raw_package = raw != null ? raw : false;
+		final int portValue = port != null ? port : 0;
+		final String packet_size = size_packet == null ? null : size_packet.toString();
 
 		// Fix to Issue #2618
-		final String serverKey = createServerKey(serverURL, port);
+		final String serverKey = createServerKey(serverURL, portValue);
 
 		if (scope.getAgent() != null) { scope.getAgent().getPopulation().addListener(new NetworkListener()); }
 
@@ -253,7 +219,7 @@ public class NetworkSkill extends MessagingSkill {
 					DEBUG.OUT("create UDP server");
 					connector = new UDPConnector(scope, true);
 					connector.configure(IConnector.SERVER_URL, serverURL);
-					connector.configure(IConnector.SERVER_PORT, "" + port);
+					connector.configure(IConnector.SERVER_PORT, "" + portValue);
 					connector.configure(IConnector.PACKET_SIZE, packet_size);
 					break;
 
@@ -261,7 +227,7 @@ public class NetworkSkill extends MessagingSkill {
 					DEBUG.OUT("create UDP client");
 					connector = new UDPConnector(scope, false);
 					connector.configure(IConnector.SERVER_URL, serverURL);
-					connector.configure(IConnector.SERVER_PORT, "" + port);
+					connector.configure(IConnector.SERVER_PORT, "" + portValue);
 					connector.configure(IConnector.PACKET_SIZE, "" + packet_size);
 					break;
 
@@ -269,40 +235,40 @@ public class NetworkSkill extends MessagingSkill {
 					DEBUG.OUT("create WebSocket server");
 					connector = new WebSocketConnector(scope, true, raw_package);
 					connector.configure(IConnector.SERVER_URL, serverURL);
-					connector.configure(IConnector.SERVER_PORT, "" + port);
+					connector.configure(IConnector.SERVER_PORT, "" + portValue);
 					break;
 
 				case INetworkSkill.WEBSOCKET_CLIENT:
 					DEBUG.OUT("create WebSocket client");
 					connector = new WebSocketConnector(scope, false, raw_package);
 					connector.configure(IConnector.SERVER_URL, serverURL);
-					connector.configure(IConnector.SERVER_PORT, "" + port);
+					connector.configure(IConnector.SERVER_PORT, "" + portValue);
 					break;
 
 				case INetworkSkill.TCP_SERVER:
 					DEBUG.OUT("create TCP serveur");
 					connector = new TCPConnector(scope, true, raw_package);
 					connector.configure(IConnector.SERVER_URL, serverURL);
-					connector.configure(IConnector.SERVER_PORT, "" + port);
+					connector.configure(IConnector.SERVER_PORT, "" + portValue);
 					break;
 
 				case INetworkSkill.TCP_CLIENT:
 					DEBUG.OUT("create TCP client");
 					connector = new TCPConnector(scope, false, raw_package);
 					connector.configure(IConnector.SERVER_URL, serverURL);
-					connector.configure(IConnector.SERVER_PORT, "" + port);
+					connector.configure(IConnector.SERVER_PORT, "" + portValue);
 					break;
 
 				case INetworkSkill.ARDUINO:
 					connector = new ArduinoConnector(scope);
 					connector.configure(IConnector.SERVER_URL, serverURL);
-					connector.configure(IConnector.SERVER_PORT, "" + port);
+					connector.configure(IConnector.SERVER_PORT, "" + portValue);
 					break;
 
 				case INetworkSkill.HTTP_REQUEST:
 					connector = new HTTPRequestConnector(scope);
 					connector.configure(IConnector.SERVER_URL, serverURL);
-					connector.configure(IConnector.SERVER_PORT, "" + port);
+					connector.configure(IConnector.SERVER_PORT, "" + portValue);
 					break;
 
 				case null, default:
@@ -312,7 +278,7 @@ public class NetworkSkill extends MessagingSkill {
 						break; // If no server given we fallback on the default connection
 					}
 					connector.configure(IConnector.SERVER_URL, serverURL);
-					connector.configure(IConnector.SERVER_PORT, port == 0 ? "1883" : port.toString());
+					connector.configure(IConnector.SERVER_PORT, portValue == 0 ? "1883" : Integer.toString(portValue));
 
 					if (login != null) { connector.configure(IConnector.LOGIN, login); }
 					if (password != null) { connector.configure(IConnector.PASSWORD, password); }

@@ -83,8 +83,9 @@ public class BdiUtils {
 	 */
 	public static List<LawStatement> getLaws(final IScope scope) {
 		final IAgent agent = scope.getAgent();
-		return scope.hasArg(SimpleBdiArchitecture.LAW_BASE) ? scope.getListArg(SimpleBdiArchitecture.LAW_BASE)
-				: (List<LawStatement>) agent.getAttribute(scope, SimpleBdiArchitecture.LAW_BASE);
+		// Bases (law/norm/sanction/...) are skill @variables, never declared as action arguments: the former
+		// hasArg/getListArg fallback always resolved to the agent attribute, which is read directly.
+		return (List<LawStatement>) agent.getAttribute(scope, SimpleBdiArchitecture.LAW_BASE);
 	}
 
 	/**
@@ -96,8 +97,7 @@ public class BdiUtils {
 	 */
 	public static List<Norm> getNorms(final IScope scope) {
 		final IAgent agent = scope.getAgent();
-		return scope.hasArg(SimpleBdiArchitecture.NORM_BASE) ? scope.getListArg(SimpleBdiArchitecture.NORM_BASE)
-				: (List<Norm>) agent.getAttribute(scope, SimpleBdiArchitecture.NORM_BASE);
+		return (List<Norm>) agent.getAttribute(scope, SimpleBdiArchitecture.NORM_BASE);
 	}
 
 	/**
@@ -109,8 +109,7 @@ public class BdiUtils {
 	 */
 	public static List<Sanction> getSanctions(final IScope scope) {
 		final IAgent agent = scope.getAgent();
-		return scope.hasArg(SimpleBdiArchitecture.SANCTION_BASE) ? scope.getListArg(SimpleBdiArchitecture.SANCTION_BASE)
-				: (List<Sanction>) agent.getAttribute(scope, SimpleBdiArchitecture.SANCTION_BASE);
+		return (List<Sanction>) agent.getAttribute(scope, SimpleBdiArchitecture.SANCTION_BASE);
 	}
 
 	/**
@@ -124,8 +123,7 @@ public class BdiUtils {
 	 */
 	public static IList<MentalState> getBase(final IScope scope, final String basename) {
 		final IAgent agent = scope.getAgent();
-		return scope.hasArg(basename) ? scope.getListArg(basename)
-				: (IList<MentalState>) agent.getAttribute(scope, basename);
+		return (IList<MentalState>) agent.getAttribute(scope, basename);
 	}
 
 	static IList<MentalState> getBase(final IScope scope, final MentalStateKind kind) {
@@ -168,8 +166,7 @@ public class BdiUtils {
 	 */
 	public static IList<Emotion> getEmotionBase(final IScope scope, final String basename) {
 		final IAgent agent = scope.getAgent();
-		return scope.hasArg(basename) ? scope.getListArg(basename)
-				: (IList<Emotion>) agent.getAttribute(scope, basename);
+		return (IList<Emotion>) agent.getAttribute(scope, basename);
 	}
 
 	/**
@@ -183,8 +180,7 @@ public class BdiUtils {
 	 */
 	public static IList<SocialLink> getSocialBase(final IScope scope, final String basename) {
 		final IAgent agent = scope.getAgent();
-		return scope.hasArg(basename) ? scope.getListArg(basename)
-				: (IList<SocialLink>) agent.getAttribute(scope, basename);
+		return (IList<SocialLink>) agent.getAttribute(scope, basename);
 	}
 
 	/**
@@ -370,9 +366,7 @@ public class BdiUtils {
 	 */
 	// admiration, reproach
 	public static Boolean addBelief(final IScope scope, final MentalState predicateDirect) {
-		final Boolean use_emotion_architecture = scope.hasArg(SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE)
-				? scope.getBoolArg(SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE)
-				: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE);
+		final Boolean use_emotion_architecture = scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE);
 		MentalState predTemp = null;
 		if (predicateDirect == null) { return false; }
 		if (use_emotion_architecture) {
@@ -599,9 +593,7 @@ public class BdiUtils {
 	 */
 	// Déclencher la création des émotions peur et espoir
 	public static Boolean addUncertainty(final IScope scope, final MentalState predicate) {
-		final Boolean use_emotion_architecture = scope.hasArg(SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE)
-				? scope.getBoolArg(SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE)
-				: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE);
+		final Boolean use_emotion_architecture = scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_EMOTIONS_ARCHITECTURE);
 		MentalState predTemp = null;
 		for (final MentalState predTest : getBase(scope, MentalStateKind.BELIEF)) {
 			if (predTest.getPredicate() != null && predicate.getPredicate() != null
@@ -860,8 +852,9 @@ public class BdiUtils {
 	 *            the social
 	 */
 	private static void updateAppreciation(final IScope scope, final SocialLink social) {
-		final Boolean use_personality = scope.getArg(SimpleBdiArchitecture.USE_PERSONALITY,
-				scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY));
+		// use_personality is a skill @variable, never declared as an action argument: the former
+		// getArg(key, fallback) always resolved to the fallback, so the agent attribute is read directly.
+		final boolean use_personality = scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		final IAgent agentCause = social.getAgent();
 		Double tempPositif = 0.0;
 		Double moyPositif = 0.0;
@@ -907,8 +900,8 @@ public class BdiUtils {
 	 *            the social
 	 */
 	private static void updateDominance(final IScope scope, final SocialLink social) {
-		final Boolean use_personality = scope.getArg(SimpleBdiArchitecture.USE_PERSONALITY,
-				scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY));
+		// use_personality is a skill @variable, never an action argument: read the agent attribute directly.
+		final boolean use_personality = scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		final IAgent agentCause = social.getAgent();
 		IScope scopeAgentCause = null;
 		if (agentCause != null) {
@@ -966,9 +959,7 @@ public class BdiUtils {
 	 *            the social
 	 */
 	private static void updateSolidarity(final IScope scope, final SocialLink social) {
-		final Boolean use_personality = scope.hasArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				? scope.getBoolArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
+		final Boolean use_personality = scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		final IAgent agentCause = social.getAgent();
 		double tempPositif = 0.0;
 		double moySolid = 0.0;
@@ -1105,9 +1096,7 @@ public class BdiUtils {
 	 */
 	// va démarrer le calcul de gratification , remorse, anger et gratitude
 	private static void createJoyFromPredicate(final IScope scope, final MentalState predTest) {
-		final Boolean use_personality = scope.hasArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				? scope.getBoolArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
+		final Boolean use_personality = scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		if (predTest.getPredicate() != null) {
 			if (getBase(scope, MentalStateKind.DESIRE).contains(predTest)) {
 				final Emotion joy = new Emotion("joy", predTest.getPredicate());
@@ -1177,9 +1166,7 @@ public class BdiUtils {
 	 *            the pred test
 	 */
 	private static void createHopeFromMentalState(final IScope scope, final MentalState predTest) {
-		final Boolean use_personality = scope.hasArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				? scope.getBoolArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
+		final Boolean use_personality = scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		if (predTest.getPredicate() != null) {
 			if (getBase(scope, MentalStateKind.DESIRE).contains(predTest)) {
 				final Emotion hope = new Emotion("hope", predTest.getPredicate());
@@ -1248,9 +1235,7 @@ public class BdiUtils {
 	 */
 	//
 	private static void createSatisfactionFromMentalState(final IScope scope, final MentalState predicateDirect) {
-		final Boolean use_personality = scope.hasArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				? scope.getBoolArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
+		final Boolean use_personality = scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		if (predicateDirect.getPredicate() != null) {
 			final IList<Emotion> emoTemps = getEmotionBase(scope, SimpleBdiArchitecture.EMOTION_BASE).copy(scope);
 			for (final Emotion emo : emoTemps) {
@@ -1449,8 +1434,8 @@ public class BdiUtils {
 	 *            the predicate direct
 	 */
 	private static void createHappyForFromMentalState(final IScope scope, final MentalState predicateDirect) {
-		final boolean use_personality = scope.getArg(SimpleBdiArchitecture.USE_PERSONALITY,
-				scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY));
+		// use_personality is a skill @variable, never an action argument: read the agent attribute directly.
+		final boolean use_personality = scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		if (predicateDirect.getEmotion() == null) { return; }
 
 		final Emotion emo = predicateDirect.getEmotion();
@@ -1491,8 +1476,8 @@ public class BdiUtils {
 	 *            the predicate direct
 	 */
 	private static void createPrideFromMentalState(final IScope scope, final MentalState predicateDirect) {
-		final Boolean use_personality = scope.getArg(SimpleBdiArchitecture.USE_PERSONALITY,
-				scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY));
+		// use_personality is a skill @variable, never an action argument: read the agent attribute directly.
+		final boolean use_personality = scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 
 		Predicate pred = predicateDirect.getPredicate();
 		if (pred == null) { return; }
@@ -1558,8 +1543,8 @@ public class BdiUtils {
 	 */
 	private static void createGratificationGratitudeFromJoy(final IScope scope, final Emotion emo) {
 		// TODO: refactor like previous methods
-		final Boolean use_personality = scope.getArg(SimpleBdiArchitecture.USE_PERSONALITY,
-				scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY));
+		// use_personality is a skill @variable, never an action argument: read the agent attribute directly.
+		final boolean use_personality = scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		final IList<Emotion> emoTemps = getEmotionBase(scope, SimpleBdiArchitecture.EMOTION_BASE).copy(scope);
 		for (final Emotion emoTemp : emoTemps) {
 			if ("pride".equals(emoTemp.getName())) {
@@ -1616,9 +1601,7 @@ public class BdiUtils {
 	 *            the emo
 	 */
 	private static void createRemorseAngerFromSadness(final IScope scope, final Emotion emo) {
-		final Boolean use_personality = scope.hasArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				? scope.getBoolArg(SimpleBdiArchitecture.USE_PERSONALITY)
-				: scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
+		final Boolean use_personality = scope.getAgent().getBool(scope, SimpleBdiArchitecture.USE_PERSONALITY);
 		final IList<Emotion> emoTemps = getEmotionBase(scope, SimpleBdiArchitecture.EMOTION_BASE).copy(scope);
 		for (final Emotion emoTemp : emoTemps) {
 			if ("shame".equals(emoTemp.getName())) {

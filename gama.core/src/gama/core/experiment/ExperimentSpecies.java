@@ -944,14 +944,6 @@ public class ExperimentSpecies extends GamlSpecies implements IExperimentSpecies
 			}
 		}
 
-		@Override
-		public boolean hasAccessToGlobalVar(final String name) {
-			if (getCurrentObjectOrAgent() != null) return super.hasAccessToGlobalVar(name);
-			try (IScope configuration = new ParameterScope(ExperimentSpecies.this)) {
-				return configuration.hasAccessToGlobalVar(name);
-			}
-		}
-
 		/**
 		 * Gets the global var value.
 		 *

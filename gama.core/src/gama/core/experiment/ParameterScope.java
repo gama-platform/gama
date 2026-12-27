@@ -81,14 +81,6 @@ public final class ParameterScope extends ExecutionScope {
 				this);
 	}
 
-	@Override
-	public boolean hasAccessToGlobalVar(final String name) {
-		final IParameter parameter = getParameter(name);
-		return !"world".equals(name) && (getModel().hasVar(name)
-				|| parameter != null && !parameter.isDefinedInExperiment()
-				|| getExperiment() instanceof ExperimentAgent agent && agent.extraParametersMap.containsKey(name));
-	}
-
 	private IParameter getParameter(final String name) {
 		final IParameter parameter = experiment.getParameters().get(name);
 		return parameter == null ? experiment.getExplorableParameters().get(name) : parameter;

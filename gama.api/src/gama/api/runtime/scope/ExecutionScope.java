@@ -204,8 +204,6 @@ import gama.dev.DEBUG;
  * try {
  * 	// Errors won't be reported to user
  * 	riskyOperation(scope);
- * } finally {
- * 	scope.enableErrorReporting();
  * }
  *
  * // Use try-mode for exception handling
@@ -368,9 +366,9 @@ public class ExecutionScope implements IScope {
 
 	/**
 	 * Small pool of popped agent frames, created lazily only when the single-entry cache above is not enough
-	 * (interpreted fallback reads push and pop a frame per nested attribute read, alternating between targets).
-	 * Frames are immutable records reused only for an identical (agent, outer) pair, so sharing a pooled
-	 * instance is semantically identical to allocating an equal one.
+	 * (interpreted fallback reads push and pop a frame per nested attribute read, alternating between targets). Frames
+	 * are immutable records reused only for an identical (agent, outer) pair, so sharing a pooled instance is
+	 * semantically identical to allocating an equal one.
 	 */
 	private static final int AGENT_FRAME_POOL_SIZE = 4;
 
@@ -381,8 +379,8 @@ public class ExecutionScope implements IScope {
 	 * sequences and interpreted fallbacks). {@link #pop(gama.api.gaml.symbols.ISymbol)} already disposes the frame
 	 * (clearing all locals), so a non-shared disposed frame is unreachable and can be rebound on the next
 	 * {@link #push(gama.api.gaml.symbols.ISymbol)} instead of allocating a new {@link ExecutionContext}. This removes
-	 * the per-call frame allocation on hot paths such as compiled update expressions calling primitive actions.
-	 * Frames that were ever shared with a copy or fork are never pooled.
+	 * the per-call frame allocation on hot paths such as compiled update expressions calling primitive actions. Frames
+	 * that were ever shared with a copy or fork are never pooled.
 	 */
 	private static final int SYMBOL_FRAME_POOL_SIZE = 4;
 
@@ -590,11 +588,6 @@ public class ExecutionScope implements IScope {
 	}
 
 	@Override
-	public void enableErrorReporting() {
-		_errors_disabled = false;
-	}
-
-	@Override
 	public boolean reportErrors() {
 		return !_errors_disabled;
 	}
@@ -784,9 +777,7 @@ public class ExecutionScope implements IScope {
 		// Only never-shared frames: a shared frame may still be read by forked scopes.
 		if (frame instanceof ExecutionContext ec && !ec.isShared()) {
 			ExecutionContext[] pool = symbolFramePool;
-			if (pool == null) {
-				pool = symbolFramePool = new ExecutionContext[SYMBOL_FRAME_POOL_SIZE];
-			}
+			if (pool == null) { pool = symbolFramePool = new ExecutionContext[SYMBOL_FRAME_POOL_SIZE]; }
 			for (int i = 0; i < pool.length; i++) {
 				if (pool[i] == null) {
 					pool[i] = ec;
@@ -1202,16 +1193,6 @@ public class ExecutionScope implements IScope {
 	}
 
 	/**
-	 * Method removeAllVars()
-	 *
-	 * @see gama.api.runtime.scope.IScope#removeAllVars()
-	 */
-	@Override
-	public void removeAllVars() {
-		if (executionContext != null) { executionContext.clearLocalVars(); }
-	}
-
-	/**
 	 * Method addVarWithValue()
 	 *
 	 * @see gama.api.runtime.scope.IScope#addVarWithValue(java.lang.String, java.lang.Object)
@@ -1247,98 +1228,98 @@ public class ExecutionScope implements IScope {
 	 *
 	 * @see gama.api.runtime.scope.IScope#getArg(java.lang.String)
 	 */
-	@Override
-	public Object getArg(final String name) {
-		return hasArg(name) ? executionContext.getLocalVar(name) : null;
-	}
+	// @Override
+	// public Object getArg(final String name) {
+	// return hasArg(name) ? executionContext.getLocalVar(name) : null;
+	// }
 
-	@Override
-	public <T> T getArg(final String name, final IType<T> type) throws GamaRuntimeException {
-		// A missing argument is null; a supplied one (even nil) goes through the GAML conversion of the type.
-		if (!hasArg(name)) return null;
-		return type.cast(this, executionContext.getLocalVar(name), null, false);
-	}
+	// @Override
+	// public <T> T getArg(final String name, final IType<T> type) throws GamaRuntimeException {
+	// // A missing argument is null; a supplied one (even nil) goes through the GAML conversion of the type.
+	// if (!hasArg(name)) return null;
+	// return type.cast(this, executionContext.getLocalVar(name), null, false);
+	// }
 
-	@Override
-	@SuppressWarnings ("unchecked")
-	public <T> T getArg(final String name, final T def) throws GamaRuntimeException {
-		if (!hasArg(name)) return def;
-		// The default value also gives the GAML type to convert to; a null default leaves the value unconverted
-		return (T) GamaType.of(def).cast(this, executionContext.getLocalVar(name), null, false);
-	}
-
-	@Override
-	public final Integer getIntArg(final String name) throws GamaRuntimeException {
-		return getArg(name, Types.INT);
-	}
-
-	@Override
-	public final Integer getIntArg(final String name, final Integer def) throws GamaRuntimeException {
-		return hasArg(name) ? getArg(name, Types.INT) : def;
-	}
-
-	@Override
-	public final Double getFloatArg(final String name) throws GamaRuntimeException {
-		return getArg(name, Types.FLOAT);
-	}
-
-	@Override
-	public final Double getFloatArg(final String name, final Double def) throws GamaRuntimeException {
-		return hasArg(name) ? getArg(name, Types.FLOAT) : def;
-	}
-
-	@Override
-	public final IList getListArg(final String name) throws GamaRuntimeException {
-		return (IList) getArg(name, Types.LIST);
-	}
-
-	@Override
-	public final Boolean getBoolArg(final String name) throws GamaRuntimeException {
-		return getArg(name, Types.BOOL);
-	}
-
-	@Override
-	public final Boolean getBoolArg(final String name, final Boolean def) throws GamaRuntimeException {
-		return hasArg(name) ? getArg(name, Types.BOOL) : def;
-	}
-
-	@Override
-	public final String getStringArg(final String name) throws GamaRuntimeException {
-		return getArg(name, Types.STRING);
-	}
-
-	@Override
-	public final String getStringArg(final String name, final String def) throws GamaRuntimeException {
-		return hasArg(name) ? getArg(name, Types.STRING) : def;
-	}
+	// @Override
+	// @SuppressWarnings ("unchecked")
+	// public <T> T getArg(final String name, final T def) throws GamaRuntimeException {
+	// if (!hasArg(name)) return def;
+	// // The default value also gives the GAML type to convert to; a null default leaves the value unconverted
+	// return (T) GamaType.of(def).cast(this, executionContext.getLocalVar(name), null, false);
+	// }
+	//
+	// @Override
+	// public final Integer getIntArg(final String name) throws GamaRuntimeException {
+	// return getArg(name, Types.INT);
+	// }
+	//
+	// @Override
+	// public final Integer getIntArg(final String name, final Integer def) throws GamaRuntimeException {
+	// return hasArg(name) ? getArg(name, Types.INT) : def;
+	// }
+	//
+	// @Override
+	// public final Double getFloatArg(final String name) throws GamaRuntimeException {
+	// return getArg(name, Types.FLOAT);
+	// }
+	//
+	// @Override
+	// public final Double getFloatArg(final String name, final Double def) throws GamaRuntimeException {
+	// return hasArg(name) ? getArg(name, Types.FLOAT) : def;
+	// }
+	//
+	// @Override
+	// public final IList getListArg(final String name) throws GamaRuntimeException {
+	// return (IList) getArg(name, Types.LIST);
+	// }
+	//
+	// @Override
+	// public final Boolean getBoolArg(final String name) throws GamaRuntimeException {
+	// return getArg(name, Types.BOOL);
+	// }
+	//
+	// @Override
+	// public final Boolean getBoolArg(final String name, final Boolean def) throws GamaRuntimeException {
+	// return hasArg(name) ? getArg(name, Types.BOOL) : def;
+	// }
+	//
+	// @Override
+	// public final String getStringArg(final String name) throws GamaRuntimeException {
+	// return getArg(name, Types.STRING);
+	// }
+	//
+	// @Override
+	// public final String getStringArg(final String name, final String def) throws GamaRuntimeException {
+	// return hasArg(name) ? getArg(name, Types.STRING) : def;
+	// }
 
 	/**
 	 * Method hasArg()
 	 *
 	 * @see gama.api.runtime.scope.IScope#hasArg(java.lang.String)
 	 */
-	@Override
-	public boolean hasArg(final String name) {
-		if (executionContext != null) return executionContext.hasLocalVar(name);
-		return false;
-	}
+	// @Override
+	// public boolean hasArg(final String name) {
+	// if (executionContext != null) return executionContext.hasLocalVar(name);
+	// return false;
+	// }
 
 	/**
 	 * Method getAgentVarValue()
 	 *
 	 * @see gama.api.runtime.scope.IScope#getAgentVarValue(gama.api.kernel.agent.IAgent, java.lang.String)
 	 */
-	@Override
-	@Deprecated
-	public Object getAgentVarValue(final IObject object, final String name) throws GamaRuntimeException {
-		if (!canContinue(object)) return null;
-		final boolean pushed = push(object);
-		try {
-			return this.getCurrentAgentOrObjectAttributeValue(name);
-		} finally {
-			if (pushed) { pop(object); }
-		}
-	}
+	// @Override
+	// @Deprecated
+	// public Object getAgentVarValue(final IObject object, final String name) throws GamaRuntimeException {
+	// if (!canContinue(object)) return null;
+	// final boolean pushed = push(object);
+	// try {
+	// return this.getCurrentAgentOrObjectAttributeValue(name);
+	// } finally {
+	// if (pushed) { pop(object); }
+	// }
+	// }
 
 	/**
 	 * Method setAgentVarValue()
@@ -1346,29 +1327,29 @@ public class ExecutionScope implements IScope {
 	 * @see gama.api.runtime.scope.IScope#setAgentVarValue(gama.api.kernel.agent.IAgent, java.lang.String,
 	 *      java.lang.Object)
 	 */
-	@Override
-	@Deprecated
-	public void setAgentVarValue(final IObject object, final String name, final Object v) {
-		if (!canContinue(object)) return;
-		final boolean pushed = push(object);
-		try {
-			this.setCurrentAgentOrObjectAttributeValue(name, v);
-		} finally {
-			if (pushed) { pop(object); }
-		}
-	}
-
-	@Override
-	@Deprecated
-	public void setAgentVariableValue(final IObject object, final IVariable variable, final Object value) {
-		if (!canContinue(object)) return;
-		final boolean pushed = push(object);
-		try {
-			variable.setVal(this, object, value);
-		} finally {
-			if (pushed) { pop(object); }
-		}
-	}
+	// @Override
+	// @Deprecated
+	// public void setAgentVarValue(final IObject object, final String name, final Object v) {
+	// if (!canContinue(object)) return;
+	// final boolean pushed = push(object);
+	// try {
+	// this.setCurrentAgentOrObjectAttributeValue(name, v);
+	// } finally {
+	// if (pushed) { pop(object); }
+	// }
+	// }
+	//
+	// @Override
+	// @Deprecated
+	// public void setAgentVariableValue(final IObject object, final IVariable variable, final Object value) {
+	// if (!canContinue(object)) return;
+	// final boolean pushed = push(object);
+	// try {
+	// variable.setVal(this, object, value);
+	// } finally {
+	// if (pushed) { pop(object); }
+	// }
+	// }
 
 	/**
 	 * Can continue.
@@ -1419,11 +1400,6 @@ public class ExecutionScope implements IScope {
 			}
 		}
 		throw GamaRuntimeException.error("No accessible global variable named " + name, this);
-	}
-
-	@Override
-	public boolean hasAccessToGlobalVar(final String name) {
-		return findAttributeOwner(name) != null;
 	}
 
 	/**
@@ -1848,20 +1824,20 @@ public class ExecutionScope implements IScope {
 	// Unqualified names in GAML fall back to the host of the agent: this is why the deprecated getDirectVarValue is
 	// kept
 	// here, rather than the scoped getAttribute.
-	@Override
-	@SuppressWarnings ("deprecation")
-	public Object getCurrentAgentOrObjectAttributeValue(final String name) {
-		IObject obj = agentContext == null ? null : agentContext.getCurrentObjectOrAgent();
-		if (obj == null) return null;
-		return obj.getDirectVarValue(this, name);
-	}
-
-	@Override
-	@SuppressWarnings ("deprecation")
-	public void setCurrentAgentOrObjectAttributeValue(final String name, final Object v) {
-		IObject obj = agentContext == null ? null : agentContext.getCurrentObjectOrAgent();
-		if (obj == null) return;
-		obj.setDirectVarValue(this, name, v);
-	}
+	// @Override
+	// @SuppressWarnings ("deprecation")
+	// public Object getCurrentAgentOrObjectAttributeValue(final String name) {
+	// IObject obj = agentContext == null ? null : agentContext.getCurrentObjectOrAgent();
+	// if (obj == null) return null;
+	// return obj.getDirectVarValue(this, name);
+	// }
+	//
+	// @Override
+	// @SuppressWarnings ("deprecation")
+	// public void setCurrentAgentOrObjectAttributeValue(final String name, final Object v) {
+	// IObject obj = agentContext == null ? null : agentContext.getCurrentObjectOrAgent();
+	// if (obj == null) return;
+	// obj.setDirectVarValue(this, name, v);
+	// }
 
 }
