@@ -263,6 +263,16 @@ public class PrimitiveDescription extends ActionDescription {
 		return deducedSignature;
 	}
 
+	@Override
+	public boolean hasDeducedSignature() {
+		return getDeducedSignature() != null;
+	}
+
+	@Override
+	public Method getJavaMethod() {
+		return method instanceof Method m ? m : null;
+	}
+
 	/**
 	 * Resolves the GAML type of a formal argument from the deduced signature when this action deduces its arguments
 	 * from the Java method signature (issue #1102); otherwise falls back to the type declared on the argument

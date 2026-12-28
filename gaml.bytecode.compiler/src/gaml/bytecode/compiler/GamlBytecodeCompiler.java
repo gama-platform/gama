@@ -171,6 +171,7 @@ public final class GamlBytecodeCompiler {
 	private static final ClassDesc CD_ITYPE = ClassDesc.of(IType.class.getName());
 	private static final ClassDesc CD_IGAMA_GETTER = ClassDesc.of(IGamaGetter.class.getName());
 	private static final ClassDesc CD_ISHAPE_ARRAY = ClassDesc.ofDescriptor("[Lgama/api/types/geometry/IShape;");
+	private static final ClassDesc CD_INT_ARRAY = ClassDesc.ofDescriptor("[I");
 	private static final ClassDesc CD_STRING_ARRAY = ClassDesc.ofDescriptor("[Ljava/lang/String;");
 	private static final ClassDesc CD_OBJECT_ARRAY = ClassDesc.ofDescriptor("[Ljava/lang/Object;");
 	private static final ClassDesc CD_METHOD_HANDLE = ClassDesc.of(MethodHandle.class.getName());
@@ -364,6 +365,10 @@ public final class GamlBytecodeCompiler {
 			CD_ICLASS, CD_PRIM_STMT, CD_String, CD_STRING_ARRAY, CD_OBJECT_ARRAY);
 	private static final MethodTypeDesc MTD_INVOKE_PRIM_REMOTE = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_Object,
 			CD_ICLASS, CD_PRIM_STMT, CD_String, CD_STRING_ARRAY, CD_OBJECT_ARRAY);
+	private static final MethodTypeDesc MTD_INVOKE_TYPED_PRIM_SELF = MethodTypeDesc.of(CD_Object, CD_ISCOPE,
+			CD_IOBJECT, CD_ICLASS, CD_PRIM_STMT, CD_String, CD_STRING_ARRAY, CD_INT_ARRAY, CD_OBJECT_ARRAY);
+	private static final MethodTypeDesc MTD_INVOKE_TYPED_PRIM_REMOTE = MethodTypeDesc.of(CD_Object, CD_ISCOPE,
+			CD_Object, CD_ICLASS, CD_PRIM_STMT, CD_String, CD_STRING_ARRAY, CD_INT_ARRAY, CD_OBJECT_ARRAY);
 
 	// Stage 6B: Fused whole-species FSM stepping descriptors
 	private static final MethodTypeDesc MTD_FSM_GET_STATE = MethodTypeDesc.of(CD_String, CD_ISCOPE, CD_IAGENT);
@@ -4899,6 +4904,59 @@ public final class GamlBytecodeCompiler {
 			}
 
 			final int n = rpc.argExprs() == null ? 0 : rpc.argExprs().length;
+			final PrimitiveStatement prim = rpc.prim();
+			final int[] formalIndexMap = prim.hasDeducedSignature() ? prim.buildFormalIndexMap(rpc.argNames()) : null;
+			if (formalIndexMap != null) {
+				final int formalCount = prim.getFormalArgCount();
+				if (formalCount > 0 && formalCount <= MAX_DIRECT_ACTION_ARGS) {
+					final JvmKind directKind = tryEmitDirectJavaActionCall(cb, rpc, prim, isSelfCall, targetSlot,
+							formalIndexMap, formalCount);
+					if (directKind != null) return directKind;
+				}
+
+				// Signature-deduced primitive fallback: evaluate arguments left-to-right straight into formal-order
+				// Object[] so BytecodeRuntime skips scope.push(prim), addVarWithValue, and valuesInFormalOrder.
+				final int argArrSlot;
+				if (formalCount > 0) {
+					argArrSlot = allocLocal(JvmKind.REF);
+					cb.loadConstant(formalCount);
+					cb.anewarray(CD_Object);
+					cb.astore(argArrSlot);
+					for (int i = 0; i < n; i++) {
+						cb.aload(argArrSlot);
+						cb.loadConstant(formalIndexMap[i]);
+						emitExprAs(cb, rpc.argExprs()[i], JvmKind.REF);
+						cb.aastore();
+					}
+				} else {
+					argArrSlot = -1;
+				}
+
+				cb.aload(SCOPE_SLOT);
+				cb.aload(targetSlot);
+				emitLoadConst(cb, rpc.targetSpecies(), CD_ICLASS);
+				emitLoadConst(cb, prim, CD_PRIM_STMT);
+				cb.loadConstant(rpc.actionName());
+				if (n > 0) {
+					emitLoadConst(cb, rpc.argNames(), CD_STRING_ARRAY);
+					emitLoadConst(cb, formalIndexMap, CD_INT_ARRAY);
+				} else {
+					cb.aconst_null();
+					cb.aconst_null();
+				}
+				if (formalCount > 0) {
+					cb.aload(argArrSlot);
+				} else {
+					cb.aconst_null();
+				}
+				if (isSelfCall) {
+					cb.invokestatic(CD_RUNTIME, "invokeTypedPrimitiveSelf", MTD_INVOKE_TYPED_PRIM_SELF);
+				} else {
+					cb.invokestatic(CD_RUNTIME, "invokeTypedPrimitiveRemote", MTD_INVOKE_TYPED_PRIM_REMOTE);
+				}
+				return JvmKind.REF;
+			}
+
 			final int argArrSlot;
 			if (n > 0) {
 				argArrSlot = allocLocal(JvmKind.REF);
@@ -4918,7 +4976,7 @@ public final class GamlBytecodeCompiler {
 			cb.aload(SCOPE_SLOT);
 			cb.aload(targetSlot);
 			emitLoadConst(cb, rpc.targetSpecies(), CD_ICLASS);
-			emitLoadConst(cb, rpc.prim(), CD_PRIM_STMT);
+			emitLoadConst(cb, prim, CD_PRIM_STMT);
 			cb.loadConstant(rpc.actionName());
 			if (n > 0) {
 				emitLoadConst(cb, rpc.argNames(), CD_STRING_ARRAY);
@@ -4933,6 +4991,180 @@ public final class GamlBytecodeCompiler {
 				cb.invokestatic(CD_RUNTIME, "invokePrimitiveRemote", MTD_INVOKE_PRIM_REMOTE);
 			}
 			return JvmKind.REF;
+		}
+
+		/**
+		 * P0 Step 3: Links a signature-deduced primitive {@code @action} method directly via {@link JavaActionLinker}
+		 * and invokes it with {@code MethodHandle.invokeExact}, eliminating {@code Object[]} allocation, primitive
+		 * boxing, and scope frame pushes on the monomorphic fast path.
+		 */
+		private JvmKind tryEmitDirectJavaActionCall(final CodeBuilder cb, final ResolvedPrimitiveCall rpc,
+				final PrimitiveStatement prim, final boolean isSelfCall, final int targetSlot,
+				final int[] formalIndexMap, final int formalCount) {
+			final Method method = prim.getJavaMethod();
+			if (method == null) return null;
+			final Object skill = prim.getSkill();
+			// Skill primitives whose skill instance is not yet bound via setEnclosing stay on invokeTypedPrimitive*.
+			if (skill == null && gama.api.kernel.skill.ISkill.class.isAssignableFrom(method.getDeclaringClass()))
+				return null;
+			final int n = rpc.argExprs() == null ? 0 : rpc.argExprs().length;
+
+			// Determine physical JVM input kinds for each formal parameter (default REF for omitted optional args).
+			final IExpression<?>[] formalExprs = new IExpression<?>[formalCount];
+			for (int i = 0; i < n; i++) {
+				formalExprs[formalIndexMap[i]] = rpc.argExprs()[i];
+			}
+			final Class<?>[] inputs = new Class<?>[formalCount];
+			final JvmKind[] formalKinds = new JvmKind[formalCount];
+			for (int f = 0; f < formalCount; f++) {
+				final IExpression<?> expr = formalExprs[f];
+				JvmKind kind = JvmKind.REF;
+				if (expr != null && isGuaranteedNonNull(expr)) {
+					kind = inferExprKind(expr);
+				}
+				formalKinds[f] = kind;
+				inputs[f] = switch (kind) {
+					case INT -> int.class;
+					case DOUBLE -> double.class;
+					case BOOL -> boolean.class;
+					case REF -> Object.class;
+				};
+			}
+
+			final MethodHandle mh = JavaActionLinker.link(method, inputs, prim.getOptionalArgFlags());
+			if (mh == null) return null;
+
+			// Evaluate passed arguments strictly left-to-right in call-site order into formal-order local slots.
+			final LocalSlot[] formalSlots = new LocalSlot[formalCount];
+			for (int f = 0; f < formalCount; f++) {
+				formalSlots[f] = new LocalSlot(allocLocal(formalKinds[f]), formalKinds[f]);
+			}
+			final boolean[] supplied = new boolean[formalCount];
+			for (int i = 0; i < n; i++) {
+				final int fi = formalIndexMap[i];
+				supplied[fi] = true;
+				emitExprAs(cb, rpc.argExprs()[i], formalKinds[fi]);
+				storeLocal(cb, formalSlots[fi]);
+			}
+			for (int f = 0; f < formalCount; f++) {
+				if (!supplied[f]) {
+					cb.aconst_null();
+					cb.astore(formalSlots[f].index);
+				}
+			}
+
+			final Class<?> retClass = mh.type().returnType();
+			final JvmKind retKind = retClass == int.class ? JvmKind.INT
+					: retClass == double.class ? JvmKind.DOUBLE
+					: retClass == boolean.class ? JvmKind.BOOL : JvmKind.REF;
+			final LocalSlot resSlot = new LocalSlot(allocLocal(retKind), retKind);
+			final MethodTypeDesc invokeMtd = mh.type().describeConstable().orElseThrow();
+			final Label fallbackLabel = cb.newLabel();
+			final Label doneLabel = cb.newLabel();
+
+			// Monomorphic species guard
+			if (isSelfCall) {
+				cb.aload(SELF_SLOT);
+				emitLoadConst(cb, rpc.targetSpecies(), CD_ICLASS);
+				cb.invokestatic(CD_RUNTIME, "canDirectSelfCall", MTD_CAN_DIRECT_SELF);
+			} else {
+				cb.aload(SCOPE_SLOT);
+				cb.aload(targetSlot);
+				emitLoadConst(cb, rpc.targetSpecies(), CD_ICLASS);
+				cb.invokestatic(CD_RUNTIME, "canDirectRemoteCall", MTD_CAN_DIRECT_REMOTE);
+			}
+			cb.ifeq(fallbackLabel);
+
+			final int exSlot = allocLocal(JvmKind.REF);
+			if (isSelfCall) {
+				cb.aload(SCOPE_SLOT);
+				emitLoadConst(cb, prim, CD_ISYM);
+				cb.invokeinterface(CD_ISCOPE, "setCurrentSymbol", MethodTypeDesc.of(CD_void, CD_ISYM));
+				cb.trying(tryCb -> {
+					emitLoadConst(tryCb, mh, CD_METHOD_HANDLE);
+					tryCb.aload(SCOPE_SLOT);
+					if (skill != null) {
+						emitLoadConst(tryCb, skill, CD_Object);
+					} else {
+						tryCb.aload(SELF_SLOT);
+					}
+					for (int f = 0; f < formalCount; f++) { loadLocal(tryCb, formalSlots[f]); }
+					tryCb.invokevirtual(CD_METHOD_HANDLE, "invokeExact", invokeMtd);
+					storeLocal(tryCb, resSlot);
+					tryCb.aload(SCOPE_SLOT);
+					tryCb.aconst_null();
+					tryCb.invokeinterface(CD_ISCOPE, "setCurrentSymbol", MethodTypeDesc.of(CD_void, CD_ISYM));
+				}, catchCb -> catchCb.catchingAll(handlerCb -> {
+					handlerCb.astore(exSlot);
+					handlerCb.aload(SCOPE_SLOT);
+					handlerCb.aconst_null();
+					handlerCb.invokeinterface(CD_ISCOPE, "setCurrentSymbol", MethodTypeDesc.of(CD_void, CD_ISYM));
+					handlerCb.aload(exSlot);
+					handlerCb.athrow();
+				}));
+			} else {
+				final int targetObjSlot = allocLocal(JvmKind.REF);
+				final int pushedSlot = allocLocal(JvmKind.BOOL);
+				cb.aload(targetSlot);
+				cb.checkcast(CD_IOBJECT);
+				cb.astore(targetObjSlot);
+				cb.aload(SCOPE_SLOT);
+				cb.aload(targetObjSlot);
+				cb.invokeinterface(CD_ISCOPE, "push", MTD_SCOPE_PUSH_OBJ);
+				cb.istore(pushedSlot);
+				cb.trying(tryCb -> {
+					tryCb.aload(SCOPE_SLOT);
+					emitLoadConst(tryCb, prim, CD_ISYM);
+					tryCb.invokeinterface(CD_ISCOPE, "setCurrentSymbol", MethodTypeDesc.of(CD_void, CD_ISYM));
+					emitLoadConst(tryCb, mh, CD_METHOD_HANDLE);
+					tryCb.aload(SCOPE_SLOT);
+					if (skill != null) {
+						emitLoadConst(tryCb, skill, CD_Object);
+					} else {
+						tryCb.aload(targetObjSlot);
+					}
+					for (int f = 0; f < formalCount; f++) { loadLocal(tryCb, formalSlots[f]); }
+					tryCb.invokevirtual(CD_METHOD_HANDLE, "invokeExact", invokeMtd);
+					storeLocal(tryCb, resSlot);
+					tryCb.aload(SCOPE_SLOT);
+					tryCb.aconst_null();
+					tryCb.invokeinterface(CD_ISCOPE, "setCurrentSymbol", MethodTypeDesc.of(CD_void, CD_ISYM));
+					final Label noPop = tryCb.newLabel();
+					tryCb.iload(pushedSlot);
+					tryCb.ifeq(noPop);
+					tryCb.aload(SCOPE_SLOT);
+					tryCb.aload(targetObjSlot);
+					tryCb.invokeinterface(CD_ISCOPE, "pop", MTD_SCOPE_POP_OBJ);
+					tryCb.labelBinding(noPop);
+				}, catchCb -> catchCb.catchingAll(handlerCb -> {
+					handlerCb.astore(exSlot);
+					handlerCb.aload(SCOPE_SLOT);
+					handlerCb.aconst_null();
+					handlerCb.invokeinterface(CD_ISCOPE, "setCurrentSymbol", MethodTypeDesc.of(CD_void, CD_ISYM));
+					final Label noPop = handlerCb.newLabel();
+					handlerCb.iload(pushedSlot);
+					handlerCb.ifeq(noPop);
+					handlerCb.aload(SCOPE_SLOT);
+					handlerCb.aload(targetObjSlot);
+					handlerCb.invokeinterface(CD_ISCOPE, "pop", MTD_SCOPE_POP_OBJ);
+					handlerCb.labelBinding(noPop);
+					handlerCb.aload(exSlot);
+					handlerCb.athrow();
+				}));
+			}
+			cb.goto_(doneLabel);
+
+			// Cold polymorphic fallback: box already-evaluated formal slots into call-site order Object[].
+			cb.labelBinding(fallbackLabel);
+			final LocalSlot[] callSlots = new LocalSlot[n];
+			for (int i = 0; i < n; i++) { callSlots[i] = formalSlots[formalIndexMap[i]]; }
+			emitInvokeActionFallback(cb, targetSlot, rpc.actionName(), rpc.argNames(), callSlots);
+			convertKind(cb, JvmKind.REF, retKind);
+			storeLocal(cb, resSlot);
+
+			cb.labelBinding(doneLabel);
+			loadLocal(cb, resSlot);
+			return retKind;
 		}
 
 		private void emitInvokeActionFallback(final CodeBuilder cb, final int targetSlot, final String actionName,

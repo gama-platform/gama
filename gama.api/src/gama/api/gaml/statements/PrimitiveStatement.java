@@ -124,6 +124,15 @@ public class PrimitiveStatement extends ActionStatement {
 	/** The skill instance that provides this primitive action (null if it's the agent itself). */
 	private ISkill skill = null;
 
+	/** Cached formal argument names in declaration order (empty array when none). */
+	private static final String[] EMPTY_FORMAL_NAMES = {};
+	private static final boolean[] EMPTY_OPTIONAL_FLAGS = {};
+	private volatile String[] formalArgNames;
+	private volatile boolean[] optionalArgFlags;
+
+	/** Cached flag telling whether this primitive deduces its arguments from its Java method signature. */
+	private volatile Boolean deducedSignature;
+
 	/** The Java helper that implements the primitive's logic. */
 	private final IGamaHelper helper;
 
@@ -156,10 +165,100 @@ public class PrimitiveStatement extends ActionStatement {
 	/** Returns the skill instance providing this primitive, or {@code null} for agent-level primitives. */
 	public ISkill getSkill() { return skill; }
 
-	/** Returns true when this primitive declares no formal arguments at all (e.g. {@code die}). */
-	public boolean hasNoFormalArgs() {
+	/** Returns the cached formal argument names in declaration order (never {@code null}). */
+	public String[] getFormalArgNames() {
+		String[] cached = formalArgNames;
+		if (cached == null) {
+			initFormalArgCache();
+			cached = formalArgNames;
+		}
+		return cached;
+	}
+
+	/** Returns the cached per-argument {@code optional} flags matching {@link #getFormalArgNames()}. */
+	public boolean[] getOptionalArgFlags() {
+		boolean[] cached = optionalArgFlags;
+		if (cached == null) {
+			initFormalArgCache();
+			cached = optionalArgFlags;
+		}
+		return cached;
+	}
+
+	private void initFormalArgCache() {
 		final IActionDescription d = getDescription();
-		return d != null && !d.getFormalArgs().iterator().hasNext();
+		final Iterable<IDescription> formal = d == null ? null : d.getFormalArgs();
+		if (formal == null) {
+			optionalArgFlags = EMPTY_OPTIONAL_FLAGS;
+			formalArgNames = EMPTY_FORMAL_NAMES;
+			return;
+		}
+		int count = 0;
+		for (final IDescription ignored : formal) { count++; }
+		if (count == 0) {
+			optionalArgFlags = EMPTY_OPTIONAL_FLAGS;
+			formalArgNames = EMPTY_FORMAL_NAMES;
+			return;
+		}
+		final String[] names = new String[count];
+		final boolean[] opts = new boolean[count];
+		int i = 0;
+		for (final IDescription arg : formal) {
+			names[i] = arg.getName();
+			opts[i] = arg.hasFacet(IKeyword.OPTIONAL) && !arg.getFacet(IKeyword.OPTIONAL).equalsString(IKeyword.FALSE);
+			i++;
+		}
+		optionalArgFlags = opts;
+		formalArgNames = names;
+	}
+
+	/** Returns the backing Java {@link java.lang.reflect.Method} for direct MethodHandle linking, or {@code null}. */
+	public java.lang.reflect.Method getJavaMethod() {
+		final IActionDescription d = getDescription();
+		return d == null ? null : d.getJavaMethod();
+	}
+
+	/** Returns the number of formal arguments declared by this primitive. */
+	public int getFormalArgCount() { return getFormalArgNames().length; }
+
+	/** Returns true when this primitive declares no formal arguments at all (e.g. {@code die}). */
+	public boolean hasNoFormalArgs() { return getFormalArgNames().length == 0; }
+
+	/**
+	 * Returns true when this primitive deduces its arguments from its Java method signature (issue #1102) and
+	 * therefore receives them positionally in {@code helper.run(..., values)} without reading {@code scope.getArg}.
+	 */
+	public boolean hasDeducedSignature() {
+		Boolean cached = deducedSignature;
+		if (cached == null) {
+			final IActionDescription d = getDescription();
+			cached = d != null && d.hasDeducedSignature();
+			deducedSignature = cached;
+		}
+		return cached;
+	}
+
+	/**
+	 * Builds a compile-time mapping from each call-site argument index to its formal parameter index in this
+	 * primitive, or returns {@code null} if any call-site argument name is not declared on this primitive.
+	 */
+	public int[] buildFormalIndexMap(final String[] callArgNames) {
+		if (callArgNames == null || callArgNames.length == 0) return new int[0];
+		final String[] formal = getFormalArgNames();
+		final int[] map = new int[callArgNames.length];
+		for (int i = 0; i < callArgNames.length; i++) {
+			final String name = callArgNames[i];
+			int found = -1;
+			for (int j = 0; j < formal.length; j++) {
+				if (formal[j].equals(name)) {
+					found = j;
+					break;
+				}
+			}
+			if (found < 0) return null;
+			map[i] = found;
+		}
+		return map;
 	}
 
 	/**
@@ -183,6 +282,7 @@ public class PrimitiveStatement extends ActionStatement {
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
 		final Invocation invocation = scope.takeInvocation(this);
 		Object[] values = IGamaHelper.EMPTY_VALUES;
+		final boolean deduced = hasDeducedSignature();
 		if (invocation != null) {
 			Arguments args = invocation.args();
 			if (args != null && !args.isEmpty()) {
@@ -199,16 +299,17 @@ public class PrimitiveStatement extends ActionStatement {
 				}
 				values = valuesInFormalOrder(args.getEvaluatedKeys(), args.getEvaluatedValues());
 			}
-			scope.stackArguments(args, invocation.caller());
+			// Signature-deduced actions receive every parameter positionally in values[]; skip populating scope locals.
+			if (!deduced) { scope.stackArguments(args, invocation.caller()); }
 		}
 		final IAgent agent = scope.getAgent();
 		return helper.run(scope, agent, skill == null ? scope.getCurrentObjectOrAgent() : skill, values);
 	}
 
 	/**
-	 * Reorders evaluated argument values into formal-argument order, so that the helper's generated lambda receives
-	 * them positionally (signature-deduced actions). Arguments not supplied by the caller (optional ones) are
-	 * {@code null}.
+	 * Reorders evaluated argument values into formal-argument order using the cached {@link #getFormalArgNames()},
+	 * so that the helper's generated lambda receives them positionally (signature-deduced actions). Arguments not
+	 * supplied by the caller (optional ones) are {@code null}.
 	 *
 	 * @param names
 	 *            the argument names as supplied by the caller (may be {@code null})
@@ -218,25 +319,19 @@ public class PrimitiveStatement extends ActionStatement {
 	 *         formal arguments
 	 */
 	public Object[] valuesInFormalOrder(final String[] names, final Object[] values) {
-		final Iterable<IDescription> formal = getDescription().getFormalArgs();
-		if (formal == null) return IGamaHelper.EMPTY_VALUES;
-		int count = 0;
-		for (final IDescription ignored : formal) count++;
+		final String[] formal = getFormalArgNames();
+		final int count = formal.length;
 		if (count == 0) return IGamaHelper.EMPTY_VALUES;
 		final Object[] result = new Object[count];
 		if (names != null) {
-			int i = 0;
-			// getFormalArgs() returns a fresh list on each call, so a second pass is safe.
-			for (final IDescription arg : formal) {
-				final String name = arg.getName();
-				Object value = null;
-				for (int k = 0; k < names.length; k++) {
-					if (names[k].equals(name)) {
-						value = values[k];
+			for (int k = 0; k < names.length; k++) {
+				final String name = names[k];
+				for (int i = 0; i < count; i++) {
+					if (formal[i].equals(name)) {
+						result[i] = values[k];
 						break;
 					}
 				}
-				result[i++] = value;
 			}
 		}
 		return result;
@@ -264,6 +359,9 @@ public class PrimitiveStatement extends ActionStatement {
 	@Override
 	public void dispose() {
 		skill = null;
+		formalArgNames = null;
+		optionalArgFlags = null;
+		deducedSignature = null;
 		super.dispose();
 	}
 

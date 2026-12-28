@@ -263,6 +263,19 @@ public interface IActionDescription extends IStatementDescription {
 	default IGamaHelper getHelper() { return null; }
 
 	/**
+	 * Returns {@code true} when this action's GAML arguments are deduced from its Java method signature (issue #1102),
+	 * meaning its helper receives evaluated arguments positionally in {@code values} and does not read them from the
+	 * scope via {@code scope.getArg(...)}.
+	 */
+	default boolean hasDeducedSignature() { return false; }
+
+	/**
+	 * Returns the backing Java {@link java.lang.reflect.Method} for a primitive action, or {@code null} for
+	 * user-defined GAML actions or when unavailable.
+	 */
+	default java.lang.reflect.Method getJavaMethod() { return null; }
+
+	/**
 	 * @return true if the action has no return value (void), false otherwise
 	 */
 	boolean isVoid();

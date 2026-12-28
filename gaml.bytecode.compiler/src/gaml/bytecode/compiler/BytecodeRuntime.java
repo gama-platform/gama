@@ -260,6 +260,23 @@ public final class BytecodeRuntime {
 		return v instanceof String s ? s : Cast.asString(scope, v);
 	}
 
+	/** Null-preserving coercions matching {@code ActionProcessor.appendCoercion} for {@code @optional} parameters. */
+	public static Integer optAsInt(final IScope scope, final Object v) {
+		return v == null ? null : Cast.asInt(scope, v);
+	}
+
+	public static Double optAsFloat(final IScope scope, final Object v) {
+		return v == null ? null : Cast.asFloat(scope, v);
+	}
+
+	public static Boolean optAsBool(final IScope scope, final Object v) {
+		return v == null ? null : Cast.asBool(scope, v);
+	}
+
+	public static String optAsString(final IScope scope, final Object v) {
+		return v == null ? null : Cast.asString(scope, v);
+	}
+
 	/** Coerces a value to a local variable's declared GAML type when it is a reference type. */
 	public static Object castLocal(final IScope scope, final IType<?> type, final Object v) {
 		if (type == null || type.id() == IType.NONE) return v;
@@ -1107,8 +1124,9 @@ public final class BytecodeRuntime {
 
 	/**
 	 * Directly invokes a monomorphic self primitive/skill Java action (e.g. {@code do wander}, {@code do goto},
-	 * {@code do die}) with already-evaluated arguments, skipping {@code DoStatement}, {@code ActionCallOperator},
-	 * {@code Arguments}, and {@code Invocation} allocations while keeping caller locals in JVM registers.
+	 * {@code do move}, {@code do die}) with already-evaluated arguments, skipping {@code DoStatement},
+	 * {@code ActionCallOperator}, {@code Arguments}, and {@code Invocation} allocations while keeping caller locals in
+	 * JVM registers.
 	 */
 	public static Object invokePrimitiveSelf(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final PrimitiveStatement prim, final String actionName, final String[] argNames, final Object[] argValues) {
@@ -1127,6 +1145,14 @@ public final class BytecodeRuntime {
 				scope.setCurrentSymbol(null);
 			}
 		}
+		if (prim.hasDeducedSignature()) {
+			scope.setCurrentSymbol(prim);
+			try {
+				return helper.run(scope, scope.getAgent(), receiver, prim.valuesInFormalOrder(argNames, argValues));
+			} finally {
+				scope.setCurrentSymbol(null);
+			}
+		}
 		scope.push(prim);
 		try {
 			for (int i = 0; i < n; i++) { scope.addVarWithValue(argNames[i], argValues[i]); }
@@ -1135,6 +1161,32 @@ public final class BytecodeRuntime {
 			return helper.run(scope, scope.getAgent(), receiver, prim.valuesInFormalOrder(argNames, argValues));
 		} finally {
 			scope.pop(prim);
+		}
+	}
+
+	/**
+	 * Zero-frame fast path for signature-deduced self primitives: {@code formalValues} is already allocated in
+	 * declaration order by compiled bytecode, so no {@code scope.push(prim)}, no {@code addVarWithValue}, and no
+	 * {@code valuesInFormalOrder} reordering occurs on the monomorphic path.
+	 */
+	public static Object invokeTypedPrimitiveSelf(final IScope scope, final IObject self, final IClass expectedSpecies,
+			final PrimitiveStatement prim, final String actionName, final String[] argNames,
+			final int[] formalIndexMap, final Object[] formalValues) {
+		if (!canDirectSelfCall(self, expectedSpecies))
+			return invokeActionFallback(scope, self, actionName, argNames,
+					reorderToCallSite(formalIndexMap, formalValues));
+		final IGamaHelper helper = prim.getHelper();
+		if (helper == null)
+			return invokeActionFallback(scope, self, actionName, argNames,
+					reorderToCallSite(formalIndexMap, formalValues));
+		final ISkill skill = prim.getSkill();
+		final IVarAndActionSupport receiver = skill == null ? self : skill;
+		scope.setCurrentSymbol(prim);
+		try {
+			return helper.run(scope, scope.getAgent(), receiver,
+					formalValues == null ? IGamaHelper.EMPTY_VALUES : formalValues);
+		} finally {
+			scope.setCurrentSymbol(null);
 		}
 	}
 
@@ -1161,6 +1213,14 @@ public final class BytecodeRuntime {
 					scope.setCurrentSymbol(null);
 				}
 			}
+			if (prim.hasDeducedSignature()) {
+				scope.setCurrentSymbol(prim);
+				try {
+					return helper.run(scope, scope.getAgent(), receiver, prim.valuesInFormalOrder(argNames, argValues));
+				} finally {
+					scope.setCurrentSymbol(null);
+				}
+			}
 			scope.push(prim);
 			try {
 				for (int i = 0; i < n; i++) { scope.addVarWithValue(argNames[i], argValues[i]); }
@@ -1173,6 +1233,44 @@ public final class BytecodeRuntime {
 		} finally {
 			if (pushedTarget) { scope.pop(target); }
 		}
+	}
+
+	/** Zero-frame fast path for signature-deduced remote primitives (args already in formal declaration order). */
+	public static Object invokeTypedPrimitiveRemote(final IScope scope, final Object targetObj,
+			final IClass expectedSpecies, final PrimitiveStatement prim, final String actionName,
+			final String[] argNames, final int[] formalIndexMap, final Object[] formalValues) {
+		if (!canDirectRemoteCall(scope, targetObj, expectedSpecies))
+			return invokeActionFallback(scope, targetObj, actionName, argNames,
+					reorderToCallSite(formalIndexMap, formalValues));
+		final IGamaHelper helper = prim.getHelper();
+		if (helper == null)
+			return invokeActionFallback(scope, targetObj, actionName, argNames,
+					reorderToCallSite(formalIndexMap, formalValues));
+		final IObject target = (IObject) targetObj;
+		final ISkill skill = prim.getSkill();
+		final IVarAndActionSupport receiver = skill == null ? target : skill;
+		final boolean pushedTarget = scope.push(target);
+		try {
+			scope.setCurrentSymbol(prim);
+			try {
+				return helper.run(scope, scope.getAgent(), receiver,
+						formalValues == null ? IGamaHelper.EMPTY_VALUES : formalValues);
+			} finally {
+				scope.setCurrentSymbol(null);
+			}
+		} finally {
+			if (pushedTarget) { scope.pop(target); }
+		}
+	}
+
+	/** Cold-path inverse scatter from formal-parameter order back to call-site order for polymorphic fallbacks. */
+	private static Object[] reorderToCallSite(final int[] formalIndexMap, final Object[] formalValues) {
+		if (formalIndexMap == null || formalIndexMap.length == 0 || formalValues == null) return null;
+		final Object[] callOrder = new Object[formalIndexMap.length];
+		for (int i = 0; i < formalIndexMap.length; i++) {
+			callOrder[i] = formalValues[formalIndexMap[i]];
+		}
+		return callOrder;
 	}
 
 	// -------------------------------------------------------------------------
