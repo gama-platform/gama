@@ -324,7 +324,7 @@ public final class SpeciesClassGenerator {
 							inlineStep.species(), inlineStep.model(), inlineStep.updates(), inlineStep.reflexes(),
 							inlineStep.fsm()));
 				}
-				if (members != null) { members.emit(clb, classData, emitted); }
+				if (members != null) { members.emit(clb, thisDesc, superDesc, classData, emitted); }
 			});
 
 			if (BytecodeRuntime.isVerifyEnabled()) {

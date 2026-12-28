@@ -908,8 +908,9 @@ public final class GamlBytecodeCompiler {
 	}
 
 	/** Emits only the executable body: its existing caller still owns arguments, guards, frames and cleanup. */
-	public static InlineSequence emitInlineSequence(final ClassBuilder builder, final List<Object> classData,
-			final String method, final AbstractStatementSequence sequence, final ISpecies owner, final IClass model,
+	public static InlineSequence emitInlineSequence(final ClassBuilder builder, final ClassDesc agentClass,
+			final ClassDesc agentBase, final List<Object> classData, final String method,
+			final AbstractStatementSequence sequence, final ISpecies owner, final IClass model,
 			final boolean drawsOnly) {
 		final IStatement[] commands = sequence.getCommands();
 		if (commands == null || commands.length == 0) return null;
@@ -934,9 +935,13 @@ public final class GamlBytecodeCompiler {
 		final Analysis analysis = BlockAnalyzer.analyze(sequence, null, owner, model);
 		if (!analysis.hasCompilableWork()) return null;
 		final Emitter emitter = new Emitter(analysis, owner, model, 0, 1, 2, 3, classData);
+		emitter.inlineAgentClass = agentClass;
+		emitter.inlineAgentBase = agentBase;
 		emitter.allocateSequenceLocals();
-		builder.withMethodBody(method, MTD_EXEC, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
-				cb -> emitter.emitSequenceBody(cb, commands));
+		builder.withMethodBody(method, MTD_EXEC, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, cb -> {
+			emitter.initTypedSelf(cb);
+			emitter.emitSequenceBody(cb, commands);
+		});
 		return new InlineSequence(method, commands, analysis.needsLocalFrame(), analysis.usesMyself());
 	}
 
@@ -1535,6 +1540,64 @@ public final class GamlBytecodeCompiler {
 		private boolean rootExprFellBack;
 		private ClassDesc inlineAgentClass;
 		private ClassDesc inlineAgentBase;
+		/** Hoisted local holding {@code (inlineAgentClass) self} when inside a generated species class. */
+		private int typedSelfSlot = -1;
+
+		/** Allocates and initializes {@link #typedSelfSlot} once at entry (caller guarantees {@code self} matches). */
+		void initTypedSelf(final CodeBuilder cb) {
+			if (inlineAgentClass == null) return;
+			typedSelfSlot = allocLocal(JvmKind.REF);
+			cb.aload(SELF_SLOT);
+			cb.checkcast(inlineAgentClass);
+			cb.astore(typedSelfSlot);
+		}
+
+		/** Resolves a verified inline field slot descriptor on {@link #inlineAgentClass}, or {@code null}. */
+		private AttributeLayout.Slot resolveInlineSlot(final IClass cls, final byte sk, final int idx, final int bit) {
+			if (inlineAgentClass == null || typedSelfSlot < 0 || cls != ownerClass || sk == AttributeLayout.SLOT_NONE)
+				return null;
+			final AttributeLayout layout = ownerClass == null ? null : ownerClass.getAttributeLayout();
+			if (layout == null || layout.isEmpty()) return null;
+			return switch (sk) {
+				case AttributeLayout.SLOT_INT -> idx >= 0 && idx < layout.intCount()
+						? new AttributeLayout.Slot(null, sk, idx, bit) : null;
+				case AttributeLayout.SLOT_DOUBLE -> idx >= 0 && idx < layout.doubleCount()
+						? new AttributeLayout.Slot(null, sk, idx, bit) : null;
+				case AttributeLayout.SLOT_BOOL -> idx >= 0 && idx < layout.boolCount()
+						? new AttributeLayout.Slot(null, sk, idx, bit) : null;
+				case AttributeLayout.SLOT_OBJECT -> idx >= 0 && idx < layout.objCount()
+						? new AttributeLayout.Slot(null, sk, idx, bit) : null;
+				default -> null;
+			};
+		}
+
+		private static String fieldPrefixFor(final byte sk) {
+			return switch (sk) {
+				case AttributeLayout.SLOT_INT -> "_i";
+				case AttributeLayout.SLOT_DOUBLE -> "_d";
+				case AttributeLayout.SLOT_BOOL -> "_b";
+				default -> "_o";
+			};
+		}
+
+		private static ClassDesc fieldDescFor(final byte sk) {
+			return switch (sk) {
+				case AttributeLayout.SLOT_INT -> CD_int;
+				case AttributeLayout.SLOT_DOUBLE -> CD_double;
+				case AttributeLayout.SLOT_BOOL -> CD_boolean;
+				default -> CD_Object;
+			};
+		}
+
+		private void emitDirectSlotPut(final CodeBuilder cb, final byte sk, final int idx, final int bit,
+				final LocalSlot valueSlot) {
+			cb.aload(typedSelfSlot);
+			loadLocal(cb, valueSlot);
+			cb.putfield(inlineAgentClass, fieldPrefixFor(sk) + idx, fieldDescFor(sk));
+			cb.aload(typedSelfSlot);
+			cb.loadConstant(bit);
+			cb.invokevirtual(inlineAgentBase, "markSlotInitialized", MethodTypeDesc.of(CD_void, CD_int));
+		}
 
 		Emitter(final Analysis analysis, final IClass ownerClass, final IClass modelSpecies, final int scopeSlot,
 				final int selfSlot, final int lastResultSlot, final int firstFreeSlot) {
@@ -1633,6 +1696,11 @@ public final class GamlBytecodeCompiler {
 			final int pushedSlot = allocLocal(JvmKind.BOOL);
 			final int exSlot = allocLocal(JvmKind.REF);
 			final int stNameSlot = compiledStates != null ? allocLocal(JvmKind.REF) : -1;
+			if (inlineAgentClass != null) {
+				typedSelfSlot = allocLocal(JvmKind.REF);
+				cb.aconst_null();
+				cb.astore(typedSelfSlot);
+			}
 
 			cb.aconst_null();
 			cb.astore(SELF_SLOT);
@@ -1704,6 +1772,11 @@ public final class GamlBytecodeCompiler {
 			cb.labelBinding(directStep);
 			cb.aload(agentSlot);
 			cb.astore(SELF_SLOT);
+			if (typedSelfSlot >= 0) {
+				cb.aload(agentSlot);
+				cb.checkcast(inlineAgentClass);
+				cb.astore(typedSelfSlot);
+			}
 			cb.aload(SCOPE_SLOT);
 			cb.aload(agentSlot);
 			cb.invokeinterface(CD_ISCOPE, "push", MTD_SCOPE_PUSH_OBJ);
@@ -1987,6 +2060,10 @@ public final class GamlBytecodeCompiler {
 						cb.invokestatic(CD_RUNTIME, "clampIntMax", MTD_II_I);
 					}
 					cb.istore(tmp);
+					if (resolveInlineSlot(ownerClass, sk, idx, bit) != null) {
+						emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.INT));
+						return;
+					}
 					cb.aload(SCOPE_SLOT);
 					cb.aload(SELF_SLOT);
 					cb.loadConstant(idx);
@@ -2011,6 +2088,10 @@ public final class GamlBytecodeCompiler {
 						cb.invokestatic(CD_RUNTIME, "clampDoubleMax", MTD_DD_D);
 					}
 					cb.dstore(tmp);
+					if (resolveInlineSlot(ownerClass, sk, idx, bit) != null) {
+						emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.DOUBLE));
+						return;
+					}
 					cb.aload(SCOPE_SLOT);
 					cb.aload(SELF_SLOT);
 					cb.loadConstant(idx);
@@ -2036,30 +2117,31 @@ public final class GamlBytecodeCompiler {
 
 		private boolean emitInlinePrimitiveUpdate(final CodeBuilder cb, final IVariable variable,
 				final IExpression<?> updateExpr) {
-			if (inlineAgentClass == null) return false;
+			if (inlineAgentClass == null || typedSelfSlot < 0) return false;
 			final AttributeLayout.Slot slot = ownerClass.getAttributeLayout().get(variable.getName());
 			if (slot == null || slot.kind() != variable.getSlotKind() || slot.typedIndex() != variable.getSlotIndex()
 					|| slot.bitIndex() != variable.getSlotBitIndex()) return false;
-			final ClassDesc fieldType;
-			final String prefix;
+			final byte sk = slot.kind();
 			final JvmKind kind;
-			switch (slot.kind()) {
-				case AttributeLayout.SLOT_INT -> { fieldType = CD_int; prefix = "_i"; kind = JvmKind.INT; }
-				case AttributeLayout.SLOT_DOUBLE -> { fieldType = CD_double; prefix = "_d"; kind = JvmKind.DOUBLE; }
-				case AttributeLayout.SLOT_BOOL -> { fieldType = CD_boolean; prefix = "_b"; kind = JvmKind.BOOL; }
+			switch (sk) {
+				case AttributeLayout.SLOT_INT -> kind = JvmKind.INT;
+				case AttributeLayout.SLOT_DOUBLE -> kind = JvmKind.DOUBLE;
+				case AttributeLayout.SLOT_BOOL -> kind = JvmKind.BOOL;
+				case AttributeLayout.SLOT_OBJECT -> kind = JvmKind.REF;
 				default -> { return false; }
 			}
 			final LocalSlot value = new LocalSlot(allocLocal(kind), kind);
 			emitExprAs(cb, updateExpr, kind);
+			if (sk == AttributeLayout.SLOT_OBJECT) {
+				final int rawTmp = allocLocal(JvmKind.REF);
+				cb.astore(rawTmp);
+				cb.aload(SCOPE_SLOT);
+				emitLoadConst(cb, variable.getType(), CD_ITYPE);
+				cb.aload(rawTmp);
+				cb.invokestatic(CD_RUNTIME, "castLocal", MTD_CAST_LOCAL);
+			}
 			storeLocal(cb, value);
-			cb.aload(SELF_SLOT);
-			cb.checkcast(inlineAgentClass);
-			cb.dup();
-			loadLocal(cb, value);
-			cb.putfield(inlineAgentClass, prefix + slot.typedIndex(), fieldType);
-			// The slot bit is still authoritative for reads, introspection and serialization.
-			cb.loadConstant(slot.bitIndex());
-			cb.invokevirtual(inlineAgentBase, "markSlotInitialized", MethodTypeDesc.of(CD_void, CD_int));
+			emitDirectSlotPut(cb, sk, slot.typedIndex(), slot.bitIndex(), value);
 			return true;
 		}
 
@@ -2273,19 +2355,24 @@ public final class GamlBytecodeCompiler {
 					final int idx = ivar.getSlotIndex();
 					final int bit = ivar.getSlotBitIndex();
 					if (valExpr != null && sk != AttributeLayout.SLOT_NONE) {
+						final boolean isInline = resolveInlineSlot(ownerClass, sk, idx, bit) != null;
 						switch (sk) {
 							case AttributeLayout.SLOT_INT -> {
 								final int tmp = allocLocal(JvmKind.INT);
 								emitExprAs(cb, valExpr, JvmKind.INT);
 								cb.istore(tmp);
-								cb.aload(SCOPE_SLOT);
-								cb.aload(SELF_SLOT);
-								emitLoadConst(cb, ownerClass, CD_ICLASS);
-								cb.loadConstant(idx);
-								cb.loadConstant(bit);
-								cb.iload(tmp);
-								emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
-								cb.invokestatic(CD_RUNTIME, "writeIntSlot", MTD_WRITE_INT_SLOT);
+								if (isInline) {
+									emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.INT));
+								} else {
+									cb.aload(SCOPE_SLOT);
+									cb.aload(SELF_SLOT);
+									emitLoadConst(cb, ownerClass, CD_ICLASS);
+									cb.loadConstant(idx);
+									cb.loadConstant(bit);
+									cb.iload(tmp);
+									emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
+									cb.invokestatic(CD_RUNTIME, "writeIntSlot", MTD_WRITE_INT_SLOT);
+								}
 								if (needResult) {
 									cb.iload(tmp);
 									cb.invokestatic(CD_Integer, "valueOf", MTD_BOX_INT);
@@ -2297,14 +2384,18 @@ public final class GamlBytecodeCompiler {
 								final int tmp = allocLocal(JvmKind.DOUBLE);
 								emitExprAs(cb, valExpr, JvmKind.DOUBLE);
 								cb.dstore(tmp);
-								cb.aload(SCOPE_SLOT);
-								cb.aload(SELF_SLOT);
-								emitLoadConst(cb, ownerClass, CD_ICLASS);
-								cb.loadConstant(idx);
-								cb.loadConstant(bit);
-								cb.dload(tmp);
-								emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
-								cb.invokestatic(CD_RUNTIME, "writeDoubleSlot", MTD_WRITE_DOUBLE_SLOT);
+								if (isInline) {
+									emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.DOUBLE));
+								} else {
+									cb.aload(SCOPE_SLOT);
+									cb.aload(SELF_SLOT);
+									emitLoadConst(cb, ownerClass, CD_ICLASS);
+									cb.loadConstant(idx);
+									cb.loadConstant(bit);
+									cb.dload(tmp);
+									emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
+									cb.invokestatic(CD_RUNTIME, "writeDoubleSlot", MTD_WRITE_DOUBLE_SLOT);
+								}
 								if (needResult) {
 									cb.dload(tmp);
 									cb.invokestatic(CD_Double, "valueOf", MTD_BOX_DOUBLE);
@@ -2316,14 +2407,18 @@ public final class GamlBytecodeCompiler {
 								final int tmp = allocLocal(JvmKind.BOOL);
 								emitExprAs(cb, valExpr, JvmKind.BOOL);
 								cb.istore(tmp);
-								cb.aload(SCOPE_SLOT);
-								cb.aload(SELF_SLOT);
-								emitLoadConst(cb, ownerClass, CD_ICLASS);
-								cb.loadConstant(idx);
-								cb.loadConstant(bit);
-								cb.iload(tmp);
-								emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
-								cb.invokestatic(CD_RUNTIME, "writeBoolSlot", MTD_WRITE_BOOL_SLOT);
+								if (isInline) {
+									emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.BOOL));
+								} else {
+									cb.aload(SCOPE_SLOT);
+									cb.aload(SELF_SLOT);
+									emitLoadConst(cb, ownerClass, CD_ICLASS);
+									cb.loadConstant(idx);
+									cb.loadConstant(bit);
+									cb.iload(tmp);
+									emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
+									cb.invokestatic(CD_RUNTIME, "writeBoolSlot", MTD_WRITE_BOOL_SLOT);
+								}
 								if (needResult) {
 									cb.iload(tmp);
 									cb.invokestatic(CD_Boolean, "valueOf", MTD_BOX_BOOL);
@@ -2335,6 +2430,20 @@ public final class GamlBytecodeCompiler {
 								final int tmp = allocLocal(JvmKind.REF);
 								emitExprAs(cb, valExpr, JvmKind.REF);
 								cb.astore(tmp);
+								if (isInline) {
+									cb.aload(SCOPE_SLOT);
+									emitLoadConst(cb, ivar.getType(), CD_ITYPE);
+									cb.aload(tmp);
+									cb.invokestatic(CD_RUNTIME, "castLocal", MTD_CAST_LOCAL);
+									final int castTmp = allocLocal(JvmKind.REF);
+									cb.astore(castTmp);
+									emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(castTmp, JvmKind.REF));
+									if (needResult) {
+										cb.aload(castTmp);
+										cb.astore(LAST_RESULT_SLOT);
+									}
+									return;
+								}
 								cb.aload(SCOPE_SLOT);
 								cb.aload(SELF_SLOT);
 								emitLoadConst(cb, ownerClass, CD_ICLASS);
@@ -5227,6 +5336,35 @@ public final class GamlBytecodeCompiler {
 
 		private JvmKind emitSlottedAgentRead(final CodeBuilder cb, final IClass cls, final byte sk, final int idx,
 				final int bit, final IExpression<?> fallback) {
+			if (resolveInlineSlot(cls, sk, idx, bit) != null) {
+				// Direct getfield on hoisted typedSelfSlot: skips BytecodeRuntime.read*Slot, species check & tableswitch!
+				final Label uninit = cb.newLabel();
+				final Label done = cb.newLabel();
+				cb.aload(typedSelfSlot);
+				cb.loadConstant(bit);
+				cb.invokevirtual(inlineAgentBase, "isSlotInitialized", MethodTypeDesc.of(CD_boolean, CD_int));
+				cb.ifeq(uninit);
+				cb.aload(typedSelfSlot);
+				cb.getfield(inlineAgentClass, fieldPrefixFor(sk) + idx, fieldDescFor(sk));
+				cb.goto_(done);
+				cb.labelBinding(uninit);
+				emitLoadConst(cb, fallback, CD_IEXPR);
+				cb.aload(SCOPE_SLOT);
+				cb.invokeinterface(CD_IEXPR, "evaluateInterpreted", MTD_EXPR_VALUE);
+				switch (sk) {
+					case AttributeLayout.SLOT_INT -> unboxToKind(cb, JvmKind.INT);
+					case AttributeLayout.SLOT_DOUBLE -> unboxToKind(cb, JvmKind.DOUBLE);
+					case AttributeLayout.SLOT_BOOL -> unboxToKind(cb, JvmKind.BOOL);
+					default -> {}
+				}
+				cb.labelBinding(done);
+				return switch (sk) {
+					case AttributeLayout.SLOT_INT -> JvmKind.INT;
+					case AttributeLayout.SLOT_DOUBLE -> JvmKind.DOUBLE;
+					case AttributeLayout.SLOT_BOOL -> JvmKind.BOOL;
+					default -> JvmKind.REF;
+				};
+			}
 			cb.aload(SCOPE_SLOT);
 			cb.aload(SELF_SLOT);
 			emitLoadConst(cb, cls, CD_ICLASS);

@@ -11,6 +11,7 @@
 package gaml.bytecode.compiler;
 
 import java.lang.classfile.ClassBuilder;
+import java.lang.constant.ClassDesc;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -56,13 +57,13 @@ record SpeciesMemberBodies(ISpecies species, IModelSpecies model, List<AbstractS
 				&& seq.getCommands() != null && seq.getCommands().length != 0) { members.add(seq); }
 	}
 
-	void emit(final ClassBuilder builder, final List<Object> classData,
-			final Map<AbstractStatementSequence, InlineSequence> emitted) {
+	void emit(final ClassBuilder builder, final ClassDesc agentClass, final ClassDesc agentBase,
+			final List<Object> classData, final Map<AbstractStatementSequence, InlineSequence> emitted) {
 		model.getAttributeLayout();
 		for (final AbstractStatementSequence sequence : members) {
 			if (emitted.containsKey(sequence)) continue;
-			final InlineSequence body = GamlBytecodeCompiler.emitInlineSequence(builder, classData,
-					"member$" + emitted.size(), sequence, species, model,
+			final InlineSequence body = GamlBytecodeCompiler.emitInlineSequence(builder, agentClass, agentBase,
+					classData, "member$" + emitted.size(), sequence, species, model,
 					sequence instanceof AspectStatement aspect && aspect.isDrawsOnly());
 			if (body != null) { emitted.put(sequence, body); }
 		}
