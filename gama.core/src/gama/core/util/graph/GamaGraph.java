@@ -1397,9 +1397,15 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 		try {
 			for (final Map.Entry<Object, Double> entry : weights.entrySet()) {
 				final Object target = entry.getKey();
-				final GraphObject<?, ?, ?> object = target instanceof IPair pair
-						? getEdge(getEdge(pair.key(), pair.value()))
-						: containsEdge(target) ? getEdge(target) : getVertex(target);
+				final GraphObject<?, ?, ?> object;
+				if (target instanceof IPair pair) {
+					final Object edge = getEdge(pair.key(), pair.value());
+					object = edge == null ? null : getEdge(edge);
+				} else {
+					// Single lookup avoids redundant containsEdge() + getEdge() HashMap probes.
+					final GraphObject<?, ?, ?> edge = getEdge(target);
+					object = edge != null ? edge : getVertex(target);
+				}
 				changed |= setWeightIfChanged(object, Cast.asFloat(graphScope, entry.getValue()));
 			}
 			applied = true;

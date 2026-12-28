@@ -40,6 +40,7 @@ import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IPopulation;
+import gama.api.kernel.object.AttributeLayout;
 import gama.api.kernel.object.IClass;
 import gama.api.kernel.object.IObject;
 import gama.api.kernel.simulation.IExperimentAgent;
@@ -366,7 +367,7 @@ public final class BytecodeRuntime {
 		final ISimulationAgent sim = scope.getSimulation();
 		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
 			return sim.getIntSlot(typedIndex);
-		return toInt(scope, fallback.value(scope));
+		return toInt(scope, fallback.evaluateInterpreted(scope));
 	}
 
 	public static double readGlobalDouble(final IScope scope, final IClass modelSpecies, final int typedIndex,
@@ -374,7 +375,7 @@ public final class BytecodeRuntime {
 		final ISimulationAgent sim = scope.getSimulation();
 		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
 			return sim.getDoubleSlot(typedIndex);
-		return toDouble(scope, fallback.value(scope));
+		return toDouble(scope, fallback.evaluateInterpreted(scope));
 	}
 
 	public static boolean readGlobalBool(final IScope scope, final IClass modelSpecies, final int typedIndex,
@@ -382,7 +383,7 @@ public final class BytecodeRuntime {
 		final ISimulationAgent sim = scope.getSimulation();
 		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
 			return sim.getBoolSlot(typedIndex);
-		return toBool(scope, fallback.value(scope));
+		return toBool(scope, fallback.evaluateInterpreted(scope));
 	}
 
 	public static Object readGlobalObj(final IScope scope, final IClass modelSpecies, final int typedIndex,
@@ -390,7 +391,7 @@ public final class BytecodeRuntime {
 		final ISimulationAgent sim = scope.getSimulation();
 		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
 			return sim.getObjSlot(typedIndex);
-		return fallback.value(scope);
+		return fallback.evaluateInterpreted(scope);
 	}
 
 	public static void writeGlobalInt(final IScope scope, final IClass modelSpecies, final int typedIndex,
@@ -645,12 +646,16 @@ public final class BytecodeRuntime {
 	public static Object execCompiledAsk(final IScope scope, final Object target, final IStatement.Remote sequence,
 			final IStatement askStmt) {
 		if (target instanceof IPopulation<?> pop) {
+			if (sequence instanceof gama.gaml.statements.RemoteSequence rs && rs.tryExecuteCompiledList(scope, pop))
+				return askStmt;
 			sequence.executeBatch(scope, pop.toLivingAgentsArray());
 			return askStmt;
 		}
 		if (target instanceof ISpecies sp) {
 			final IPopulation<? extends IAgent> pop = sp.getPopulation(scope);
 			if (pop != null) {
+				if (sequence instanceof gama.gaml.statements.RemoteSequence rs && rs.tryExecuteCompiledList(scope, pop))
+					return askStmt;
 				sequence.executeBatch(scope, pop.toLivingAgentsArray());
 				return askStmt;
 			}
@@ -658,6 +663,8 @@ public final class BytecodeRuntime {
 		if (target instanceof List<?> list) {
 			final int n = list.size();
 			if (n == 0) return askStmt;
+			if (sequence instanceof gama.gaml.statements.RemoteSequence rs && rs.tryExecuteCompiledList(scope, list))
+				return askStmt;
 			final IAgent[] arr = new IAgent[n];
 			int count = 0;
 			if (list instanceof RandomAccess) {
@@ -718,7 +725,10 @@ public final class BytecodeRuntime {
 
 	public static int readDotIntSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> attrExpr) {
-		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
+			if (ma.getSpecies() == expectedSpecies && !ma.dead() && ma.isSlotInitialized(bitIndex))
+				return ma.getIntSlot(typedIndex);
+		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
 				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
 			return o.getIntSlot(typedIndex);
 		return toInt(scope, readDotFallback(scope, targetObj, attrExpr));
@@ -726,7 +736,10 @@ public final class BytecodeRuntime {
 
 	public static double readDotDoubleSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> attrExpr) {
-		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
+			if (ma.getSpecies() == expectedSpecies && !ma.dead() && ma.isSlotInitialized(bitIndex))
+				return ma.getDoubleSlot(typedIndex);
+		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
 				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
 			return o.getDoubleSlot(typedIndex);
 		return toDouble(scope, readDotFallback(scope, targetObj, attrExpr));
@@ -734,7 +747,10 @@ public final class BytecodeRuntime {
 
 	public static boolean readDotBoolSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> attrExpr) {
-		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
+			if (ma.getSpecies() == expectedSpecies && !ma.dead() && ma.isSlotInitialized(bitIndex))
+				return ma.getBoolSlot(typedIndex);
+		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
 				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
 			return o.getBoolSlot(typedIndex);
 		return toBool(scope, readDotFallback(scope, targetObj, attrExpr));
@@ -742,7 +758,10 @@ public final class BytecodeRuntime {
 
 	public static Object readDotObjSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> attrExpr) {
-		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
+			if (ma.getSpecies() == expectedSpecies && !ma.dead() && ma.isSlotInitialized(bitIndex))
+				return ma.getObjSlot(typedIndex);
+		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
 				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
 			return o.getObjSlot(typedIndex);
 		return readDotFallback(scope, targetObj, attrExpr);
@@ -847,7 +866,7 @@ public final class BytecodeRuntime {
 	public static IList createWhereList(final Object src, final int hintCap) {
 		final IType<?> ct = src instanceof IContainer<?, ?> c && c.getGamlType() != null
 				? c.getGamlType().getContentType() : Types.NO_TYPE;
-		return GamaListFactory.create(ct == null ? Types.NO_TYPE : ct, Math.min(Math.max(hintCap, 0), 16));
+		return GamaListFactory.create(ct == null ? Types.NO_TYPE : ct, Math.min(Math.max(hintCap, 0), 64));
 	}
 
 	/** Creates a pre-sized output list for compiled {@code collect}. */
@@ -897,8 +916,35 @@ public final class BytecodeRuntime {
 	/** World updates retain named setter dispatch, including plugin hooks and the scope's interruption check. */
 	public static void updateGlobal(final IScope scope, final IAgent world, final IVariable variable) {
 		scope.setCurrentSymbol(variable);
-		final Object value = variable.getUpdatedValue(scope);
-		setAttributeAsCurrent(scope, world, variable.getName(), value);
+		try {
+			final Object value = variable.getUpdatedValue(scope);
+			setAttributeAsCurrent(scope, world, variable.getName(), value);
+		} finally {
+			scope.setCurrentSymbol(null);
+		}
+	}
+
+	/** Direct slotted world update for {@code isDirectSlotWritable()} globals, skipping named setter dispatch. */
+	public static void updateGlobalSlot(final IScope scope, final IAgent world, final IClass modelSpecies,
+			final IVariable variable, final int typedIndex, final int bitIndex, final int slotKind) {
+		scope.setCurrentSymbol(variable);
+		try {
+			final Object value = variable.getUpdatedValue(scope);
+			if (world instanceof ISimulationAgent sim && sim.getSpecies() == modelSpecies
+					&& sim.hasSlottedStorage()) {
+				switch (slotKind) {
+					case AttributeLayout.SLOT_INT -> sim.setIntSlot(typedIndex, bitIndex, toInt(scope, value));
+					case AttributeLayout.SLOT_DOUBLE -> sim.setDoubleSlot(typedIndex, bitIndex, toDouble(scope, value));
+					case AttributeLayout.SLOT_BOOL -> sim.setBoolSlot(typedIndex, bitIndex, toBool(scope, value));
+					case AttributeLayout.SLOT_OBJECT -> sim.setObjSlot(typedIndex, bitIndex, value);
+					default -> setAttributeAsCurrent(scope, world, variable.getName(), value);
+				}
+			} else {
+				setAttributeAsCurrent(scope, world, variable.getName(), value);
+			}
+		} finally {
+			scope.setCurrentSymbol(null);
+		}
 	}
 
 	public static boolean handleStepException(final IScope scope, final Throwable ex) {

@@ -160,7 +160,12 @@ final class JavaOperatorLinker {
 			for (int j = arity - 2; j >= 0; j--) {
 				final Class<?> param = params[offset + j], input = inputs[j + 1];
 				final MethodHandle filter;
-				if (param.isPrimitive()) {
+				if (param == input) {
+					// Exact physical match (e.g. a proven non-null int feeding an int parameter): pass unboxed
+					// without running Cast.asInt/asFloat/asBool.
+					filter = MethodHandles.dropArguments(MethodHandles.identity(param).asType(methodType(param, input)),
+							0, IScope.class);
+				} else if (param.isPrimitive()) {
 					// Primitive Java parameter fed with an object that may be nil: same null-tolerant Cast
 					// coercion the static link() applies (int/long -> asInt, double -> asFloat, boolean ->
 					// asBool); asType unboxes the never-null result and adapts a differing physical input kind.

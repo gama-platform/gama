@@ -450,70 +450,75 @@ public class FieldDiffuser {
 			return;
 		}
 
-		// default method : convolution
+		// default method : convolution (row-major traversal matches output[j * nbCols + i] layout)
 
-		final int kRows = diffusion.diffusionMatrix.length;
-		final int kCols = diffusion.diffusionMatrix[0].length;
-
+		final double[][] matrix = diffusion.diffusionMatrix;
+		final int kRows = matrix.length;
+		final int kCols = matrix[0].length;
 		final int kCenterX = kCols / 2;
 		final int kCenterY = kRows / 2;
-		final int[] nonMaskedIndices = ensureNonMaskedIndices(kRows * kCols);
+		final int nbCols = context.nbCols;
+		final int nbRows = context.nbRows;
+		final boolean isTorus = context.isTorus;
+		final boolean isGradient = diffusion.isGradient;
+		final boolean avoidMask = diffusion.avoidMask;
+		final double[][] mask = diffusion.mask;
+		final boolean hasMask = mask != null;
+		final double[] in = input;
+		final double[] out = output;
+		final int[] nonMaskedIndices = avoidMask ? ensureNonMaskedIndices(kRows * kCols) : null;
 
-		for (int i = 0; i < context.nbCols; ++i) // output rows
+		for (int j = 0; j < nbRows; ++j) // output rows (contiguous in memory)
 		{
-			for (int j = 0; j < context.nbRows; ++j) // output columns
+			final int outRowOffset = j * nbCols;
+			for (int i = 0; i < nbCols; ++i) // output columns
 			{
+				final int outIdx = outRowOffset + i;
+				final boolean outCellMasked = avoidMask && hasMask && mask[i][j] != 1;
+				double outVal = out[outIdx];
 				double value_to_redistribute = 0;
 				int nonMaskedCount = 0;
 				for (int m = 0; m < kRows; ++m) // kernel rows
 				{
+					int jj = j + m - kCenterY;
+					if (isTorus) {
+						if (jj < 0) {
+							jj = nbCols + jj;
+						} else if (jj >= nbCols) { jj = jj - nbCols; }
+					}
+					if (jj < 0 || jj >= nbRows) { continue; }
+					final int inRowOffset = jj * nbCols;
+					final double[] kRow = matrix[kRows - m - 1];
 					for (int n = 0; n < kCols; ++n) // kernel columns
 					{
 						// index of input signal, used for checking boundary
 						int ii = i + n - kCenterX;
-						int jj = j + m - kCenterY;
-						// ignore input samples which are out of bound
-						if (context.isTorus) {
+						if (isTorus) {
 							if (ii < 0) {
-								ii = context.nbRows + ii;
-							} else if (ii >= context.nbRows) { ii = ii - context.nbRows; }
-
-							if (jj < 0) {
-								jj = context.nbCols + jj;
-							} else if (jj >= context.nbCols) { jj = jj - context.nbCols; }
+								ii = nbRows + ii;
+							} else if (ii >= nbRows) { ii = ii - nbRows; }
 						}
-						// diffuse if the input value is in the grid, and if the
-						// cell is not masked
-						if (ii >= 0 && ii < context.nbCols && jj >= 0 && jj < context.nbRows
-								&& (diffusion.mask == null || diffusion.mask[ii][jj] == 1)) {
-							final double value_before_change = output[j * context.nbCols + i];
-							if (output[j * context.nbCols + i] == -Double.MAX_VALUE) {
-								output[j * context.nbCols + i] = input[jj * context.nbCols + ii]
-										* diffusion.diffusionMatrix[kRows - m - 1][kCols - n - 1];
-							} else if (diffusion.isGradient) {
-								if (output[j * context.nbCols + i] < input[jj * context.nbCols + ii]
-										* diffusion.diffusionMatrix[kRows - m - 1][kCols - n - 1]) {
-									output[j * context.nbCols + i] = input[jj * context.nbCols + ii]
-											* diffusion.diffusionMatrix[kRows - m - 1][kCols - n - 1];
-								}
-							} else {
-								output[j * context.nbCols + i] += input[jj * context.nbCols + ii]
-										* diffusion.diffusionMatrix[kRows - m - 1][kCols - n - 1];
-							}
-
-							// undo the changes if "avoid_mask" and if the
-							// output cell is masked.
-							if (diffusion.avoidMask && (diffusion.mask == null ? false : diffusion.mask[i][j] != 1)) {
-								value_to_redistribute += output[j * context.nbCols + i];
-								output[j * context.nbCols + i] = value_before_change;
-								if (diffusion.mask[ii][jj] == 1) {
-									// input cell not masked
-									nonMaskedIndices[nonMaskedCount++] = jj * context.nbCols + ii;
-								}
-							}
+						if (ii < 0 || ii >= nbCols) { continue; }
+						if (hasMask && mask[ii][jj] != 1) { continue; }
+						final int inIdx = inRowOffset + ii;
+						final double contrib = in[inIdx] * kRow[kCols - n - 1];
+						final double value_before_change = outVal;
+						if (outVal == -Double.MAX_VALUE) {
+							outVal = contrib;
+						} else if (isGradient) {
+							if (outVal < contrib) { outVal = contrib; }
+						} else {
+							outVal += contrib;
+						}
+						// undo the changes if "avoid_mask" and if the output cell is masked.
+						if (outCellMasked) {
+							value_to_redistribute += outVal;
+							outVal = value_before_change;
+							nonMaskedIndices[nonMaskedCount++] = inIdx;
 						}
 					}
 				}
+				out[outIdx] = outVal;
 				if (value_to_redistribute != 0) {
 					final double value_to_add = value_to_redistribute * proportion / nonMaskedCount;
 					for (int index = 0; index < nonMaskedCount; index++) {

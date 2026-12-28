@@ -162,6 +162,86 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 		}
 	}
 
+	/**
+	 * Executes a frameless compiled {@code ask} directly over a {@link java.util.List} without copying into a
+	 * temporary {@code IAgent[]} array. Returns {@code false} when the caller must fall back to array/frame execution.
+	 */
+	public boolean tryExecuteCompiledList(final IScope scope, final java.util.List<?> targets)
+			throws GamaRuntimeException {
+		final int len = targets == null ? 0 : targets.size();
+		if (len == 0 || commands == null || commands.length == 0 || scope.interrupted()) return true;
+		if (gama.api.GAMA.isBenchmarking() || scope.isTracing() || isCompiledNeedsFrame() || isCompiledUsesMyself()
+				|| isCreate)
+			return false;
+		IAgent firstLiving = null;
+		final boolean randomAccess = targets instanceof java.util.RandomAccess;
+		if (randomAccess) {
+			for (int i = 0; i < len; i++) {
+				if (targets.get(i) instanceof IAgent a && !a.dead()) {
+					firstLiving = a;
+					break;
+				}
+			}
+		} else {
+			for (final Object o : targets) {
+				if (o instanceof IAgent a && !a.dead()) {
+					firstLiving = a;
+					break;
+				}
+			}
+		}
+		if (firstLiving == null) return true;
+		final gama.api.compilation.acceleration.ICompiledStatement cs =
+				getOrCompileForOwner(firstLiving.getSpecies(), scope.getModel());
+		if (cs == null || isCompiledNeedsFrame() || isCompiledUsesMyself()) return false;
+		scope.setCurrentSymbol(this);
+		try {
+			if (randomAccess) {
+				for (int i = 0; i < len; i++) {
+					if (scope.interrupted()) { break; }
+					final Object o = targets.get(i);
+					final IAgent target = o instanceof IAgent a ? a : gama.api.gaml.types.Cast.asAgent(scope, o);
+					if (target == null || target.dead()) { continue; }
+					final boolean pushed = scope.push(target);
+					try {
+						cs.execute(scope, target);
+					} catch (final Exception g) {
+						gama.api.GAMA.reportAndThrowIfNeeded(scope,
+								g instanceof GamaRuntimeException e ? e : GamaRuntimeException.create(g, scope), true);
+					} finally {
+						if (pushed) { scope.pop(target); }
+					}
+					if (scope.interrupted()) {
+						if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
+						scope.getAndClearContinueStatus();
+					}
+				}
+			} else {
+				for (final Object o : targets) {
+					if (scope.interrupted()) { break; }
+					final IAgent target = o instanceof IAgent a ? a : gama.api.gaml.types.Cast.asAgent(scope, o);
+					if (target == null || target.dead()) { continue; }
+					final boolean pushed = scope.push(target);
+					try {
+						cs.execute(scope, target);
+					} catch (final Exception g) {
+						gama.api.GAMA.reportAndThrowIfNeeded(scope,
+								g instanceof GamaRuntimeException e ? e : GamaRuntimeException.create(g, scope), true);
+					} finally {
+						if (pushed) { scope.pop(target); }
+					}
+					if (scope.interrupted()) {
+						if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
+						scope.getAndClearContinueStatus();
+					}
+				}
+			}
+		} finally {
+			scope.setCurrentSymbol(null);
+		}
+		return true;
+	}
+
 	@Override
 	public Object privateExecuteIn(final IScope scope) throws GamaRuntimeException {
 		// The calling agent is handed by the scope, as this sequence is shared by all the simulations and threads

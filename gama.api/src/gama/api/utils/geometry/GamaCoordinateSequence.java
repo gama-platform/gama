@@ -123,11 +123,18 @@ public class GamaCoordinateSequence implements ICoordinates {
 	public int getDimension() { return dimension; }
 
 	/**
-	 * Makes a complete copy of this sequence (incl. cloning the points themselves)
+	 * Makes a complete copy of this sequence (incl. cloning the points themselves).
+	 * Skips {@link #ensureClockwiseness()} because the source sequence is already normalized.
 	 */
 	@Override
 	public final GamaCoordinateSequence copy() {
-		return new GamaCoordinateSequence(dimension, true, points);
+		final int size = points.length;
+		final IPoint[] cloned = new IPoint[size];
+		for (int i = 0; i < size; i++) {
+			final IPoint p = points[i];
+			cloned[i] = p instanceof GamaPoint gp ? gp.clone() : GamaPointFactory.create(p);
+		}
+		return new GamaCoordinateSequence(dimension, false, cloned);
 	}
 
 	@Override

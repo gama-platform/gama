@@ -2085,6 +2085,37 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 		}
 		final gama.api.gaml.symbols.IVariable var = cellSpecies == null ? null : cellSpecies.getVar(varName);
 		if (var != null) {
+			final byte sk = var.getSlotKind();
+			final int typedIdx = var.getSlotIndex();
+			final int bitIdx = var.getSlotBitIndex();
+			if (sk == gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE && typedIdx >= 0 && bitIdx >= 0) {
+				for (int i = 0; i < length; i++) {
+					final IAgent ag = matrix[i].getAgent();
+					final double val;
+					if (ag.isSlotInitialized(bitIdx)) {
+						val = ag.getDoubleSlot(typedIdx);
+					} else {
+						final Object raw = var.value(scope, ag);
+						val = raw instanceof Double d ? d : Cast.asFloat(scope, raw);
+					}
+					input[i] = val < minValue ? 0 : val;
+				}
+				return;
+			}
+			if (sk == gama.api.kernel.object.AttributeLayout.SLOT_INT && typedIdx >= 0 && bitIdx >= 0) {
+				for (int i = 0; i < length; i++) {
+					final IAgent ag = matrix[i].getAgent();
+					final double val;
+					if (ag.isSlotInitialized(bitIdx)) {
+						val = ag.getIntSlot(typedIdx);
+					} else {
+						final Object raw = var.value(scope, ag);
+						val = raw instanceof Double d ? d : Cast.asFloat(scope, raw);
+					}
+					input[i] = val < minValue ? 0 : val;
+				}
+				return;
+			}
 			for (int i = 0; i < length; i++) {
 				final Object raw = var.value(scope, matrix[i].getAgent());
 				final double val = raw instanceof Double d ? d : Cast.asFloat(scope, raw);

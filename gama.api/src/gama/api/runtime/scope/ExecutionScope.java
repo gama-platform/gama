@@ -371,6 +371,9 @@ public class ExecutionScope implements IScope {
 	 * semantically identical to allocating an equal one.
 	 */
 	private static final int AGENT_FRAME_POOL_SIZE = 4;
+	/** Identity-keyed 1-entry cache for getSimulation(), avoiding repeated context-chain walks within a step. */
+	private AgentExecutionContext cachedSimContext;
+	private ISimulationAgent cachedSimulation;
 
 	private AgentExecutionContext[] agentFramePool;
 
@@ -570,6 +573,8 @@ public class ExecutionScope implements IScope {
 		setExecutionContext(null);
 		agentContext = null;
 		cachedAgentFrame = null;
+		cachedSimContext = null;
+		cachedSimulation = null;
 		agentFramePool = null;
 		symbolFramePool = null;
 		cachedServiceOwnerContext = null;
@@ -1520,7 +1525,14 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public ISimulationAgent getSimulation() {
-		if (agentContext != null) return agentContext.getSimulation();
+		final AgentExecutionContext ctx = agentContext;
+		if (ctx != null) {
+			if (ctx == cachedSimContext) return cachedSimulation;
+			final ISimulationAgent sim = ctx.getSimulation();
+			cachedSimContext = ctx;
+			cachedSimulation = sim;
+			return sim;
+		}
 		final ITopLevelAgent root = getRoot();
 		if (root == null) return null;
 		return root.getSimulation();

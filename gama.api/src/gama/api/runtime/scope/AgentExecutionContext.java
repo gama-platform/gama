@@ -136,7 +136,8 @@ public record AgentExecutionContext(IObject agent, AgentExecutionContext outer) 
 	 * @return the first agent
 	 */
 	public IAgent getFirstAgent() {
-		for (AgentExecutionContext ctx = this; ctx != null; ctx = ctx.outer) {
+		if (agent instanceof IAgent a) return a;
+		for (AgentExecutionContext ctx = outer; ctx != null; ctx = ctx.outer) {
 			if (ctx.agent instanceof IAgent a) return a;
 		}
 		return null;
@@ -197,9 +198,10 @@ public record AgentExecutionContext(IObject agent, AgentExecutionContext outer) 
 	 * @return the simulation agent, or null if no agent is set in this context
 	 */
 	public ISimulationAgent getSimulation() {
-		IAgent agent = getFirstAgent();
-		if (agent == null) return null;
-		return agent.getSimulation();
+		if (agent instanceof ISimulationAgent sim) return sim;
+		if (agent instanceof IAgent a) return a.getSimulation();
+		final IAgent first = getFirstAgent();
+		return first == null ? null : first.getSimulation();
 	}
 
 }
