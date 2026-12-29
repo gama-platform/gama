@@ -10,7 +10,9 @@
  *   Setup is fixed : 5 types, 1200 particles.                              
  *   Experiments :                                                           
  *     - one per interaction-matrix preset (Random, Chains, Clusters,        
- *       Chase, Symbiosis), exposing only the physics parameters;            
+ *       Chase, Symbiosis, Symmetry, Chains 2, Chains 3, Snakes), exposing   
+ *       only the physics parameters; the last four follow the matrix        
+ *       generators proposed by T. Mohr in his Particle Life app;            
  *     - "Matrix controls", exposing all 25 matrix sliders.                  
  * 
  * ═════════════════════════════════════════════════════════════════════════
@@ -312,6 +314,72 @@ global {
         write "Preset 'Symbiosis' applied.";
     }
 
+    /**
+     * preset_symmetry - Random matrix, then symmetrised: the upper triangle
+     * copies the lower triangle (Tom Mohr's "symmetry" matrix generator).
+     * Mutual interactions give balanced, stable groupings.
+     */
+    action preset_symmetry() {
+        A_0_0<-rnd(-1.0,1.0); A_0_1<-rnd(-1.0,1.0); A_0_2<-rnd(-1.0,1.0); A_0_3<-rnd(-1.0,1.0); A_0_4<-rnd(-1.0,1.0);
+        A_1_0<-rnd(-1.0,1.0); A_1_1<-rnd(-1.0,1.0); A_1_2<-rnd(-1.0,1.0); A_1_3<-rnd(-1.0,1.0); A_1_4<-rnd(-1.0,1.0);
+        A_2_0<-rnd(-1.0,1.0); A_2_1<-rnd(-1.0,1.0); A_2_2<-rnd(-1.0,1.0); A_2_3<-rnd(-1.0,1.0); A_2_4<-rnd(-1.0,1.0);
+        A_3_0<-rnd(-1.0,1.0); A_3_1<-rnd(-1.0,1.0); A_3_2<-rnd(-1.0,1.0); A_3_3<-rnd(-1.0,1.0); A_3_4<-rnd(-1.0,1.0);
+        A_4_0<-rnd(-1.0,1.0); A_4_1<-rnd(-1.0,1.0); A_4_2<-rnd(-1.0,1.0); A_4_3<-rnd(-1.0,1.0); A_4_4<-rnd(-1.0,1.0);
+        // Symmetrise : A_i_j <- A_j_i for every pair above the diagonal.
+        A_0_1<-A_1_0; A_0_2<-A_2_0; A_0_3<-A_3_0; A_0_4<-A_4_0;
+        A_1_2<-A_2_1; A_1_3<-A_3_1; A_1_4<-A_4_1;
+        A_2_3<-A_3_2; A_2_4<-A_4_2;
+        A_3_4<-A_4_3;
+        do sync_matrix_from_vars();
+        write "Preset 'Symmetry' applied.";
+    }
+
+    /**
+     * preset_chains2 - Tom Mohr's "chains 2" matrix generator :
+     * each type strongly attracts itself (1.0), weakly attracts its two ring
+     * neighbours (0.2) and strongly repels the two remaining types (-1.0).
+     */
+    action preset_chains2() {
+        A_0_0<- 1.0; A_0_1<- 0.2; A_0_2<- -1.0; A_0_3<- -1.0; A_0_4<- 0.2;
+        A_1_0<- 0.2; A_1_1<- 1.0; A_1_2<- 0.2; A_1_3<- -1.0; A_1_4<- -1.0;
+        A_2_0<- -1.0; A_2_1<- 0.2; A_2_2<- 1.0; A_2_3<- 0.2; A_2_4<- -1.0;
+        A_3_0<- -1.0; A_3_1<- -1.0; A_3_2<- 0.2; A_3_3<- 1.0; A_3_4<- 0.2;
+        A_4_0<- 0.2; A_4_1<- -1.0; A_4_2<- -1.0; A_4_3<- 0.2; A_4_4<- 1.0;
+        do sync_matrix_from_vars();
+        write "Preset 'Chains 2' applied.";
+    }
+
+    /**
+     * preset_chains3 - Tom Mohr's "chains 3" matrix generator :
+     * like "chains 2" but the two remaining types are neutral (0.0) instead
+     * of repulsive, giving looser, more intermixed chains.
+     */
+    action preset_chains3() {
+        A_0_0<- 1.0; A_0_1<- 0.2; A_0_2<- 0.0; A_0_3<- 0.0; A_0_4<- 0.2;
+        A_1_0<- 0.2; A_1_1<- 1.0; A_1_2<- 0.2; A_1_3<- 0.0; A_1_4<- 0.0;
+        A_2_0<- 0.0; A_2_1<- 0.2; A_2_2<- 1.0; A_2_3<- 0.2; A_2_4<- 0.0;
+        A_3_0<- 0.0; A_3_1<- 0.0; A_3_2<- 0.2; A_3_3<- 1.0; A_3_4<- 0.2;
+        A_4_0<- 0.2; A_4_1<- 0.0; A_4_2<- 0.0; A_4_3<- 0.2; A_4_4<- 1.0;
+        do sync_matrix_from_vars();
+        write "Preset 'Chains 3' applied.";
+    }
+
+    /**
+     * preset_snakes - Tom Mohr's "snakes" matrix generator :
+     * each type attracts itself (1.0) and its next ring neighbour weakly
+     * (0.2); all other interactions are neutral. Particles follow each other
+     * in a ring, forming snake-like filaments.
+     */
+    action preset_snakes() {
+        A_0_0<- 1.0; A_0_1<- 0.2; A_0_2<- 0.0; A_0_3<- 0.0; A_0_4<- 0.0;
+        A_1_0<- 0.0; A_1_1<- 1.0; A_1_2<- 0.2; A_1_3<- 0.0; A_1_4<- 0.0;
+        A_2_0<- 0.0; A_2_1<- 0.0; A_2_2<- 1.0; A_2_3<- 0.2; A_2_4<- 0.0;
+        A_3_0<- 0.0; A_3_1<- 0.0; A_3_2<- 0.0; A_3_3<- 1.0; A_3_4<- 0.2;
+        A_4_0<- 0.2; A_4_1<- 0.0; A_4_2<- 0.0; A_4_3<- 0.0; A_4_4<- 1.0;
+        do sync_matrix_from_vars();
+        write "Preset 'Snakes' applied.";
+    }
+
 
     // ════════════════════════════════════════════════════════════════════════
     // GLOBAL REFLEXES
@@ -532,6 +600,49 @@ experiment "Chase" parent: Base autorun: true{
 experiment "Symbiosis" parent: Base autorun: true{
 
     init { simulation. preset_symbiosis(); }
+
+    output {
+        display PP parent: "Particles Life" {}
+    }
+
+}
+
+// ── Presets from Tom Mohr's Particle Life app matrix generators ──────────────
+// (tom-mohr/particle-life-app, MatrixGeneratorProvider), adapted to 5 types.
+
+experiment "Symmetry" parent: Base autorun: true{
+
+    init { simulation. preset_symmetry(); }
+
+    output {
+        display PP parent: "Particles Life" {}
+    }
+
+}
+
+experiment "Chains 2" parent: Base autorun: true{
+
+    init { simulation. preset_chains2(); }
+
+    output {
+        display PP parent: "Particles Life" {}
+    }
+
+}
+
+experiment "Chains 3" parent: Base autorun: true{
+
+    init { simulation. preset_chains3(); }
+
+    output {
+        display PP parent: "Particles Life" {}
+    }
+
+}
+
+experiment "Snakes" parent: Base autorun: true{
+
+    init { simulation. preset_snakes(); }
 
     output {
         display PP parent: "Particles Life" {}
