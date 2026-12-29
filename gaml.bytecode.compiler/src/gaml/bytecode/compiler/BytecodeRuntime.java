@@ -527,6 +527,36 @@ public final class BytecodeRuntime {
 		return null;
 	}
 
+	/** Returns the backing {@code int[]} when {@code obj} is a pure primitive {@link GamaIntList}, else {@code null}. */
+	public static int[] extractPrimitiveIntArray(final Object obj) {
+		return obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive() ? il.rawArray() : null;
+	}
+
+	/** Returns the backing {@code double[]} when {@code obj} is a pure primitive {@link GamaFloatList}, else {@code null}. */
+	public static double[] extractPrimitiveDoubleArray(final Object obj) {
+		return obj instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive() ? fl.rawArray() : null;
+	}
+
+	/** Appends an unboxed {@code int} to a list without boxing when backed by {@link GamaIntList}. */
+	@SuppressWarnings ({ "unchecked", "rawtypes" })
+	public static void listAddInt(final IList list, final int value) {
+		if (list instanceof gama.api.types.list.GamaIntList il) {
+			il.addInt(value);
+		} else {
+			list.add(Integer.valueOf(value));
+		}
+	}
+
+	/** Appends an unboxed {@code double} to a list without boxing when backed by {@link GamaFloatList}. */
+	@SuppressWarnings ({ "unchecked", "rawtypes" })
+	public static void listAddDouble(final IList list, final double value) {
+		if (list instanceof gama.api.types.list.GamaFloatList fl) {
+			fl.addDouble(value);
+		} else {
+			list.add(Double.valueOf(value));
+		}
+	}
+
 	/** Returns {@code obj} as a {@link List} when it supports {@link java.util.RandomAccess}, else {@code null}. */
 	public static List<?> extractRandomAccessList(final Object obj) {
 		return obj instanceof List<?> list && list instanceof java.util.RandomAccess ? list : null;
@@ -869,6 +899,7 @@ public final class BytecodeRuntime {
 	/** Unboxed integer sum over a numeric container (skips Containers.sumOf dispatch and return boxing). */
 	public static int sumInt(final IScope scope, final Object obj) {
 		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive()) return il.sumInt();
 		int acc = 0;
 		if (obj instanceof List<?> list && list instanceof RandomAccess) {
 			for (int i = 0, n = list.size(); i < n; i++) {
@@ -888,6 +919,13 @@ public final class BytecodeRuntime {
 	/** Unboxed double sum over a numeric container (skips Containers.sumOf dispatch and return boxing). */
 	public static double sumDouble(final IScope scope, final Object obj) {
 		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);
+		if (obj instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive()) return fl.sumDouble();
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive()) {
+			final int[] arr = il.rawArray();
+			double acc = 0.0;
+			for (int i = 0, n = il.size(); i < n; i++) { acc += arr[i]; }
+			return acc;
+		}
 		double acc = 0.0;
 		if (obj instanceof List<?> list && list instanceof RandomAccess) {
 			for (int i = 0, n = list.size(); i < n; i++) {
@@ -911,6 +949,18 @@ public final class BytecodeRuntime {
 	/** Unboxed double mean over a numeric container (returns 0.0 for empty containers, matching Containers.opMean). */
 	public static double meanDouble(final IScope scope, final Object obj) {
 		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);
+		if (obj instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive()) {
+			final int n = fl.size();
+			return n == 0 ? 0.0 : fl.sumDouble() / n;
+		}
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive()) {
+			final int n = il.size();
+			if (n == 0) return 0.0;
+			final int[] arr = il.rawArray();
+			double acc = 0.0;
+			for (int i = 0; i < n; i++) { acc += arr[i]; }
+			return acc / n;
+		}
 		double acc = 0.0;
 		int count = 0;
 		if (obj instanceof List<?> list && list instanceof RandomAccess) {
@@ -1196,6 +1246,22 @@ public final class BytecodeRuntime {
 		if (obj instanceof IContainer.ToGet tg)
 			return tg.getFromIndicesList(scope, GamaListFactory.wrap(Types.INT, idx));
 		throw GamaRuntimeException.error("" + obj + " cannot be accessed using [" + idx + "]", scope);
+	}
+
+	/** Unboxed {@code list<int>[idx]} fast path reading directly from {@link GamaIntList#getInt(int)}. */
+	public static int listAtIntPrimitive(final IScope scope, final Object obj, final int idx) {
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive() && idx >= 0 && idx < il.size())
+			return il.getInt(idx);
+		return toInt(scope, listAtInt(scope, obj, idx));
+	}
+
+	/** Unboxed {@code list<float>[idx]} fast path reading directly from {@link GamaFloatList#getDouble(int)}. */
+	public static double listAtDoublePrimitive(final IScope scope, final Object obj, final int idx) {
+		if (obj instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive() && idx >= 0 && idx < fl.size())
+			return fl.getDouble(idx);
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive() && idx >= 0 && idx < il.size())
+			return il.getInt(idx);
+		return toDouble(scope, listAtInt(scope, obj, idx));
 	}
 
 	/** Direct {@code map[key]} avoiding temporary {@code [key]} list allocation. */

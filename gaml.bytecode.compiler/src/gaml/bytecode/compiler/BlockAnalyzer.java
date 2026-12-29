@@ -68,7 +68,7 @@ final class BlockAnalyzer {
 
 	/** Analysis outcome for a statement sequence. */
 	record Analysis(Map<String, JvmKind> localKinds, Set<String> escapedLocals, Set<String> isolatedLocals,
-			boolean needsLocalFrame, boolean hasCompilableWork, boolean usesMyself,
+			boolean needsLocalFrame, boolean hasFallbackStatement, boolean hasCompilableWork, boolean usesMyself,
 			Map<IStatement, Set<String>> dispatchLocalReads) {
 
 		boolean isJvmLocal(final String name) {
@@ -172,9 +172,19 @@ final class BlockAnalyzer {
 			}
 			changed = analyzer.escapedLocals.size() > before;
 		}
-		final boolean needsFrame = analyzer.hasFallbackStatement || !analyzer.escapedLocals.isEmpty();
+		// Only push a local ExecutionContext frame when this block has a fallback statement or at least one of its
+		// own declared locals/parameters escaped (outer temps or iterator `each` variables live in their own frames).
+		boolean hasEscapedDeclaredLocal = false;
+		for (final String name : analyzer.escapedLocals) {
+			if (analyzer.declaredLocals.containsKey(name)) {
+				hasEscapedDeclaredLocal = true;
+				break;
+			}
+		}
+		final boolean needsFrame = analyzer.hasFallbackStatement || hasEscapedDeclaredLocal;
 		return new Analysis(analyzer.declaredLocals, analyzer.escapedLocals, analyzer.isolatedLocals,
-				needsFrame, analyzer.hasCompilableWork, analyzer.usesMyself, analyzer.dispatchLocalReads);
+				needsFrame, analyzer.hasFallbackStatement, analyzer.hasCompilableWork, analyzer.usesMyself,
+				analyzer.dispatchLocalReads);
 	}
 
 	private boolean isJvmLocal(final String name) {
@@ -317,7 +327,9 @@ final class BlockAnalyzer {
 	private boolean loopWillFallBack(final IStatement stmt) {
 		if (!(stmt instanceof AbstractStatementSequence loopSeq)) return true;
 		final String varName = extractLoopVarName(stmt);
-		if (varName != null && !isJvmLocal(varName)) return true;
+		// Only a shadowing/isolated loop variable forces interpreted LoopStatement; a plain escaped loop variable
+		// (e.g. referenced inside an `ask` body) is bound via scope.addVarWithValue per iteration in compiled bytecode.
+		if (varName != null && isolatedLocals.contains(varName)) return true;
 		final boolean supportedShape = stmt.getFacet(IKeyword.TIMES) != null || stmt.getFacet(IKeyword.WHILE) != null
 				|| stmt.getFacet(IKeyword.OVER) != null
 				|| (stmt.getFacet(IKeyword.FROM) != null && stmt.getFacet(IKeyword.TO) != null);
@@ -394,7 +406,7 @@ final class BlockAnalyzer {
 				case IKeyword.LOOP -> {
 					if (s instanceof AbstractStatementSequence seq) {
 						final String innerVar = extractLoopVarName(s);
-						if (innerVar != null && !isJvmLocal(innerVar)) return true;
+						if (innerVar != null && isolatedLocals.contains(innerVar)) return true;
 						if (containsEscapedOrFallback(seq.getCommands())) return true;
 					} else {
 						return true;
@@ -776,6 +788,7 @@ final class BlockAnalyzer {
 		// expose every nested temp variable uniformly.
 		expr.findAny(e -> {
 			if (e instanceof IVarExpression<?> ve) {
+				if (ve.isEach()) return false;
 				final IVarExpression.Category cat = ve.getCategory();
 				if (cat == IVarExpression.Category.TEMP) {
 					if (dispatchCollectTarget != null) {

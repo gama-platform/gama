@@ -2884,7 +2884,8 @@ public class Containers {
 		if (!ct.isContainer()) throw GamaRuntimeException.error("Must be a list of list", scope);
 
 		final IList<IList> l = notNull(scope, list).listValue(scope, list.getGamlType().getContentType(), false);
-		List<? extends Set<Object>> setOfSet = l.stream(scope).map(LinkedHashSet::new).collect(Collectors.toList());
+		List<Set<Object>> setOfSet =
+				l.stream(scope).map(e -> (Set<Object>) new LinkedHashSet<Object>(e)).toList();
 
 		IList<IList> res = GamaListFactory.create(ct);
 		Set<List<Object>> cp = Sets.cartesianProduct(setOfSet);
@@ -2945,6 +2946,8 @@ public class Containers {
 		// Hoist type switch outside the loop and fast-path exact boxed numeric types before type.cast().
 		return switch (typeId) {
 			case IType.INT -> {
+				if (filter == null && container instanceof gama.api.types.list.GamaIntList il && il.isPrimitive())
+					yield il.sumInt();
 				int intSum = 0;
 				final IShape[] agents = livingAgentsIfPopulation(scope, container);
 				if (agents != null) {
@@ -2967,6 +2970,8 @@ public class Containers {
 				yield intSum;
 			}
 			case IType.FLOAT -> {
+				if (filter == null && container instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive())
+					yield fl.sumDouble();
 				double floatSum = 0d;
 				final IShape[] agents = livingAgentsIfPopulation(scope, container);
 				if (agents != null) {

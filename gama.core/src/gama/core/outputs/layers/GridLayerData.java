@@ -143,7 +143,8 @@ public class GridLayerData extends LayerData {
 			dim.setLocation(grid.getTopology().getPlaces().getDimensions());
 		}
 		boolean result = super.compute(scope, g);
-		if (shouldComputeImage) { computeImage(scope, g); }
+		// OpenGL renders grids directly from PixelDrawing snapshots without ever needing a BufferedImage here.
+		if (shouldComputeImage && (g == null || g.is2D())) { computeImage(scope, g); }
 		return result;
 	}
 
@@ -223,11 +224,19 @@ public class GridLayerData extends LayerData {
 	public Collection<IAgent> getAgentsToDisplay() { return (Collection<IAgent>) grid.getAgents(null); }
 
 	/**
+	 * Whether this grid layer should build a cell-color raster (false for hexagonal grids).
+	 */
+	public boolean shouldComputeImage() { return shouldComputeImage; }
+
+	/**
 	 * Gets the image.
 	 *
 	 * @return the image
 	 */
-	public BufferedImage getImage() { return image; }
+	public BufferedImage getImage() {
+		if (image == null && shouldComputeImage && dim.getX() > 0 && dim.getY() > 0) { computeImage(null, null); }
+		return image;
+	}
 
 	/**
 	 * Updates image pixels from current grid display data.

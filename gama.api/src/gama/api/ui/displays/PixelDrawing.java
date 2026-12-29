@@ -52,6 +52,14 @@ public final class PixelDrawing implements IImageProvider {
 		numericPixels = Arrays.copyOf(pixels, pixels.length);
 	}
 
+	/**
+	 * Wraps a freshly allocated, caller-owned ARGB pixel array without making a second copy. Callers must never
+	 * mutate {@code pixels} after passing it to this factory.
+	 */
+	public static PixelDrawing wrapOwned(final int cols, final int rows, final int[] pixels) {
+		return new PixelDrawing(cols, rows, pixels, false);
+	}
+
 	public static PixelDrawing fromImage(final BufferedImage image) {
 		final int w = image.getWidth(), h = image.getHeight(), size = Math.multiplyExact(w, h);
 		final var raster = image.getRaster();
@@ -94,14 +102,20 @@ public final class PixelDrawing implements IImageProvider {
 	@Override
 	public int getRows(final IScope scope) { return rows; }
 
+	private static final int[] ARGB_BAND_MASKS = { 0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000 };
+
 	@Override
 	public synchronized BufferedImage getImage(final IScope scope, final boolean useCache) {
 		if (image == null) {
-			image = new BufferedImage(cols, rows, BufferedImage.TYPE_INT_ARGB);
-			final int[] dst = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
 			if (pixels != null) {
-				System.arraycopy(pixels, 0, dst, 0, dst.length);
+				// PixelDrawing's int[] is immutable: wrap it directly in a TYPE_INT_ARGB BufferedImage without
+				// allocating or copying a second pixel buffer.
+				final DataBufferInt db = new DataBufferInt(pixels, pixels.length);
+				final var raster = Raster.createPackedRaster(db, cols, rows, cols, ARGB_BAND_MASKS, null);
+				image = new BufferedImage(ColorModel.getRGBdefault(), raster, false, null);
 			} else {
+				image = new BufferedImage(cols, rows, BufferedImage.TYPE_INT_ARGB);
+				final int[] dst = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
 				for (int i = 0; i < dst.length; i++) { dst[i] = (int) numericPixels[i]; }
 			}
 		}

@@ -238,6 +238,24 @@ public class GamaField extends GamaFloatMatrix implements IField {
 	}
 
 	@Override
+	public void setValuesFrom(final IScope scope, final String varName, final double[] output, final double[] input,
+			final int length, final double minValue, final boolean isGradient) {
+		final int n = Math.min(length, matrix.length);
+		final double[] dst = matrix;
+		if (!isGradient) {
+			for (int i = 0; i < n; i++) {
+				final double val = output[i];
+				if (val != -Double.MAX_VALUE) { dst[i] = val < minValue ? minValue : val; }
+			}
+		} else {
+			for (int i = 0; i < n; i++) {
+				final double val = output[i];
+				if (val != -Double.MAX_VALUE && val > input[i]) { dst[i] = val < minValue ? 0 : val; }
+			}
+		}
+	}
+
+	@Override
 	public void getValuesInto(final IScope scope, final String varName, final double minValue, final double[] input) {
 		// Copy only up to the field's own size so callers may pass a larger reusable scratch buffer.
 		final int length = Math.min(matrix.length, input.length);

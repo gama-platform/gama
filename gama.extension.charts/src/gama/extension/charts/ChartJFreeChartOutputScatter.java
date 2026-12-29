@@ -116,6 +116,9 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 
 	HashMap<String, DoubleList> markerScale = new HashMap<>();
 
+	/** Tracks the {@link ChartDataSeries#getClearGeneration()} last synchronized into each JFreeChart series. */
+	private final HashMap<String, Long> syncedClearGeneration = new HashMap<>();
+
 	public ChartJFreeChartOutputScatter(final IScope scope, final String name, final IExpression<?> typeexp) {
 		super(scope, name, typeexp);
 	}
@@ -354,6 +357,7 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 		idPosition.clear();
 		rendererSet.clear();
 		markerScale.clear();
+		syncedClearGeneration.clear();
 	}
 
 	@Override
@@ -400,14 +404,16 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 		if (dataserie == null || !idPosition.containsKey(dataserie.getSerieId(scope))) return;
 
 		final XYIntervalSeries serie = ((XYIntervalSeriesCollection) jfreedataset.get(idPosition.get(dataserie.getSerieId(scope)))).getSeries(0);
-		serie.clear();
 		final DoubleList xValues = dataserie.getXValues(scope);
 		final DoubleList yValues = dataserie.getYValues(scope);
 		final DoubleList sValues = dataserie.getSValues(scope);
 		boolean secondaxis = dataserie.getMysource().getUseSecondYAxis(scope);
 		if (secondaxis) { this.setUseSecondYAxis(scope, true); }
 
-		if (!xValues.isEmpty()) {
+		if (xValues.isEmpty()) {
+			if (serie.getItemCount() > 0) { serie.clear(); }
+			syncedClearGeneration.remove(serieid);
+		} else {
 			final NumberAxis domainAxis = (NumberAxis) ((XYPlot) this.chart.getPlot()).getDomainAxis();
 			final NumberAxis rangeAxis = (NumberAxis) ((XYPlot) this.chart.getPlot()).getRangeAxis(0);
 			final int ids = idPosition.get(dataserie.getSerieId(scope));
@@ -417,14 +423,32 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 			boolean oldNotify = serie.getNotify();
 			serie.setNotify(false);
 			try {
-				int total = xValues.size();
-				int stride = total > 3000 ? total / 2000 : 1;
-				for (int i = 0; i < total; i += stride) {
-					serie.add(buildIntervalDataItem(dataserie, xValues.get(i), yValues.get(i), i), false);
-				}
-				if (stride > 1 && (total - 1) % stride != 0) {
-					int last = total - 1;
-					serie.add(buildIntervalDataItem(dataserie, xValues.get(last), yValues.get(last), last), false);
+				final int total = xValues.size();
+				final int stride = total > 3000 ? total / 2000 : 1;
+				final int existing = serie.getItemCount();
+				final long gen = dataserie.getClearGeneration();
+				final Long syncedGen = syncedClearGeneration.get(serieid);
+				// Incremental append fast path for append-only series (turns O(N^2) XYInterval churn into O(N)).
+				final boolean canAppend = stride == 1 && !dataserie.isOngoing_update() && syncedGen != null
+						&& syncedGen.longValue() == gen && existing <= total;
+				if (canAppend) {
+					for (int i = existing; i < total; i++) {
+						serie.add(buildIntervalDataItem(dataserie, xValues.get(i), yValues.get(i), i), false);
+					}
+				} else {
+					serie.clear();
+					for (int i = 0; i < total; i += stride) {
+						serie.add(buildIntervalDataItem(dataserie, xValues.get(i), yValues.get(i), i), false);
+					}
+					if (stride > 1 && (total - 1) % stride != 0) {
+						int last = total - 1;
+						serie.add(buildIntervalDataItem(dataserie, xValues.get(last), yValues.get(last), last), false);
+					}
+					if (stride == 1 && !dataserie.isOngoing_update()) {
+						syncedClearGeneration.put(serieid, gen);
+					} else {
+						syncedClearGeneration.remove(serieid);
+					}
 				}
 			} finally {
 				serie.setNotify(oldNotify);

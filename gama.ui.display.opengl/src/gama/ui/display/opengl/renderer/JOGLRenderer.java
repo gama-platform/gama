@@ -609,6 +609,24 @@ public class JOGLRenderer extends AbstractDisplayGraphics implements IOpenGLRend
 		return rect;
 	}
 
+	@Override
+	public Rectangle2D drawChart(final gama.api.ui.displays.IChart chart, final int rasterWidth, final int rasterHeight,
+			final boolean antiAlias) {
+		final ModelScene scene = sceneHelper.getSceneToUpdate();
+		if (scene == null || chart == null) return null;
+		final int width = Math.max(1, Math.abs(getLayerWidth()));
+		final int height = Math.max(1, Math.abs(getLayerHeight()));
+		// Offload chart rasterization & skip pixel copies on live GUI ticks; keep snapshots/headless synchronous.
+		final boolean allowAsync = !data.isAutosave() && !gama.api.GAMA.isInHeadLessMode();
+		final PixelDrawing pixels =
+				chart.getPixelDrawing(width, height, rasterWidth, rasterHeight, antiAlias, allowAsync);
+		if (pixels == null) return null;
+		final AssetDrawingAttributes attributes = new AssetDrawingAttributes(null, true);
+		attributes.setSmoothTexture(true);
+		scene.addImage(pixels, attributes);
+		return rect;
+	}
+
 	/**
 	 * Try to highlight.
 	 *

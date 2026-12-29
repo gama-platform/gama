@@ -80,14 +80,36 @@ public class GridLayer extends AbstractLayer {
 		final MeshDrawingAttributes attributes = new MeshDrawingAttributes(getName(), gridValueMatrix == null);
 		attributes.setGrayscaled(data.isGrayScaled());
 		attributes.setEmpty(data.isWireframe());
-		final BufferedImage image = data.getImage();
-		final gama.api.ui.displays.PixelDrawing pixels = image == null
-				|| gridValueMatrix != null && textureFile != null ? null
+		final boolean drawGridImage = data.shouldComputeImage() && (gridValueMatrix == null || textureFile == null);
+		if (dg.is2D()) {
+			// Synchronous Java2D path: copy grid pixels straight into the layer's reusable BufferedImage,
+			// avoiding per-frame PixelDrawing snapshot arrays and secondary BufferedImage allocations.
+			final BufferedImage image = drawGridImage ? data.updateImageFromGridDisplayData() : null;
+			if (textureFile != null) {
+				attributes.setTextures(Collections.singletonList(textureFile));
+			} else if (image != null) {
+				attributes.setTextures(Collections.singletonList(image));
+			}
+			attributes.setTriangulated(data.isTriangulated());
+			attributes.setWithText(data.isShowText());
+			attributes.setBorder(lineColor);
+			attributes.setXYDimension(data.getDimensions());
+			attributes.setSmooth(data.isSmooth() ? 1 : 0);
+
+			if (gridValueMatrix == null) {
+				if (image != null) { dg.drawImage(image, attributes); }
+			} else {
+				dg.drawField(GamaMatrixFactory.createField(scope, (int) data.getDimensions().getX(),
+						(int) data.getDimensions().getY(), gridValueMatrix, IField.NO_NO_DATA), attributes);
+			}
+			return;
+		}
+		final gama.api.ui.displays.PixelDrawing pixels = !drawGridImage ? null
 				: new gama.api.ui.displays.PixelDrawing((int) data.getDimensions().getX(),
 						(int) data.getDimensions().getY(), data.getGrid().getDisplayData());
 		if (textureFile != null) {
 			attributes.setTextures(Collections.singletonList(textureFile));
-		} else if (image != null) {
+		} else if (pixels != null) {
 			attributes.setTextures(Collections.singletonList(pixels));
 		}
 		attributes.setTriangulated(data.isTriangulated());

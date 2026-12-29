@@ -27,7 +27,7 @@ global {
      * Distributed evenly among the 5 types (80 per type by default).
      * Recommended range : 50 - 5000
      */
-    int nb_particles <- 2000;
+    int nb_particles <- 1000;
 
     /**
      * max_radius  [float] - Maximum interaction radius (world units).

@@ -109,6 +109,31 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	private static final java.util.concurrent.ConcurrentHashMap<Float, java.awt.BasicStroke> STROKE_CACHE =
 			new java.util.concurrent.ConcurrentHashMap<>();
 
+	/** Shared daemon worker offloading live GUI chart rasterization from the simulation thread. */
+	private static final java.util.concurrent.ThreadPoolExecutor CHART_RASTER_EXECUTOR = createChartRasterExecutor();
+
+	private static java.util.concurrent.ThreadPoolExecutor createChartRasterExecutor() {
+		final var exec = new java.util.concurrent.ThreadPoolExecutor(2, 2, 30L,
+				java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> {
+					final Thread t = new Thread(r, "GAMA-ChartRasterizer");
+					t.setDaemon(true);
+					return t;
+				});
+		exec.allowCoreThreadTimeOut(true);
+		return exec;
+	}
+
+	private record CachedPixels(gama.api.ui.displays.PixelDrawing pixels, long revision, int width, int height,
+			int rasterWidth, int rasterHeight, boolean antiAlias) {
+		boolean matchesGeometry(final int w, final int h, final int rw, final int rh, final boolean aa) {
+			return width == w && height == h && rasterWidth == rw && rasterHeight == rh && antiAlias == aa;
+		}
+	}
+
+	private volatile CachedPixels cachedPixels;
+	private final java.util.concurrent.atomic.AtomicBoolean asyncRasterPending =
+			new java.util.concurrent.atomic.AtomicBoolean();
+
 	/**
 	 * Gets the stroke.
 	 *
@@ -160,6 +185,57 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	@Override
 	public boolean drawsDirectly() {
 		return true;
+	}
+
+	@Override
+	public gama.api.ui.displays.PixelDrawing getPixelDrawing(final int sizeX, final int sizeY, final int rasterWidth,
+			final int rasterHeight, final boolean antiAlias, final boolean allowAsync) {
+		final long rev = chartRevision.get();
+		final CachedPixels cached = cachedPixels;
+		if (cached != null && cached.revision() == rev
+				&& cached.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias))
+			return cached.pixels();
+		if (allowAsync && supportsRenderingSnapshot() && cached != null
+				&& cached.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias)) {
+			scheduleAsyncRaster(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
+			return cached.pixels();
+		}
+		return renderPixelsSync(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
+	}
+
+	private void scheduleAsyncRaster(final int sizeX, final int sizeY, final int rasterWidth, final int rasterHeight,
+			final boolean antiAlias) {
+		if (!asyncRasterPending.compareAndSet(false, true)) return;
+		CHART_RASTER_EXECUTOR.execute(() -> {
+			try {
+				renderPixelsSync(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
+			} finally {
+				asyncRasterPending.set(false);
+				// Coalesce trailing updates: if the chart changed while we were rasterizing, schedule one more pass.
+				final CachedPixels latest = cachedPixels;
+				if (chart != null && latest != null && latest.revision() != chartRevision.get()
+						&& latest.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias)) {
+					scheduleAsyncRaster(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
+				}
+			}
+		});
+	}
+
+	private gama.api.ui.displays.PixelDrawing renderPixelsSync(final int sizeX, final int sizeY, final int rasterWidth,
+			final int rasterHeight, final boolean antiAlias) {
+		synchronized (renderLock) {
+			final long beforeRev = chartRevision.get();
+			final CachedPixels cached = cachedPixels;
+			if (cached != null && cached.revision() == beforeRev
+					&& cached.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias))
+				return cached.pixels();
+			final BufferedImage img = getImage(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
+			if (img == null) return null;
+			final gama.api.ui.displays.PixelDrawing pixels = gama.api.ui.displays.PixelDrawing.fromImage(img);
+			final long rev = renderedRevision >= 0 ? renderedRevision : beforeRev;
+			cachedPixels = new CachedPixels(pixels, rev, sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
+			return pixels;
+		}
 	}
 
 	@Override
@@ -649,6 +725,8 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 				if (backImage != null) { backImage.flush(); }
 				backImage = null;
 				frontImage = null;
+				cachedPixels = null;
+				renderedRevision = -1;
 				clearDataSet(scope);
 				jfreedataset.clear();
 				chart = null;

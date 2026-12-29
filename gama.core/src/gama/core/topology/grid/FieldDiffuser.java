@@ -100,9 +100,6 @@ public class FieldDiffuser {
 	/** Reusable per-simulation scratch buffers (grow-on-demand to avoid per-step reallocations across grids). */
 	double[] input, output;
 
-	/** Reusable scratch array for vectorized convolution edge fallback. */
-	private final double[] tempSum = new double[SPECIES.length()];
-
 	/** Reusable scratch array for avoid-mask redistribution indices. */
 	private int[] nonMaskedIndices;
 

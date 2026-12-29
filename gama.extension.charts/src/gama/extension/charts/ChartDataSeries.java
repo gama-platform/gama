@@ -82,8 +82,14 @@ public class ChartDataSeries {
 	/** The index of this series in the parent chart dataset. */
 	private int seriesIndex = -1;
 
+	/** Monotonic counter incremented whenever {@link #clearValues} resets the series contents. */
+	private long clearGeneration = 0L;
+
 	public int getSeriesIndex() { return seriesIndex; }
 	public void setSeriesIndex(final int index) { this.seriesIndex = index; }
+
+	/** Returns the generation counter incremented on each {@link #clearValues(IScope)} call. */
+	public long getClearGeneration() { return clearGeneration; }
 
 	/** The oldyvalues. */
 	final DoubleList oldyvalues = new DoubleList();
@@ -350,6 +356,7 @@ public class ChartDataSeries {
 	 * }
 	 */
 	public void clearValues(final IScope scope) {
+		clearGeneration++;
 		if (!cvalues.isEmpty()) { oldcvalues.clear(); oldcvalues.addAll(cvalues); cvalues.clear(); }
 		if (!xvalues.isEmpty()) { oldxvalues.clear(); oldxvalues.addAll(xvalues); xvalues.clear(); }
 		if (!yvalues.isEmpty()) { oldyvalues.clear(); oldyvalues.addAll(yvalues); yvalues.clear(); }

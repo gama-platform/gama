@@ -45,6 +45,17 @@ public interface IChart {
 	BufferedImage getImage(int width, int height, int rasterWidth, int rasterHeight, boolean antialias);
 
 	/**
+	 * Returns a cached/immutable {@link PixelDrawing} for direct GPU texture upload, avoiding repeated
+	 * {@code Arrays.copyOfRange} pixel copies and allowing snapshot-capable charts to rasterize asynchronously off the
+	 * simulation thread during live GUI execution.
+	 */
+	default PixelDrawing getPixelDrawing(final int width, final int height, final int rasterWidth,
+			final int rasterHeight, final boolean antialias, final boolean allowAsync) {
+		final BufferedImage image = getImage(width, height, rasterWidth, rasterHeight, antialias);
+		return image == null ? null : PixelDrawing.fromImage(image);
+	}
+
+	/**
 	 * Draws the chart into the supplied logical display area.
 	 *
 	 * @param graphics drawing target

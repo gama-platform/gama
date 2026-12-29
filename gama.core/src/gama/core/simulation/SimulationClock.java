@@ -12,6 +12,7 @@ package gama.core.simulation;
 
 import java.time.DateTimeException;
 import java.time.temporal.ChronoUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.types.GamaDateType;
@@ -21,7 +22,6 @@ import gama.api.kernel.simulation.ITopLevelAgent;
 import gama.api.kernel.species.IModelSpecies;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.date.IDate;
-import gama.dev.THREADS;
 import gama.gaml.operators.Dates;
 
 /**
@@ -36,6 +36,18 @@ import gama.gaml.operators.Dates;
  *
  */
 public class SimulationClock implements IClock {
+
+	/** Maximum single park interval so live speed-slider reductions take effect promptly during long delays. */
+	private static final long MAX_PARK_NANOS = 50_000_000L;
+
+	/** Remaining-time threshold below which coarse 70% parks switch to shorter halved parks. */
+	private static final long COARSE_PARK_THRESHOLD_NANOS = 2_000_000L;
+
+	/** Final spin-wait window absorbing OS scheduler jitter without burning noticeable CPU. */
+	private static final long SPIN_THRESHOLD_NANOS = 400_000L;
+
+	/** Upper bound on nanosecond delays so {@code deadline - System.nanoTime()} never overflows signed {@code long}. */
+	private static final long MAX_DELAY_NANOS = Long.MAX_VALUE / 2L;
 
 	/** The number of simulation cycles elapsed so far (single-writer volatile avoids LOCK XADD). */
 	private volatile int cycle = 0;
@@ -53,18 +65,18 @@ public class SimulationClock implements IClock {
 	private long stepInMillis = (long) (step * 1000);
 
 	/** The duration (in milliseconds) of the last cycle elapsed. */
-	protected long duration = 0;
+	protected volatile long duration = 0;
 
 	/** High-resolution monotonic duration of the last cycle, in nanoseconds. */
-	protected long durationNanos = 0;
+	protected volatile long durationNanos = 0;
 
 	/**
 	 * The total duration in milliseconds since the beginning of the simulation.
 	 */
-	protected long totalDuration = 0;
+	protected volatile long totalDuration = 0;
 
 	/** Cumulative monotonic duration across all cycles, in nanoseconds (preserves sub-ms accuracy). */
-	protected long totalDurationNanos = 0;
+	protected volatile long totalDurationNanos = 0;
 
 	/**
 	 * Monotonic start timestamp (via {@link System#nanoTime()}) of the current cycle.
@@ -260,13 +272,49 @@ public class SimulationClock implements IClock {
 	}
 
 	/**
+	 * Converts a positive finite delay in milliseconds to nanoseconds, clamped to {@link #MAX_DELAY_NANOS}.
+	 */
+	private static long delayMillisToNanos(final double delayMs) {
+		final double nanos = delayMs * 1_000_000.0;
+		return nanos >= MAX_DELAY_NANOS ? MAX_DELAY_NANOS : (long) nanos;
+	}
+
+	/**
 	 * Wait delay.
 	 */
 	@Override
 	public void waitDelay() {
-		final double delay = getDelayInMilliseconds();
-		if (delay <= 0d || duration >= delay) return;
-		THREADS.WAIT((long) delay - duration);
+		double delayMs = getDelayInMilliseconds();
+		if (!(delayMs > 0d) || !Double.isFinite(delayMs)) return;
+		// Anchor the deadline to the monotonic cycle start so sub-ms elapsed work is preserved (avoiding
+		// millisecond truncation of `duration`) and post-computeDuration overhead is accounted for.
+		final long baseStart = start != 0L ? start : System.nanoTime() - durationNanos;
+		final long delayNanos = delayMillisToNanos(delayMs);
+		if (durationNanos >= delayNanos) return;
+
+		long deadline = baseStart + delayNanos;
+		long remaining;
+		while ((remaining = deadline - System.nanoTime()) > 0L) {
+			if (Thread.currentThread().isInterrupted() || clockScope.interrupted()) return;
+			if (remaining > COARSE_PARK_THRESHOLD_NANOS) {
+				// Park for ~70% of remaining time (capped at 50 ms): macOS timer coalescing overshoots
+				// Thread.sleep / parkNanos by ~20-27%, so shrinking parks land before the deadline instead
+				// of turning a 25 ms minimum_cycle_duration into 30+ ms.
+				final long park = Math.min(MAX_PARK_NANOS, (remaining * 7L) / 10L);
+				LockSupport.parkNanos(this, park);
+				// Re-read the target delay after coarse parks so speed-slider reductions take effect promptly.
+				final double updatedMs = getDelayInMilliseconds();
+				if (updatedMs != delayMs) {
+					delayMs = updatedMs;
+					if (!(delayMs > 0d) || !Double.isFinite(delayMs)) return;
+					deadline = baseStart + delayMillisToNanos(delayMs);
+				}
+			} else if (remaining > SPIN_THRESHOLD_NANOS) {
+				LockSupport.parkNanos(this, remaining >>> 1);
+			} else {
+				Thread.onSpinWait();
+			}
+		}
 	}
 
 	/**

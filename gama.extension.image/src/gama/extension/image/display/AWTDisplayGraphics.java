@@ -112,7 +112,7 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 	/** The normal renderer. */
 	private Graphics2D currentRenderer, overlayRenderer, normalRenderer;
 
-	private BufferedImage frameBuffer, sceneBeforeOverlay;
+	private BufferedImage frameBuffer, sceneBeforeOverlay, pixelImageBuffer;
 	private VolatileImage meshBuffer;
 	private boolean adaptiveOverlay;
 	private AdaptiveColor.Background adaptiveOverlayBackground;
@@ -216,8 +216,9 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 		if (normalRenderer != null) { normalRenderer.dispose(); }
 		if (overlayRenderer != null) { overlayRenderer.dispose(); }
 		if (sceneBeforeOverlay != null) { sceneBeforeOverlay.flush(); }
+		if (pixelImageBuffer != null) { pixelImageBuffer.flush(); }
 		if (meshBuffer != null) { meshBuffer.flush(); }
-		frameBuffer = sceneBeforeOverlay = null;
+		frameBuffer = sceneBeforeOverlay = pixelImageBuffer = null;
 		meshBuffer = null;
 	}
 
@@ -282,23 +283,60 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 	 *            the attributes
 	 * @return the rectangle 2 D
 	 */
+	private BufferedImage ensurePixelImageBuffer(final int w, final int h) {
+		if (pixelImageBuffer == null || pixelImageBuffer.getWidth() != w || pixelImageBuffer.getHeight() != h) {
+			if (pixelImageBuffer != null) { pixelImageBuffer.flush(); }
+			pixelImageBuffer = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+		}
+		return pixelImageBuffer;
+	}
+
+	@Override
+	public Rectangle2D drawPixels(final gama.api.ui.displays.PixelDrawing command,
+			final IDrawingAttributes attributes) {
+		if (command == null) return null;
+		final int w = command.getCols(null);
+		final int h = command.getRows(null);
+		if (w <= 0 || h <= 0) return null;
+		final BufferedImage buf = ensurePixelImageBuffer(w, h);
+		final int[] dst = ((java.awt.image.DataBufferInt) buf.getRaster().getDataBuffer()).getData();
+		final int[] raw = command.getPixels();
+		if (raw != null) {
+			System.arraycopy(raw, 0, dst, 0, Math.min(raw.length, dst.length));
+		} else {
+			final double[] numeric = command.getNumericPixels();
+			final int n = Math.min(numeric.length, dst.length);
+			for (int i = 0; i < n; i++) { dst[i] = (int) numeric[i]; }
+		}
+		return drawImage(buf, attributes);
+	}
+
 	@Override
 	public Rectangle2D drawField(final IField fieldValues, final IDrawingAttributes attributes) {
 		final List<?> textures = attributes.getTextures();
 		// if (textures == null) return null;
 		if (textures != null) {
 			final Object image = textures.get(0);
+			if (image instanceof gama.api.ui.displays.PixelDrawing pd) return drawPixels(pd, attributes);
 			if (image instanceof IImageProvider im) return drawAsset(im, attributes);
 			if (image instanceof BufferedImage bi) return drawImage(bi, attributes);
 		}
 		if (!(fieldValues instanceof IField gf)) return null;
-		IField flatten = gf.flatten(surface.getScope(), attributes.getColorProvider());
-		// AD Attempt to provide smoothing but it doesnt work as expected
-		// double[] data = attributes.getSmoothProvider().smooth(flatten.numCols, flatten.numRows, flatten.getMatrix(),
-		// flatten.getNoData(null), attributes.getSmooth());
-		// System.arraycopy(data, 0, flatten.getMatrix(), 0, data.length);
+		final IScope scope = surface.getScope();
+		IField flatten = gf.flatten(scope, attributes.getColorProvider());
 		attributes.setSize(null);
-		return drawImage(flatten.getImage(surface.getScope()), attributes);
+		final int w = flatten.getCols(scope);
+		final int h = flatten.getRows(scope);
+		final double[] mat = flatten.getMatrix();
+		if (w > 0 && h > 0 && mat != null) {
+			// Write flattened ARGB values straight into the reusable scratch BufferedImage (zero per-frame image alloc).
+			final BufferedImage buf = ensurePixelImageBuffer(w, h);
+			final int[] dst = ((java.awt.image.DataBufferInt) buf.getRaster().getDataBuffer()).getData();
+			final int n = Math.min(mat.length, dst.length);
+			for (int i = 0; i < n; i++) { dst[i] = (int) mat[i]; }
+			return drawImage(buf, attributes);
+		}
+		return drawImage(flatten.getImage(scope), attributes);
 
 	}
 

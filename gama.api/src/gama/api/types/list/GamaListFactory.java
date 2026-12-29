@@ -219,6 +219,8 @@ public class GamaListFactory {
 	 * @return the created {@link IList}.
 	 */
 	public static IList<Integer> createWithoutCasting(final IType contentType, final int[] objects) {
+		if (contentType != null && contentType.id() == IType.INT && Types.INT != null)
+			return (IList) GamaIntList.fromArray(objects);
 		final IList<Integer> list = create(contentType, objects.length);
 		for (int i : objects) { list.add(i); }
 		return list;
@@ -234,6 +236,8 @@ public class GamaListFactory {
 	 * @return the created {@link IList}.
 	 */
 	public static IList<Double> createWithoutCasting(final IType contentType, final double[] objects) {
+		if (contentType != null && contentType.id() == IType.FLOAT && Types.FLOAT != null)
+			return (IList) GamaFloatList.fromArray(objects);
 		final IList<Double> list = create(contentType, objects.length);
 		for (double i : objects) { list.add(i); }
 		return list;
@@ -476,8 +480,14 @@ public class GamaListFactory {
 	 * @return the created {@link IList}.
 	 */
 	public static IList create(final IScope scope, final IType contentType, final int[] ints) {
+		if (contentType != null && contentType.id() == IType.INT && Types.INT != null)
+			return GamaIntList.fromArray(ints);
 		final IList list = create(contentType, ints == null ? 0 : ints.length);
 		if (ints == null) return list;
+		if (list instanceof GamaFloatList fl) {
+			for (final int o : ints) { fl.addDouble(o); }
+			return fl;
+		}
 		boolean cast = FLAGS.CAST_CONTAINER_CONTENTS;
 		for (final int o : ints) {
 			if (cast) {
@@ -545,8 +555,14 @@ public class GamaListFactory {
 	 * @return the created {@link IList}.
 	 */
 	public static IList create(final IScope scope, final IType contentType, final double[] doubles) {
+		if (contentType != null && contentType.id() == IType.FLOAT && Types.FLOAT != null)
+			return GamaFloatList.fromArray(doubles);
 		final IList list = create(contentType, doubles == null ? 0 : doubles.length);
 		if (doubles == null) return list;
+		if (list instanceof GamaIntList il) {
+			for (final double o : doubles) { il.addInt((int) o); }
+			return il;
+		}
 		boolean cast = FLAGS.CAST_CONTAINER_CONTENTS;
 		for (final double o : doubles) {
 			if (cast) {
@@ -580,6 +596,10 @@ public class GamaListFactory {
 		if (fillExpr.isConst()) {
 			final Object raw = fillExpr.value(scope);
 			final Object o = FLAGS.CAST_CONTAINER_CONTENTS ? contentType.cast(scope, raw, null, false) : raw;
+			if (contentType != null && contentType.id() == IType.INT && o instanceof Integer iv && Types.INT != null)
+				return GamaIntList.filled(size, iv.intValue());
+			if (contentType != null && contentType.id() == IType.FLOAT && o instanceof Double dv && Types.FLOAT != null)
+				return GamaFloatList.filled(size, dv.doubleValue());
 			final Object[] contents = new Object[size];
 			Arrays.fill(contents, o);
 			return createWithoutCasting(contentType, contents);
@@ -618,6 +638,11 @@ public class GamaListFactory {
 	 * @return the created {@link IList}.
 	 */
 	public static <T> IList<T> create(final IType contentType, final int size) {
+		if (contentType != null) {
+			final int id = contentType.id();
+			if (id == IType.INT && Types.INT != null) return (IList<T>) new GamaIntList(size);
+			if (id == IType.FLOAT && Types.FLOAT != null) return (IList<T>) new GamaFloatList(size);
+		}
 		return new GamaList<>(size, contentType);
 	}
 
@@ -627,6 +652,12 @@ public class GamaListFactory {
 	public static <T> IList<T> createWithType(final IType<?> listType, final int capacity) {
 		if (!(listType instanceof IContainerType<?> container) || container.id() != IType.LIST)
 			throw new IllegalArgumentException("Expected a list type: " + listType);
+		final IType<?> ct = container.getContentType();
+		if (ct != null) {
+			final int id = ct.id();
+			if (id == IType.INT && Types.INT != null) return (IList<T>) new GamaIntList(container, capacity);
+			if (id == IType.FLOAT && Types.FLOAT != null) return (IList<T>) new GamaFloatList(container, capacity);
+		}
 		return new GamaList<>(container, capacity);
 	}
 
@@ -753,6 +784,10 @@ public class GamaListFactory {
 	public static boolean equals(final IList one, final IList two) {
 		if (one == two) return true;
 		if (one == null || two == null || one.size() != two.size()) return false;
+		if (one instanceof GamaIntList a && two instanceof GamaIntList b && a.isPrimitive() && b.isPrimitive())
+			return a.equalsInts(b);
+		if (one instanceof GamaFloatList a && two instanceof GamaFloatList b && a.isPrimitive() && b.isPrimitive())
+			return a.equalsDoubles(b);
 		final Iterator<Object> it1 = one.iterator();
 		final Iterator<Object> it2 = two.iterator();
 		while (it1.hasNext()) { if (!Objects.equals(it1.next(), it2.next())) return false; }
