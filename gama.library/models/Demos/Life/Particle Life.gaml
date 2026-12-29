@@ -4,6 +4,14 @@
  *                                                                           
  *   Inspired by : OfficialCodeNoodles/Particle-Life-Simulation (Godot)      
  *                 & hunar4321/particle-life                                 
+ *                 & T. Mohr, "Particle Life" (the "kind of artificial life"
+ *                   tutorial and game presets)                               
+ * 
+ *   Setup is fixed : 5 types, 1200 particles.                              
+ *   Experiments :                                                           
+ *     - one per interaction-matrix preset (Random, Chains, Clusters,        
+ *       Chase, Symbiosis), exposing only the physics parameters;            
+ *     - "Matrix controls", exposing all 25 matrix sliders.                  
  * 
  * ═════════════════════════════════════════════════════════════════════════
  */
@@ -23,11 +31,10 @@ global {
     int nb_types <- 5;
 
     /**
-     * nb_particles  [int] - Total number of particles created at startup.
-     * Distributed evenly among the 5 types (80 per type by default).
-     * Recommended range : 50 - 5000
+     * nb_particles  [int] - Total number of particles, fixed at 1200
+     * (240 per type). Not exposed as a parameter.
      */
-    int nb_particles <- 1000;
+    int nb_particles <- 1200;
 
     /**
      * max_radius  [float] - Maximum interaction radius (world units).
@@ -273,6 +280,38 @@ global {
         write "Preset 'Clusters' applied.";
     }
 
+    /**
+     * preset_chase - Cyclic predator/prey: each type chases the next one
+     * in the ring and flees the one chasing it.
+     * Produces rotating chase waves (the "glider"/"chase" behaviour of the
+     * Particle Life literature).
+     */
+    action preset_chase() {
+        A_0_0<-  0.0; A_0_1<-  1.0; A_0_2<-  0.0; A_0_3<-  0.0; A_0_4<- -1.0;
+        A_1_0<- -1.0; A_1_1<-  0.0; A_1_2<-  1.0; A_1_3<-  0.0; A_1_4<-  0.0;
+        A_2_0<-  0.0; A_2_1<- -1.0; A_2_2<-  0.0; A_2_3<-  1.0; A_2_4<-  0.0;
+        A_3_0<-  0.0; A_3_1<-  0.0; A_3_2<- -1.0; A_3_3<-  0.0; A_3_4<-  1.0;
+        A_4_0<-  1.0; A_4_1<-  0.0; A_4_2<-  0.0; A_4_3<- -1.0; A_4_4<-  0.0;
+        do sync_matrix_from_vars();
+        write "Preset 'Chase' applied.";
+    }
+
+    /**
+     * preset_symbiosis - Types form bonded pairs: (Red, Green) and
+     * (Blue, Yellow) attract their partner strongly, Purple self-attracts.
+     * Produces bonded pairs and loose clusters (the "symbiosis" behaviour
+     * of the Particle Life literature).
+     */
+    action preset_symbiosis() {
+        A_0_0<-  0.0; A_0_1<-  0.8; A_0_2<-  0.0; A_0_3<-  0.0; A_0_4<-  0.0;
+        A_1_0<-  0.8; A_1_1<-  0.0; A_1_2<-  0.0; A_1_3<-  0.0; A_1_4<-  0.0;
+        A_2_0<-  0.0; A_2_1<-  0.0; A_2_2<-  0.0; A_2_3<-  0.8; A_2_4<-  0.0;
+        A_3_0<-  0.0; A_3_1<-  0.0; A_3_2<-  0.8; A_3_3<-  0.0; A_3_4<-  0.0;
+        A_4_0<-  0.0; A_4_1<-  0.0; A_4_2<-  0.0; A_4_3<-  0.0; A_4_4<-  0.6;
+        do sync_matrix_from_vars();
+        write "Preset 'Symbiosis' applied.";
+    }
+
 
     // ════════════════════════════════════════════════════════════════════════
     // GLOBAL REFLEXES
@@ -399,13 +438,14 @@ species particle {
     }
 }
 
-// ── Main experiment ───────────────────────────────────────────────────────────
-experiment ParticleLife mode: gui {
+// ── Experiments ───────────────────────────────────────────────────────────────
+// The setup is fixed (5 types, 1200 particles). Each preset experiment exposes
+// only the physics parameters; "Matrix controls" exposes all 25 matrix sliders.
 
-    // General parameters
-    parameter "Number of types"     var: nb_types      min: 1    max: 5     category: "Model";
-    parameter "Particles"           var: nb_particles  min: 2    max: 5000  category: "Model";
-    parameter "Interaction radius"  var: max_radius    min: 0.0  max: 100.0 category: "Physics";
+experiment Base autorun: true virtual: true {
+	category "Physics" expanded: true;
+	category "Attractions" expanded: false;
+	parameter "Interaction radius"  var: max_radius    min: 0.0  max: 100.0 category: "Physics";
     parameter "Repulsion radius"    var: min_radius    min: 0.0  max: 5.0   category: "Physics";
     parameter "Friction"            var: friction      min: 0.0  max: 0.99  category: "Physics";
     parameter "Force scale"         var: force_scale   min: 0.0  max: 2.0   category: "Physics";
@@ -413,60 +453,111 @@ experiment ParticleLife mode: gui {
     parameter "Toroidal borders"    var: wrap_borders                        category: "Physics";
     parameter "Density threshold"   var: density_limit min: 0.0  max: 100.0 category: "Physics";
 
-    // ════════════════════════════════════════════════════════════════════════
-    // ATTRACTION MATRIX - sliders editable during simulation
-    //
-    // Reading the label : "X <- Y" means "how X reacts to the presence of Y"
-    //   +1.0 = X is strongly attracted to Y
-    //    0.0 = X is indifferent to Y
-    //   -1.0 = X strongly flees Y
-    //
-    // Types : Red=0  Green=1  Blue=2  Yellow=3  Purple=4
-    // ════════════════════════════════════════════════════════════════════════
+    parameter "Red    <- Red"     var: A_0_0 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Red    <- Green"   var: A_0_1 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Red    <- Blue"    var: A_0_2 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Red    <- Yellow"  var: A_0_3 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Red    <- Purple"  var: A_0_4 min: -1.0 max: 1.0 category: "Attractions";
 
-    parameter "Red    <- Red"     var: A_0_0 min: -1.0 max: 1.0 category: "Matrix Red";
-    parameter "Red    <- Green"   var: A_0_1 min: -1.0 max: 1.0 category: "Matrix Red";
-    parameter "Red    <- Blue"    var: A_0_2 min: -1.0 max: 1.0 category: "Matrix Red";
-    parameter "Red    <- Yellow"  var: A_0_3 min: -1.0 max: 1.0 category: "Matrix Red";
-    parameter "Red    <- Purple"  var: A_0_4 min: -1.0 max: 1.0 category: "Matrix Red";
+    parameter "Green  <- Red"     var: A_1_0 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Green  <- Green"   var: A_1_1 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Green  <- Blue"    var: A_1_2 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Green  <- Yellow"  var: A_1_3 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Green  <- Purple"  var: A_1_4 min: -1.0 max: 1.0 category: "Attractions";
 
-    parameter "Green  <- Red"     var: A_1_0 min: -1.0 max: 1.0 category: "Matrix Green";
-    parameter "Green  <- Green"   var: A_1_1 min: -1.0 max: 1.0 category: "Matrix Green";
-    parameter "Green  <- Blue"    var: A_1_2 min: -1.0 max: 1.0 category: "Matrix Green";
-    parameter "Green  <- Yellow"  var: A_1_3 min: -1.0 max: 1.0 category: "Matrix Green";
-    parameter "Green  <- Purple"  var: A_1_4 min: -1.0 max: 1.0 category: "Matrix Green";
+    parameter "Blue   <- Red"     var: A_2_0 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Blue   <- Green"   var: A_2_1 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Blue   <- Blue"    var: A_2_2 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Blue   <- Yellow"  var: A_2_3 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Blue   <- Purple"  var: A_2_4 min: -1.0 max: 1.0 category: "Attractions";
 
-    parameter "Blue   <- Red"     var: A_2_0 min: -1.0 max: 1.0 category: "Matrix Blue";
-    parameter "Blue   <- Green"   var: A_2_1 min: -1.0 max: 1.0 category: "Matrix Blue";
-    parameter "Blue   <- Blue"    var: A_2_2 min: -1.0 max: 1.0 category: "Matrix Blue";
-    parameter "Blue   <- Yellow"  var: A_2_3 min: -1.0 max: 1.0 category: "Matrix Blue";
-    parameter "Blue   <- Purple"  var: A_2_4 min: -1.0 max: 1.0 category: "Matrix Blue";
+    parameter "Yellow <- Red"     var: A_3_0 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Yellow <- Green"   var: A_3_1 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Yellow <- Blue"    var: A_3_2 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Yellow <- Yellow"  var: A_3_3 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Yellow <- Purple"  var: A_3_4 min: -1.0 max: 1.0 category: "Attractions";
 
-    parameter "Yellow <- Red"     var: A_3_0 min: -1.0 max: 1.0 category: "Matrix Yellow";
-    parameter "Yellow <- Green"   var: A_3_1 min: -1.0 max: 1.0 category: "Matrix Yellow";
-    parameter "Yellow <- Blue"    var: A_3_2 min: -1.0 max: 1.0 category: "Matrix Yellow";
-    parameter "Yellow <- Yellow"  var: A_3_3 min: -1.0 max: 1.0 category: "Matrix Yellow";
-    parameter "Yellow <- Purple"  var: A_3_4 min: -1.0 max: 1.0 category: "Matrix Yellow";
-
-    parameter "Purple <- Red"     var: A_4_0 min: -1.0 max: 1.0 category: "Matrix Purple";
-    parameter "Purple <- Green"   var: A_4_1 min: -1.0 max: 1.0 category: "Matrix Purple";
-    parameter "Purple <- Blue"    var: A_4_2 min: -1.0 max: 1.0 category: "Matrix Purple";
-    parameter "Purple <- Yellow"  var: A_4_3 min: -1.0 max: 1.0 category: "Matrix Purple";
-    parameter "Purple <- Purple"  var: A_4_4 min: -1.0 max: 1.0 category: "Matrix Purple";
+    parameter "Purple <- Red"     var: A_4_0 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Purple <- Green"   var: A_4_1 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Purple <- Blue"    var: A_4_2 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Purple <- Yellow"  var: A_4_3 min: -1.0 max: 1.0 category: "Attractions";
+    parameter "Purple <- Purple"  var: A_4_4 min: -1.0 max: 1.0 category: "Attractions";
     
-
-
-    
-    user_command "Random matrix"      {do randomize_matrix();} 
-    user_command "Preset : Chains"    {do preset_chains();}
-    user_command "Preset : Clusters"  {do preset_clusters();}
-    
-
     output {
-        display "Particle Life" renderer: 2d antialias: true background: #black {
+        display "Particles Life" renderer: 3d antialias: true background: #black virtual: true axes: false toolbar: false {
             species particle aspect: default;
         }
-        monitor "Average density"  value: with_precision(mean(particle collect each.local_density), 2);
-        monitor "Average speed"    value: with_precision(mean(particle collect (sqrt(each.velocity.x^2 + each.velocity.y^2))), 2);
     }
+}
+
+experiment "Random" parent: Base autorun: true{
+
+    init { simulation. randomize_matrix(); }
+    
+    output {
+        display PP parent: "Particles Life" {}
+    }
+
+}
+
+experiment "Chains" parent: Base autorun: true{
+
+    init { simulation. preset_chains(); }
+    
+    output {
+        display PP parent: "Particles Life" {}
+    }
+
+}
+
+experiment "Clusters" parent: Base autorun: true{
+
+    init { simulation. preset_clusters(); }
+
+    output {
+        display PP parent: "Particles Life" {}
+    }
+}
+
+experiment "Chase" parent: Base autorun: true{
+
+    init { simulation. preset_chase(); }
+    
+    output {
+        display PP parent: "Particles Life" {}
+    }
+
+}
+
+experiment "Symbiosis" parent: Base autorun: true{
+
+    init { simulation. preset_symbiosis(); }
+
+    output {
+        display PP parent: "Particles Life" {}
+    }
+
+}
+
+// Full-control experiment: physics parameters plus all 25 attraction-matrix
+// sliders, editable during the simulation.
+//
+// Reading the label : "X <- Y" means "how X reacts to the presence of Y"
+//   +1.0 = X is strongly attracted to Y
+//    0.0 = X is indifferent to Y
+//   -1.0 = X strongly flees Y
+//
+// Types : Red=0  Green=1  Blue=2  Yellow=3  Purple=4
+experiment "Matrix controls" parent: Base autorun: true{
+	category "Physics" expanded: false;
+	category "Attractions" expanded: true;
+
+    // Start from the Chains preset so the simulation is alive immediately;
+    // all presets remain switchable from the Actions panel.
+    init { simulation.preset_chains(); }
+    
+    output {
+        display PP parent: "Particles Life" {}
+    }
+
 }
