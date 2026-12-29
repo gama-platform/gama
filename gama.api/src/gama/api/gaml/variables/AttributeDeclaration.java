@@ -730,13 +730,15 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	 * @see IType#cast(IScope, Object, Object, boolean)
 	 */
 	protected Object coerce(final IObject agent, final IScope scope, final Object v) throws GamaRuntimeException {
-		// Fast path when runtime value already matches the declared primitive/string type.
+		// Fast path when runtime value already matches the declared primitive/value type.
 		if (v != null) {
 			switch (typeId) {
 				case IType.FLOAT -> { if (v instanceof Double) return v; }
 				case IType.INT -> { if (v instanceof Integer) return v; }
 				case IType.BOOL -> { if (v instanceof Boolean) return v; }
 				case IType.STRING -> { if (v instanceof String) return v; }
+				case IType.COLOR -> { if (v instanceof gama.api.types.color.IColor) return v; }
+				case IType.POINT -> { if (v instanceof gama.api.types.geometry.IPoint) return v; }
 				default -> {}
 			}
 		}

@@ -260,7 +260,7 @@ public class ExecutionContext implements IExecutionContext {
 	}
 
 	private static boolean isMyselfKey(final String name) {
-		return name == IKeyword.MYSELF || IKeyword.MYSELF.equals(name);
+		return name == IKeyword.MYSELF || (name != null && name.length() == 6 && IKeyword.MYSELF.equals(name));
 	}
 
 	/**

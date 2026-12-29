@@ -1167,7 +1167,14 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 
 	@Override
 	public void setEdgeWeight(final Object e, final double weight) {
-		if (setWeightIfChanged(getEdge(e), weight)) { getPathComputer().incVersion(); }
+		if (setWeightIfChanged(getEdge(e), weight)) {
+			final IPathComputer pc = getPathComputer();
+			if (pc instanceof PathComputer pcImpl) {
+				pcImpl.incWeightsVersion();
+			} else {
+				pc.incVersion();
+			}
+		}
 	}
 
 	@Override
@@ -1406,7 +1413,10 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 					final GraphObject<?, ?, ?> edge = getEdge(target);
 					object = edge != null ? edge : getVertex(target);
 				}
-				changed |= setWeightIfChanged(object, Cast.asFloat(graphScope, entry.getValue()));
+				if (object == null) { continue; }
+				final Object rawWeight = entry.getValue();
+				final double weight = rawWeight instanceof Double d ? d : Cast.asFloat(graphScope, rawWeight);
+				changed |= setWeightIfChanged(object, weight);
 			}
 			applied = true;
 		} finally {
