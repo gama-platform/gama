@@ -96,4 +96,23 @@ public interface IDiffusionTarget {
 	 */
 	void getValuesInto(IScope scope, String varName, double[] input);
 
+	/**
+	 * Bulk writeback of diffused values (mirroring {@link #getValuesInto}), allowing grid targets to write directly
+	 * into primitive arrays or typed attribute slots without per-cell boxing or attribute lookups.
+	 */
+	default void setValuesFrom(final IScope scope, final String varName, final double[] output, final double[] input,
+			final int length, final double minValue, final boolean isGradient) {
+		for (int i = 0; i < length; i++) {
+			double valToPut = output[i];
+			if (valToPut == -Double.MAX_VALUE) { continue; }
+			if (isGradient) {
+				if (valToPut <= input[i]) { continue; }
+				if (valToPut < minValue) { valToPut = 0; }
+			} else {
+				valToPut = Math.max(valToPut, minValue);
+			}
+			setValueAtIndex(scope, i, varName, valToPut);
+		}
+	}
+
 }

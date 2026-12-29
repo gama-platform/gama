@@ -366,8 +366,49 @@ public class FieldDiffuser {
 	}
 
 	private static final VectorSpecies<Double> SPECIES = DoubleVector.SPECIES_PREFERRED;
+	/** Grid cell threshold above which fast convolution stripes rows across CPU cores. */
+	private static final int PARALLEL_CELL_THRESHOLD = 16_384;
+	/** Reusable intermediate buffer for separable 1D-horizontal + 1D-vertical convolution passes. */
+	private double[] sepScratch;
 
-	private void fastDiffusionWithConvolution() {
+	/**
+	 * Attempts to factor a reversed {@code kRows x kCols} kernel into rank-1 vectors {@code u[kRows]} (vertical) and
+	 * {@code v[kCols]} (horizontal) such that {@code kFlat[m * kCols + n] == u[m] * v[n]}. Returns {@code null} if not
+	 * separable within {@code 1e-12}.
+	 */
+	private static double[][] tryFactorSeparable(final double[] kFlat, final int kRows, final int kCols) {
+		if (kRows < 3 || kCols < 3) return null;
+		int pivotR = 0, pivotC = 0;
+		double maxAbs = 0.0;
+		for (int m = 0; m < kRows; ++m) {
+			final int off = m * kCols;
+			for (int n = 0; n < kCols; ++n) {
+				final double a = Math.abs(kFlat[off + n]);
+				if (a > maxAbs) {
+					maxAbs = a;
+					pivotR = m;
+					pivotC = n;
+				}
+			}
+		}
+		if (maxAbs == 0.0) return null;
+		final double pivot = kFlat[pivotR * kCols + pivotC];
+		final double[] u = new double[kRows];
+		final double[] v = new double[kCols];
+		for (int m = 0; m < kRows; ++m) { u[m] = kFlat[m * kCols + pivotC] / pivot; }
+		System.arraycopy(kFlat, pivotR * kCols, v, 0, kCols);
+		final double tol = 1e-12 * Math.max(1.0, maxAbs);
+		for (int m = 0; m < kRows; ++m) {
+			final int off = m * kCols;
+			final double um = u[m];
+			for (int n = 0; n < kCols; ++n) {
+				if (Math.abs(kFlat[off + n] - um * v[n]) > tol) return null;
+			}
+		}
+		return new double[][] { u, v };
+	}
+
+	private void fastDiffusionWithConvolution(final boolean overwriteOutput) {
 		final double[][] matrix = diffusion.diffusionMatrix;
 		final int kRows = matrix.length;
 		final int kCols = matrix[0].length;
@@ -377,7 +418,6 @@ public class FieldDiffuser {
 		final int nbRows = context.nbRows;
 		final double[] in = input;
 		final double[] out = output;
-		final int vecLen = SPECIES.length();
 
 		// Pre-flatten the reversed kernel once so inner loops never re-index a 2D array.
 		final double[] kFlat = new double[kRows * kCols];
@@ -387,55 +427,187 @@ public class FieldDiffuser {
 			for (int n = 0; n < kCols; ++n) { kFlat[off + n] = row[kCols - n - 1]; }
 		}
 
+		final int totalCells = nbRows * nbCols;
+		final int cpus = Runtime.getRuntime().availableProcessors();
+		final int stripes = totalCells >= PARALLEL_CELL_THRESHOLD && cpus > 1
+				? Math.min(cpus, Math.max(1, nbRows / 16))
+				: 1;
+
+		// Separable fast path (Gaussian / box / rank-1 diffusion kernels): O(kRows + kCols) taps instead of O(kRows*kCols).
+		final double[][] uv = tryFactorSeparable(kFlat, kRows, kCols);
+		if (uv != null) {
+			if (sepScratch == null || sepScratch.length < totalCells) { sepScratch = new double[totalCells]; }
+			final double[] tmp = sepScratch;
+			final double[] u = uv[0];
+			final double[] v = uv[1];
+			runStriped(0, nbRows, stripes,
+					(r0, r1) -> convolveHorizRange(r0, r1, nbCols, kCols, kCenterX, v, in, tmp));
+			runStriped(0, nbRows, stripes, (r0, r1) -> convolveVertRange(r0, r1, nbCols, nbRows, kRows, kCenterY, u,
+					tmp, out, overwriteOutput));
+			return;
+		}
+
 		final int yStart = Math.min(kCenterY, nbRows);
 		final int yEnd = Math.max(yStart, nbRows - (kRows - 1 - kCenterY));
 		final int xStart = Math.min(kCenterX, nbCols);
 		final int xEndRaw = Math.max(xStart, nbCols - (kCols - 1 - kCenterX));
+		final int vecLen = SPECIES.length();
 		final int xVecEnd = xStart + ((xEndRaw - xStart) / vecLen) * vecLen;
 
-		// Top border rows (scalar with bounds checks)
 		for (int j = 0; j < yStart; ++j) {
-			convolveBorderRow(j, 0, nbCols, nbCols, nbRows, kRows, kCols, kCenterX, kCenterY, kFlat, in, out);
+			convolveBorderRow(j, 0, nbCols, nbCols, nbRows, kRows, kCols, kCenterX, kCenterY, kFlat, in, out,
+					overwriteOutput);
 		}
 
-		// Interior rows: vectorized main span has zero bounds checks, zero tempSum fill, and zero lane() loop.
-		for (int j = yStart; j < yEnd; ++j) {
-			convolveBorderRow(j, 0, xStart, nbCols, nbRows, kRows, kCols, kCenterX, kCenterY, kFlat, in, out);
+		runStriped(yStart, yEnd, stripes, (r0, r1) -> {
+			for (int j = r0; j < r1; ++j) {
+				convolveBorderRow(j, 0, xStart, nbCols, nbRows, kRows, kCols, kCenterX, kCenterY, kFlat, in, out,
+						overwriteOutput);
 
-			final int outRowOffset = j * nbCols;
-			final int baseRow = (j - kCenterY) * nbCols;
-			for (int i = xStart; i < xVecEnd; i += vecLen) {
-				DoubleVector sumVec = DoubleVector.zero(SPECIES);
-				final int baseCol = i - kCenterX;
-				int kIdx = 0;
-				for (int m = 0; m < kRows; ++m) {
-					final int inRowBase = baseRow + m * nbCols + baseCol;
-					for (int n = 0; n < kCols; ++n) {
-						final double w = kFlat[kIdx++];
-						if (w != 0.0) {
-							final DoubleVector inVec = DoubleVector.fromArray(SPECIES, in, inRowBase + n);
-							sumVec = inVec.fma(DoubleVector.broadcast(SPECIES, w), sumVec);
+				final int outRowOffset = j * nbCols;
+				final int baseRow = (j - kCenterY) * nbCols;
+				for (int i = xStart; i < xVecEnd; i += vecLen) {
+					DoubleVector sumVec = DoubleVector.zero(SPECIES);
+					final int baseCol = i - kCenterX;
+					int kIdx = 0;
+					for (int m = 0; m < kRows; ++m) {
+						final int inRowBase = baseRow + m * nbCols + baseCol;
+						for (int n = 0; n < kCols; ++n) {
+							final double w = kFlat[kIdx++];
+							if (w != 0.0) {
+								final DoubleVector inVec = DoubleVector.fromArray(SPECIES, in, inRowBase + n);
+								sumVec = inVec.fma(DoubleVector.broadcast(SPECIES, w), sumVec);
+							}
 						}
 					}
+					final int outIdx = outRowOffset + i;
+					if (overwriteOutput) {
+						sumVec.intoArray(out, outIdx);
+					} else {
+						final DoubleVector outVec = DoubleVector.fromArray(SPECIES, out, outIdx);
+						final VectorMask<Double> uninit = outVec.eq(-Double.MAX_VALUE);
+						outVec.add(sumVec).blend(sumVec, uninit).intoArray(out, outIdx);
+					}
 				}
-				final int outIdx = outRowOffset + i;
-				final DoubleVector outVec = DoubleVector.fromArray(SPECIES, out, outIdx);
-				final VectorMask<Double> uninit = outVec.eq(-Double.MAX_VALUE);
-				outVec.add(sumVec).blend(sumVec, uninit).intoArray(out, outIdx);
+
+				convolveBorderRow(j, xVecEnd, nbCols, nbCols, nbRows, kRows, kCols, kCenterX, kCenterY, kFlat, in, out,
+						overwriteOutput);
 			}
+		});
 
-			convolveBorderRow(j, xVecEnd, nbCols, nbCols, nbRows, kRows, kCols, kCenterX, kCenterY, kFlat, in, out);
-		}
-
-		// Bottom border rows (scalar with bounds checks)
 		for (int j = yEnd; j < nbRows; ++j) {
-			convolveBorderRow(j, 0, nbCols, nbCols, nbRows, kRows, kCols, kCenterX, kCenterY, kFlat, in, out);
+			convolveBorderRow(j, 0, nbCols, nbCols, nbRows, kRows, kCols, kCenterX, kCenterY, kFlat, in, out,
+					overwriteOutput);
+		}
+	}
+
+	@FunctionalInterface
+	private interface RowRangeTask {
+		void run(int startRow, int endRow);
+	}
+
+	private static void runStriped(final int startRow, final int endRow, final int stripes, final RowRangeTask task) {
+		final int rows = endRow - startRow;
+		if (rows <= 0) return;
+		if (stripes <= 1 || rows < 32) {
+			task.run(startRow, endRow);
+			return;
+		}
+		final int count = Math.min(stripes, rows);
+		java.util.stream.IntStream.range(0, count).parallel().forEach(s -> {
+			final int r0 = startRow + (rows * s) / count;
+			final int r1 = startRow + (rows * (s + 1)) / count;
+			task.run(r0, r1);
+		});
+	}
+
+	private static void convolveHorizRange(final int r0, final int r1, final int nbCols, final int kCols,
+			final int kCenterX, final double[] v, final double[] in, final double[] tmp) {
+		final int vecLen = SPECIES.length();
+		final int xStart = Math.min(kCenterX, nbCols);
+		final int xEndRaw = Math.max(xStart, nbCols - (kCols - 1 - kCenterX));
+		final int xVecEnd = xStart + ((xEndRaw - xStart) / vecLen) * vecLen;
+		for (int j = r0; j < r1; ++j) {
+			final int rowOff = j * nbCols;
+			for (int i = 0; i < xStart; ++i) {
+				double sum = 0.0;
+				for (int n = 0; n < kCols; ++n) {
+					final double w = v[n];
+					final int ii = i + n - kCenterX;
+					if (w != 0.0 && ii >= 0 && ii < nbCols) { sum += in[rowOff + ii] * w; }
+				}
+				tmp[rowOff + i] = sum;
+			}
+			for (int i = xStart; i < xVecEnd; i += vecLen) {
+				DoubleVector sumVec = DoubleVector.zero(SPECIES);
+				final int base = rowOff + i - kCenterX;
+				for (int n = 0; n < kCols; ++n) {
+					final double w = v[n];
+					if (w != 0.0) {
+						sumVec = DoubleVector.fromArray(SPECIES, in, base + n)
+								.fma(DoubleVector.broadcast(SPECIES, w), sumVec);
+					}
+				}
+				sumVec.intoArray(tmp, rowOff + i);
+			}
+			for (int i = xVecEnd; i < nbCols; ++i) {
+				double sum = 0.0;
+				for (int n = 0; n < kCols; ++n) {
+					final double w = v[n];
+					final int ii = i + n - kCenterX;
+					if (w != 0.0 && ii >= 0 && ii < nbCols) { sum += in[rowOff + ii] * w; }
+				}
+				tmp[rowOff + i] = sum;
+			}
+		}
+	}
+
+	private static void convolveVertRange(final int r0, final int r1, final int nbCols, final int nbRows,
+			final int kRows, final int kCenterY, final double[] u, final double[] tmp, final double[] out,
+			final boolean overwriteOutput) {
+		final int vecLen = SPECIES.length();
+		final int xVecEnd = SPECIES.loopBound(nbCols);
+		for (int j = r0; j < r1; ++j) {
+			final int outRowOff = j * nbCols;
+			for (int i = 0; i < xVecEnd; i += vecLen) {
+				DoubleVector sumVec = DoubleVector.zero(SPECIES);
+				for (int m = 0; m < kRows; ++m) {
+					final double w = u[m];
+					final int jj = j + m - kCenterY;
+					if (w != 0.0 && jj >= 0 && jj < nbRows) {
+						sumVec = DoubleVector.fromArray(SPECIES, tmp, jj * nbCols + i)
+								.fma(DoubleVector.broadcast(SPECIES, w), sumVec);
+					}
+				}
+				final int outIdx = outRowOff + i;
+				if (overwriteOutput) {
+					sumVec.intoArray(out, outIdx);
+				} else {
+					final DoubleVector outVec = DoubleVector.fromArray(SPECIES, out, outIdx);
+					final VectorMask<Double> uninit = outVec.eq(-Double.MAX_VALUE);
+					outVec.add(sumVec).blend(sumVec, uninit).intoArray(out, outIdx);
+				}
+			}
+			for (int i = xVecEnd; i < nbCols; ++i) {
+				double sum = 0.0;
+				for (int m = 0; m < kRows; ++m) {
+					final double w = u[m];
+					final int jj = j + m - kCenterY;
+					if (w != 0.0 && jj >= 0 && jj < nbRows) { sum += tmp[jj * nbCols + i] * w; }
+				}
+				final int outIdx = outRowOff + i;
+				if (overwriteOutput || out[outIdx] == -Double.MAX_VALUE) {
+					out[outIdx] = sum;
+				} else {
+					out[outIdx] += sum;
+				}
+			}
 		}
 	}
 
 	private static void convolveBorderRow(final int j, final int iStart, final int iEnd, final int nbCols,
 			final int nbRows, final int kRows, final int kCols, final int kCenterX, final int kCenterY,
-			final double[] kFlat, final double[] in, final double[] out) {
+			final double[] kFlat, final double[] in, final double[] out, final boolean overwriteOutput) {
 		final int outRowOffset = j * nbCols;
 		for (int i = iStart; i < iEnd; ++i) {
 			double sum = 0.0;
@@ -454,7 +626,7 @@ public class FieldDiffuser {
 				}
 			}
 			final int outIdx = outRowOffset + i;
-			if (out[outIdx] == -Double.MAX_VALUE) {
+			if (overwriteOutput || out[outIdx] == -Double.MAX_VALUE) {
 				out[outIdx] = sum;
 			} else {
 				out[outIdx] += sum;
@@ -466,8 +638,12 @@ public class FieldDiffuser {
 	 * Diffusion with convolution.
 	 */
 	public void diffusionWithConvolution() {
+		diffusionWithConvolution(false);
+	}
+
+	private void diffusionWithConvolution(final boolean overwriteOutput) {
 		if (!context.isTorus && !diffusion.isGradient && diffusion.mask == null && !diffusion.avoidMask) {
-			fastDiffusionWithConvolution();
+			fastDiffusionWithConvolution(overwriteOutput);
 			return;
 		}
 
@@ -678,17 +854,8 @@ public class FieldDiffuser {
 	 */
 	public void finishDiffusion() {
 		final int length = context.nbCols * context.nbRows;
-		for (int i = 0; i < length; i++) {
-			double valToPut = output[i];
-			if (valToPut == -Double.MAX_VALUE) { continue; }
-			if (diffusion.isGradient) {
-				if (valToPut <= input[i]) { continue; }
-				if (valToPut < diffusion.minValue) { valToPut = 0; }
-			} else {
-				valToPut = Math.max(valToPut, diffusion.minValue);
-			}
-			context.target.setValueAtIndex(scope, i, context.varName, valToPut);
-		}
+		context.target.setValuesFrom(scope, context.varName, output, input, length, diffusion.minValue,
+				diffusion.isGradient);
 	}
 
 	/**
@@ -710,14 +877,18 @@ public class FieldDiffuser {
 			} else {
 				Arrays.fill(input, 0, length, 0);
 			}
-			Arrays.fill(output, 0, length, -Double.MAX_VALUE);
+			// Fast single-pass overwrite skips Arrays.fill(output, -Double.MAX_VALUE) and read-modify-write blending.
+			final GridDiffusion sole = diffusions.size() == 1 ? diffusions.iterator().next() : null;
+			final boolean singleOverwrite = sole != null && sole.useConvolution && !context.isTorus && !sole.isGradient
+					&& sole.mask == null && !sole.avoidMask;
+			if (!singleOverwrite) { Arrays.fill(output, 0, length, -Double.MAX_VALUE); }
 
 			diffusions.forEach(diffusion -> {
 				loadDiffProperties(diffusion);
 				if (!diffusion.useConvolution) {
 					diffusionWithDotProduct();
 				} else {
-					diffusionWithConvolution();
+					diffusionWithConvolution(singleOverwrite);
 				}
 				finishDiffusion();
 			});

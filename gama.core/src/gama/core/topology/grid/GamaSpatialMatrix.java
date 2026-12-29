@@ -2050,6 +2050,97 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	}
 
 	@Override
+	public void setValuesFrom(final IScope scope, final String varName, final double[] output, final double[] input,
+			final int length, final double minValue, final boolean isGradient) {
+		if (IKeyword.GRID_VALUE.equals(varName)) {
+			final int n = Math.min(length, gridValue.length);
+			for (int i = 0; i < n; i++) {
+				double val = output[i];
+				if (val == -Double.MAX_VALUE) { continue; }
+				if (isGradient) {
+					if (val <= input[i]) { continue; }
+					if (val < minValue) { val = 0; }
+				} else if (val < minValue) {
+					val = minValue;
+				}
+				gridValue[i] = val;
+			}
+			return;
+		}
+		if (!isHexagon && IKeyword.COLOR.equals(varName)) {
+			final int n = Math.min(length, supportImagePixels.length);
+			for (int i = 0; i < n; i++) {
+				double val = output[i];
+				if (val == -Double.MAX_VALUE) { continue; }
+				if (isGradient) {
+					if (val <= input[i]) { continue; }
+					if (val < minValue) { val = 0; }
+				} else if (val < minValue) {
+					val = minValue;
+				}
+				supportImagePixels[i] = (int) val;
+			}
+			return;
+		}
+		final int n = Math.min(length, matrix.length);
+		final gama.api.gaml.symbols.IVariable var = cellSpecies == null ? null : cellSpecies.getVar(varName);
+		if (var != null && var.isDirectSlotWritable()) {
+			final byte sk = var.getSlotKind();
+			final int typedIdx = var.getSlotIndex();
+			final int bitIdx = var.getSlotBitIndex();
+			if (sk == gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE && typedIdx >= 0 && bitIdx >= 0) {
+				for (int i = 0; i < n; i++) {
+					double val = output[i];
+					if (val == -Double.MAX_VALUE) { continue; }
+					if (isGradient) {
+						if (val <= input[i]) { continue; }
+						if (val < minValue) { val = 0; }
+					} else if (val < minValue) {
+						val = minValue;
+					}
+					final IAgent ag = matrix[i].getAgent();
+					if (ag.hasSlottedStorage()) {
+						ag.setDoubleSlot(typedIdx, bitIdx, val);
+					} else {
+						ag.setAttribute(scope, varName, val);
+					}
+				}
+				return;
+			}
+			if (sk == gama.api.kernel.object.AttributeLayout.SLOT_INT && typedIdx >= 0 && bitIdx >= 0) {
+				for (int i = 0; i < n; i++) {
+					double val = output[i];
+					if (val == -Double.MAX_VALUE) { continue; }
+					if (isGradient) {
+						if (val <= input[i]) { continue; }
+						if (val < minValue) { val = 0; }
+					} else if (val < minValue) {
+						val = minValue;
+					}
+					final IAgent ag = matrix[i].getAgent();
+					if (ag.hasSlottedStorage()) {
+						ag.setIntSlot(typedIdx, bitIdx, (int) val);
+					} else {
+						ag.setAttribute(scope, varName, val);
+					}
+				}
+				return;
+			}
+		}
+		for (int i = 0; i < n; i++) {
+			double val = output[i];
+			if (val == -Double.MAX_VALUE) { continue; }
+			if (isGradient) {
+				if (val <= input[i]) { continue; }
+				if (val < minValue) { val = 0; }
+			} else if (val < minValue) {
+				val = minValue;
+			}
+			matrix[i].getAgent().setAttribute(scope, varName, val);
+		}
+	}
+
+	@Override
 	public void getValuesInto(final IScope scope, final String varName, final double minValue, final double[] input) {
 		// Bound loops to the grid size so callers may pass a larger reusable scratch buffer.
 		if (IKeyword.GRID_VALUE.equals(varName)) {
