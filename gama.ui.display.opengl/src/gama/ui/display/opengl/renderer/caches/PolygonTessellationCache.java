@@ -22,6 +22,7 @@ import org.locationtech.jts.geom.Polygon;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import com.jogamp.opengl.GL;
 import com.jogamp.opengl.glu.GLU;
 import com.jogamp.opengl.glu.GLUtessellator;
 
@@ -68,7 +69,9 @@ public final class PolygonTessellationCache implements ITesselator {
 
 		@Override
 		public boolean equals(final Object other) {
-			return other instanceof Contours c && Arrays.deepEquals(vertices, c.vertices);
+			if (this == other) return true;
+			return other instanceof Contours c && hash == c.hash && vertices.length == c.vertices.length
+					&& Arrays.deepEquals(vertices, c.vertices);
 		}
 	}
 
@@ -136,7 +139,7 @@ public final class PolygonTessellationCache implements ITesselator {
 	 * the same benign cross-thread race the snapshot itself already has. The table is bounded and cleared wholesale
 	 * on overflow, which only costs one re-snapshot per geometry afterwards.
 	 */
-	private static final int MAX_IDENTITY_ENTRIES = 4096;
+	private static final int MAX_IDENTITY_ENTRIES = 16384;
 
 	private final Map<Polygon, Contours> contoursByIdentity = Collections.synchronizedMap(new IdentityHashMap<>());
 
@@ -235,25 +238,36 @@ public final class PolygonTessellationCache implements ITesselator {
 		Tessellation mesh = meshes.getIfPresent(key);
 		diagnostics.polygonCacheLookup(mesh != null);
 		if (mesh == null) {
-			primitives.clear();
-			failed = false;
-			try {
-				GLU.gluTessBeginPolygon(tessellator, null);
-				for (final double[][] ring : key.vertices) {
-					GLU.gluTessBeginContour(tessellator);
-					for (final double[] point : ring) { GLU.gluTessVertex(tessellator, point, 0, point); }
-					GLU.gluTessEndContour(tessellator);
-				}
-				GLU.gluTessEndPolygon(tessellator);
-				long weight = 256;
-				for (final double[][] ring : key.vertices) { weight += 32L + ring.length * 48L; }
-				for (final Primitive primitive : primitives) {
-					weight += 48L + primitive.vertices().length * (long) Double.BYTES;
-				}
-				mesh = new Tessellation(List.copyOf(primitives), (int) Math.min(Integer.MAX_VALUE, weight), !failed);
-				if (!failed) { meshes.put(key, mesh); }
-			} finally {
+			// Fast CPU triangulation for simple hole-free polygons (convex GL_TRIANGLE_FAN or pure-Java ear-clipping
+			// GL_TRIANGLES), bypassing JOGL GLU.gluTess* callback overhead on 80%+ of GAMA geometries.
+			final Primitive fastPrim = key.vertices.length == 1 ? tryFastTriangulate(key.vertices[0]) : null;
+			if (fastPrim != null) {
+				final long weight = 256L + 32L + key.vertices[0].length * 48L + 48L
+						+ fastPrim.vertices().length * (long) Double.BYTES;
+				mesh = new Tessellation(List.of(fastPrim), (int) Math.min(Integer.MAX_VALUE, weight), true);
+				meshes.put(key, mesh);
+			} else {
 				primitives.clear();
+				failed = false;
+				try {
+					GLU.gluTessBeginPolygon(tessellator, null);
+					for (final double[][] ring : key.vertices) {
+						GLU.gluTessBeginContour(tessellator);
+						for (final double[] point : ring) { GLU.gluTessVertex(tessellator, point, 0, point); }
+						GLU.gluTessEndContour(tessellator);
+					}
+					GLU.gluTessEndPolygon(tessellator);
+					long weight = 256;
+					for (final double[][] ring : key.vertices) { weight += 32L + ring.length * 48L; }
+					for (final Primitive primitive : primitives) {
+						weight += 48L + primitive.vertices().length * (long) Double.BYTES;
+					}
+					mesh = new Tessellation(List.of(primitives.toArray(Primitive[]::new)),
+							(int) Math.min(Integer.MAX_VALUE, weight), !failed);
+					if (!failed) { meshes.put(key, mesh); }
+				} finally {
+					primitives.clear();
+				}
 			}
 		}
 		// Rebind the translation reference for this structure to the newest tessellated contours.
@@ -262,6 +276,142 @@ public final class PolygonTessellationCache implements ITesselator {
 			translationCandidates.put(key.signature, new TranslationCandidate(key, mesh));
 		}
 		return mesh;
+	}
+
+	/**
+	 * Fast pure-Java triangulation for a simple hole-free polygon ring: emits a single {@code GL_TRIANGLE_FAN} for
+	 * strictly convex rings (circles, rectangles, capsules, regular shapes) or {@code GL_TRIANGLES} via ear-clipping
+	 * for simple concave rings ({@code <= 256} vertices). Returns {@code null} on degenerate/self-intersecting rings
+	 * so the caller falls back seamlessly to {@code GLU.gluTess*}.
+	 */
+	private static Primitive tryFastTriangulate(final double[][] ring) {
+		if (ring == null || ring.length < 3) return null;
+		int m = ring.length;
+		if (m > 3) {
+			final double[] first = ring[0], last = ring[m - 1];
+			if (first[0] == last[0] && first[1] == last[1]
+					&& (first.length < 3 || last.length < 3 || first[2] == last[2])) {
+				m--;
+			}
+		}
+		if (m < 3) return null;
+		if (m == 3) {
+			return new Primitive(GL.GL_TRIANGLES, new double[] {
+					ring[0][0], ring[0][1], ring[0].length > 2 ? ring[0][2] : 0.0,
+					ring[1][0], ring[1][1], ring[1].length > 2 ? ring[1][2] : 0.0,
+					ring[2][0], ring[2][1], ring[2].length > 2 ? ring[2][2] : 0.0 });
+		}
+
+		// Single pass: verify non-degenerate edges, signed area, and strict simple convexity (all turns same sign,
+		// no 180-deg foldbacks, and X-monotonicity <= 2 transitions to exclude self-intersecting stars).
+		int sign = 0;
+		int turns = 0;
+		int prevDxSign = 0, firstDxSign = 0, dxTransitions = 0;
+		boolean convex = true;
+		double area2 = 0.0;
+		for (int i = 0; i < m; i++) {
+			final double[] p0 = ring[i];
+			final double[] p1 = ring[(i + 1) % m];
+			final double[] p2 = ring[(i + 2) % m];
+			final double dx1 = p1[0] - p0[0], dy1 = p1[1] - p0[1];
+			final double dx2 = p2[0] - p1[0], dy2 = p2[1] - p1[1];
+			if (dx1 == 0.0 && dy1 == 0.0) return null; // duplicate consecutive vertex -> let GLU clean
+			final int dxSign = dx1 > 0.0 ? 1 : (dx1 < 0.0 ? -1 : 0);
+			if (dxSign != 0) {
+				if (firstDxSign == 0) { firstDxSign = dxSign; }
+				else if (prevDxSign != 0 && dxSign != prevDxSign) { dxTransitions++; }
+				prevDxSign = dxSign;
+			}
+			area2 += p0[0] * p1[1] - p1[0] * p0[1];
+			final double cross = dx1 * dy2 - dy1 * dx2;
+			if (cross > 0.0) {
+				if (sign < 0) { convex = false; }
+				sign = 1;
+				turns++;
+			} else if (cross < 0.0) {
+				if (sign > 0) { convex = false; }
+				sign = -1;
+				turns++;
+			} else if (dx1 * dx2 + dy1 * dy2 <= 0.0) {
+				return null; // 180-degree spike / foldback -> GLU
+			}
+		}
+		if (prevDxSign != 0 && firstDxSign != 0 && prevDxSign != firstDxSign) { dxTransitions++; }
+		if (dxTransitions > 2) { convex = false; }
+		if (Math.abs(area2) < 1e-12) return null;
+
+		if (convex && turns >= 3) {
+			final double[] fan = new double[m * 3];
+			for (int i = 0, k = 0; i < m; i++, k += 3) {
+				final double[] p = ring[i];
+				fan[k] = p[0];
+				fan[k + 1] = p[1];
+				fan[k + 2] = p.length > 2 ? p[2] : 0.0;
+			}
+			return new Primitive(GL.GL_TRIANGLE_FAN, fan);
+		}
+
+		if (m > 256) return null;
+
+		// Simple non-convex ring ear-clipping (preserves original ring vertex winding!).
+		final double orient = area2 > 0.0 ? 1.0 : -1.0;
+		final int[] prev = new int[m];
+		final int[] next = new int[m];
+		for (int i = 0; i < m; i++) {
+			prev[i] = i == 0 ? m - 1 : i - 1;
+			next[i] = i == m - 1 ? 0 : i + 1;
+		}
+		final double[] tris = new double[(m - 2) * 9];
+		int out = 0;
+		int remaining = m;
+		int curr = 0;
+		int stuck = 0;
+		while (remaining > 3) {
+			final int pi = prev[curr], qi = next[curr];
+			final double[] a = ring[pi], b = ring[curr], c = ring[qi];
+			final double ax = a[0], ay = a[1], bx = b[0], by = b[1], cx = c[0], cy = c[1];
+			final double cross = (bx - ax) * (cy - by) - (by - ay) * (cx - bx);
+			boolean isEar = cross * orient > 0.0;
+			if (isEar) {
+				final double minX = Math.min(ax, Math.min(bx, cx));
+				final double maxX = Math.max(ax, Math.max(bx, cx));
+				final double minY = Math.min(ay, Math.min(by, cy));
+				final double maxY = Math.max(ay, Math.max(by, cy));
+				for (int vi = next[qi]; vi != pi; vi = next[vi]) {
+					final double[] v = ring[vi];
+					final double vx = v[0], vy = v[1];
+					if (vx < minX || vx > maxX || vy < minY || vy > maxY) { continue; }
+					final double e1 = ((bx - ax) * (vy - ay) - (by - ay) * (vx - ax)) * orient;
+					if (e1 < 0.0) { continue; }
+					final double e2 = ((cx - bx) * (vy - by) - (cy - by) * (vx - bx)) * orient;
+					if (e2 < 0.0) { continue; }
+					final double e3 = ((ax - cx) * (vy - cy) - (ay - cy) * (vx - cx)) * orient;
+					if (e3 >= 0.0) {
+						isEar = false;
+						break;
+					}
+				}
+			}
+			if (isEar) {
+				tris[out++] = ax; tris[out++] = ay; tris[out++] = a.length > 2 ? a[2] : 0.0;
+				tris[out++] = bx; tris[out++] = by; tris[out++] = b.length > 2 ? b[2] : 0.0;
+				tris[out++] = cx; tris[out++] = cy; tris[out++] = c.length > 2 ? c[2] : 0.0;
+				next[pi] = qi;
+				prev[qi] = pi;
+				remaining--;
+				curr = qi;
+				stuck = 0;
+			} else {
+				curr = qi;
+				if (++stuck > remaining) return null; // self-intersecting / complex -> safe GLU fallback
+			}
+		}
+		final int pi = prev[curr], qi = next[curr];
+		final double[] a = ring[pi], b = ring[curr], c = ring[qi];
+		tris[out++] = a[0]; tris[out++] = a[1]; tris[out++] = a.length > 2 ? a[2] : 0.0;
+		tris[out++] = b[0]; tris[out++] = b[1]; tris[out++] = b.length > 2 ? b[2] : 0.0;
+		tris[out++] = c[0]; tris[out++] = c[1]; tris[out++] = c.length > 2 ? c[2] : 0.0;
+		return new Primitive(GL.GL_TRIANGLES, tris);
 	}
 
 	@Override

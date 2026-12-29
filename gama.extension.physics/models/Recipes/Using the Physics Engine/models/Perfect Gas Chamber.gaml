@@ -26,7 +26,7 @@ global parent: physical_world {
  
 	init {
 		//10000 particles are created, randomly located in a virtual box in the center of the world
-		create particles number: 10000 {
+		create particles number: 5000 {
 			location <-  {rnd(width/2) + width/4,rnd(width/2) + width/4,rnd(width/2)  + width/4};
 		}
 		//We create walls, large boxes that prevent the particles from moving outside

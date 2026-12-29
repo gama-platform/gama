@@ -91,16 +91,16 @@ grid cell width: 50 height: 50 {
 experiment mapcomparison mode: gui {
 	output {
 		layout #split;
-		display map_sim renderer: 2d antialias:false{
+		display map_sim renderer: 3d antialias:false{
 			grid cell;
 		}
-		display map_observed renderer: 2d{
+		display map_observed renderer: 3d{
 			species cell aspect: observed refresh: false;
 		}
-		display map_init renderer: 2d{
+		display map_init renderer: 3d{
 			species cell aspect: initial refresh: false;
 		}
-		display map_fuzzy renderer: 2d{
+		display map_fuzzy renderer: 3d{
 			species cell aspect: fuzzy_sim ;
 		}
 	}

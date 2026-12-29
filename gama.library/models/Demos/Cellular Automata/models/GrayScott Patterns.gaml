@@ -80,7 +80,7 @@ experiment Gray_Scott mode: gui autorun: true {
 	parameter 'Diffusion v' var: rv min: 0.01 max: 1.0 step: 0.01 category: "Reaction-Diffusion";
 	parameter 'Feed rate' var: f min: 0.0001 max: 0.1 step: 0.0001 category: "Reaction-Diffusion";
 	parameter 'Kill rate' var: k min: 0.01 max: 0.08 step: 0.0001 category: "Reaction-Diffusion";
-	parameter 'Grid size' var: grid_size <- 200 min: 10 max: 1000 category: "Initialization";
+	parameter 'Grid size' var: grid_size <- 300 min: 10 max: 1000 category: "Initialization";
 	parameter 'Seeds number' var: nb_seeds <- 30 min: 1 max: 50 category: "Initialization";
 	parameter 'Color palette' var: color_palette_name among: brewer_palettes(2) category: "Color" on_change: {
 		palette1 <- brewer_colors(color_palette_name);

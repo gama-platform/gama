@@ -161,9 +161,13 @@ public class LayerObject {
 		 */
 		public AxisAngle getRotation() { return rotation; }
 
-		/** Cached backing array; reallocated only when the list size changes. */
+		/** Cached backing array; reallocated only when the list mutates. */
 		private AbstractObject[] cachedArray = {};
 		private int cachedRevision = -1;
+		private int cachedCountRevision = -1;
+		private long cachedObjectCount;
+		private int cachedAdaptiveRevision = -1;
+		private boolean cachedAdaptiveDraws;
 
 		/**
 		 * As array.
@@ -171,24 +175,65 @@ public class LayerObject {
 		 * @return the abstract object[]
 		 */
 		public AbstractObject[] asArray() {
+			if (cachedRevision == modCount) return cachedArray;
 			int n = 0;
-			for (final AbstractObject object : this) {
+			boolean adaptive = false;
+			final int len = size();
+			for (int i = 0; i < len; i++) {
+				final AbstractObject object = get(i);
+				if (!adaptive && object.getAttributes() instanceof TextDrawingAttributes text
+						&& text.isAdaptiveDraw()) {
+					adaptive = true;
+				}
 				n += object instanceof StringObject text ? text.numberOfLines() : 1;
 			}
 			if (cachedArray.length != n) { cachedArray = new AbstractObject[n]; }
-			if (cachedRevision != modCount) {
-				int index = 0;
-				for (final AbstractObject object : this) {
-					if (object instanceof StringObject text) {
-						for (final StringObject line : text.realizeLines(
-								renderer.getAbsoluteRatioBetweenPixelsAndModelsUnits())) { cachedArray[index++] = line; }
-					} else {
-						cachedArray[index++] = object;
-					}
+			int index = 0;
+			for (int i = 0; i < len; i++) {
+				final AbstractObject object = get(i);
+				if (object instanceof StringObject text) {
+					for (final StringObject line : text.realizeLines(
+							renderer.getAbsoluteRatioBetweenPixelsAndModelsUnits())) { cachedArray[index++] = line; }
+				} else {
+					cachedArray[index++] = object;
 				}
-				cachedRevision = modCount;
 			}
+			cachedObjectCount = n;
+			cachedCountRevision = modCount;
+			cachedAdaptiveDraws = adaptive;
+			cachedAdaptiveRevision = modCount;
+			cachedRevision = modCount;
 			return cachedArray;
+		}
+
+		/** O(1) cached total drawable object/line count for the current trace revision. */
+		long cachedCount() {
+			if (cachedCountRevision == modCount) return cachedObjectCount;
+			long count = 0;
+			final int len = size();
+			for (int i = 0; i < len; i++) {
+				final AbstractObject object = get(i);
+				count += object instanceof StringObject text ? text.numberOfLines() : 1;
+			}
+			cachedObjectCount = count;
+			cachedCountRevision = modCount;
+			return count;
+		}
+
+		/** O(1) cached check for adaptive text draws without triggering {@link #asArray()}. */
+		boolean hasAdaptive() {
+			if (cachedAdaptiveRevision == modCount) return cachedAdaptiveDraws;
+			boolean adaptive = false;
+			final int len = size();
+			for (int i = 0; i < len; i++) {
+				if (get(i).getAttributes() instanceof TextDrawingAttributes text && text.isAdaptiveDraw()) {
+					adaptive = true;
+					break;
+				}
+			}
+			cachedAdaptiveDraws = adaptive;
+			cachedAdaptiveRevision = modCount;
+			return adaptive;
 		}
 
 		@Override
@@ -196,6 +241,10 @@ public class LayerObject {
 			super.clear();
 			java.util.Arrays.fill(cachedArray, null);
 			cachedRevision = -1;
+			cachedCountRevision = -1;
+			cachedAdaptiveRevision = -1;
+			cachedObjectCount = 0;
+			cachedAdaptiveDraws = false;
 		}
 	}
 
@@ -431,10 +480,7 @@ public class LayerObject {
 	protected boolean hasAdaptiveDraws() { return hasAdaptiveDraws(currentList); }
 
 	protected final boolean hasAdaptiveDraws(final Trace list) {
-		for (final AbstractObject object : list.asArray()) {
-			if (object.getAttributes() instanceof TextDrawingAttributes text && text.isAdaptiveDraw()) return true;
-		}
-		return false;
+		return list != null && list.hasAdaptive();
 	}
 
 	/**
@@ -809,11 +855,7 @@ public class LayerObject {
 	}
 
 	protected long numberOfObjects(final Trace trace) {
-		long count = 0;
-		for (final AbstractObject object : trace) {
-			count += object instanceof StringObject text ? text.numberOfLines() : 1;
-		}
-		return count;
+		return trace == null ? 0 : trace.cachedCount();
 	}
 
 	/**

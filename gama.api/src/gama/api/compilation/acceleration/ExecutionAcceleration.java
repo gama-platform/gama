@@ -26,6 +26,8 @@ import gama.dev.DEBUG;
 public final class ExecutionAcceleration {
 
 	private static volatile IExecutionAccelerator accelerator = IExecutionAccelerator.NONE;
+	/** Fast primitive cache of whether the installed accelerator is globally enabled (updated on preference change). */
+	private static volatile boolean globallyEnabled;
 
 	private ExecutionAcceleration() {}
 
@@ -34,6 +36,14 @@ public final class ExecutionAcceleration {
 
 	/** Returns true when an accelerator other than the interpreter-only default is installed. */
 	public static boolean isAvailable() { return accelerator != IExecutionAccelerator.NONE; }
+
+	/** Returns true when an accelerator is installed and globally enabled (fast single volatile read). */
+	public static boolean isGloballyEnabled() { return globallyEnabled; }
+
+	/** Updates the cached global enabled state (called by the installed accelerator when its preference toggles). */
+	public static void setGloballyEnabled(final boolean enabled) {
+		globallyEnabled = enabled && accelerator != IExecutionAccelerator.NONE;
+	}
 
 	/**
 	 * Registers the accelerator of the optional bytecode compiler bundle, from its activator. Only one can be
@@ -47,6 +57,7 @@ public final class ExecutionAcceleration {
 			return;
 		}
 		accelerator = candidate;
+		globallyEnabled = candidate.isEnabled(null, null);
 	}
 
 	/**
@@ -54,9 +65,10 @@ public final class ExecutionAcceleration {
 	 * enabled for them and the scope is neither benchmarking nor tracing statements, which require the interpreter.
 	 */
 	public static boolean isActive(final IScope scope, final IClass owner) {
-		final IExecutionAccelerator a = accelerator;
-		return a != IExecutionAccelerator.NONE && !GAMA.isBenchmarking() && (scope == null || !scope.isTracing())
-				&& a.isEnabled(owner, scope == null ? null : scope.getModel());
+		if (!globallyEnabled || GAMA.isBenchmarking() || (scope != null && scope.isTracing())) return false;
+		final IClass model = scope == null ? null : scope.getModel();
+		return (model == null || !model.isBytecodeCompilationDisabled())
+				&& (owner == null || !owner.isBytecodeCompilationDisabled());
 	}
 
 	/** Returns the generated agent factory of the population, or the standard constructor of its species. */

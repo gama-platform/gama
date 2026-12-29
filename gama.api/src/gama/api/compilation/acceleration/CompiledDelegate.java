@@ -46,10 +46,14 @@ public final class CompiledDelegate<T> {
 	 * Returns the compiled form when acceleration applies to {@code scope} (not benchmarking or tracing) and to
 	 * {@code owner}, compiling it on first use. Returns {@code null} when the interpreter must run.
 	 */
+	@SuppressWarnings ("unchecked")
 	public <S> T get(final IScope scope, final IClass owner, final S source,
 			final Compiler<? super S, ? extends T> compiler) {
 		if (source == null || !ExecutionAcceleration.isActive(scope, owner)) return null;
-		return getForOwner(owner, scope == null ? null : scope.getModel(), source, compiler);
+		final Object v = value;
+		if (v != null) return v == DECLINED ? null : (T) v;
+		return getOrCompile(ExecutionAcceleration.get(), owner, scope == null ? null : scope.getModel(), source,
+				compiler);
 	}
 
 	/**
@@ -59,8 +63,18 @@ public final class CompiledDelegate<T> {
 	@SuppressWarnings ("unchecked")
 	public <S> T getForOwner(final IClass owner, final IClass model, final S source,
 			final Compiler<? super S, ? extends T> compiler) {
-		final IExecutionAccelerator accelerator = ExecutionAcceleration.get();
-		if (source == null || !accelerator.isEnabled(owner, model)) return null;
+		if (source == null || !ExecutionAcceleration.isGloballyEnabled()
+				|| (model != null && model.isBytecodeCompilationDisabled())
+				|| (owner != null && owner.isBytecodeCompilationDisabled()))
+			return null;
+		final Object v = value;
+		if (v != null) return v == DECLINED ? null : (T) v;
+		return getOrCompile(ExecutionAcceleration.get(), owner, model, source, compiler);
+	}
+
+	@SuppressWarnings ("unchecked")
+	private <S> T getOrCompile(final IExecutionAccelerator accelerator, final IClass owner, final IClass model,
+			final S source, final Compiler<? super S, ? extends T> compiler) {
 		Object v = value;
 		if (v == null) {
 			synchronized (this) {

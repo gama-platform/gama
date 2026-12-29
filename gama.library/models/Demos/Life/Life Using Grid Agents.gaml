@@ -16,8 +16,8 @@ model life
 //Declare the world as a torus or not torus environment
 global torus: torus_environment {
 	//Size of the environment
-	int environment_width <- 1000 min: 10 max: 1000;
-	int environment_height <- 1000 min: 10 max: 1000;
+	int environment_width <- 500 min: 10 max: 1000;
+	int environment_height <- 500 min: 10 max: 1000;
 	bool parallel <- true;
 	//Declare as torus or not
 	bool torus_environment <- true;
@@ -80,7 +80,7 @@ use_neighbors_cache: false parallel: parallel{
 	//List of all the neighbours
 	list<life_cell> neighbours <- self neighbors_at 1;
 	//Boolean  to know if it is a living or dead cell
-	bool alive <- rnd(100, true) < density;
+	bool alive <- rnd(100, true) < density update: new_state;
 	
 	rgb color <- alive ? livingcolor : deadcolor;
 	
@@ -99,10 +99,7 @@ use_neighbors_cache: false parallel: parallel{
 		}
 
 	}
-	//Action to update the new state of the cell
-	reflex update {
-		alive <- new_state;
-	}
+
 
 }
 
