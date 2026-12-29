@@ -11,6 +11,7 @@
 package gama.core.topology.grid;
 
 import jdk.incubator.vector.DoubleVector;
+import jdk.incubator.vector.VectorMask;
 import jdk.incubator.vector.VectorSpecies;
 
 import java.util.ArrayList;
@@ -367,76 +368,96 @@ public class FieldDiffuser {
 	private static final VectorSpecies<Double> SPECIES = DoubleVector.SPECIES_PREFERRED;
 
 	private void fastDiffusionWithConvolution() {
-		final int kRows = diffusion.diffusionMatrix.length;
-		final int kCols = diffusion.diffusionMatrix[0].length;
+		final double[][] matrix = diffusion.diffusionMatrix;
+		final int kRows = matrix.length;
+		final int kCols = matrix[0].length;
 		final int kCenterX = kCols / 2;
 		final int kCenterY = kRows / 2;
-		
-		// Flatten the kernel to use vector api on it inside the inner loop if possible, 
-		// but since the kernel is usually very small (3x3), standard array access is often faster.
-		// A better vectorization approach for 2D convolution is to vectorize the inner loop over the columns.
-		
-		for (int j = 0; j < context.nbRows; ++j) { // output columns (rows in memory)
-			int i = 0;
-			int upperBound = SPECIES.loopBound(context.nbCols);
-			
-			for (; i < upperBound; i += SPECIES.length()) { // vectorize over columns
+		final int nbCols = context.nbCols;
+		final int nbRows = context.nbRows;
+		final double[] in = input;
+		final double[] out = output;
+		final int vecLen = SPECIES.length();
+
+		// Pre-flatten the reversed kernel once so inner loops never re-index a 2D array.
+		final double[] kFlat = new double[kRows * kCols];
+		for (int m = 0; m < kRows; ++m) {
+			final double[] row = matrix[kRows - m - 1];
+			final int off = m * kCols;
+			for (int n = 0; n < kCols; ++n) { kFlat[off + n] = row[kCols - n - 1]; }
+		}
+
+		final int yStart = Math.min(kCenterY, nbRows);
+		final int yEnd = Math.max(yStart, nbRows - (kRows - 1 - kCenterY));
+		final int xStart = Math.min(kCenterX, nbCols);
+		final int xEndRaw = Math.max(xStart, nbCols - (kCols - 1 - kCenterX));
+		final int xVecEnd = xStart + ((xEndRaw - xStart) / vecLen) * vecLen;
+
+		// Top border rows (scalar with bounds checks)
+		for (int j = 0; j < yStart; ++j) {
+			convolveBorderRow(j, 0, nbCols, nbCols, nbRows, kRows, kCols, kCenterX, kCenterY, kFlat, in, out);
+		}
+
+		// Interior rows: vectorized main span has zero bounds checks, zero tempSum fill, and zero lane() loop.
+		for (int j = yStart; j < yEnd; ++j) {
+			convolveBorderRow(j, 0, xStart, nbCols, nbRows, kRows, kCols, kCenterX, kCenterY, kFlat, in, out);
+
+			final int outRowOffset = j * nbCols;
+			final int baseRow = (j - kCenterY) * nbCols;
+			for (int i = xStart; i < xVecEnd; i += vecLen) {
 				DoubleVector sumVec = DoubleVector.zero(SPECIES);
-				for (int m = 0; m < kRows; ++m) { // kernel rows
-					int jj = j + m - kCenterY;
-					if (jj >= 0 && jj < context.nbRows) {
-						for (int n = 0; n < kCols; ++n) { // kernel columns
-							int ii = i + n - kCenterX;
-							// If the vector fully fits inside the bounds
-							if (ii >= 0 && ii + SPECIES.length() <= context.nbCols) {
-								DoubleVector inputVec = DoubleVector.fromArray(SPECIES, input, jj * context.nbCols + ii);
-								sumVec = sumVec.add(inputVec.mul(diffusion.diffusionMatrix[kRows - m - 1][kCols - n - 1]));
-							} else {
-								// Edge cases fallback (partially outside bounds)
-								Arrays.fill(tempSum, 0.0);
-								for (int v = 0; v < SPECIES.length(); v++) {
-									int iii = ii + v;
-									if (iii >= 0 && iii < context.nbCols) {
-										tempSum[v] = input[jj * context.nbCols + iii] * diffusion.diffusionMatrix[kRows - m - 1][kCols - n - 1];
-									}
-								}
-								sumVec = sumVec.add(DoubleVector.fromArray(SPECIES, tempSum, 0));
-							}
+				final int baseCol = i - kCenterX;
+				int kIdx = 0;
+				for (int m = 0; m < kRows; ++m) {
+					final int inRowBase = baseRow + m * nbCols + baseCol;
+					for (int n = 0; n < kCols; ++n) {
+						final double w = kFlat[kIdx++];
+						if (w != 0.0) {
+							final DoubleVector inVec = DoubleVector.fromArray(SPECIES, in, inRowBase + n);
+							sumVec = inVec.fma(DoubleVector.broadcast(SPECIES, w), sumVec);
 						}
 					}
 				}
-				
-				// Apply sumVec to output
-				// Handle -Double.MAX_VALUE initialization
-				final int rowOffset = j * context.nbCols + i;
-				for (int v = 0; v < SPECIES.length(); v++) {
-					final int idx = rowOffset + v;
-					if (output[idx] == -Double.MAX_VALUE) {
-						output[idx] = sumVec.lane(v);
-					} else {
-						output[idx] += sumVec.lane(v);
-					}
+				final int outIdx = outRowOffset + i;
+				final DoubleVector outVec = DoubleVector.fromArray(SPECIES, out, outIdx);
+				final VectorMask<Double> uninit = outVec.eq(-Double.MAX_VALUE);
+				outVec.add(sumVec).blend(sumVec, uninit).intoArray(out, outIdx);
+			}
+
+			convolveBorderRow(j, xVecEnd, nbCols, nbCols, nbRows, kRows, kCols, kCenterX, kCenterY, kFlat, in, out);
+		}
+
+		// Bottom border rows (scalar with bounds checks)
+		for (int j = yEnd; j < nbRows; ++j) {
+			convolveBorderRow(j, 0, nbCols, nbCols, nbRows, kRows, kCols, kCenterX, kCenterY, kFlat, in, out);
+		}
+	}
+
+	private static void convolveBorderRow(final int j, final int iStart, final int iEnd, final int nbCols,
+			final int nbRows, final int kRows, final int kCols, final int kCenterX, final int kCenterY,
+			final double[] kFlat, final double[] in, final double[] out) {
+		final int outRowOffset = j * nbCols;
+		for (int i = iStart; i < iEnd; ++i) {
+			double sum = 0.0;
+			int kIdx = 0;
+			for (int m = 0; m < kRows; ++m) {
+				final int jj = j + m - kCenterY;
+				if (jj < 0 || jj >= nbRows) {
+					kIdx += kCols;
+					continue;
+				}
+				final int inRowOffset = jj * nbCols;
+				for (int n = 0; n < kCols; ++n) {
+					final double w = kFlat[kIdx++];
+					final int ii = i + n - kCenterX;
+					if (w != 0.0 && ii >= 0 && ii < nbCols) { sum += in[inRowOffset + ii] * w; }
 				}
 			}
-			
-			// Tail processing
-			for (; i < context.nbCols; ++i) { // output rows (columns in memory)
-				double sum = 0.0;
-				for (int m = 0; m < kRows; ++m) { // kernel rows
-					for (int n = 0; n < kCols; ++n) { // kernel columns
-						int ii = i + n - kCenterX;
-						int jj = j + m - kCenterY;
-						if (ii >= 0 && ii < context.nbCols && jj >= 0 && jj < context.nbRows) {
-							sum += input[jj * context.nbCols + ii]
-									* diffusion.diffusionMatrix[kRows - m - 1][kCols - n - 1];
-						}
-					}
-				}
-				if (output[j * context.nbCols + i] == -Double.MAX_VALUE) {
-					output[j * context.nbCols + i] = sum;
-				} else {
-					output[j * context.nbCols + i] += sum;
-				}
+			final int outIdx = outRowOffset + i;
+			if (out[outIdx] == -Double.MAX_VALUE) {
+				out[outIdx] = sum;
+			} else {
+				out[outIdx] += sum;
 			}
 		}
 	}
