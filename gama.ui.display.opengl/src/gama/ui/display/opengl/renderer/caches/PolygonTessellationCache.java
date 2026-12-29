@@ -39,6 +39,11 @@ import gama.ui.display.opengl.renderer.RenderDiagnostics;
  */
 public final class PolygonTessellationCache implements ITesselator {
 
+	private static final String[] SINGLE_RING_SIGNATURES = new String[256];
+	static {
+		for (int i = 0; i < SINGLE_RING_SIGNATURES.length; i++) { SINGLE_RING_SIGNATURES[i] = "1;" + i; }
+	}
+
 	private static final class Contours {
 
 		final double[][][] vertices;
@@ -47,21 +52,30 @@ public final class PolygonTessellationCache implements ITesselator {
 		final String signature;
 
 		Contours(final Polygon polygon, final ICoordinates exterior) {
-			final List<double[][]> rings = new ArrayList<>();
-			final List<double[]> points = new ArrayList<>();
+			final int holeCount = polygon.getNumInteriorRing();
+			final List<double[]> points = new ArrayList<>(Math.max(8, exterior.size()));
 			exterior.visitClockwise(points::add);
-			rings.add(points.toArray(double[][]::new));
-			GeometryUtils.applyToInnerGeometries(polygon, ring -> {
-				points.clear();
-				GamaCoordinateSequenceFactory.pointsOf(ring).visitYNegatedCounterClockwise(points::add);
-				rings.add(points.toArray(double[][]::new));
-			});
-			vertices = rings.toArray(double[][][]::new);
-			hash = Arrays.deepHashCode(vertices);
-			final StringBuilder sb = new StringBuilder(16 + 8 * rings.size());
-			sb.append(rings.size());
-			for (final double[][] ring : rings) { sb.append(';').append(ring.length); }
-			signature = sb.toString();
+			final double[][] extRing = points.toArray(double[][]::new);
+			if (holeCount == 0) {
+				vertices = new double[][][] { extRing };
+				hash = Arrays.deepHashCode(vertices);
+				signature = extRing.length < SINGLE_RING_SIGNATURES.length
+						? SINGLE_RING_SIGNATURES[extRing.length] : "1;" + extRing.length;
+			} else {
+				final List<double[][]> rings = new ArrayList<>(1 + holeCount);
+				rings.add(extRing);
+				GeometryUtils.applyToInnerGeometries(polygon, ring -> {
+					points.clear();
+					GamaCoordinateSequenceFactory.pointsOf(ring).visitYNegatedCounterClockwise(points::add);
+					rings.add(points.toArray(double[][]::new));
+				});
+				vertices = rings.toArray(double[][][]::new);
+				hash = Arrays.deepHashCode(vertices);
+				final StringBuilder sb = new StringBuilder(16 + 8 * rings.size());
+				sb.append(rings.size());
+				for (final double[][] ring : rings) { sb.append(';').append(ring.length); }
+				signature = sb.toString();
+			}
 		}
 
 		@Override
@@ -140,8 +154,21 @@ public final class PolygonTessellationCache implements ITesselator {
 	 * on overflow, which only costs one re-snapshot per geometry afterwards.
 	 */
 	private static final int MAX_IDENTITY_ENTRIES = 16384;
+	private static final long MAX_IDENTITY_WEIGHT = 16L * 1024 * 1024;
 
-	private final Map<Polygon, Contours> contoursByIdentity = Collections.synchronizedMap(new IdentityHashMap<>());
+	/** Direct Polygon-identity cache entry avoiding Guava content lookup and {@code Arrays.deepEquals} on static geometries. */
+	private static final class IdentityEntry {
+		final int interiorCount;
+		final Tessellation mesh;
+
+		IdentityEntry(final int interiorCount, final Tessellation mesh) {
+			this.interiorCount = interiorCount;
+			this.mesh = mesh;
+		}
+	}
+
+	private final Map<Polygon, IdentityEntry> entriesByIdentity = Collections.synchronizedMap(new IdentityHashMap<>());
+	private long identityWeight;
 
 	/**
 	 * Translation reuse for moving agents: an agent whose shape does not change but whose position does rebuilds an
@@ -219,21 +246,24 @@ public final class PolygonTessellationCache implements ITesselator {
 	}
 
 	public Tessellation get(final Polygon polygon, final ICoordinates exterior, final RenderDiagnostics diagnostics) {
-		Contours key = contoursByIdentity.get(polygon);
-		if (key == null || key.vertices.length != 1 + polygon.getNumInteriorRing()) {
-			key = new Contours(polygon, exterior);
-			// Fresh geometry: try to reuse the mesh of the last contours with the same structure when this one is
-			// merely its translation (the moving-agent case), skipping tessellation and the content cache entirely.
-			final TranslationCandidate candidate = translationCandidates.get(key.signature);
-			if (candidate != null) {
-				final double[] offset = translationOf(candidate.base, key);
-				if (offset != null) {
-					diagnostics.polygonCacheLookup(true);
-					return candidate.mesh.translatedBy(offset[0], offset[1], offset[2]);
-				}
+		final int holes = polygon.getNumInteriorRing();
+		final IdentityEntry cached = entriesByIdentity.get(polygon);
+		if (cached != null && cached.interiorCount == holes) {
+			diagnostics.polygonCacheLookup(true);
+			return cached.mesh;
+		}
+		final Contours key = new Contours(polygon, exterior);
+		// Fresh geometry: try to reuse the mesh of the last contours with the same structure when this one is
+		// merely its translation (the moving-agent case), skipping tessellation and the content cache entirely.
+		final TranslationCandidate candidate = translationCandidates.get(key.signature);
+		if (candidate != null) {
+			final double[] offset = translationOf(candidate.base, key);
+			if (offset != null) {
+				final Tessellation translated = candidate.mesh.translatedBy(offset[0], offset[1], offset[2]);
+				storeIdentityEntry(polygon, holes, translated);
+				diagnostics.polygonCacheLookup(true);
+				return translated;
 			}
-			if (contoursByIdentity.size() >= MAX_IDENTITY_ENTRIES) contoursByIdentity.clear();
-			contoursByIdentity.put(polygon, key);
 		}
 		Tessellation mesh = meshes.getIfPresent(key);
 		diagnostics.polygonCacheLookup(mesh != null);
@@ -270,12 +300,24 @@ public final class PolygonTessellationCache implements ITesselator {
 				}
 			}
 		}
-		// Rebind the translation reference for this structure to the newest tessellated contours.
 		if (mesh.isCacheable()) {
+			storeIdentityEntry(polygon, holes, mesh);
+			// Rebind the translation reference for this structure to the newest tessellated contours.
 			if (translationCandidates.size() >= MAX_TRANSLATION_ENTRIES) translationCandidates.clear();
 			translationCandidates.put(key.signature, new TranslationCandidate(key, mesh));
 		}
 		return mesh;
+	}
+
+	private void storeIdentityEntry(final Polygon polygon, final int holes, final Tessellation mesh) {
+		synchronized (entriesByIdentity) {
+			if (entriesByIdentity.size() >= MAX_IDENTITY_ENTRIES || identityWeight >= MAX_IDENTITY_WEIGHT) {
+				entriesByIdentity.clear();
+				identityWeight = 0;
+			}
+			entriesByIdentity.put(polygon, new IdentityEntry(holes, mesh));
+			identityWeight += mesh.weight();
+		}
 	}
 
 	/**
@@ -441,7 +483,10 @@ public final class PolygonTessellationCache implements ITesselator {
 
 	public void dispose() {
 		meshes.invalidateAll();
-		contoursByIdentity.clear();
+		synchronized (entriesByIdentity) {
+			entriesByIdentity.clear();
+			identityWeight = 0;
+		}
 		translationCandidates.clear();
 		primitives.clear();
 		vertices = new double[0];

@@ -627,6 +627,45 @@ public void addcbwvalue(final IScope scope, final String dx, final double dmean,
 	}
 
 	/**
+	 * Bulk-appends a list of Y values paired with {@code xSrc[0..n-1]} without per-point {@link Double} boxing on
+	 * primitive {@code GamaFloatList}/{@code GamaIntList} inputs and hoisting per-series metadata updates out of the
+	 * point loop.
+	 */
+	public void addxyvalues(final IScope scope, final DoubleList xSrc, final IList<?> yList, final int date,
+			final Map barvalues, final int listvalue) {
+		final int n = yList.size();
+		if (n == 0) {
+			initColor(scope, barvalues, listvalue);
+			return;
+		}
+		xvalues.addRange(xSrc, 0, n);
+		if (yList instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive()) {
+			yvalues.addRange(fl.rawArray(), 0, n);
+		} else if (yList instanceof gama.api.types.list.GamaIntList il && il.isPrimitive()) {
+			yvalues.ensureCapacity(yvalues.size() + n);
+			final int[] raw = il.rawArray();
+			for (int i = 0; i < n; i++) { yvalues.add(raw[i]); }
+		} else {
+			yvalues.ensureCapacity(yvalues.size() + n);
+			for (int i = 0; i < n; i++) { yvalues.add(ChartDataSource.asDouble(scope, yList.get(i))); }
+		}
+		initColor(scope, barvalues, listvalue);
+		final boolean hasMarker = barvalues != null && barvalues.containsKey(ChartDataStatement.MARKERSIZE);
+		final boolean hasYErr = this.isUseYErrValues() && barvalues != null;
+		final boolean hasXErr = this.isUseXErrValues() && barvalues != null;
+		if (hasMarker || hasYErr || hasXErr) {
+			final int yStart = yvalues.size() - n;
+			final int xStart = xvalues.size() - n;
+			for (int i = 0; i < n; i++) {
+				if (hasMarker) { processMarkerSizeValues(scope, barvalues, listvalue); }
+				if (hasYErr) { processYErrorValues(scope, barvalues, yvalues.get(yStart + i), listvalue); }
+				if (hasXErr) { processXErrorValues(scope, barvalues, xvalues.get(xStart + i), listvalue); }
+			}
+		}
+		this.getDataset().serieToUpdateBefore.put(this.getName(), date);
+	}
+
+	/**
 	 * Addcysvalue.
 	 *
 	 * @param scope

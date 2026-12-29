@@ -196,6 +196,38 @@ public final class GamaFloatList extends AbstractList<Object> implements IList<O
 		return sum;
 	}
 
+	/** Unboxed minimum of all elements (caller verifies {@code isPrimitive() && size > 0}). */
+	public double minDouble() {
+		final double[] arr = data;
+		double m = arr[0];
+		for (int i = 1, n = size; i < n; i++) {
+			final double v = arr[i];
+			if (Double.compare(v, m) < 0) { m = v; }
+		}
+		return m;
+	}
+
+	/** Unboxed maximum of all elements (caller verifies {@code isPrimitive() && size > 0}). */
+	public double maxDouble() {
+		final double[] arr = data;
+		double m = arr[0];
+		for (int i = 1, n = size; i < n; i++) {
+			final double v = arr[i];
+			if (Double.compare(v, m) > 0) { m = v; }
+		}
+		return m;
+	}
+
+	/** Zero-boxing primitive slice matching {@code copy_between(list, begin, end)} clamping semantics. */
+	public GamaFloatList copyBetween(final int begin, final int end) {
+		final int b = begin < 0 ? 0 : begin;
+		final int e = end > size ? size : end;
+		final int len = b < e ? e - b : 0;
+		final GamaFloatList out = new GamaFloatList(len);
+		if (len > 0) { out.addAllDoubles(data, b, len); }
+		return out;
+	}
+
 	/** Fast primitive equality against another {@link GamaFloatList} matching {@link Double#equals} semantics. */
 	public boolean equalsDoubles(final GamaFloatList other) {
 		if (this == other) return true;

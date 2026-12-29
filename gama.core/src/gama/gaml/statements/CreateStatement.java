@@ -609,6 +609,17 @@ public class CreateStatement extends AbstractStatementSequence implements IState
 	@Override
 	public IExpression<?> getHeader() { return header; }
 
+	/** Read-only facet getters used by the bytecode compiler's native {@code create} lowering. */
+	public IExpression<?> getNumberExpr() { return number; }
+
+	public IExpression<?> getSpeciesExpr() { return species; }
+
+	public IVarExpression<?> getReturnsVar() { return returns; }
+
+	public Arguments getInitArgs() { return init.get(); }
+
+	public RemoteSequence getSequence() { return sequence; }
+
 	@Override
 	public void dispose() {
 		final Arguments currentInit = init.getAndSet(null);

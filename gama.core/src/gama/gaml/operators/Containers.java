@@ -592,8 +592,13 @@ public class Containers {
 				@test ("list<int> numbers <- [3, 1, 4, 1, 5, 9, 2, 6]; numbers copy_between (1, 3) = [1, 4]"),
 				@test ("[] copy_between(0, 3) = []") })
 		public static IList copy_between(final IScope scope, final IList l1, final Integer begin, final Integer end) {
+			notNull(scope, l1);
+			if (l1 instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive())
+				return fl.copyBetween(begin, end);
+			if (l1 instanceof gama.api.types.list.GamaIntList il && il.isPrimitive())
+				return il.copyBetween(begin, end);
 			final int beginIndex = begin < 0 ? 0 : begin;
-			final int size = notNull(scope, l1).size();
+			final int size = l1.size();
 			final int endIndex = end > size ? size : end;
 			final IList result = listLike(l1).get();
 			if (beginIndex < endIndex) { result.addAll(l1.subList(beginIndex, endIndex)); }

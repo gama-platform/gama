@@ -305,32 +305,43 @@ public final class BytecodeRuntime {
 	// Slotted agent/object attribute readers & writers (polymorphic-safe)
 	// -------------------------------------------------------------------------
 
+	/** Cold fallback for uninitialized slots: ensures {@code self} is current on {@code scope} if push-free. */
+	private static Object evalFallbackOnSelf(final IScope scope, final IObject self, final IExpression<?> fallback) {
+		if (self == null || self == scope.getCurrentObjectOrAgent()) return fallback.evaluateInterpreted(scope);
+		final boolean pushed = scope.push(self);
+		try {
+			return fallback.evaluateInterpreted(scope);
+		} finally {
+			if (pushed) { scope.pop(self); }
+		}
+	}
+
 	public static int readIntSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
 			return self.getIntSlot(typedIndex);
-		return toInt(scope, fallback.evaluateInterpreted(scope));
+		return toInt(scope, evalFallbackOnSelf(scope, self, fallback));
 	}
 
 	public static double readDoubleSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
 			return self.getDoubleSlot(typedIndex);
-		return toDouble(scope, fallback.evaluateInterpreted(scope));
+		return toDouble(scope, evalFallbackOnSelf(scope, self, fallback));
 	}
 
 	public static boolean readBoolSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
 			return self.getBoolSlot(typedIndex);
-		return toBool(scope, fallback.evaluateInterpreted(scope));
+		return toBool(scope, evalFallbackOnSelf(scope, self, fallback));
 	}
 
 	public static Object readObjSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
 		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
 			return self.getObjSlot(typedIndex);
-		return fallback.evaluateInterpreted(scope);
+		return evalFallbackOnSelf(scope, self, fallback);
 	}
 
 	public static void writeIntSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
@@ -406,6 +417,35 @@ public final class BytecodeRuntime {
 		return fallback.evaluateInterpreted(scope);
 	}
 
+	/** Hoisted-simulation global readers: skip per-iteration {@link IScope#getSimulation()} inside compiled loops. */
+	public static int readSimInt(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
+		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
+			return sim.getIntSlot(typedIndex);
+		return readGlobalInt(scope, modelSpecies, typedIndex, bitIndex, fallback);
+	}
+
+	public static double readSimDouble(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
+		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
+			return sim.getDoubleSlot(typedIndex);
+		return readGlobalDouble(scope, modelSpecies, typedIndex, bitIndex, fallback);
+	}
+
+	public static boolean readSimBool(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
+		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
+			return sim.getBoolSlot(typedIndex);
+		return readGlobalBool(scope, modelSpecies, typedIndex, bitIndex, fallback);
+	}
+
+	public static Object readSimObj(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
+		if (sim != null && sim.getSpecies() == modelSpecies && sim.isSlotInitialized(bitIndex))
+			return sim.getObjSlot(typedIndex);
+		return readGlobalObj(scope, modelSpecies, typedIndex, bitIndex, fallback);
+	}
+
 	public static void writeGlobalInt(final IScope scope, final IClass modelSpecies, final int typedIndex,
 			final int bitIndex, final int value, final IVarExpression<?> fallback) {
 		final ISimulationAgent sim = scope.getSimulation();
@@ -441,23 +481,23 @@ public final class BytecodeRuntime {
 	// -------------------------------------------------------------------------
 
 	public static Object readLocation(final IScope scope, final IObject self, final IExpression<?> fallback) {
-		return self instanceof IAgent a ? a.getLocation(scope) : fallback.value(scope);
+		return self instanceof IAgent a ? a.getLocation(scope) : evalFallbackOnSelf(scope, self, fallback);
 	}
 
 	public static Object readShape(final IScope scope, final IObject self, final IExpression<?> fallback) {
-		return self instanceof IAgent a ? a.getGeometry(scope) : fallback.value(scope);
+		return self instanceof IAgent a ? a.getGeometry(scope) : evalFallbackOnSelf(scope, self, fallback);
 	}
 
 	public static int readIndex(final IScope scope, final IObject self, final IExpression<?> fallback) {
-		return self instanceof IAgent a ? a.getIndex() : toInt(scope, fallback.value(scope));
+		return self instanceof IAgent a ? a.getIndex() : toInt(scope, evalFallbackOnSelf(scope, self, fallback));
 	}
 
 	public static Object readName(final IScope scope, final IObject self, final IExpression<?> fallback) {
-		return self instanceof IAgent a ? a.getName() : fallback.value(scope);
+		return self instanceof IAgent a ? a.getName() : evalFallbackOnSelf(scope, self, fallback);
 	}
 
 	public static Object readHost(final IScope scope, final IObject self, final IExpression<?> fallback) {
-		return self instanceof IAgent a ? a.getHost() : fallback.value(scope);
+		return self instanceof IAgent a ? a.getHost() : evalFallbackOnSelf(scope, self, fallback);
 	}
 
 	// -------------------------------------------------------------------------
@@ -626,6 +666,96 @@ public final class BytecodeRuntime {
 		}
 	}
 
+	/**
+	 * Native lowering for {@code create species [number: N] [returns: r] [{ init }]} with no {@code from:} and no
+	 * {@code with:} arguments. Bypasses {@code CreateStatement.executeOn}, {@code Cast.asSpecies}, {@code Cast.asInt},
+	 * delegate scanning, and per-call {@code Invocation} allocation while keeping identical population and error
+	 * semantics.
+	 */
+	@SuppressWarnings ("unchecked")
+	public static Object execCreateBare(final IScope scope, final String speciesName, final int count,
+			final IStatement.Remote sequence, final IVarExpression<?> returnsVar, final IStatement createStmt) {
+		if (GAMA.isBenchmarking() || scope.isTracing()) return execCompiledCreate(scope, createStmt);
+		final IObject target = scope.getCurrentObjectOrAgent();
+		if (target == null || (target instanceof IAgent agent && agent.dead()) || scope.interrupted())
+			return IScope.EXECUTION_FAILED;
+		try {
+			if (count <= 0) {
+				final IList<? extends IAgent> empty = GamaListFactory.getEmptyList();
+				assignCreateReturns(scope, returnsVar, empty);
+				return empty;
+			}
+			final IAgent executor = target instanceof IAgent a ? a : scope.getAgent();
+			if (executor == null) return execCompiledCreate(scope, createStmt);
+			final IPopulation<? extends IAgent> pop = executor.getPopulationFor(speciesName);
+			if (pop == null || pop instanceof IPopulation.Simulation || pop instanceof IPopulation.Experiment)
+				return execCompiledCreate(scope, createStmt);
+			final boolean shouldBeScheduled = pop.getHost() instanceof IExperimentAgent exp && exp.isScheduled();
+			final IList<? extends IAgent> agents =
+					pop.createAgents(scope, count, java.util.Collections.emptyList(), false, shouldBeScheduled, sequence);
+			assignCreateReturns(scope, returnsVar, agents);
+			return agents;
+		} catch (final Exception e) {
+			GAMA.reportAndThrowIfNeeded(scope,
+					e instanceof GamaRuntimeException gre ? gre : GamaRuntimeException.create(e, scope), true);
+			return IScope.EXECUTION_FAILED;
+		}
+	}
+
+	/**
+	 * Native lowering for {@code create species [number: N] with: (a: e1, ...) [returns: r] [{ init }]} (no
+	 * {@code from:}). Evaluates pre-compiled {@code with:} expressions directly into lean per-agent maps, skipping
+	 * {@code CreateStatement.executeOn} and {@code GamaAdditionRegistry} create-delegate scanning.
+	 */
+	@SuppressWarnings ("unchecked")
+	public static Object execCreateWithInit(final IScope scope, final String speciesName, final int count,
+			final String[] initNames, final IExpression<?>[] initExprs, final IStatement.Remote sequence,
+			final IVarExpression<?> returnsVar, final IStatement createStmt) {
+		if (GAMA.isBenchmarking() || scope.isTracing()) return execCompiledCreate(scope, createStmt);
+		final IObject target = scope.getCurrentObjectOrAgent();
+		if (target == null || (target instanceof IAgent agent && agent.dead()) || scope.interrupted())
+			return IScope.EXECUTION_FAILED;
+		try {
+			if (count <= 0) {
+				final IList<? extends IAgent> empty = GamaListFactory.getEmptyList();
+				assignCreateReturns(scope, returnsVar, empty);
+				return empty;
+			}
+			final IAgent executor = target instanceof IAgent a ? a : scope.getAgent();
+			if (executor == null) return execCompiledCreate(scope, createStmt);
+			final IPopulation<? extends IAgent> pop = executor.getPopulationFor(speciesName);
+			if (pop == null || pop instanceof IPopulation.Simulation || pop instanceof IPopulation.Experiment)
+				return execCompiledCreate(scope, createStmt);
+			final int k = initNames.length;
+			final List<Map<String, Object>> inits = new java.util.ArrayList<>(count);
+			for (int i = 0; i < count; i++) {
+				final Map<String, Object> m = java.util.HashMap.newHashMap(k);
+				for (int j = 0; j < k; j++) { m.put(initNames[j], initExprs[j].value(scope)); }
+				inits.add(m);
+			}
+			final boolean shouldBeScheduled = pop.getHost() instanceof IExperimentAgent exp && exp.isScheduled();
+			final IList<? extends IAgent> agents =
+					pop.createAgents(scope, count, inits, false, shouldBeScheduled, sequence);
+			assignCreateReturns(scope, returnsVar, agents);
+			return agents;
+		} catch (final Exception e) {
+			GAMA.reportAndThrowIfNeeded(scope,
+					e instanceof GamaRuntimeException gre ? gre : GamaRuntimeException.create(e, scope), true);
+			return IScope.EXECUTION_FAILED;
+		}
+	}
+
+	private static void assignCreateReturns(final IScope scope, final IVarExpression<?> returnsVar,
+			final IList<? extends IAgent> agents) {
+		if (returnsVar == null) return;
+		if (!(returnsVar instanceof IVarExpression.Agent<?>) && !(returnsVar instanceof IVarExpression.Persistent<?>)
+				&& scope.getExecutionContext() != null && !scope.getExecutionContext().hasTempVar(returnsVar.getName())) {
+			scope.addVarWithValue(returnsVar.getName(), agents);
+		} else {
+			returnsVar.setVal(scope, agents, false);
+		}
+	}
+
 	/** Reports an exception caught inside a compiled block with the owning statement context. */
 	public static void handleException(final IScope scope, final ISymbol owner, final Throwable t) {
 		final GamaRuntimeException e = t instanceof GamaRuntimeException gre ? gre : GamaRuntimeException.create(t, scope);
@@ -735,7 +865,63 @@ public final class BytecodeRuntime {
 		}
 		final IAgent agent = target instanceof IAgent a ? a : Cast.asAgent(scope, target);
 		if (agent == null) throw GamaRuntimeException.error("Can not execute ask on a nil agent", scope);
+		if (sequence instanceof gama.gaml.statements.RemoteSequence rs) {
+			final Object res = rs.tryExecuteCompiledSingle(scope, agent);
+			if (res != gama.gaml.statements.RemoteSequence.NOT_COMPILED_SINGLE) return res;
+		}
 		return scope.executeValue(sequence, agent, false, null);
+	}
+
+	/**
+	 * Direct {@code ask ... parallel: expr} execution invoked from compiled bytecode: routes {@code parallel: false}
+	 * straight to {@link #execCompiledAsk}, and otherwise dispatches through {@link GamaExecutorService#execute}
+	 * without {@code AskStatement.executeOn} wrapper overhead.
+	 */
+	@SuppressWarnings ({ "unchecked", "rawtypes" })
+	public static Object execCompiledAskParallel(final IScope scope, final Object target, final Object parallelVal,
+			final IExpression<?> parallelExpr, final IStatement.Remote sequence, final IStatement askStmt) {
+		if (parallelVal == null || Boolean.FALSE.equals(parallelVal))
+			return execCompiledAsk(scope, target, sequence, askStmt);
+		if (target instanceof IPopulation<?> pop) {
+			gama.api.runtime.GamaExecutorService.execute(scope, sequence, pop.toLivingAgentsArray(), parallelExpr);
+			return askStmt;
+		}
+		if (target instanceof ISpecies sp) {
+			final IPopulation<? extends IAgent> pop = sp.getPopulation(scope);
+			if (pop != null) {
+				gama.api.runtime.GamaExecutorService.execute(scope, sequence, pop.toLivingAgentsArray(), parallelExpr);
+				return askStmt;
+			}
+		}
+		if (target instanceof List<?> list) {
+			final int n = list.size();
+			if (n == 0) return askStmt;
+			final IAgent[] arr = new IAgent[n];
+			int count = 0;
+			if (list instanceof RandomAccess) {
+				for (int i = 0; i < n; i++) {
+					final Object o = list.get(i);
+					final IAgent a = o instanceof IAgent ag ? ag : Cast.asAgent(scope, o);
+					if (a != null) { arr[count++] = a; }
+				}
+			} else {
+				for (final Object o : list) {
+					final IAgent a = o instanceof IAgent ag ? ag : Cast.asAgent(scope, o);
+					if (a != null) { arr[count++] = a; }
+				}
+			}
+			if (count > 0) {
+				gama.api.runtime.GamaExecutorService.execute(scope, sequence,
+						count == n ? arr : Arrays.copyOf(arr, count), parallelExpr);
+			}
+			return askStmt;
+		}
+		if (target instanceof IContainer ic) {
+			gama.api.runtime.GamaExecutorService.execute(scope, sequence,
+					((IContainer<?, IAgent>) ic).listValue(scope, Types.AGENT, false), parallelExpr);
+			return askStmt;
+		}
+		return execCompiledAsk(scope, target, sequence, askStmt);
 	}
 
 	// -------------------------------------------------------------------------
@@ -901,11 +1087,52 @@ public final class BytecodeRuntime {
 	public static Object readDotVar(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final IVariable expectedVar, final IExpression<?> attrExpr) {
 		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
-			if (ma.getSpecies() == expectedSpecies && !ma.dead()) return expectedVar.value(scope, ma);
+			if (ma.getSpecies() == expectedSpecies && !ma.dead()) {
+				return expectedVar instanceof gama.api.gaml.variables.AttributeDeclaration ad
+						? ad.valueForKnownSpecies(scope, ma, expectedSpecies) : expectedVar.value(scope, ma);
+			}
+		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+				&& !(o instanceof IAgent a && a.dead())) {
+			return expectedVar instanceof gama.api.gaml.variables.AttributeDeclaration ad
+					? ad.valueForKnownSpecies(scope, o, expectedSpecies) : expectedVar.value(scope, o);
+		}
+		return readDotFallback(scope, targetObj, attrExpr);
+	}
+
+	/** Unboxed {@code double} dot read for {@code function:} attributes, skipping {@link Double} boxing &amp; push. */
+	public static double readDotDoubleVar(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final gama.api.gaml.variables.AttributeDeclaration expectedVar, final IExpression<?> attrExpr) {
+		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
+			if (ma.getSpecies() == expectedSpecies && !ma.dead())
+				return expectedVar.doubleValueForKnownSpecies(scope, ma, expectedSpecies);
 		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
 				&& !(o instanceof IAgent a && a.dead()))
-			return expectedVar.value(scope, o);
-		return readDotFallback(scope, targetObj, attrExpr);
+			return expectedVar.doubleValueForKnownSpecies(scope, o, expectedSpecies);
+		return toDouble(scope, readDotFallback(scope, targetObj, attrExpr));
+	}
+
+	/** Unboxed {@code int} dot read for {@code function:} attributes, skipping {@link Integer} boxing &amp; push. */
+	public static int readDotIntVar(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final gama.api.gaml.variables.AttributeDeclaration expectedVar, final IExpression<?> attrExpr) {
+		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
+			if (ma.getSpecies() == expectedSpecies && !ma.dead())
+				return expectedVar.intValueForKnownSpecies(scope, ma, expectedSpecies);
+		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+				&& !(o instanceof IAgent a && a.dead()))
+			return expectedVar.intValueForKnownSpecies(scope, o, expectedSpecies);
+		return toInt(scope, readDotFallback(scope, targetObj, attrExpr));
+	}
+
+	/** Unboxed {@code boolean} dot read for {@code function:} attributes, skipping {@link Boolean} boxing &amp; push. */
+	public static boolean readDotBoolVar(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final gama.api.gaml.variables.AttributeDeclaration expectedVar, final IExpression<?> attrExpr) {
+		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
+			if (ma.getSpecies() == expectedSpecies && !ma.dead())
+				return expectedVar.boolValueForKnownSpecies(scope, ma, expectedSpecies);
+		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+				&& !(o instanceof IAgent a && a.dead()))
+			return expectedVar.boolValueForKnownSpecies(scope, o, expectedSpecies);
+		return toBool(scope, readDotFallback(scope, targetObj, attrExpr));
 	}
 
 	/** Unboxed integer sum over a numeric container (skips Containers.sumOf dispatch and return boxing). */
@@ -920,7 +1147,13 @@ public final class BytecodeRuntime {
 			}
 			return acc;
 		}
+		if (obj instanceof gama.api.types.map.GamaMap<?, ?> gm) {
+			if (gm.isEmpty()) return 0;
+			for (final Object v : gm.values()) { acc += v instanceof Integer iv ? iv : toInt(scope, v); }
+			return acc;
+		}
 		if (obj instanceof Map<?, ?> map) {
+			if (map.isEmpty()) return 0;
 			for (final Object v : map.values()) { acc += v instanceof Integer iv ? iv : toInt(scope, v); }
 			return acc;
 		}
@@ -946,7 +1179,15 @@ public final class BytecodeRuntime {
 			}
 			return acc;
 		}
+		if (obj instanceof gama.api.types.map.GamaMap<?, ?> gm) {
+			if (gm.isEmpty()) return 0.0;
+			for (final Object v : gm.values()) {
+				acc += v instanceof Double d ? d : v instanceof Integer iv ? iv : toDouble(scope, v);
+			}
+			return acc;
+		}
 		if (obj instanceof Map<?, ?> map) {
+			if (map.isEmpty()) return 0.0;
 			for (final Object v : map.values()) {
 				acc += v instanceof Double d ? d : v instanceof Integer iv ? iv : toDouble(scope, v);
 			}
@@ -980,6 +1221,14 @@ public final class BytecodeRuntime {
 			if (n == 0) return 0.0;
 			for (int i = 0; i < n; i++) {
 				final Object v = list.get(i);
+				acc += v instanceof Double d ? d : v instanceof Integer iv ? iv : toDouble(scope, v);
+			}
+			return acc / n;
+		}
+		if (obj instanceof gama.api.types.map.GamaMap<?, ?> gm) {
+			final int n = gm.size();
+			if (n == 0) return 0.0;
+			for (final Object v : gm.values()) {
 				acc += v instanceof Double d ? d : v instanceof Integer iv ? iv : toDouble(scope, v);
 			}
 			return acc / n;
@@ -1200,6 +1449,62 @@ public final class BytecodeRuntime {
 		}
 	}
 
+	/** Returns true when {@code GamlWorld.executeOn} may dispatch compiled world reflexes directly. */
+	public static boolean canExecWorldCompiled(final IScope scope, final IObject self) {
+		return self != null && !(self instanceof IAgent a && a.dead()) && !scope.interrupted()
+				&& !GAMA.isBenchmarking() && !scope.isTracing();
+	}
+
+	/**
+	 * Direct compiled dispatch for a {@code world} reflex inside {@code GamlWorld.executeOn}, bypassing
+	 * {@code execFallback}, {@code ExecutionScope.executeInCurrentContext}, and {@code ReflexStatement.executeOn}
+	 * for both frameless and framed world reflexes.
+	 */
+	public static Object execWorldReflexCompiled(final IScope scope, final IObject self,
+			final ICompiledExpression compiledWhen, final IExpression<?> whenExpr, final ICompiledStatement cs,
+			final IStatement reflex, final boolean needsFrame) {
+		if (self == null || (self instanceof IAgent a && a.dead()) || scope.interrupted())
+			return IScope.EXECUTION_FAILED;
+		if (whenExpr != null) {
+			scope.setCurrentSymbol(reflex);
+			try {
+				final boolean active = compiledWhen != null ? compiledWhen.evalBool(scope, self)
+						: toBool(scope, whenExpr.value(scope));
+				if (!active) return null;
+			} catch (final GamaRuntimeException e) {
+				e.addContext(reflex);
+				GAMA.reportAndThrowIfNeeded(scope, e, true);
+				return IScope.EXECUTION_FAILED;
+			} finally {
+				scope.setCurrentSymbol(null);
+			}
+		}
+		if (needsFrame) {
+			scope.push(reflex);
+			try {
+				return cs.execute(scope, self);
+			} catch (final GamaRuntimeException e) {
+				e.addContext(reflex);
+				GAMA.reportAndThrowIfNeeded(scope, e, true);
+				return IScope.EXECUTION_FAILED;
+			} finally {
+				scope.getAndClearReturnStatus();
+				scope.pop(reflex);
+			}
+		}
+		scope.setCurrentSymbol(reflex);
+		try {
+			return cs.execute(scope, self);
+		} catch (final GamaRuntimeException e) {
+			e.addContext(reflex);
+			GAMA.reportAndThrowIfNeeded(scope, e, true);
+			return IScope.EXECUTION_FAILED;
+		} finally {
+			scope.setCurrentSymbol(null);
+			scope.getAndClearReturnStatus();
+		}
+	}
+
 	// -------------------------------------------------------------------------
 	// Stage 6B: Fused whole-species FSM stepping helpers
 	// -------------------------------------------------------------------------
@@ -1276,13 +1581,236 @@ public final class BytecodeRuntime {
 		return toDouble(scope, listAtInt(scope, obj, idx));
 	}
 
-	/** Direct {@code map[key]} avoiding temporary {@code [key]} list allocation. */
+	/** Unboxed {@code first(list<float>)} / {@code last(list<float>)} / {@code min} / {@code max} / {@code copy_between}. */
+	public static double listFirstDouble(final IScope scope, final Object obj) {
+		if (obj instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive())
+			return fl.isEmpty() ? 0.0 : fl.getDouble(0);
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive())
+			return il.isEmpty() ? 0.0 : il.getInt(0);
+		if (obj instanceof IContainer<?, ?> c) return toDouble(scope, c.firstValue(scope));
+		throw GamaRuntimeException.error("first cannot be applied to " + obj, scope);
+	}
+
+	public static double listLastDouble(final IScope scope, final Object obj) {
+		if (obj instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive())
+			return fl.isEmpty() ? 0.0 : fl.getDouble(fl.size() - 1);
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive())
+			return il.isEmpty() ? 0.0 : il.getInt(il.size() - 1);
+		if (obj instanceof IContainer<?, ?> c) return toDouble(scope, c.lastValue(scope));
+		throw GamaRuntimeException.error("last cannot be applied to " + obj, scope);
+	}
+
+	public static int listFirstInt(final IScope scope, final Object obj) {
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive())
+			return il.isEmpty() ? 0 : il.getInt(0);
+		if (obj instanceof IContainer<?, ?> c) return toInt(scope, c.firstValue(scope));
+		throw GamaRuntimeException.error("first cannot be applied to " + obj, scope);
+	}
+
+	public static int listLastInt(final IScope scope, final Object obj) {
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive())
+			return il.isEmpty() ? 0 : il.getInt(il.size() - 1);
+		if (obj instanceof IContainer<?, ?> c) return toInt(scope, c.lastValue(scope));
+		throw GamaRuntimeException.error("last cannot be applied to " + obj, scope);
+	}
+
+	public static double listMinDouble(final IScope scope, final Object obj) {
+		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);
+		if (obj instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive())
+			return fl.isEmpty() ? 0.0 : fl.minDouble();
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive())
+			return il.isEmpty() ? 0.0 : il.minInt();
+		double m = Double.POSITIVE_INFINITY;
+		boolean any = false;
+		if (obj instanceof List<?> list && list instanceof RandomAccess) {
+			for (int i = 0, n = list.size(); i < n; i++) {
+				final Object v = list.get(i);
+				if (v == null) { continue; }
+				final double d = v instanceof Number num ? num.doubleValue() : toDouble(scope, v);
+				if (!any || Double.compare(d, m) < 0) { m = d; any = true; }
+			}
+		} else {
+			for (final Object v : toIterable(scope, obj)) {
+				if (v == null) { continue; }
+				final double d = v instanceof Number num ? num.doubleValue() : toDouble(scope, v);
+				if (!any || Double.compare(d, m) < 0) { m = d; any = true; }
+			}
+		}
+		return any ? m : 0.0;
+	}
+
+	public static double listMaxDouble(final IScope scope, final Object obj) {
+		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);
+		if (obj instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive())
+			return fl.isEmpty() ? 0.0 : fl.maxDouble();
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive())
+			return il.isEmpty() ? 0.0 : il.maxInt();
+		double m = Double.NEGATIVE_INFINITY;
+		boolean any = false;
+		if (obj instanceof List<?> list && list instanceof RandomAccess) {
+			for (int i = 0, n = list.size(); i < n; i++) {
+				final Object v = list.get(i);
+				if (v == null) { continue; }
+				final double d = v instanceof Number num ? num.doubleValue() : toDouble(scope, v);
+				if (!any || Double.compare(d, m) > 0) { m = d; any = true; }
+			}
+		} else {
+			for (final Object v : toIterable(scope, obj)) {
+				if (v == null) { continue; }
+				final double d = v instanceof Number num ? num.doubleValue() : toDouble(scope, v);
+				if (!any || Double.compare(d, m) > 0) { m = d; any = true; }
+			}
+		}
+		return any ? m : 0.0;
+	}
+
+	public static int listMinInt(final IScope scope, final Object obj) {
+		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive())
+			return il.isEmpty() ? 0 : il.minInt();
+		int m = Integer.MAX_VALUE;
+		boolean any = false;
+		if (obj instanceof List<?> list && list instanceof RandomAccess) {
+			for (int i = 0, n = list.size(); i < n; i++) {
+				final Object v = list.get(i);
+				if (v == null) { continue; }
+				final int d = v instanceof Number num ? num.intValue() : toInt(scope, v);
+				if (!any || d < m) { m = d; any = true; }
+			}
+		} else {
+			for (final Object v : toIterable(scope, obj)) {
+				if (v == null) { continue; }
+				final int d = v instanceof Number num ? num.intValue() : toInt(scope, v);
+				if (!any || d < m) { m = d; any = true; }
+			}
+		}
+		return any ? m : 0;
+	}
+
+	public static int listMaxInt(final IScope scope, final Object obj) {
+		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive())
+			return il.isEmpty() ? 0 : il.maxInt();
+		int m = Integer.MIN_VALUE;
+		boolean any = false;
+		if (obj instanceof List<?> list && list instanceof RandomAccess) {
+			for (int i = 0, n = list.size(); i < n; i++) {
+				final Object v = list.get(i);
+				if (v == null) { continue; }
+				final int d = v instanceof Number num ? num.intValue() : toInt(scope, v);
+				if (!any || d > m) { m = d; any = true; }
+			}
+		} else {
+			for (final Object v : toIterable(scope, obj)) {
+				if (v == null) { continue; }
+				final int d = v instanceof Number num ? num.intValue() : toInt(scope, v);
+				if (!any || d > m) { m = d; any = true; }
+			}
+		}
+		return any ? m : 0;
+	}
+
+	@SuppressWarnings ({ "rawtypes", "unchecked" })
+	public static IList listCopyBetween(final IScope scope, final Object obj, final int begin, final int end) {
+		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);
+		if (obj instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive()) return fl.copyBetween(begin, end);
+		if (obj instanceof gama.api.types.list.GamaIntList il && il.isPrimitive()) return il.copyBetween(begin, end);
+		final IList l = obj instanceof IList list ? list : GamaListFactory.castToList(scope, obj);
+		final int b = begin < 0 ? 0 : begin;
+		final int sz = l.size();
+		final int e = end > sz ? sz : end;
+		final IList res = GamaListFactory.create(l.getGamlType().getContentType(), b < e ? e - b : 0);
+		if (b < e) { res.addAll(l.subList(b, e)); }
+		return res;
+	}
+
+	/** Unboxed {@code list<float> << val} avoiding {@link Double} boxing when target is a primitive {@link GamaFloatList}. */
+	public static Object listAppendDouble(final IScope scope, final Object cont, final double val,
+			final gama.api.gaml.statements.AbstractContainerStatement acs) {
+		if (cont instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive()) {
+			fl.addDouble(val);
+			return fl;
+		}
+		return acs.applyEvaluated(scope, cont, null, Double.valueOf(val));
+	}
+
+	/** Unboxed {@code list<int> << val} avoiding {@link Integer} boxing when target is a primitive {@link GamaIntList}. */
+	public static Object listAppendInt(final IScope scope, final Object cont, final int val,
+			final gama.api.gaml.statements.AbstractContainerStatement acs) {
+		if (cont instanceof gama.api.types.list.GamaIntList il && il.isPrimitive()) {
+			il.addInt(val);
+			return il;
+		}
+		return acs.applyEvaluated(scope, cont, null, Integer.valueOf(val));
+	}
+
+	/** Unboxed {@code list<float>[idx] <- val} avoiding index &amp; value boxing on in-bounds primitive {@link GamaFloatList}. */
+	public static Object listPutDouble(final IScope scope, final Object cont, final int idx, final double val,
+			final gama.api.gaml.statements.AbstractContainerStatement acs) {
+		if (cont instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive() && idx >= 0 && idx < fl.size()) {
+			fl.setDouble(idx, val);
+			return fl;
+		}
+		return acs.applyEvaluated(scope, cont, Integer.valueOf(idx), Double.valueOf(val));
+	}
+
+	/** Unboxed {@code list<int>[idx] <- val} avoiding index &amp; value boxing on in-bounds primitive {@link GamaIntList}. */
+	public static Object listPutInt(final IScope scope, final Object cont, final int idx, final int val,
+			final gama.api.gaml.statements.AbstractContainerStatement acs) {
+		if (cont instanceof gama.api.types.list.GamaIntList il && il.isPrimitive() && idx >= 0 && idx < il.size()) {
+			il.setInt(idx, val);
+			return il;
+		}
+		return acs.applyEvaluated(scope, cont, Integer.valueOf(idx), Integer.valueOf(val));
+	}
+
+	/** Throws the exact GAML error for 3-arg {@code reduce} on an empty container. */
+	public static GamaRuntimeException reduceEmptyError(final IScope scope) {
+		return GamaRuntimeException.error("reduce cannot reduce an empty container without an initial value", scope);
+	}
+
+	/** Direct {@code map[key]} avoiding temporary {@code [key]} list allocation and empty-map hashing. */
 	@SuppressWarnings ({ "unchecked", "rawtypes" })
 	public static Object mapAt(final IScope scope, final Object obj, final Object key) {
-		if (obj instanceof IMap map) return map.get(scope, key);
+		if (obj instanceof gama.api.types.map.GamaMap gm) return gm.isEmpty() ? null : gm.get(key);
+		if (obj instanceof IMap map) return map.isEmpty() ? null : map.get(scope, key);
 		if (obj instanceof IContainer.ToGet tg)
 			return tg.getFromIndicesList(scope, GamaListFactory.wrap(Types.NO_TYPE, key));
 		throw GamaRuntimeException.error("" + obj + " cannot be accessed using [" + key + "]", scope);
+	}
+
+	/** Unboxed {@code map<K, float>[key]} fast path for numeric expressions (missing/nil key yields 0.0). */
+	@SuppressWarnings ({ "unchecked", "rawtypes" })
+	public static double mapAtDouble(final IScope scope, final Object obj, final Object key) {
+		final Object v;
+		if (obj instanceof gama.api.types.map.GamaMap gm) {
+			if (gm.isEmpty()) return 0.0;
+			v = gm.get(key);
+		} else if (obj instanceof IMap map) {
+			if (map.isEmpty()) return 0.0;
+			v = map.get(scope, key);
+		} else {
+			v = mapAt(scope, obj, key);
+		}
+		if (v == null) return 0.0;
+		return v instanceof Double d ? d : v instanceof Integer i ? i : toDouble(scope, v);
+	}
+
+	/** Unboxed {@code map<K, int>[key]} fast path for numeric expressions (missing/nil key yields 0). */
+	@SuppressWarnings ({ "unchecked", "rawtypes" })
+	public static int mapAtInt(final IScope scope, final Object obj, final Object key) {
+		final Object v;
+		if (obj instanceof gama.api.types.map.GamaMap gm) {
+			if (gm.isEmpty()) return 0;
+			v = gm.get(key);
+		} else if (obj instanceof IMap map) {
+			if (map.isEmpty()) return 0;
+			v = map.get(scope, key);
+		} else {
+			v = mapAt(scope, obj, key);
+		}
+		if (v == null) return 0;
+		return v instanceof Integer i ? i : toInt(scope, v);
 	}
 
 	/** Direct {@code matrix[col, row]} avoiding temporary {@code [col, row]} list and point allocations. */

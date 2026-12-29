@@ -1768,51 +1768,17 @@ public class GeometryUtils {
 		if (geom == null || geom.isEmpty()) return geom;
 		if (radius <= 0.0 || quadrantSegments <= 0) return geom.buffer(radius, quadrantSegments);
 		if (geom instanceof Point pt) return fastPointBuffer(pt, radius, quadrantSegments);
-		if (geom instanceof LineString ls && !(geom instanceof LinearRing) && ls.getNumPoints() == 2) {
-			final CoordinateSequence seq = ls.getCoordinateSequence();
-			final double x0 = seq.getX(0), y0 = seq.getY(0);
-			final double x1 = seq.getX(1), y1 = seq.getY(1);
-			final double dx = x1 - x0, dy = y1 - y0;
-			final double lenSq = dx * dx + dy * dy;
-			if (lenSq == 0.0) {
-				final double z0 = seq.getZ(0);
-				return fastPointBuffer(
-						getGeometryFactory()
-								.createPoint(GamaPointFactory.create(x0, y0, Double.isNaN(z0) ? 0.0 : z0).toCoordinate()),
-						radius, quadrantSegments);
+		if (geom instanceof LineString ls && !(geom instanceof LinearRing)) {
+			final int numPts = ls.getNumPoints();
+			if (numPts == 2) {
+				final CoordinateSequence seq = ls.getCoordinateSequence();
+				return fastSegmentRoundBuffer(seq.getX(0), seq.getY(0), seq.getZ(0), seq.getX(1), seq.getY(1), radius,
+						quadrantSegments);
 			}
-			final double len = Math.sqrt(lenSq);
-			final double tx = dx / len, ty = dy / len;
-			final double nx = -ty, ny = tx;
-			final int semiSteps = quadrantSegments * 2;
-			final int nPts = 2 * (semiSteps + 1) + 1;
-			final double[] packed = new double[nPts * 3];
-			final double step = Math.PI / semiSteps;
-			int k = 0;
-			// Semicircle around (x1, y1): from right-normal (-nx,-ny) through front (tx,ty) to left-normal (nx,ny)
-			for (int i = 0; i <= semiSteps; i++) {
-				final double angle = -Math.PI * 0.5 + i * step;
-				final double ca = Math.cos(angle) * radius;
-				final double sa = Math.sin(angle) * radius;
-				packed[k++] = x1 + ca * tx + sa * nx;
-				packed[k++] = y1 + ca * ty + sa * ny;
-				packed[k++] = 0.0;
+			if (numPts >= 3 && numPts <= 128) {
+				final Geometry polyBuf = fastPolylineRoundBuffer(ls.getCoordinateSequence(), radius, quadrantSegments);
+				if (polyBuf != null) return polyBuf;
 			}
-			// Semicircle around (x0, y0): from left-normal (nx,ny) through back (-tx,-ty) to right-normal (-nx,-ny)
-			for (int i = 0; i <= semiSteps; i++) {
-				final double angle = Math.PI * 0.5 + i * step;
-				final double ca = Math.cos(angle) * radius;
-				final double sa = Math.sin(angle) * radius;
-				packed[k++] = x0 + ca * tx + sa * nx;
-				packed[k++] = y0 + ca * ty + sa * ny;
-				packed[k++] = 0.0;
-			}
-			packed[k] = packed[0];
-			packed[k + 1] = packed[1];
-			packed[k + 2] = 0.0;
-			final ICoordinates outSeq = GamaCoordinateSequenceFactory.createPacked(3, packed, true);
-			final GamaGeometryFactory gf = getGeometryFactory();
-			return gf.createPolygon(gf.createLinearRing(outSeq), null);
 		}
 		if (geom instanceof Polygon poly && poly.getNumInteriorRing() == 0 && poly.isRectangle()) {
 			final Envelope env = poly.getEnvelopeInternal();
@@ -1822,31 +1788,32 @@ public class GeometryUtils {
 			final double[] packed = new double[nPts * 3];
 			final double step = (Math.PI * 0.5) / quadrantSegments;
 			int k = 0;
-			// Top-right corner: 0 .. pi/2
+			// Emit directly in clockwise order (matching JTS BufferOp) so createPacked needs no reversal.
+			// Top-left corner: pi -> pi/2
 			for (int i = 0; i <= quadrantSegments; i++) {
-				final double a = i * step;
+				final double a = Math.PI - i * step;
+				packed[k++] = minX + radius * Math.cos(a);
+				packed[k++] = maxY + radius * Math.sin(a);
+				packed[k++] = 0.0;
+			}
+			// Top-right corner: pi/2 -> 0
+			for (int i = 0; i <= quadrantSegments; i++) {
+				final double a = Math.PI * 0.5 - i * step;
 				packed[k++] = maxX + radius * Math.cos(a);
 				packed[k++] = maxY + radius * Math.sin(a);
 				packed[k++] = 0.0;
 			}
-			// Top-left corner: pi/2 .. pi
+			// Bottom-right corner: 0 -> -pi/2
 			for (int i = 0; i <= quadrantSegments; i++) {
-				final double a = Math.PI * 0.5 + i * step;
-				packed[k++] = minX + radius * Math.cos(a);
-				packed[k++] = maxY + radius * Math.sin(a);
-				packed[k++] = 0.0;
-			}
-			// Bottom-left corner: pi .. 3*pi/2
-			for (int i = 0; i <= quadrantSegments; i++) {
-				final double a = Math.PI + i * step;
-				packed[k++] = minX + radius * Math.cos(a);
+				final double a = -i * step;
+				packed[k++] = maxX + radius * Math.cos(a);
 				packed[k++] = minY + radius * Math.sin(a);
 				packed[k++] = 0.0;
 			}
-			// Bottom-right corner: 3*pi/2 .. 2*pi
+			// Bottom-left corner: -pi/2 -> -pi
 			for (int i = 0; i <= quadrantSegments; i++) {
-				final double a = Math.PI * 1.5 + i * step;
-				packed[k++] = maxX + radius * Math.cos(a);
+				final double a = -Math.PI * 0.5 - i * step;
+				packed[k++] = minX + radius * Math.cos(a);
 				packed[k++] = minY + radius * Math.sin(a);
 				packed[k++] = 0.0;
 			}
@@ -1858,6 +1825,292 @@ public class GeometryUtils {
 			return gf.createPolygon(gf.createLinearRing(outSeq), null);
 		}
 		return geom.buffer(radius, quadrantSegments);
+	}
+
+	private static Geometry fastSegmentRoundBuffer(final double x0, final double y0, final double z0, final double x1,
+			final double y1, final double radius, final int quadrantSegments) {
+		final double dx = x1 - x0, dy = y1 - y0;
+		final double lenSq = dx * dx + dy * dy;
+		if (lenSq == 0.0) {
+			return fastPointBuffer(
+					getGeometryFactory().createPoint(
+							GamaPointFactory.create(x0, y0, Double.isNaN(z0) ? 0.0 : z0).toCoordinate()),
+					radius, quadrantSegments);
+		}
+		final double len = Math.sqrt(lenSq);
+		final double tx = dx / len, ty = dy / len;
+		final double nx = -ty, ny = tx;
+		final int semiSteps = quadrantSegments * 2;
+		final int nPts = 2 * (semiSteps + 1) + 1;
+		final double[] packed = new double[nPts * 3];
+		final double step = Math.PI / semiSteps;
+		int k = 0;
+		// Emit directly in JTS clockwise order starting at P1 + r*(+N) so:
+		// 1) GamaCoordinateSequence CW normalization needs no reversal, and
+		// 2) the closing edge [n-2] -> [n-1] runs along the left offset from P0 to P1 (matching JTS BufferOp so
+		//    `draw (line([p0, p1]) + r) end_arrow: ...` places the arrowhead at P1 pointing forward along P0 -> P1).
+		// Semicircle CW around (x1, y1): from left-normal (nx,ny) through front (tx,ty) to right-normal (-nx,-ny)
+		for (int i = 0; i <= semiSteps; i++) {
+			final double angle = Math.PI * 0.5 - i * step;
+			final double ca = Math.cos(angle) * radius;
+			final double sa = Math.sin(angle) * radius;
+			packed[k++] = x1 + ca * tx + sa * nx;
+			packed[k++] = y1 + ca * ty + sa * ny;
+			packed[k++] = 0.0;
+		}
+		// Semicircle CW around (x0, y0): from right-normal (-nx,-ny) through back (-tx,-ty) to left-normal (nx,ny)
+		for (int i = 0; i <= semiSteps; i++) {
+			final double angle = -Math.PI * 0.5 - i * step;
+			final double ca = Math.cos(angle) * radius;
+			final double sa = Math.sin(angle) * radius;
+			packed[k++] = x0 + ca * tx + sa * nx;
+			packed[k++] = y0 + ca * ty + sa * ny;
+			packed[k++] = 0.0;
+		}
+		packed[k] = packed[0];
+		packed[k + 1] = packed[1];
+		packed[k + 2] = 0.0;
+		final ICoordinates outSeq = GamaCoordinateSequenceFactory.createPacked(3, packed, true);
+		final GamaGeometryFactory gf = getGeometryFactory();
+		return gf.createPolygon(gf.createLinearRing(outSeq), null);
+	}
+
+	/**
+	 * Analytical round-cap buffer for simple, non-self-intersecting multi-segment polylines (3..128 vertices). Verifies
+	 * strict non-foldback miter insets on every segment and {@code > 2 * radius} global clearance between non-adjacent
+	 * segments so the output is guaranteed to be a valid, hole-free simple JTS Polygon matching
+	 * {@code LineString.buffer(radius, quadrantSegments)}; returns {@code null} on hairpins, tight loops, or short
+	 * inner-foldback segments so the caller falls back cleanly to JTS {@code BufferOp}.
+	 */
+	private static Geometry fastPolylineRoundBuffer(final CoordinateSequence seq, final double radius,
+			final int quadrantSegments) {
+		final int rawN = seq.size();
+		final double[] px = new double[rawN];
+		final double[] py = new double[rawN];
+		int m = 0;
+		for (int i = 0; i < rawN; i++) {
+			final double x = seq.getX(i), y = seq.getY(i);
+			if (m == 0 || x != px[m - 1] || y != py[m - 1]) {
+				px[m] = x;
+				py[m] = y;
+				m++;
+			}
+		}
+		if (m < 2) {
+			final double z0 = seq.getZ(0);
+			return fastPointBuffer(
+					getGeometryFactory().createPoint(
+							GamaPointFactory.create(px[0], py[0], Double.isNaN(z0) ? 0.0 : z0).toCoordinate()),
+					radius, quadrantSegments);
+		}
+		if (m == 2) return fastSegmentRoundBuffer(px[0], py[0], seq.getZ(0), px[1], py[1], radius, quadrantSegments);
+		// Closed polylines form an annulus with an interior hole -> let JTS BufferOp handle them.
+		if (px[0] == px[m - 1] && py[0] == py[m - 1]) return null;
+
+		final int segs = m - 1;
+		final double[] len = new double[segs];
+		final double[] tx = new double[segs];
+		final double[] ty = new double[segs];
+		final double[] nx = new double[segs];
+		final double[] ny = new double[segs];
+		final double[] sMinX = new double[segs];
+		final double[] sMaxX = new double[segs];
+		final double[] sMinY = new double[segs];
+		final double[] sMaxY = new double[segs];
+		for (int j = 0; j < segs; j++) {
+			final double x0 = px[j], y0 = py[j], x1 = px[j + 1], y1 = py[j + 1];
+			final double dx = x1 - x0, dy = y1 - y0;
+			final double l = Math.hypot(dx, dy);
+			if (l == 0.0 || !Double.isFinite(l)) return null;
+			len[j] = l;
+			final double utx = dx / l, uty = dy / l;
+			tx[j] = utx;
+			ty[j] = uty;
+			nx[j] = -uty;
+			ny[j] = utx;
+			if (x0 < x1) { sMinX[j] = x0; sMaxX[j] = x1; } else { sMinX[j] = x1; sMaxX[j] = x0; }
+			if (y0 < y1) { sMinY[j] = y0; sMaxY[j] = y1; } else { sMinY[j] = y1; sMaxY[j] = y0; }
+		}
+
+		// Condition A: verify moderate turns (< ~148 deg) and strictly positive inner offset lengths on every segment.
+		final double[] dot = new double[segs];
+		final double[] cross = new double[segs];
+		final double[] inset = new double[segs];
+		final double[] leftStartIns = new double[segs];
+		final double[] leftEndIns = new double[segs];
+		final double[] rightStartIns = new double[segs];
+		final double[] rightEndIns = new double[segs];
+		final double arcUnit = (Math.PI * 0.5) / quadrantSegments;
+		int maxPts = (quadrantSegments * 2 + 1) * 2 + 4;
+		for (int i = 1; i < segs; i++) {
+			final double d = tx[i - 1] * tx[i] + ty[i - 1] * ty[i];
+			final double c = tx[i - 1] * ty[i] - ty[i - 1] * tx[i];
+			if (d <= -0.85) return null; // sharp hairpin -> JTS
+			dot[i] = d;
+			cross[i] = c;
+			final double ac = Math.abs(c);
+			if (ac > 1e-12) {
+				final double ins = radius * ac / (1.0 + d);
+				inset[i] = ins;
+				if (c > 0.0) {
+					leftEndIns[i - 1] = ins;
+					leftStartIns[i] = ins;
+				} else {
+					rightEndIns[i - 1] = ins;
+					rightStartIns[i] = ins;
+				}
+				final double theta = Math.atan2(ac, d);
+				maxPts += Math.max(1, (int) Math.ceil(theta / arcUnit)) + 2;
+			}
+			maxPts += 2;
+		}
+		for (int j = 0; j < segs; j++) {
+			final double limit = 0.98 * len[j];
+			if (leftStartIns[j] + leftEndIns[j] >= limit || rightStartIns[j] + rightEndIns[j] >= limit) return null;
+		}
+
+		// Condition B: verify > 2*radius clearance between all non-adjacent segments (fast AABB reject first).
+		final double minClear = 2.0 * radius * 1.02;
+		final double minClearSq = minClear * minClear;
+		for (int a = 0; a < segs - 2; a++) {
+			final double aMinX = sMinX[a] - minClear, aMaxX = sMaxX[a] + minClear;
+			final double aMinY = sMinY[a] - minClear, aMaxY = sMaxY[a] + minClear;
+			final double ax0 = px[a], ay0 = py[a], ax1 = px[a + 1], ay1 = py[a + 1];
+			for (int b = a + 2; b < segs; b++) {
+				if (sMaxX[b] < aMinX || sMinX[b] > aMaxX || sMaxY[b] < aMinY || sMinY[b] > aMaxY) { continue; }
+				if (segmentToSegmentDistSq(ax0, ay0, ax1, ay1, px[b], py[b], px[b + 1], py[b + 1]) <= minClearSq)
+					return null;
+			}
+		}
+
+		// Build exact CLOCKWISE outer boundary directly into packed [x, y, z, ...] starting at P[segs] + r*(+N[last])
+		// so createPacked needs no reversal and the closing edge [n-2] -> [n-1] runs forward along the final segment
+		// onto P[segs] (keeping `draw (polyline + r) end_arrow: ...` oriented forward at the end of the polyline).
+		final double[] buf = new double[maxPts * 3];
+		int k = 0;
+		final int semiSteps = quadrantSegments * 2;
+		final double semiStep = Math.PI / semiSteps;
+		final int last = segs - 1;
+		final double startX = px[segs] + radius * nx[last];
+		final double startY = py[segs] + radius * ny[last];
+
+		// 1. End semicircle CW around P[segs] from left-normal (+N[last]) through +T[last] to right-normal (-N[last])
+		for (int s = 0; s <= semiSteps; s++) {
+			final double angle = Math.PI * 0.5 - s * semiStep;
+			final double ca = Math.cos(angle) * radius;
+			final double sa = Math.sin(angle) * radius;
+			k = appendDistinct(buf, k, px[segs] + ca * tx[last] + sa * nx[last],
+					py[segs] + ca * ty[last] + sa * ny[last]);
+		}
+
+		// 2. Backward along RIGHT side (interior vertices segs-1 .. 1)
+		for (int i = segs - 1; i >= 1; i--) {
+			final double c = cross[i];
+			if (c > 1e-12) {
+				// Left turn -> RIGHT side is outer circular arc CW from -N[i] by -theta to -N[i-1]
+				final double theta = Math.atan2(c, dot[i]);
+				final int steps = Math.max(1, (int) Math.ceil(theta / arcUnit));
+				final double a0 = Math.atan2(-ny[i], -nx[i]);
+				final double dA = -theta / steps;
+				k = appendDistinct(buf, k, px[i] - radius * nx[i], py[i] - radius * ny[i]);
+				for (int s = 1; s < steps; s++) {
+					final double a = a0 + s * dA;
+					k = appendDistinct(buf, k, px[i] + radius * Math.cos(a), py[i] + radius * Math.sin(a));
+				}
+				k = appendDistinct(buf, k, px[i] - radius * nx[i - 1], py[i] - radius * ny[i - 1]);
+			} else if (c < -1e-12) {
+				// Right turn -> RIGHT side is inner miter point
+				final double ins = inset[i];
+				k = appendDistinct(buf, k, px[i] - radius * nx[i - 1] - ins * tx[i - 1],
+						py[i] - radius * ny[i - 1] - ins * ty[i - 1]);
+			}
+		}
+
+		// 3. Start semicircle CW around P[0] from right-normal (-N[0]) through -T[0] to left-normal (+N[0])
+		for (int s = 0; s <= semiSteps; s++) {
+			final double angle = -Math.PI * 0.5 - s * semiStep;
+			final double ca = Math.cos(angle) * radius;
+			final double sa = Math.sin(angle) * radius;
+			k = appendDistinct(buf, k, px[0] + ca * tx[0] + sa * nx[0], py[0] + ca * ty[0] + sa * ny[0]);
+		}
+
+		// 4. Forward along LEFT side (interior vertices 1 .. segs-1)
+		for (int i = 1; i < segs; i++) {
+			final double c = cross[i];
+			if (c < -1e-12) {
+				// Right turn -> LEFT side is outer circular arc CW from +N[i-1] by -|theta| to +N[i]
+				final double theta = Math.atan2(-c, dot[i]);
+				final int steps = Math.max(1, (int) Math.ceil(theta / arcUnit));
+				final double a0 = Math.atan2(ny[i - 1], nx[i - 1]);
+				final double dA = -theta / steps;
+				k = appendDistinct(buf, k, px[i] + radius * nx[i - 1], py[i] + radius * ny[i - 1]);
+				for (int s = 1; s < steps; s++) {
+					final double a = a0 + s * dA;
+					k = appendDistinct(buf, k, px[i] + radius * Math.cos(a), py[i] + radius * Math.sin(a));
+				}
+				k = appendDistinct(buf, k, px[i] + radius * nx[i], py[i] + radius * ny[i]);
+			} else if (c > 1e-12) {
+				// Left turn -> LEFT side is inner miter point
+				final double ins = inset[i];
+				k = appendDistinct(buf, k, px[i] + radius * nx[i - 1] - ins * tx[i - 1],
+						py[i] + radius * ny[i - 1] - ins * ty[i - 1]);
+			}
+		}
+
+		// 5. Close ring directly onto start point P[segs] + r*(+N[last])
+		if (k >= 3 && Math.abs(buf[k - 3] - startX) < 1e-12 && Math.abs(buf[k - 2] - startY) < 1e-12) {
+			k -= 3;
+		}
+		buf[k++] = startX;
+		buf[k++] = startY;
+		buf[k++] = 0.0;
+		if (k < 12) return null;
+
+		final double[] packed = k == buf.length ? buf : Arrays.copyOf(buf, k);
+		final ICoordinates outSeq = GamaCoordinateSequenceFactory.createPacked(3, packed, true);
+		final GamaGeometryFactory gf = getGeometryFactory();
+		return gf.createPolygon(gf.createLinearRing(outSeq), null);
+	}
+
+	private static int appendDistinct(final double[] buf, final int k, final double x, final double y) {
+		if (k >= 3 && Math.abs(buf[k - 3] - x) < 1e-12 && Math.abs(buf[k - 2] - y) < 1e-12) return k;
+		buf[k] = x;
+		buf[k + 1] = y;
+		buf[k + 2] = 0.0;
+		return k + 3;
+	}
+
+	private static double pointToSegDistSq(final double px, final double py, final double ax, final double ay,
+			final double bx, final double by) {
+		final double dx = bx - ax, dy = by - ay;
+		final double lenSq = dx * dx + dy * dy;
+		if (lenSq == 0.0) {
+			final double ex = px - ax, ey = py - ay;
+			return ex * ex + ey * ey;
+		}
+		double t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+		if (t < 0.0) { t = 0.0; } else if (t > 1.0) { t = 1.0; }
+		final double ex = px - (ax + t * dx), ey = py - (ay + t * dy);
+		return ex * ex + ey * ey;
+	}
+
+	private static double segmentToSegmentDistSq(final double ax0, final double ay0, final double ax1, final double ay1,
+			final double bx0, final double by0, final double bx1, final double by1) {
+		// Proper intersection test via cross-product straddling
+		final double dax = ax1 - ax0, day = ay1 - ay0;
+		final double dbx = bx1 - bx0, dby = by1 - by0;
+		final double c1 = dax * (by0 - ay0) - day * (bx0 - ax0);
+		final double c2 = dax * (by1 - ay0) - day * (bx1 - ax0);
+		final double c3 = dbx * (ay0 - by0) - dby * (ax0 - bx0);
+		final double c4 = dbx * (ay1 - by0) - dby * (ax1 - bx0);
+		if (((c1 > 0 && c2 < 0) || (c1 < 0 && c2 > 0)) && ((c3 > 0 && c4 < 0) || (c3 < 0 && c4 > 0))) return 0.0;
+		double d = pointToSegDistSq(ax0, ay0, bx0, by0, bx1, by1);
+		double d2 = pointToSegDistSq(ax1, ay1, bx0, by0, bx1, by1);
+		if (d2 < d) { d = d2; }
+		d2 = pointToSegDistSq(bx0, by0, ax0, ay0, ax1, ay1);
+		if (d2 < d) { d = d2; }
+		d2 = pointToSegDistSq(bx1, by1, ax0, ay0, ax1, ay1);
+		return d2 < d ? d2 : d;
 	}
 
 	/**

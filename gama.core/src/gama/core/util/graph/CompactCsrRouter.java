@@ -47,6 +47,9 @@ final class CompactCsrRouter<V, E> {
 	private final int[] inTarget;
 	private final int[] inEdgeIdx;
 
+	/** Edge wrapper array aligned with {@link #idToEdge} for GamaGraph (enables O(E) weight refresh without HashMap probes). */
+	private final _Edge<?, ?>[] idToEdgeWrapper;
+
 	/** Snapshot of edge weights aligned with {@link #idToEdge}; replaced atomically on weight refresh. */
 	private volatile double[] edgeWeights;
 
@@ -57,13 +60,14 @@ final class CompactCsrRouter<V, E> {
 	private static final ThreadLocal<SearchScratch> SCRATCH = ThreadLocal.withInitial(SearchScratch::new);
 
 	private CompactCsrRouter(final boolean directed, final int numVertices, final int numEdges,
-			final Object[] idToEdge, final Map<V, Integer> vertexToId, final int[] outHead, final int[] outTarget,
-			final int[] outEdgeIdx, final int[] inHead, final int[] inTarget, final int[] inEdgeIdx,
-			final double[] edgeWeights, final boolean hasInvalidWeight) {
+			final Object[] idToEdge, final _Edge<?, ?>[] idToEdgeWrapper, final Map<V, Integer> vertexToId,
+			final int[] outHead, final int[] outTarget, final int[] outEdgeIdx, final int[] inHead,
+			final int[] inTarget, final int[] inEdgeIdx, final double[] edgeWeights, final boolean hasInvalidWeight) {
 		this.directed = directed;
 		this.numVertices = numVertices;
 		this.numEdges = numEdges;
 		this.idToEdge = idToEdge;
+		this.idToEdgeWrapper = idToEdgeWrapper;
 		this.vertexToId = vertexToId;
 		this.outHead = outHead;
 		this.outTarget = outTarget;
@@ -90,6 +94,7 @@ final class CompactCsrRouter<V, E> {
 		// Fast path for GamaGraph: iterate edgeMap entries directly (avoids per-edge HashMap probes).
 		final int eCount;
 		final Object[] edges;
+		final _Edge<?, ?>[] edgeWrappers;
 		final int[] srcIds;
 		final int[] tgtIds;
 		final double[] weights;
@@ -99,6 +104,7 @@ final class CompactCsrRouter<V, E> {
 			final Map<E, _Edge<V, E>> edgeMap = gg.getEdgeMap();
 			eCount = edgeMap.size();
 			edges = new Object[eCount];
+			edgeWrappers = new _Edge<?, ?>[eCount];
 			srcIds = new int[eCount];
 			tgtIds = new int[eCount];
 			weights = new double[eCount];
@@ -107,6 +113,7 @@ final class CompactCsrRouter<V, E> {
 				final E e = entry.getKey();
 				final _Edge<V, E> wrapper = entry.getValue();
 				edges[eIdx] = e;
+				edgeWrappers[eIdx] = wrapper;
 				final Integer s = vToId.get(wrapper.getSource());
 				final Integer t = vToId.get(wrapper.getTarget());
 				srcIds[eIdx] = s == null ? -1 : s;
@@ -120,6 +127,7 @@ final class CompactCsrRouter<V, E> {
 			final var edgeSet = graph.edgeSet();
 			eCount = edgeSet.size();
 			edges = new Object[eCount];
+			edgeWrappers = null;
 			srcIds = new int[eCount];
 			tgtIds = new int[eCount];
 			weights = new double[eCount];
@@ -195,8 +203,8 @@ final class CompactCsrRouter<V, E> {
 			}
 		}
 
-		return new CompactCsrRouter<>(directed, vCount, eCount, edges, vToId, outHead, outTarget, outEdgeIdx, inHead,
-				inTarget, inEdgeIdx, weights, invalidWeight);
+		return new CompactCsrRouter<>(directed, vCount, eCount, edges, edgeWrappers, vToId, outHead, outTarget,
+				outEdgeIdx, inHead, inTarget, inEdgeIdx, weights, invalidWeight);
 	}
 
 	/**
@@ -211,12 +219,21 @@ final class CompactCsrRouter<V, E> {
 		if (graph instanceof GamaGraph<V, E> gg) {
 			final Map<E, _Edge<V, E>> edgeMap = gg.getEdgeMap();
 			if (edgeMap.size() != numEdges) return false;
-			for (int i = 0; i < numEdges; i++) {
-				final _Edge<V, E> wrapper = edgeMap.get(idToEdge[i]);
-				if (wrapper == null) return false;
-				final double w = wrapper.getWeight();
-				nextWeights[i] = w;
-				if (w < 0.0 || Double.isNaN(w)) { invalid = true; }
+			if (idToEdgeWrapper != null) {
+				// Fast sequential read: PathComputer guarantees topologyVersion is unchanged when calling refreshWeights.
+				for (int i = 0; i < numEdges; i++) {
+					final double w = idToEdgeWrapper[i].getWeight();
+					nextWeights[i] = w;
+					if (w < 0.0 || Double.isNaN(w)) { invalid = true; }
+				}
+			} else {
+				for (int i = 0; i < numEdges; i++) {
+					final _Edge<V, E> wrapper = edgeMap.get(idToEdge[i]);
+					if (wrapper == null) return false;
+					final double w = wrapper.getWeight();
+					nextWeights[i] = w;
+					if (w < 0.0 || Double.isNaN(w)) { invalid = true; }
+				}
 			}
 		} else {
 			if (graph.edgeSet().size() != numEdges) return false;

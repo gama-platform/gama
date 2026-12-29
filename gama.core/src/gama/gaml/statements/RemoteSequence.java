@@ -163,16 +163,16 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 	}
 
 	/**
-	 * Executes a frameless compiled {@code ask} directly over a {@link java.util.List} without copying into a
-	 * temporary {@code IAgent[]} array. Returns {@code false} when the caller must fall back to array/frame execution.
+	 * Executes a compiled {@code ask} directly over a {@link java.util.List} without copying into a temporary
+	 * {@code IAgent[]} array. Handles both frameless/non-{@code myself} bodies (zero frame push) and
+	 * framed/{@code myself} bodies (single outer frame reset per agent). Returns {@code false} when the caller must
+	 * fall back to array/interpreted execution.
 	 */
 	public boolean tryExecuteCompiledList(final IScope scope, final java.util.List<?> targets)
 			throws GamaRuntimeException {
 		final int len = targets == null ? 0 : targets.size();
 		if (len == 0 || commands == null || commands.length == 0 || scope.interrupted()) return true;
-		if (gama.api.GAMA.isBenchmarking() || scope.isTracing() || isCompiledNeedsFrame() || isCompiledUsesMyself()
-				|| isCreate)
-			return false;
+		if (gama.api.GAMA.isBenchmarking() || scope.isTracing() || isCreate) return false;
 		IAgent firstLiving = null;
 		final boolean randomAccess = targets instanceof java.util.RandomAccess;
 		if (randomAccess) {
@@ -193,53 +193,173 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 		if (firstLiving == null) return true;
 		final gama.api.compilation.acceleration.ICompiledStatement cs =
 				getOrCompileForOwner(firstLiving.getSpecies(), scope.getModel());
-		if (cs == null || isCompiledNeedsFrame() || isCompiledUsesMyself()) return false;
-		scope.setCurrentSymbol(this);
-		try {
-			if (randomAccess) {
-				for (int i = 0; i < len; i++) {
-					if (scope.interrupted()) { break; }
-					final Object o = targets.get(i);
-					final IAgent target = o instanceof IAgent a ? a : gama.api.gaml.types.Cast.asAgent(scope, o);
-					if (target == null || target.dead()) { continue; }
-					final boolean pushed = scope.push(target);
-					try {
-						cs.execute(scope, target);
-					} catch (final Exception g) {
-						gama.api.GAMA.reportAndThrowIfNeeded(scope,
-								g instanceof GamaRuntimeException e ? e : GamaRuntimeException.create(g, scope), true);
-					} finally {
-						if (pushed) { scope.pop(target); }
+		if (cs == null) return false;
+		final boolean needsFrameOrMyself = isCompiledNeedsFrame() || isCompiledUsesMyself();
+		if (!needsFrameOrMyself) {
+			scope.setCurrentSymbol(this);
+			try {
+				if (randomAccess) {
+					for (int i = 0; i < len; i++) {
+						if (scope.interrupted()) { break; }
+						final Object o = targets.get(i);
+						final IAgent target = o instanceof IAgent a ? a : gama.api.gaml.types.Cast.asAgent(scope, o);
+						if (target == null || target.dead()) { continue; }
+						final boolean pushed = scope.push(target);
+						try {
+							cs.execute(scope, target);
+						} catch (final Exception g) {
+							gama.api.GAMA.reportAndThrowIfNeeded(scope,
+									g instanceof GamaRuntimeException e ? e : GamaRuntimeException.create(g, scope),
+									true);
+						} finally {
+							if (pushed) { scope.pop(target); }
+						}
+						if (scope.interrupted()) {
+							if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
+							scope.getAndClearContinueStatus();
+						}
 					}
-					if (scope.interrupted()) {
-						if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
-						scope.getAndClearContinueStatus();
+				} else {
+					for (final Object o : targets) {
+						if (scope.interrupted()) { break; }
+						final IAgent target = o instanceof IAgent a ? a : gama.api.gaml.types.Cast.asAgent(scope, o);
+						if (target == null || target.dead()) { continue; }
+						final boolean pushed = scope.push(target);
+						try {
+							cs.execute(scope, target);
+						} catch (final Exception g) {
+							gama.api.GAMA.reportAndThrowIfNeeded(scope,
+									g instanceof GamaRuntimeException e ? e : GamaRuntimeException.create(g, scope),
+									true);
+						} finally {
+							if (pushed) { scope.pop(target); }
+						}
+						if (scope.interrupted()) {
+							if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
+							scope.getAndClearContinueStatus();
+						}
 					}
 				}
-			} else {
-				for (final Object o : targets) {
-					if (scope.interrupted()) { break; }
-					final IAgent target = o instanceof IAgent a ? a : gama.api.gaml.types.Cast.asAgent(scope, o);
-					if (target == null || target.dead()) { continue; }
-					final boolean pushed = scope.push(target);
-					try {
-						cs.execute(scope, target);
-					} catch (final Exception g) {
-						gama.api.GAMA.reportAndThrowIfNeeded(scope,
-								g instanceof GamaRuntimeException e ? e : GamaRuntimeException.create(g, scope), true);
-					} finally {
-						if (pushed) { scope.pop(target); }
+			} finally {
+				scope.setCurrentSymbol(null);
+			}
+			return true;
+		}
+		final IAgent callerAgent = scope.getAgent();
+		scope.push(this);
+		try {
+			scope.setCurrentSymbol(this);
+			try {
+				if (randomAccess) {
+					for (int i = 0; i < len; i++) {
+						if (scope.interrupted()) { break; }
+						final Object o = targets.get(i);
+						final IAgent target = o instanceof IAgent a ? a : gama.api.gaml.types.Cast.asAgent(scope, o);
+						if (target == null || target.dead()) { continue; }
+						scope.resetLoopContext(this, IKeyword.MYSELF, callerAgent);
+						final boolean pushed = scope.push(target);
+						try {
+							cs.execute(scope, target);
+						} catch (final Exception g) {
+							gama.api.GAMA.reportAndThrowIfNeeded(scope,
+									g instanceof GamaRuntimeException e ? e : GamaRuntimeException.create(g, scope),
+									true);
+						} finally {
+							if (pushed) { scope.pop(target); }
+						}
+						if (scope.interrupted()) {
+							if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
+							scope.getAndClearContinueStatus();
+						}
 					}
-					if (scope.interrupted()) {
-						if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
-						scope.getAndClearContinueStatus();
+				} else {
+					for (final Object o : targets) {
+						if (scope.interrupted()) { break; }
+						final IAgent target = o instanceof IAgent a ? a : gama.api.gaml.types.Cast.asAgent(scope, o);
+						if (target == null || target.dead()) { continue; }
+						scope.resetLoopContext(this, IKeyword.MYSELF, callerAgent);
+						final boolean pushed = scope.push(target);
+						try {
+							cs.execute(scope, target);
+						} catch (final Exception g) {
+							gama.api.GAMA.reportAndThrowIfNeeded(scope,
+									g instanceof GamaRuntimeException e ? e : GamaRuntimeException.create(g, scope),
+									true);
+						} finally {
+							if (pushed) { scope.pop(target); }
+						}
+						if (scope.interrupted()) {
+							if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
+							scope.getAndClearContinueStatus();
+						}
 					}
+				}
+			} finally {
+				scope.setCurrentSymbol(null);
+			}
+		} finally {
+			scope.pop(this);
+		}
+		return true;
+	}
+
+	/** Sentinel returned by {@link #tryExecuteCompiledSingle} when caller must fall back to interpreted execution. */
+	public static final Object NOT_COMPILED_SINGLE = new Object();
+
+	/**
+	 * Executes a compiled single-agent {@code ask} directly without {@code scope.executeValue} /
+	 * {@code RemoteSequence.executeOn} wrapper overhead. Returns {@link #NOT_COMPILED_SINGLE} only when falling back
+	 * to {@code scope.executeValue} is required; otherwise returns the sequence result (which may be {@code null}).
+	 */
+	public Object tryExecuteCompiledSingle(final IScope scope, final IAgent target)
+			throws GamaRuntimeException {
+		if (target == null || target.dead() || commands == null || commands.length == 0 || scope.interrupted())
+			return null;
+		if (gama.api.GAMA.isBenchmarking() || scope.isTracing() || isCreate) return NOT_COMPILED_SINGLE;
+		final gama.api.compilation.acceleration.ICompiledStatement cs =
+				getOrCompileForOwner(target.getSpecies(), scope.getModel());
+		if (cs == null) return NOT_COMPILED_SINGLE;
+		if (!isCompiledNeedsFrame() && !isCompiledUsesMyself()) {
+			scope.setCurrentSymbol(this);
+			final boolean pushed = scope.push(target);
+			try {
+				return cs.execute(scope, target);
+			} catch (final Exception g) {
+				gama.api.GAMA.reportAndThrowIfNeeded(scope,
+						g instanceof GamaRuntimeException e ? e : GamaRuntimeException.create(g, scope), true);
+				return null;
+			} finally {
+				if (pushed) { scope.pop(target); }
+				scope.setCurrentSymbol(null);
+				if (scope.interrupted()) {
+					scope.getAndClearBreakStatus();
+					scope.getAndClearContinueStatus();
+				}
+			}
+		}
+		final IAgent callerAgent = scope.getAgent();
+		scope.push(this);
+		try {
+			scope.setCurrentSymbol(this);
+			scope.resetLoopContext(this, IKeyword.MYSELF, callerAgent);
+			final boolean pushed = scope.push(target);
+			try {
+				return cs.execute(scope, target);
+			} catch (final Exception g) {
+				gama.api.GAMA.reportAndThrowIfNeeded(scope,
+						g instanceof GamaRuntimeException e ? e : GamaRuntimeException.create(g, scope), true);
+				return null;
+			} finally {
+				if (pushed) { scope.pop(target); }
+				scope.setCurrentSymbol(null);
+				if (scope.interrupted()) {
+					scope.getAndClearBreakStatus();
+					scope.getAndClearContinueStatus();
 				}
 			}
 		} finally {
-			scope.setCurrentSymbol(null);
+			scope.pop(this);
 		}
-		return true;
 	}
 
 	@Override

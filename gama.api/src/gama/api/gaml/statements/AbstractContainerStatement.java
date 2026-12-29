@@ -432,6 +432,10 @@ public abstract class AbstractContainerStatement extends AbstractStatement {
 	/** Returns the optional item expression ({@code item:}), or {@code null}. */
 	public IExpression<?> getItemExpr() { return item; }
 
+	public boolean isDirectContainer() { return isDirect; }
+
+	public boolean isAllFacet() { return asAll; }
+
 	/**
 	 * Executes this container statement using already-evaluated container, position, and item values, so compiled
 	 * code can evaluate them itself while preserving exact {@code add}/{@code put}/{@code remove}

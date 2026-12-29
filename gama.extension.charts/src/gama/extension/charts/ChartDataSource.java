@@ -477,6 +477,9 @@ public class ChartDataSource implements IChartDataSource {
 		return style;
 	}
 
+	/** Whether {@link #value} has already been offered to the bytecode accelerator for precompilation. */
+	private boolean valuePrecompiled;
+
 	/**
 	 * Sets the value exp.
 	 *
@@ -487,6 +490,18 @@ public class ChartDataSource implements IChartDataSource {
 	 */
 	public void setValueExp(final IScope scope, final IExpression<?> expval) {
 		value = expval;
+		valuePrecompiled = false;
+	}
+
+	/** Evaluates {@link #value}, precompiling it into bytecode on first use so list expressions avoid interpretation. */
+	protected Object evaluateValue(final IScope scope) {
+		if (value == null) return null;
+		if (!valuePrecompiled) {
+			valuePrecompiled = true;
+			final var cur = scope.getCurrentObjectOrAgent();
+			value.precompile(cur != null ? cur.getSpecies() : null, scope.getModel());
+		}
+		return value.value(scope);
 	}
 
 	/**
@@ -516,6 +531,16 @@ public class ChartDataSource implements IChartDataSource {
 			if (o2 instanceof IPoint) return IChartDataSource.DATA_TYPE_MATRIX_POINT;
 			if (o2 instanceof IList) return IChartDataSource.DATA_TYPE_MATRIX_LIST_DOUBLE;
 			return IChartDataSource.DATA_TYPE_MATRIX_DOUBLE;
+		}
+		if (o instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive()) {
+			final int n = fl.size();
+			if (n == 0 || n > 3) return IChartDataSource.DATA_TYPE_LIST_DOUBLE_N;
+			return n == 3 ? IChartDataSource.DATA_TYPE_LIST_DOUBLE_3 : IChartDataSource.DATA_TYPE_LIST_DOUBLE_12;
+		}
+		if (o instanceof gama.api.types.list.GamaIntList il && il.isPrimitive()) {
+			final int n = il.size();
+			if (n == 0 || n > 3) return IChartDataSource.DATA_TYPE_LIST_DOUBLE_N;
+			return n == 3 ? IChartDataSource.DATA_TYPE_LIST_DOUBLE_3 : IChartDataSource.DATA_TYPE_LIST_DOUBLE_12;
 		}
 		if (o instanceof IList) {
 
@@ -638,18 +663,15 @@ public class ChartDataSource implements IChartDataSource {
 						case IChartDataSource.DATA_TYPE_LIST_DOUBLE_12:
 						case IChartDataSource.DATA_TYPE_LIST_DOUBLE_3:
 						case IChartDataSource.DATA_TYPE_LIST_DOUBLE_N: {
-							final IList l1value = GamaListFactory.castToList(scope, newValue);
+							final IList l1value =
+									newValue instanceof IList l ? l : GamaListFactory.castToList(scope, newValue);
 							if (l1value.isEmpty()) {
 								myserie.initColor(scope, barvalues, listvalue);
 							} else {
-								for (int n1 = 0; n1 < l1value.size(); n1++) {
-									final Object o2 = l1value.get(n1);
-									while (n1 >= getDataset().getXSeriesValues().size()) {
-										getDataset().updateXValues(scope, chartCycle, l1value.size());
-									}
-									myserie.addxyvalue(scope, getDataset().getXSeriesValues().get(n1),
-											asDouble(scope, o2), chartCycle, barvalues, listvalue);
-								}
+								final int n = l1value.size();
+								final DoubleList xSeries = getDataset().getXSeriesValues();
+								while (xSeries.size() < n) { getDataset().updateXValues(scope, chartCycle, n); }
+								myserie.addxyvalues(scope, xSeries, l1value, chartCycle, barvalues, listvalue);
 							}
 							break;
 

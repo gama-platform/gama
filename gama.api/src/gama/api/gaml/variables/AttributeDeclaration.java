@@ -859,6 +859,9 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	@Override
 	public boolean isFunction() { return functionExpression != null; }
 
+	/** Returns the {@code function:} ({@code ->}) expression of this attribute, or {@code null} if not a function. */
+	public IExpression<?> getFunctionExpression() { return functionExpression; }
+
 	@Override
 	public IType getType() { return type; }
 
@@ -1459,10 +1462,13 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 			}
 		}
 		if (functionExpression != null) {
-			final ICompiledExpression cf = object == null ? null
-					: compiledFunction.get(scope, object.getSpecies(), functionExpression,
-							IExecutionAccelerator::compileExpression);
+			final ICompiledExpression cf = resolveCompiledFunction(scope, object,
+					object == null ? null : object.getSpecies());
 			if (cf != null) {
+				if (!cf.needsScopePush()) {
+					if (object instanceof IAgent a && a.dead()) return null;
+					return cf.eval(scope, object);
+				}
 				if (object == scope.getCurrentObjectOrAgent()) return cf.eval(scope, object);
 				if (object instanceof IAgent a && a.dead()) return null;
 				final boolean pushed = scope.push(object);
@@ -1492,6 +1498,106 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 			return stored == ABSENT_ATTRIBUTE ? getInitialValue(scope) : stored;
 		}
 		return readOverflow(object, null);
+	}
+
+	private ICompiledExpression resolveCompiledFunction(final IScope scope, final IObject object,
+			final gama.api.kernel.object.IClass species) {
+		if (object == null) return null;
+		// Fast path: once precompiled, skip per-call ExecutionAcceleration.isActive() / species checks while still
+		// honoring benchmarking and dynamic global compilation toggles.
+		if (!GAMA.isBenchmarking() && gama.api.compilation.acceleration.ExecutionAcceleration.isGloballyEnabled()) {
+			final ICompiledExpression cached = compiledFunction.compiled();
+			if (cached != null) return cached;
+		}
+		return compiledFunction.get(scope, species, functionExpression, IExecutionAccelerator::compileExpression);
+	}
+
+	/**
+	 * Fast read entry point for compiled bytecode that has already verified {@code object.getSpecies() == species}
+	 * and {@code !object.dead()}.
+	 */
+	public Object valueForKnownSpecies(final IScope scope, final IObject object,
+			final gama.api.kernel.object.IClass species) throws GamaRuntimeException {
+		if (getter == null && functionExpression != null) {
+			final ICompiledExpression cf = resolveCompiledFunction(scope, object, species);
+			if (cf != null) {
+				if (!cf.needsScopePush() || object == scope.getCurrentObjectOrAgent()) return cf.eval(scope, object);
+				final boolean pushed = scope.push(object);
+				try {
+					return cf.eval(scope, object);
+				} finally {
+					if (pushed) { scope.pop(object); }
+				}
+			}
+			return scope.evaluateValue(functionExpression, object);
+		}
+		return value(scope, object);
+	}
+
+	/** Unboxed {@code double} read for compiled {@code function:} attributes on a verified living agent/object. */
+	public double doubleValueForKnownSpecies(final IScope scope, final IObject object,
+			final gama.api.kernel.object.IClass species) throws GamaRuntimeException {
+		if (getter == null && functionExpression != null) {
+			final ICompiledExpression cf = resolveCompiledFunction(scope, object, species);
+			if (cf != null) {
+				if (!cf.needsScopePush() || object == scope.getCurrentObjectOrAgent())
+					return cf.evalDouble(scope, object);
+				final boolean pushed = scope.push(object);
+				try {
+					return cf.evalDouble(scope, object);
+				} finally {
+					if (pushed) { scope.pop(object); }
+				}
+			}
+			final Object v = scope.evaluateValue(functionExpression, object);
+			return v instanceof Number n ? n.doubleValue() : Cast.asFloat(scope, v);
+		}
+		final Object v = value(scope, object);
+		return v instanceof Number n ? n.doubleValue() : Cast.asFloat(scope, v);
+	}
+
+	/** Unboxed {@code int} read for compiled {@code function:} attributes on a verified living agent/object. */
+	public int intValueForKnownSpecies(final IScope scope, final IObject object,
+			final gama.api.kernel.object.IClass species) throws GamaRuntimeException {
+		if (getter == null && functionExpression != null) {
+			final ICompiledExpression cf = resolveCompiledFunction(scope, object, species);
+			if (cf != null) {
+				if (!cf.needsScopePush() || object == scope.getCurrentObjectOrAgent())
+					return cf.evalInt(scope, object);
+				final boolean pushed = scope.push(object);
+				try {
+					return cf.evalInt(scope, object);
+				} finally {
+					if (pushed) { scope.pop(object); }
+				}
+			}
+			final Object v = scope.evaluateValue(functionExpression, object);
+			return v instanceof Number n ? n.intValue() : Cast.asInt(scope, v);
+		}
+		final Object v = value(scope, object);
+		return v instanceof Number n ? n.intValue() : Cast.asInt(scope, v);
+	}
+
+	/** Unboxed {@code boolean} read for compiled {@code function:} attributes on a verified living agent/object. */
+	public boolean boolValueForKnownSpecies(final IScope scope, final IObject object,
+			final gama.api.kernel.object.IClass species) throws GamaRuntimeException {
+		if (getter == null && functionExpression != null) {
+			final ICompiledExpression cf = resolveCompiledFunction(scope, object, species);
+			if (cf != null) {
+				if (!cf.needsScopePush() || object == scope.getCurrentObjectOrAgent())
+					return cf.evalBool(scope, object);
+				final boolean pushed = scope.push(object);
+				try {
+					return cf.evalBool(scope, object);
+				} finally {
+					if (pushed) { scope.pop(object); }
+				}
+			}
+			final Object v = scope.evaluateValue(functionExpression, object);
+			return v instanceof Boolean b ? b : Cast.asBool(scope, v);
+		}
+		final Object v = value(scope, object);
+		return v instanceof Boolean b ? b : Cast.asBool(scope, v);
 	}
 
 	@Override

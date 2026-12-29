@@ -196,6 +196,32 @@ public final class GamaIntList extends AbstractList<Object> implements IList<Obj
 		return sum;
 	}
 
+	/** Unboxed minimum of all elements (caller verifies {@code isPrimitive() && size > 0}). */
+	public int minInt() {
+		final int[] arr = data;
+		int m = arr[0];
+		for (int i = 1, n = size; i < n; i++) { if (arr[i] < m) { m = arr[i]; } }
+		return m;
+	}
+
+	/** Unboxed maximum of all elements (caller verifies {@code isPrimitive() && size > 0}). */
+	public int maxInt() {
+		final int[] arr = data;
+		int m = arr[0];
+		for (int i = 1, n = size; i < n; i++) { if (arr[i] > m) { m = arr[i]; } }
+		return m;
+	}
+
+	/** Zero-boxing primitive slice matching {@code copy_between(list, begin, end)} clamping semantics. */
+	public GamaIntList copyBetween(final int begin, final int end) {
+		final int b = begin < 0 ? 0 : begin;
+		final int e = end > size ? size : end;
+		final int len = b < e ? e - b : 0;
+		final GamaIntList out = new GamaIntList(len);
+		if (len > 0) { out.addAllInts(data, b, len); }
+		return out;
+	}
+
 	/** Fast primitive equality against another {@link GamaIntList}. */
 	public boolean equalsInts(final GamaIntList other) {
 		if (this == other) return true;

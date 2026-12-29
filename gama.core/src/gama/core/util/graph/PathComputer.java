@@ -220,11 +220,14 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 	private static final int MAX_WEIGHT_GENERATIONS = 4;
 
 	/**
-	 * Routing caches stashed per applied weight map, least recently used first. Only {@link #switchWeightsGeneration}
-	 * and {@link #invalidateRoutingData} touch it, from the simulation thread, under {@code this}.
+	 * Routing caches stashed per applied weight map using reference identity ({@code ==}) in LRU order (index 0 is
+	 * least recently used). Using flat reference arrays avoids invoking {@code Map.hashCode()} / {@code equals()} over
+	 * thousands of weight-map entries on every {@code with_weights} switch. Only touched under {@code synchronized(this)}.
 	 */
-	private final LinkedHashMap<Object, Map<Pair<V, V>, IList<IList<E>>>> weightGenerations =
-			new LinkedHashMap<>(0, 0.75f, true);
+	private final Object[] weightGenKeys = new Object[MAX_WEIGHT_GENERATIONS];
+	@SuppressWarnings ("unchecked")
+	private final Map<Pair<V, V>, IList<IList<E>>>[] weightGenCaches = new Map[MAX_WEIGHT_GENERATIONS];
+	private int weightGenCount;
 
 	/** The weight map instance the active {@link #shortestPathComputed} cache belongs to, or {@link #NO_WEIGHTS_MARKER}. */
 	private Object currentWeightsMarker = NO_WEIGHTS_MARKER;
@@ -976,15 +979,48 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 		synchronized (this) {
 			if (weightsMarker == currentWeightsMarker) { return; }
 			if (currentWeightsMarker != NO_WEIGHTS_MARKER && !shortestPathComputed.isEmpty()) {
-				weightGenerations.put(currentWeightsMarker, shortestPathComputed);
-				// Access-ordered LinkedHashMap: the head is the least recently used entry.
-				while (weightGenerations.size() > MAX_WEIGHT_GENERATIONS) {
-					final var it = weightGenerations.entrySet().iterator();
-					it.next();
-					it.remove();
+				// Update existing slot or append as MRU, evicting index 0 (LRU) if full.
+				int existing = -1;
+				for (int i = 0; i < weightGenCount; i++) {
+					if (weightGenKeys[i] == currentWeightsMarker) {
+						existing = i;
+						break;
+					}
+				}
+				if (existing >= 0) {
+					for (int i = existing; i < weightGenCount - 1; i++) {
+						weightGenKeys[i] = weightGenKeys[i + 1];
+						weightGenCaches[i] = weightGenCaches[i + 1];
+					}
+					weightGenKeys[weightGenCount - 1] = currentWeightsMarker;
+					weightGenCaches[weightGenCount - 1] = shortestPathComputed;
+				} else if (weightGenCount < MAX_WEIGHT_GENERATIONS) {
+					weightGenKeys[weightGenCount] = currentWeightsMarker;
+					weightGenCaches[weightGenCount] = shortestPathComputed;
+					weightGenCount++;
+				} else {
+					for (int i = 0; i < MAX_WEIGHT_GENERATIONS - 1; i++) {
+						weightGenKeys[i] = weightGenKeys[i + 1];
+						weightGenCaches[i] = weightGenCaches[i + 1];
+					}
+					weightGenKeys[MAX_WEIGHT_GENERATIONS - 1] = currentWeightsMarker;
+					weightGenCaches[MAX_WEIGHT_GENERATIONS - 1] = shortestPathComputed;
 				}
 			}
-			final Map<Pair<V, V>, IList<IList<E>>> next = weightGenerations.remove(weightsMarker);
+			Map<Pair<V, V>, IList<IList<E>>> next = null;
+			for (int i = 0; i < weightGenCount; i++) {
+				if (weightGenKeys[i] == weightsMarker) {
+					next = weightGenCaches[i];
+					for (int j = i; j < weightGenCount - 1; j++) {
+						weightGenKeys[j] = weightGenKeys[j + 1];
+						weightGenCaches[j] = weightGenCaches[j + 1];
+					}
+					weightGenCount--;
+					weightGenKeys[weightGenCount] = null;
+					weightGenCaches[weightGenCount] = null;
+					break;
+				}
+			}
 			shortestPathComputed = next != null ? next : new ConcurrentHashMap<>();
 			currentWeightsMarker = weightsMarker;
 		}
@@ -997,7 +1033,9 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 		synchronized (this) {
 			if (!shortestPathComputed.isEmpty()) { shortestPathComputed = new ConcurrentHashMap<>(); }
 			currentWeightsMarker = NO_WEIGHTS_MARKER;
-			weightGenerations.clear();
+			java.util.Arrays.fill(weightGenKeys, 0, weightGenCount, null);
+			java.util.Arrays.fill(weightGenCaches, 0, weightGenCount, null);
+			weightGenCount = 0;
 		}
 		invalidateNonCacheRoutingData();
 	}

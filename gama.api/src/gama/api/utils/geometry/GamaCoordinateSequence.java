@@ -63,6 +63,11 @@ public class GamaCoordinateSequence implements ICoordinates {
 	/** Cached JTS {@link Coordinate} view over {@link #points}; avoids repeated allocations in JTS {@code getCoordinates()}. */
 	private volatile Coordinate[] cachedCoordinateArray;
 
+	/** Package-private zero-copy read access to the packed ordinate array when not yet materialized into {@link IPoint}s. */
+	double[] getPackedOrdinatesOrNull() {
+		return points == null ? ordinates : null;
+	}
+
 	private static double sanitizeZ(final double z) {
 		return Double.isNaN(z) ? 0.0d : z;
 	}

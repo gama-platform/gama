@@ -86,7 +86,7 @@ public class ChartDataSourceList extends ChartDataSource {
 			updateserielist(scope, chartCycle, GamaListFactory.create());
 			return;
 		}
-		final Object value = getValue().value(scope);
+		final Object value = evaluateValue(scope);
 		final IList<?> values =
 				value instanceof IList ? GamaListFactory.castToList(scope, value) : GamaListFactory.create();
 		updateserielist(scope, chartCycle, values);

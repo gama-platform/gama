@@ -89,7 +89,7 @@ public class ChartDataSourceUnique extends ChartDataSource {
 	public void updatevalues(final IScope scope, final int chartCycle) {
 		super.updatevalues(scope, chartCycle);
 		if (getValue() == null) return;
-		final Object o = getValue().value(scope);
+		final Object o = evaluateValue(scope);
 		if (o != null) {
 			updateseriewithvalue(scope, getMyserie(), o, chartCycle, computeBarValues(scope), -1);
 		}

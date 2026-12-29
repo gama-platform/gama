@@ -292,29 +292,37 @@ public class UnboundedCoordinateSequence implements ICoordinates {
 
 	@Override
 	public void getNormal(final boolean clockwise, final double factor, final IPoint normal) {
-		normal.setLocation(0, 0, 0);
-		if (nbPoints < 3) return;
+		if (nbPoints < 3) {
+			normal.setLocation(0, 0, 0);
+			return;
+		}
+		double nx = 0d, ny = 0d, nz = 0d;
 		for (int i = 0; i < nbPoints - 1; i++) {
 			final IPoint v0 = points[i];
 			final IPoint v1 = points[i + 1];
-			normal.add((v0.getY() - v1.getY()) * (v0.getZ() + v1.getZ()),
-					(v0.getZ() - v1.getZ()) * (v0.getX() + v1.getX()),
-					(v0.getX() - v1.getX()) * (v0.getY() + v1.getY()));
+			final double x0 = v0.getX(), y0 = v0.getY(), z0 = v0.getZ();
+			final double x1 = v1.getX(), y1 = v1.getY(), z1 = v1.getZ();
+			nx += (y0 - y1) * (z0 + z1);
+			ny += (z0 - z1) * (x0 + x1);
+			nz += (x0 - x1) * (y0 + y1);
 		}
 		if (!isRing()) {
 			final IPoint v0 = points[nbPoints - 1];
 			final IPoint v1 = points[0];
-			normal.add((v0.getY() - v1.getY()) * (v0.getZ() + v1.getZ()),
-					(v0.getZ() - v1.getZ()) * (v0.getX() + v1.getX()),
-					(v0.getX() - v1.getX()) * (v0.getY() + v1.getY()));
+			final double x0 = v0.getX(), y0 = v0.getY(), z0 = v0.getZ();
+			final double x1 = v1.getX(), y1 = v1.getY(), z1 = v1.getZ();
+			nx += (y0 - y1) * (z0 + z1);
+			ny += (z0 - z1) * (x0 + x1);
+			nz += (x0 - x1) * (y0 + y1);
 		}
-		final double norm = normal.norm();
+		final double norm = Math.sqrt(nx * nx + ny * ny + nz * nz);
 		if (norm == 0d || Double.isNaN(norm)) {
 			// Degenerate (zero-area) sequence: fall back to the vertical axis instead of dividing by zero
 			normal.setLocation(0, 0, clockwise ? -factor : factor);
 			return;
 		}
-		normal.divideBy((clockwise ? -norm : norm) / factor);
+		final double inv = factor / (clockwise ? -norm : norm);
+		normal.setLocation(nx * inv, ny * inv, nz * inv);
 	}
 
 	@Override
@@ -465,10 +473,24 @@ public class UnboundedCoordinateSequence implements ICoordinates {
 	 *            the new to Y negated
 	 */
 	public void setToYNegated(final ICoordinates other) {
-		growTo(other.size());
-		nbPoints = other.size();
-		int i = 0;
-		for (final IPoint p : other) { points[i++].setLocation(p.getX(), -p.getY(), p.getZ()); }
+		final int n = other.size();
+		growTo(n);
+		nbPoints = n;
+		// Read packed ordinates directly when available so OpenGL polygon drawing never materializes GamaPoint[]!
+		if (other instanceof GamaCoordinateSequence gcs) {
+			final double[] ord = gcs.getPackedOrdinatesOrNull();
+			if (ord != null) {
+				for (int i = 0, k = 0; i < n; i++, k += 3) {
+					points[i].setLocation(ord[k], -ord[k + 1], ord[k + 2]);
+				}
+				if (isRing()) { reverse(); }
+				return;
+			}
+		}
+		for (int i = 0; i < n; i++) {
+			final double z = other.getOrdinate(i, 2);
+			points[i].setLocation(other.getOrdinate(i, 0), -other.getOrdinate(i, 1), Double.isNaN(z) ? 0.0d : z);
+		}
 		if (isRing()) { reverse(); }
 	}
 
@@ -479,10 +501,22 @@ public class UnboundedCoordinateSequence implements ICoordinates {
 	 *            the new to
 	 */
 	public void setTo(final ICoordinates other) {
-		growTo(other.size());
-		nbPoints = other.size();
-		int i = 0;
-		for (final IPoint p : other) { points[i++].setLocation(p); }
+		final int n = other.size();
+		growTo(n);
+		nbPoints = n;
+		if (other instanceof GamaCoordinateSequence gcs) {
+			final double[] ord = gcs.getPackedOrdinatesOrNull();
+			if (ord != null) {
+				for (int i = 0, k = 0; i < n; i++, k += 3) {
+					points[i].setLocation(ord[k], ord[k + 1], ord[k + 2]);
+				}
+				return;
+			}
+		}
+		for (int i = 0; i < n; i++) {
+			final double z = other.getOrdinate(i, 2);
+			points[i].setLocation(other.getOrdinate(i, 0), other.getOrdinate(i, 1), Double.isNaN(z) ? 0.0d : z);
+		}
 	}
 
 	/**

@@ -193,10 +193,10 @@ final class BlockAnalyzer {
 
 	private boolean ifWillFallBack(final IStatement stmt) {
 		if (!(stmt instanceof AbstractStatementSequence ifSeq)) return true;
-		if (containsIsolatedLetDecl(ifSeq.getCommands())) return true;
+		if (containsMalformedLetDecl(ifSeq.getCommands())) return true;
 		final IStatement alt = findElseBranch(ifSeq);
 		if (alt instanceof AbstractStatementSequence altSeq) {
-			if (containsIsolatedLetDecl(altSeq.getCommands())) return true;
+			if (containsMalformedLetDecl(altSeq.getCommands())) return true;
 		} else if (alt != null) {
 			return true;
 		}
@@ -204,22 +204,17 @@ final class BlockAnalyzer {
 	}
 
 	/**
-	 * True when {@code commands} directly declares a {@code let} that forces the enclosing construct to fall
-	 * back: a malformed target, or a name in {@link #isolatedLocals} whose inline rebinding would corrupt an
-	 * outer binding (the interpreted IfStatement isolates such bindings in its own ExecutionContext frame).
-	 * A plain escaped {@code let} (one merely read by a fallback statement of the branch) does NOT force the
-	 * fallback: the compiled emission binds it through the scope, where every fallback statement can read it.
+	 * True only when {@code commands} directly declares a malformed {@code let} target (valid {@code isolatedLocals}
+	 * in an {@code if}/{@code else} branch now compile natively by pushing/popping a branch frame around that branch).
 	 */
-	private boolean containsIsolatedLetDecl(final IStatement[] commands) {
+	private boolean containsMalformedLetDecl(final IStatement[] commands) {
 		if (commands == null) return false;
 		for (final IStatement s : commands) {
 			if (s == null) { continue; }
 			if (IKeyword.LET.equals(s.getKeyword())) {
 				final IExpression<?> n = s.getFacet(IKeyword.NAME);
-				if (!(n instanceof IVarExpression<?> ve) || ve.getCategory() != IVarExpression.Category.TEMP
-						|| isolatedLocals.contains(ve.getName())) {
+				if (!(n instanceof IVarExpression<?> ve) || ve.getCategory() != IVarExpression.Category.TEMP)
 					return true;
-				}
 			}
 		}
 		return false;
@@ -338,6 +333,10 @@ final class BlockAnalyzer {
 	}
 
 	private boolean containsEscapedOrFallback(final IStatement[] commands) {
+		return containsEscapedOrFallback(commands, false);
+	}
+
+	private boolean containsEscapedOrFallback(final IStatement[] commands, final boolean inIsolatedBranch) {
 		if (commands == null) return false;
 		for (final IStatement s : commands) {
 			if (s == null) { continue; }
@@ -347,10 +346,12 @@ final class BlockAnalyzer {
 				case IKeyword.LET -> {
 					final IExpression<?> n = s.getFacet(IKeyword.NAME);
 					if (!(n instanceof IVarExpression<?> ve)) return true;
-					// A plain escaped let (read interpreted by a dispatch-only statement of the body) stays
-					// bound through the scope frame and each compiled iteration rebinds it in place; only an
-					// isolated (shadowing) declaration would corrupt an outer binding inline and must fall back.
-					if (!isJvmLocal(ve.getName()) && isolatedLocals.contains(ve.getName())) return true;
+					// Inside an if/else branch, emitIf pushes a dedicated branch frame when isolated locals are
+					// declared, so shadowing lets stay isolated without forcing an enclosing loop/switch to fall back.
+					// Directly inside a loop/switch/try body (inIsolatedBranch == false), an isolated let would
+					// corrupt an outer binding and must still fall back.
+					if (!inIsolatedBranch && !isJvmLocal(ve.getName()) && isolatedLocals.contains(ve.getName()))
+						return true;
 				}
 				case IKeyword.SET, IKeyword.BREAK, IKeyword.CONTINUE, IKeyword.RETURN -> {}
 				// A draw compiles as a native executeDraw dispatch: it cannot transfer control out of the
@@ -358,12 +359,11 @@ final class BlockAnalyzer {
 				case IKeyword.DRAW -> {}
 				// A write compiles as a dispatch-only statement (emitWrite): same reasoning as draw.
 				case IKeyword.WRITE -> {}
-				// A serial ask compiles as a dispatch-only statement (emitAsk / execCompiledAsk): the body
-				// iterates interpreted agents and break/continue/die inside the batch stay batch-local, and
-				// visitStatement already escaped every temp the body references.
+				// Both serial and parallel ask compile as dispatch-only statements (emitAsk / execCompiledAsk*):
+				// break/continue/die inside the batch stay batch-local, and visitStatement already escaped every
+				// temp the body references.
 				case IKeyword.ASK -> {
-					if (!(s instanceof IStatement.Ask ask) || ask.getParallel() != null || ask.getTarget() == null
-							|| ask.getSequence() == null)
+					if (!(s instanceof IStatement.Ask ask) || ask.getTarget() == null || ask.getSequence() == null)
 						return true;
 				}
 				// A create compiles as a dispatch-only statement (emitCreate / execCompiledCreate): same
@@ -392,10 +392,14 @@ final class BlockAnalyzer {
 				}
 				case IKeyword.IF -> {
 					if (s instanceof AbstractStatementSequence seq) {
-						if (containsEscapedOrFallback(seq.getCommands())) return true;
+						if (containsMalformedLetDecl(seq.getCommands())
+								|| containsEscapedOrFallback(seq.getCommands(), true))
+							return true;
 						final IStatement alt = findElseBranch(seq);
 						if (alt instanceof AbstractStatementSequence altSeq) {
-							if (containsEscapedOrFallback(altSeq.getCommands())) return true;
+							if (containsMalformedLetDecl(altSeq.getCommands())
+									|| containsEscapedOrFallback(altSeq.getCommands(), true))
+								return true;
 						} else if (alt != null) {
 							return true;
 						}
@@ -407,7 +411,7 @@ final class BlockAnalyzer {
 					if (s instanceof AbstractStatementSequence seq) {
 						final String innerVar = extractLoopVarName(s);
 						if (innerVar != null && isolatedLocals.contains(innerVar)) return true;
-						if (containsEscapedOrFallback(seq.getCommands())) return true;
+						if (containsEscapedOrFallback(seq.getCommands(), false)) return true;
 					} else {
 						return true;
 					}
@@ -415,9 +419,10 @@ final class BlockAnalyzer {
 				case IKeyword.TRY -> {
 					if (tryWillFallBack(s)) return true;
 					final AbstractStatementSequence seq = (AbstractStatementSequence) s;
-					if (containsEscapedOrFallback(seq.getCommands())) return true;
+					if (containsEscapedOrFallback(seq.getCommands(), false)) return true;
 					final IStatement c = findCatchBranch(seq);
-					if (c instanceof AbstractStatementSequence cSeq && containsEscapedOrFallback(cSeq.getCommands()))
+					if (c instanceof AbstractStatementSequence cSeq
+							&& containsEscapedOrFallback(cSeq.getCommands(), false))
 						return true;
 				}
 				case IKeyword.SWITCH -> {
@@ -547,10 +552,10 @@ final class BlockAnalyzer {
 				}
 			}
 				case IKeyword.ASK -> {
-					if (stmt instanceof IStatement.Ask ask && ask.getParallel() == null && ask.getTarget() != null
-							&& ask.getSequence() != null) {
+					if (stmt instanceof IStatement.Ask ask && ask.getTarget() != null && ask.getSequence() != null) {
 						hasCompilableWork = true;
 						visitExpression(ask.getTarget(), false);
+						if (ask.getParallel() != null) { visitExpression(ask.getParallel(), false); }
 						// Caller locals referenced inside the ask body must live in ExecutionContext.
 						escapeAllTempsInStatement(ask.getSequence());
 					} else {
@@ -909,14 +914,31 @@ final class BlockAnalyzer {
 				visitExpression(op.arg(2), false);
 				return;
 			}
-			// Stage 6A generic iterator operators: container is evaluated in caller bytecode while body is compiled
-			// into a standalone CompiledBodyExpression (so outer temps referenced in body escape to ExecutionContext).
-			if (proto.isIterator() && arity == 3 && proto.getHelper() != null
-					&& GamlBytecodeCompiler.extractIteratorEachName(op) != null && op.arg(1) != null
-					&& op.arg(2) != null) {
+			// Stage 2 completeness: native compiled 3-arg and 4-arg fold operators (`reduce` and `scan`):
+			// container, optional initial value, and body all execute in caller bytecode without escaping temps.
+			if (GamlBytecodeCompiler.isCompilableFoldOperator(op, proto)) {
 				visitExpression(op.arg(1), false);
-				escapeAllTempsInExpression(op.arg(2));
+				if (arity == 4) { visitExpression(op.arg(2), false); }
+				visitExpression(op.arg(arity - 1), false);
 				return;
+			}
+			// Stage 6A + Stage 2 completeness: generic 3-arg and 4-arg iterator operators: eager args are evaluated in
+			// caller bytecode while lazy args are compiled into standalone expressions (so outer temps they read escape).
+			if (proto.isIterator() && (arity == 3 || arity == 4) && proto.getHelper() != null
+					&& GamlBytecodeCompiler.extractIteratorEachName(op) != null) {
+				final boolean[] lazy = proto.getLazyness();
+				final boolean arg0Lazy = lazy != null && lazy.length > 0 && lazy[0];
+				boolean allPresent = !arg0Lazy;
+				for (int i = 1; i < arity && allPresent; i++) {
+					if (op.arg(i) == null) { allPresent = false; }
+				}
+				if (allPresent) {
+					for (int i = 1; i < arity; i++) {
+						final boolean childLazy = lazy != null ? (i < lazy.length && lazy[i]) : (i == arity - 1);
+						visitExpression(op.arg(i), childLazy);
+					}
+					return;
+				}
 			}
 			// Other iterator operators, operators without a helper, or arity > 4 fall back to
 			// IExpression.value(scope), so all temp variables inside them must escape to ExecutionContext.

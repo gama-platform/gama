@@ -69,9 +69,21 @@ public class DoubleList implements Cloneable {
 
 	public void addAll(final DoubleList other) {
 		if (other == null || other.isEmpty()) return;
-		ensureCapacity(size + other.size);
-		System.arraycopy(other.elementData, 0, elementData, size, other.size);
-		size += other.size;
+		addRange(other.elementData, 0, other.size);
+	}
+
+	/** Bulk-appends {@code length} primitive doubles from {@code src} starting at {@code offset}. */
+	public void addRange(final double[] src, final int offset, final int length) {
+		if (src == null || length <= 0) return;
+		ensureCapacity(size + length);
+		System.arraycopy(src, offset, elementData, size, length);
+		size += length;
+	}
+
+	/** Bulk-appends {@code length} primitive doubles from {@code other} starting at {@code offset}. */
+	public void addRange(final DoubleList other, final int offset, final int length) {
+		if (other == null || length <= 0) return;
+		addRange(other.elementData, offset, length);
 	}
 
 	public double last() {
@@ -114,7 +126,7 @@ public class DoubleList implements Cloneable {
 		return copy;
 	}
 
-	private void ensureCapacity(final int minCapacity) {
+	void ensureCapacity(final int minCapacity) {
 		if (minCapacity > elementData.length) {
 			int newCapacity = Math.max(elementData.length * 2, minCapacity);
 			elementData = Arrays.copyOf(elementData, newCapacity);
