@@ -494,7 +494,9 @@ public class SpatialQueries {
 	public static IList<? extends IShape> geomsRelated(final IScope scope, final IContainer<?, ? extends IShape> list,
 			final IShape source, final ITopology.SpatialRelation relation) {
 		final IList<IShape> geoms = GamaListFactory.create(Types.GEOMETRY);
-		final PreparedGeometry pg = PreparedGeometryFactory.prepare(source.getInnerGeometry());
+		final PreparedGeometry pg = source instanceof gama.core.geometry.GamaShape gs
+				? gs.getPreparedGeometry()
+				: PreparedGeometryFactory.prepare(source.getInnerGeometry());
 		for (final IShape shape : list.iterable(scope)) {
 			if (shape == null) { continue; }
 			if (AbstractTopology.accept(pg, shape.getInnerGeometry(), relation)) {

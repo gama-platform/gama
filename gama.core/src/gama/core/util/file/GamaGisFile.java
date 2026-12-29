@@ -61,7 +61,19 @@ import gama.core.topology.gis.ProjectionFactory;
 public abstract class GamaGisFile extends GamaGeometryFile {
 
 	/** The zero z. */
-	static CoordinateFilter ZERO_Z = coord -> coord.setZ(0);
+	static org.locationtech.jts.geom.CoordinateSequenceFilter ZERO_Z =
+			new org.locationtech.jts.geom.CoordinateSequenceFilter() {
+				@Override
+				public void filter(final org.locationtech.jts.geom.CoordinateSequence seq, final int i) {
+					seq.setOrdinate(i, org.locationtech.jts.geom.CoordinateSequence.Z, 0.0);
+				}
+
+				@Override
+				public boolean isDone() { return false; }
+
+				@Override
+				public boolean isGeometryChanged() { return true; }
+			};
 
 	/** The gis. */
 	public IProjection gis;

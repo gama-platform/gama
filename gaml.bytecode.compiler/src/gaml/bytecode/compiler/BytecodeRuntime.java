@@ -856,6 +856,87 @@ public final class BytecodeRuntime {
 		writeDotFallback(scope, targetObj, attrName, value);
 	}
 
+	public static Object readDotVar(final IScope scope, final Object targetObj, final IClass expectedSpecies,
+			final IVariable expectedVar, final IExpression<?> attrExpr) {
+		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
+			if (ma.getSpecies() == expectedSpecies && !ma.dead()) return expectedVar.value(scope, ma);
+		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
+				&& !(o instanceof IAgent a && a.dead()))
+			return expectedVar.value(scope, o);
+		return readDotFallback(scope, targetObj, attrExpr);
+	}
+
+	/** Unboxed integer sum over a numeric container (skips Containers.sumOf dispatch and return boxing). */
+	public static int sumInt(final IScope scope, final Object obj) {
+		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);
+		int acc = 0;
+		if (obj instanceof List<?> list && list instanceof RandomAccess) {
+			for (int i = 0, n = list.size(); i < n; i++) {
+				final Object v = list.get(i);
+				acc += v instanceof Integer iv ? iv : toInt(scope, v);
+			}
+			return acc;
+		}
+		if (obj instanceof Map<?, ?> map) {
+			for (final Object v : map.values()) { acc += v instanceof Integer iv ? iv : toInt(scope, v); }
+			return acc;
+		}
+		for (final Object v : toIterable(scope, obj)) { acc += v instanceof Integer iv ? iv : toInt(scope, v); }
+		return acc;
+	}
+
+	/** Unboxed double sum over a numeric container (skips Containers.sumOf dispatch and return boxing). */
+	public static double sumDouble(final IScope scope, final Object obj) {
+		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);
+		double acc = 0.0;
+		if (obj instanceof List<?> list && list instanceof RandomAccess) {
+			for (int i = 0, n = list.size(); i < n; i++) {
+				final Object v = list.get(i);
+				acc += v instanceof Double d ? d : v instanceof Integer iv ? iv : toDouble(scope, v);
+			}
+			return acc;
+		}
+		if (obj instanceof Map<?, ?> map) {
+			for (final Object v : map.values()) {
+				acc += v instanceof Double d ? d : v instanceof Integer iv ? iv : toDouble(scope, v);
+			}
+			return acc;
+		}
+		for (final Object v : toIterable(scope, obj)) {
+			acc += v instanceof Double d ? d : v instanceof Integer iv ? iv : toDouble(scope, v);
+		}
+		return acc;
+	}
+
+	/** Unboxed double mean over a numeric container (returns 0.0 for empty containers, matching Containers.opMean). */
+	public static double meanDouble(final IScope scope, final Object obj) {
+		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);
+		double acc = 0.0;
+		int count = 0;
+		if (obj instanceof List<?> list && list instanceof RandomAccess) {
+			final int n = list.size();
+			if (n == 0) return 0.0;
+			for (int i = 0; i < n; i++) {
+				final Object v = list.get(i);
+				acc += v instanceof Double d ? d : v instanceof Integer iv ? iv : toDouble(scope, v);
+			}
+			return acc / n;
+		}
+		if (obj instanceof Map<?, ?> map) {
+			final int n = map.size();
+			if (n == 0) return 0.0;
+			for (final Object v : map.values()) {
+				acc += v instanceof Double d ? d : v instanceof Integer iv ? iv : toDouble(scope, v);
+			}
+			return acc / n;
+		}
+		for (final Object v : toIterable(scope, obj)) {
+			acc += v instanceof Double d ? d : v instanceof Integer iv ? iv : toDouble(scope, v);
+			count++;
+		}
+		return count == 0 ? 0.0 : acc / count;
+	}
+
 	/** Null check matching {@code Containers.notNull}. */
 	public static Object requireContainer(final IScope scope, final Object obj) {
 		if (obj == null) throw GamaRuntimeException.error("Error: nil value detected", scope);

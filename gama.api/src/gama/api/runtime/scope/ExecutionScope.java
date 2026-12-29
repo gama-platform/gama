@@ -358,24 +358,17 @@ public class ExecutionScope implements IScope {
 	/** Random generator used when the scope has no root agent. Lazily created. */
 	private IRandom fallbackRandom;
 
-	/** The agent context. */
-	protected AgentExecutionContext agentContext;
-
-	/** Reuses the last immutable agent frame without allocating a cache for short-lived scope copies. */
-	private AgentExecutionContext cachedAgentFrame;
-
 	/**
-	 * Small pool of popped agent frames, created lazily only when the single-entry cache above is not enough
-	 * (interpreted fallback reads push and pop a frame per nested attribute read, alternating between targets). Frames
-	 * are immutable records reused only for an identical (agent, outer) pair, so sharing a pooled instance is
-	 * semantically identical to allocating an equal one.
+	 * Flat Copy-on-Fork agent stack: push/pop are O(1) array writes with zero per-step {@link AgentExecutionContext}
+	 * allocation. Forked/copied scopes snapshot the active slice independently.
 	 */
-	private static final int AGENT_FRAME_POOL_SIZE = 4;
-	/** Identity-keyed 1-entry cache for getSimulation(), avoiding repeated context-chain walks within a step. */
-	private AgentExecutionContext cachedSimContext;
-	private ISimulationAgent cachedSimulation;
+	private IObject[] agentStack = new IObject[16];
+	private int agentDepth = 0;
 
-	private AgentExecutionContext[] agentFramePool;
+	/** Monotonic version incremented on every agent push/pop/clear to validate O(1) cached simulation/owner lookups. */
+	private int agentStackVersion = 0;
+	private int cachedSimVersion = -1;
+	private ISimulationAgent cachedSimulation;
 
 	/**
 	 * Small pool of disposed symbol frames (variable-argument frames pushed for action/primitive calls, statement
@@ -389,8 +382,8 @@ public class ExecutionScope implements IScope {
 
 	private ExecutionContext[] symbolFramePool;
 
-	/** Cached owner of agent-bound services for the current agent context. */
-	private AgentExecutionContext cachedServiceOwnerContext;
+	/** Agent stack version for which {@link #cachedServiceOwner} is valid. */
+	private int cachedServiceOwnerVersion = -1;
 
 	/** Owner of agent-bound services for the cached context. */
 	private ITopLevelAgent cachedServiceOwner;
@@ -483,7 +476,19 @@ public class ExecutionScope implements IScope {
 		this.scopeName = ANONYMOUS_SCOPE_NAME;
 		this.setExecutionContext(
 				context == null ? ExecutionContext.create(this, null) : context.createCopy(this, null));
-		this.agentContext = agentContext == null ? new AgentExecutionContext(root, null) : agentContext;
+		if (agentContext == null) {
+			this.agentStack[0] = root;
+			this.agentDepth = 1;
+		} else {
+			int depth = 0;
+			for (AgentExecutionContext c = agentContext; c != null; c = c.getOuterContext()) { depth++; }
+			if (depth > this.agentStack.length) { this.agentStack = new IObject[depth]; }
+			this.agentDepth = depth;
+			int idx = depth - 1;
+			for (AgentExecutionContext c = agentContext; c != null; c = c.getOuterContext()) {
+				this.agentStack[idx--] = c.getCurrentObjectOrAgent();
+			}
+		}
 		this.additionalContext.copyFrom(specialContext);
 	}
 
@@ -519,42 +524,28 @@ public class ExecutionScope implements IScope {
 			ec.retain();
 			retainedFrames = ec;
 			this.executionContext = ExecutionContext.create(this, ec, null);
-			// Immutable: can be shared
-			this.agentContext = source.agentContext;
+			// Copy-on-Fork: snapshot the source's agent stack slice so parent and child mutate independently.
+			final int d = source.agentDepth;
+			if (d > this.agentStack.length) { this.agentStack = new IObject[d]; }
+			System.arraycopy(source.agentStack, 0, this.agentStack, 0, d);
+			this.agentDepth = d;
 		} else {
 			// The source can be in use by another thread: nothing mutable is shared with it
 			this.executionContext = ExecutionContext.create(this, null);
-			this.agentContext = new AgentExecutionContext(root, null);
+			this.agentStack[0] = root;
+			this.agentDepth = 1;
 		}
 		this.additionalContext.copyFrom(source.additionalContext);
 	}
 
 	/**
-	 * Creates the child context.
-	 *
-	 * @param agent
-	 *            the agent
-	 * @return the agent execution context
+	 * Materializes an immutable {@link AgentExecutionContext} chain representing the current agent stack plus
+	 * {@code agent} on top (retained for API compatibility; {@link #push(IObject)} uses the flat array stack directly).
 	 */
 	public AgentExecutionContext createChildContext(final IObject agent) {
-		if (cachedAgentFrame != null && cachedAgentFrame.agent() == agent && cachedAgentFrame.outer() == agentContext)
-			return cachedAgentFrame;
-		final AgentExecutionContext[] pool = agentFramePool;
-		if (pool != null) {
-			for (int i = 0; i < pool.length; i++) {
-				final AgentExecutionContext frame = pool[i];
-				if (frame != null && frame.agent() == agent && frame.outer() == agentContext) {
-					pool[i] = null;
-					return frame;
-				}
-			}
-		} else if (agentContext != null) {
-			// The single-entry cache did not hit: alternate targets are being pushed and popped,
-			// so pay for the pool once instead of one frame per read.
-			agentFramePool = new AgentExecutionContext[AGENT_FRAME_POOL_SIZE];
-		}
-		cachedAgentFrame = new AgentExecutionContext(agent, agentContext);
-		return cachedAgentFrame;
+		AgentExecutionContext ctx = null;
+		for (int i = 0; i < agentDepth; i++) { ctx = new AgentExecutionContext(agentStack[i], ctx); }
+		return new AgentExecutionContext(agent, ctx);
 	}
 
 	/**
@@ -571,13 +562,13 @@ public class ExecutionScope implements IScope {
 		if (executionContext != null) { executionContext.dispose(); }
 		invocation = null;
 		setExecutionContext(null);
-		agentContext = null;
-		cachedAgentFrame = null;
-		cachedSimContext = null;
+		Arrays.fill(agentStack, 0, agentDepth, null);
+		agentDepth = 0;
+		agentStackVersion++;
+		cachedSimVersion = -1;
 		cachedSimulation = null;
-		agentFramePool = null;
 		symbolFramePool = null;
-		cachedServiceOwnerContext = null;
+		cachedServiceOwnerVersion = -1;
 		cachedServiceOwner = null;
 		serviceOwnerCached = false;
 		cachedServiceOwnerPop = null;
@@ -695,14 +686,23 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public boolean push(final IObject agent) {
-		final IObject obj = agentContext == null ? null : agentContext.getCurrentObjectOrAgent();
+		final int depth = agentDepth;
+		final IObject obj = depth == 0 ? null : agentStack[depth - 1];
 		if (obj == null) {
 			// Previous context didnt have a root.
 			if (agent instanceof ITopLevelAgent tla) { setRoot(tla); }
 			// get rid of the previous context **important**
-			agentContext = null;
-		} else if (obj == agent) return false;
-		agentContext = createChildContext(agent);
+			if (depth > 0) { Arrays.fill(agentStack, 0, depth, null); }
+			agentStack[0] = agent;
+			agentDepth = 1;
+			agentStackVersion++;
+			return true;
+		}
+		if (obj == agent) return false;
+		if (depth == agentStack.length) { agentStack = Arrays.copyOf(agentStack, depth << 1); }
+		agentStack[depth] = agent;
+		agentDepth = depth + 1;
+		agentStackVersion++;
 		return true;
 	}
 
@@ -724,22 +724,12 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public void pop(final IObject agent) {
-		if (agentContext == null) {
+		if (agentDepth == 0) {
 			DEBUG.OUT("Agents stack is empty");
 			return;
 		}
-		final AgentExecutionContext frame = agentContext;
-		agentContext = agentContext.getOuterContext();
-		// Offer the frame to the pool for reuse; the single-entry cache keeps its own slot.
-		final AgentExecutionContext[] pool = agentFramePool;
-		if (pool != null && frame != cachedAgentFrame) {
-			for (int i = 0; i < pool.length; i++) {
-				if (pool[i] == null) {
-					pool[i] = frame;
-					break;
-				}
-			}
-		}
+		agentStack[--agentDepth] = null;
+		agentStackVersion++;
 		getAndClearDeathStatus();
 	}
 
@@ -898,9 +888,9 @@ public class ExecutionScope implements IScope {
 			if (needsInvocation) {
 				final IAgent myself;
 				if (isRemote && ((IStatement.Remote) statement).isCreate() && target.equals(caller)
-						&& this.agentContext != null && this.agentContext.getOuterContext() != null) {
+						&& this.agentDepth > 1) {
 					// #3407: when creating a micro-experiment where caller == target, myself is the outer agent.
-					myself = this.agentContext.getOuterContext().getFirstAgent();
+					myself = firstAgentFrom(this.agentDepth - 2);
 				} else {
 					myself = agent;
 				}
@@ -941,9 +931,8 @@ public class ExecutionScope implements IScope {
 		try {
 			if (hasInvocation) {
 				final IAgent myself;
-				if (isRemote && ((IStatement.Remote) statement).isCreate() && this.agentContext != null
-						&& this.agentContext.getOuterContext() != null) {
-					myself = this.agentContext.getOuterContext().getFirstAgent();
+				if (isRemote && ((IStatement.Remote) statement).isCreate() && this.agentDepth > 1) {
+					myself = firstAgentFrom(this.agentDepth - 2);
 				} else {
 					myself = target instanceof IAgent a ? a : getAgent();
 				}
@@ -1496,6 +1485,13 @@ public class ExecutionScope implements IScope {
 		return previous;
 	}
 
+	private IAgent firstAgentFrom(final int topIndex) {
+		for (int i = topIndex; i >= 0; i--) {
+			if (agentStack[i] instanceof IAgent a) return a;
+		}
+		return null;
+	}
+
 	/**
 	 * Method getAgentScope()
 	 *
@@ -1503,8 +1499,10 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public IAgent getAgent() {
-		if (agentContext == null) return null;
-		return agentContext.getFirstAgent();
+		if (agentDepth == 0) return null;
+		final IObject top = agentStack[agentDepth - 1];
+		if (top instanceof IAgent a) return a;
+		return firstAgentFrom(agentDepth - 2);
 	}
 
 	/**
@@ -1514,8 +1512,7 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public IObject getCurrentObjectOrAgent() {
-		if (agentContext == null) return null;
-		return agentContext.getCurrentObjectOrAgent();
+		return agentDepth == 0 ? null : agentStack[agentDepth - 1];
 	}
 
 	/**
@@ -1525,11 +1522,20 @@ public class ExecutionScope implements IScope {
 	 */
 	@Override
 	public ISimulationAgent getSimulation() {
-		final AgentExecutionContext ctx = agentContext;
-		if (ctx != null) {
-			if (ctx == cachedSimContext) return cachedSimulation;
-			final ISimulationAgent sim = ctx.getSimulation();
-			cachedSimContext = ctx;
+		if (agentDepth > 0) {
+			final int v = agentStackVersion;
+			if (v == cachedSimVersion) return cachedSimulation;
+			final IObject top = agentStack[agentDepth - 1];
+			final ISimulationAgent sim;
+			if (top instanceof ISimulationAgent s) {
+				sim = s;
+			} else if (top instanceof IAgent a) {
+				sim = a.getSimulation();
+			} else {
+				final IAgent first = firstAgentFrom(agentDepth - 2);
+				sim = first == null ? null : first.getSimulation();
+			}
+			cachedSimVersion = v;
 			cachedSimulation = sim;
 			return sim;
 		}
@@ -1594,14 +1600,12 @@ public class ExecutionScope implements IScope {
 
 	@Override
 	public IAgent[] getAgentsStack() {
-		AgentExecutionContext current = agentContext;
-		if (current == null) return new IAgent[0];
-		// Stacks are short: a linear de-duplication preserving the order is cheaper than a set
+		if (agentDepth == 0) return new IAgent[0];
+		// Stacks are short: a linear de-duplication preserving top-to-bottom order is cheaper than a set
 		IAgent[] agents = new IAgent[8];
 		int size = 0;
-		outer: while (current != null) {
-			final IAgent agent = current.getFirstAgent();
-			current = current.getOuterContext();
+		outer: for (int idx = agentDepth - 1; idx >= 0; idx--) {
+			final IAgent agent = firstAgentFrom(idx);
 			for (int i = 0; i < size; i++) { if (agents[i] == agent) { continue outer; } }
 			if (size == agents.length) { agents = Arrays.copyOf(agents, size * 2); }
 			agents[size++] = agent;
@@ -1683,13 +1687,15 @@ public class ExecutionScope implements IScope {
 	}
 
 	private ITopLevelAgent getCurrentServiceOwner() {
-		if (serviceOwnerCached && cachedServiceOwnerContext == agentContext) return cachedServiceOwner;
+		final int v = agentStackVersion;
+		if (serviceOwnerCached && cachedServiceOwnerVersion == v) return cachedServiceOwner;
 		// Population-keyed 1-entry cache: all agents stepped sequentially in a population share the same top-level
 		// host.
-		if (agentContext != null && agentContext.agent() instanceof IAgent topAgent) {
+		final int topIdx = agentDepth - 1;
+		if (topIdx >= 0 && agentStack[topIdx] instanceof IAgent topAgent) {
 			final IPopulation<?> pop = topAgent.getPopulation();
 			if (pop != null && pop == cachedServiceOwnerPop) {
-				cachedServiceOwnerContext = agentContext;
+				cachedServiceOwnerVersion = v;
 				cachedServiceOwner = cachedServiceOwnerByPop;
 				serviceOwnerCached = true;
 				return cachedServiceOwnerByPop;
@@ -1697,14 +1703,13 @@ public class ExecutionScope implements IScope {
 		}
 
 		ITopLevelAgent owner = null;
-		for (AgentExecutionContext context = agentContext; context != null && owner == null; context =
-				context.getOuterContext()) {
-			final IObject current = context.getCurrentObjectOrAgent();
+		for (int i = topIdx; i >= 0 && owner == null; i--) {
+			final IObject current = agentStack[i];
 			if (current instanceof ITopLevelAgent topLevelAgent) {
 				owner = topLevelAgent;
 			} else if (current instanceof IAgent agent) {
 				owner = agent.getTopLevelHost();
-				if (owner != null && context == agentContext) {
+				if (owner != null && i == topIdx) {
 					final IPopulation<?> pop = agent.getPopulation();
 					if (pop != null) {
 						cachedServiceOwnerPop = pop;
@@ -1715,7 +1720,7 @@ public class ExecutionScope implements IScope {
 		}
 		if (owner == null) { owner = getRoot(); }
 
-		cachedServiceOwnerContext = agentContext;
+		cachedServiceOwnerVersion = v;
 		cachedServiceOwner = owner;
 		serviceOwnerCached = true;
 		return owner;

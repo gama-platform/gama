@@ -547,18 +547,20 @@ public class SpatialOperators {
 		if (obstacles != null && !obstacles.isEmpty(scope)) {
 			// Defer list conversion to inside the non-null/non-empty branch
 			final List<IShape> obst = obstacles.listValue(scope, Types.GEOMETRY, false);
-			final Geometry pt = GeometryUtils.getGeometryFactory().createPoint(location.toCoordinate());
-			final Geometry locG = pt.buffer(0.01).getEnvelope();
+			final org.locationtech.jts.geom.Point pt = GeometryUtils.getGeometryFactory().createPoint(location.toCoordinate());
+			final Geometry locG = GeometryUtils.fastPointEnvelope(location.getX(), location.getY(), 0.01);
 			double percepDist = 0;
 			for (final IPoint p : source.getPoints()) {
 				final double dist = location.euclidianDistanceTo(p);
 				if (dist > percepDist) { percepDist = dist; }
 			}
-			final Geometry gbuff = pt.buffer(percepDist, precision / 4);
-			// Pre-wrap all obstacles in PreparedGeometry to accelerate repeat intersection tests
+			final Geometry gbuff = GeometryUtils.fastPointBuffer(pt, percepDist, Math.max(1, precision / 4));
+			// Reuse cached PreparedGeometry on GamaShape obstacles to avoid per-call STRtree rebuilds
 			final List<PreparedGeometry> preparedObst = new ArrayList<>(obst.size());
 			for (final IShape s : obst) {
-				if (s != null && s.getInnerGeometry() != null) {
+				if (s instanceof gama.core.geometry.GamaShape gs && gs.getInnerGeometry() != null) {
+					preparedObst.add(gs.getPreparedGeometry());
+				} else if (s != null && s.getInnerGeometry() != null) {
 					preparedObst.add(PreparedGeometryFactory.prepare(s.getInnerGeometry()));
 				}
 			}

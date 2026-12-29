@@ -723,7 +723,7 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 		// Arrowheads and artificial line depth are defined after Java2D object transforms.
 		if (command.hasArrows() || source instanceof Lineal && attributes.getDepth() != null) {
 			final Geometry transformed = source.copy();
-			transformed.apply(transform);
+			gama.api.utils.geometry.GeometryUtils.applyCoordinateFilter(transformed, transform);
 			transformed.geometryChanged();
 			return drawShape(command.addArrows(transformed), attributes);
 		}

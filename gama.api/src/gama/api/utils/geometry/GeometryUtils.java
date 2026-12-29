@@ -23,6 +23,7 @@ import org.locationtech.jts.algorithm.PointLocation;
 import org.locationtech.jts.algorithm.PointLocator;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.CoordinateSequence;
+import org.locationtech.jts.geom.CoordinateSequenceFilter;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
@@ -1348,11 +1349,47 @@ public class GeometryUtils {
 	 * @param dz
 	 *            the dz
 	 */
+	/**
+	 * Applies a {@link org.locationtech.jts.geom.CoordinateFilter} via {@link CoordinateSequenceFilter} so packed
+	 * {@link GamaCoordinateSequence} instances are updated in place without materializing {@code GamaPoint[]} arrays.
+	 */
+	public static void applyCoordinateFilter(final Geometry geometry,
+			final org.locationtech.jts.geom.CoordinateFilter filter) {
+		if (geometry == null || filter == null) return;
+		final Coordinate tmp = new Coordinate();
+		geometry.apply(new CoordinateSequenceFilter() {
+			@Override
+			public void filter(final CoordinateSequence seq, final int i) {
+				seq.getCoordinate(i, tmp);
+				filter.filter(tmp);
+				seq.setOrdinate(i, CoordinateSequence.X, tmp.x);
+				seq.setOrdinate(i, CoordinateSequence.Y, tmp.y);
+				seq.setOrdinate(i, CoordinateSequence.Z, tmp.getZ());
+			}
+
+			@Override
+			public boolean isDone() { return false; }
+
+			@Override
+			public boolean isGeometryChanged() { return true; }
+		});
+	}
+
 	public static void translate(final Geometry geometry, final double dx, final double dy, final double dz) {
-		geometry.apply((final Coordinate p) -> {
-			p.x += dx;
-			p.y += dy;
-			p.z += dz;
+		geometry.apply(new CoordinateSequenceFilter() {
+			@Override
+			public void filter(final CoordinateSequence seq, final int i) {
+				seq.setOrdinate(i, CoordinateSequence.X, seq.getX(i) + dx);
+				seq.setOrdinate(i, CoordinateSequence.Y, seq.getY(i) + dy);
+				final double z = seq.getZ(i);
+				seq.setOrdinate(i, CoordinateSequence.Z, (Double.isNaN(z) ? 0.0 : z) + dz);
+			}
+
+			@Override
+			public boolean isDone() { return false; }
+
+			@Override
+			public boolean isGeometryChanged() { return true; }
 		});
 		geometry.geometryChanged();
 	}
@@ -1370,7 +1407,7 @@ public class GeometryUtils {
 	public static void rotate(final Geometry geometry, final IPoint center, final AxisAngle rotation) {
 		if (rotation == null) return;
 		final Rotation3D r = new Rotation3D.CenteredOn(rotation, center);
-		geometry.apply(r);
+		applyCoordinateFilter(geometry, r);
 		geometry.geometryChanged();
 	}
 
@@ -1608,8 +1645,103 @@ public class GeometryUtils {
 	 * @return true, if successful
 	 * @date 17 sept. 2023
 	 */
+	/**
+	 * Analytical point buffer producing a clockwise regular {@code 4 * quadrantSegments}-gon in packed {@code double[]}
+	 * storage, bypassing JTS {@code BufferOp} / {@code OffsetCurveBuilder} / {@code MCIndexNoder} / {@code StrictMath.hypot}.
+	 * Falls back to JTS when {@code radius <= 0} or {@code quadrantSegments <= 0}.
+	 */
+	public static Geometry fastPointBuffer(final Point pt, final double radius, final int quadrantSegments) {
+		if (pt == null || pt.isEmpty()) return pt;
+		if (radius <= 0.0 || quadrantSegments <= 0) return pt.buffer(radius, quadrantSegments);
+		final Coordinate c = pt.getCoordinate();
+		if (c == null) return pt.buffer(radius, quadrantSegments);
+		final double cx = c.x;
+		final double cy = c.y;
+		final double cz = Double.isNaN(c.getZ()) ? 0.0d : c.getZ();
+		final int totalSegs = quadrantSegments * 4;
+		final double[] packed = new double[(totalSegs + 1) * 3];
+		final double step = (2.0 * Math.PI) / totalSegs;
+		// Clockwise orientation (y decreases as angle increases in GAMA's screen/math coordinate system matches JTS
+		// circle buffer ring after GamaCoordinateSequence CW normalization).
+		for (int i = 0, k = 0; i < totalSegs; i++, k += 3) {
+			final double angle = i * step;
+			packed[k] = cx + radius * Math.cos(angle);
+			packed[k + 1] = cy - radius * Math.sin(angle);
+			packed[k + 2] = cz;
+		}
+		packed[totalSegs * 3] = packed[0];
+		packed[totalSegs * 3 + 1] = packed[1];
+		packed[totalSegs * 3 + 2] = packed[2];
+		final ICoordinates seq = GamaCoordinateSequenceFactory.createPacked(3, packed, true);
+		final GamaGeometryFactory gf = getGeometryFactory();
+		return gf.createPolygon(gf.createLinearRing(seq), null);
+	}
+
+	/**
+	 * Builds an axis-aligned rectangular polygon centered at {@code (cx, cy)} with half-extent {@code halfSize},
+	 * avoiding {@code pt.buffer(halfSize).getEnvelope()}.
+	 */
+	public static Geometry fastPointEnvelope(final double cx, final double cy, final double halfSize) {
+		final double minX = cx - halfSize, maxX = cx + halfSize;
+		final double minY = cy - halfSize, maxY = cy + halfSize;
+		final double[] packed = new double[] {
+				minX, minY, 0.0,
+				minX, maxY, 0.0,
+				maxX, maxY, 0.0,
+				maxX, minY, 0.0,
+				minX, minY, 0.0
+		};
+		final ICoordinates seq = GamaCoordinateSequenceFactory.createPacked(3, packed, true);
+		final GamaGeometryFactory gf = getGeometryFactory();
+		return gf.createPolygon(gf.createLinearRing(seq), null);
+	}
+
+	/**
+	 * Analytical 2D Euclidean distance from point {@code (px, py)} to a {@link LineString}, computing squared distances
+	 * over packed coordinates with a single {@link Math#sqrt} at the end (zero allocations, zero {@code StrictMath.hypot}).
+	 */
+	public static double fastPointToLineStringDistance(final double px, final double py, final LineString ls) {
+		final CoordinateSequence cs = ls.getCoordinateSequence();
+		final int n = cs.size();
+		if (n == 0) return Double.POSITIVE_INFINITY;
+		double x0 = cs.getX(0), y0 = cs.getY(0);
+		if (n == 1) {
+			final double dx = px - x0, dy = py - y0;
+			return Math.sqrt(dx * dx + dy * dy);
+		}
+		double minSq = Double.POSITIVE_INFINITY;
+		for (int i = 1; i < n; i++) {
+			final double x1 = cs.getX(i), y1 = cs.getY(i);
+			final double vx = x1 - x0, vy = y1 - y0;
+			final double wx = px - x0, wy = py - y0;
+			final double segLenSq = vx * vx + vy * vy;
+			final double distSq;
+			if (segLenSq <= 0.0) {
+				distSq = wx * wx + wy * wy;
+			} else {
+				double t = (wx * vx + wy * vy) / segLenSq;
+				if (t < 0.0) {
+					t = 0.0;
+				} else if (t > 1.0) {
+					t = 1.0;
+				}
+				final double dx = wx - t * vx;
+				final double dy = wy - t * vy;
+				distSq = dx * dx + dy * dy;
+			}
+			if (distSq < minSq) {
+				minSq = distSq;
+				if (minSq == 0.0) return 0.0;
+			}
+			x0 = x1;
+			y0 = y1;
+		}
+		return Math.sqrt(minSq);
+	}
+
 	public static boolean robustTouches(final Geometry g1, final Geometry g2) {
 		if (g1 == null || g2 == null || g1.isEmpty() || g2.isEmpty()) return false;
+		if (!g1.getEnvelopeInternal().intersects(g2.getEnvelopeInternal())) return false;
 		try {
 			return g1.touches(g2);
 		} catch (final Exception e) {
@@ -1634,6 +1766,7 @@ public class GeometryUtils {
 	 */
 	public static boolean robustPartiallyOverlaps(final Geometry g1, final Geometry g2) {
 		if (g1 == null || g2 == null || g1.isEmpty() || g2.isEmpty()) return false;
+		if (!g1.getEnvelopeInternal().intersects(g2.getEnvelopeInternal())) return false;
 		try {
 			return g1.overlaps(g2);
 		} catch (final Exception e) {
@@ -1658,6 +1791,7 @@ public class GeometryUtils {
 	 */
 	public static boolean robustCrosses(final Geometry g1, final Geometry g2) {
 		if (g1 == null || g2 == null || g1.isEmpty() || g2.isEmpty()) return false;
+		if (!g1.getEnvelopeInternal().intersects(g2.getEnvelopeInternal())) return false;
 		// WARNING Only 2D now
 		try {
 			return g1.crosses(g2);
@@ -1683,6 +1817,7 @@ public class GeometryUtils {
 	 */
 	public static boolean robustIntersects(final Geometry g1, final Geometry g2) {
 		if (g1 == null || g2 == null || g1.isEmpty() || g2.isEmpty()) return false;
+		if (!g1.getEnvelopeInternal().intersects(g2.getEnvelopeInternal())) return false;
 		if (g2.getNumPoints() == 1) return POINT_LOCATOR.intersects(g2.getCoordinate(), g1);
 		// WARNING Only 2D now
 		try {
@@ -1709,6 +1844,7 @@ public class GeometryUtils {
 	 */
 	public static boolean robustCovers(final Geometry g1, final Geometry g2) {
 		if (g1 == null || g2 == null || g1.isEmpty() || g2.isEmpty()) return false;
+		if (!g1.getEnvelopeInternal().covers(g2.getEnvelopeInternal())) return false;
 		if (g2.getNumPoints() == 1) return POINT_LOCATOR.intersects(g2.getCoordinate(), g1);
 		// WARNING Only 2D now
 		try {

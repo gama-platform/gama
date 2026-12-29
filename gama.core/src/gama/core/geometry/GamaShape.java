@@ -99,7 +99,23 @@ public class GamaShape implements IShape {
 	 * (for example locations against the world shape) in O(log n) instead of a full relate. Invalidated
 	 * with the perimeter cache whenever the geometry changes. Prepared geometries are read-only thread-safe.
 	 */
-	private PreparedGeometry cachedPrepared;
+	private volatile PreparedGeometry cachedPrepared;
+
+	/**
+	 * Returns a lazily built, cached {@link PreparedGeometry} for this shape's inner geometry (invalidated whenever
+	 * {@link #invalidateGeometryCaches()} runs), avoiding repeated STRtree/MonotoneChain reconstruction across
+	 * spatial queries.
+	 */
+	public PreparedGeometry getPreparedGeometry() {
+		final Geometry g = geometry;
+		if (g == null) return null;
+		PreparedGeometry prepared = cachedPrepared;
+		if (prepared == null || prepared.getGeometry() != g) {
+			prepared = PREPARED_FACTORY.prepare(g);
+			cachedPrepared = prepared;
+		}
+		return prepared;
+	}
 
 	private static final PreparedGeometryFactory PREPARED_FACTORY = new PreparedGeometryFactory();
 
@@ -190,7 +206,7 @@ public class GamaShape implements IShape {
 			// scaling() moves the coordinates in place and changes the perimeter: drop derived caches.
 			invalidateGeometryCaches();
 			final IPoint previous = getLocation();
-			geometry.apply(Scaling3D.of(scaling));
+			GeometryUtils.applyCoordinateFilter(geometry, Scaling3D.of(scaling));
 			setLocation(previous);
 			if (is3D()) { setDepth(getDepth() * scaling); }
 		}
@@ -216,9 +232,9 @@ public class GamaShape implements IShape {
 			final IEnvelope env = getEnvelope();
 			final IPoint previous = getLocation();
 			if (isBoundingBox) {
-				geometry.apply(bounds.asBoundingBoxIn(env));
+				GeometryUtils.applyCoordinateFilter(geometry, bounds.asBoundingBoxIn(env));
 			} else {
-				geometry.apply(bounds);
+				GeometryUtils.applyCoordinateFilter(geometry, bounds);
 			}
 			setLocation(previous);
 			if (is3D()) { setDepth(isBoundingBox ? bounds.getZ() : getDepth() * bounds.getZ()); }
@@ -606,8 +622,17 @@ public class GamaShape implements IShape {
 	@Override
 	public boolean covers(final IShape g) {
 		if (g == null) return false;
-		Geometry myself = getInnerGeometry();
-		Geometry other = g.getInnerGeometry();
+		final Geometry myself = getInnerGeometry();
+		final Geometry other = g.getInnerGeometry();
+		if (myself == null || other == null || myself.isEmpty() || other.isEmpty()) return false;
+		if (!myself.getEnvelopeInternal().covers(other.getEnvelopeInternal())) return false;
+		if (myself instanceof Polygonal) {
+			try {
+				return getPreparedGeometry().covers(other);
+			} catch (final Exception e) {
+				// fall through to the robust path
+			}
+		}
 		return GeometryUtils.robustCovers(myself, other);
 	}
 
@@ -615,43 +640,39 @@ public class GamaShape implements IShape {
 	public double euclidianDistanceTo(final IShape g) {
 		// WARNING Only 2D now
 		if (isPoint() && g.isPoint()) return g.getLocation().euclidianDistanceTo(getLocation());
-		return getInnerGeometry().distance(g.getInnerGeometry());
+		final Geometry g1 = getInnerGeometry();
+		final Geometry g2 = g.getInnerGeometry();
+		if (g1 instanceof org.locationtech.jts.geom.Point p1 && g2 instanceof org.locationtech.jts.geom.LineString ls2)
+			return GeometryUtils.fastPointToLineStringDistance(p1.getX(), p1.getY(), ls2);
+		if (g2 instanceof org.locationtech.jts.geom.Point p2 && g1 instanceof org.locationtech.jts.geom.LineString ls1)
+			return GeometryUtils.fastPointToLineStringDistance(p2.getX(), p2.getY(), ls1);
+		return g1.distance(g2);
 	}
 
 	@Override
 	public double euclidianDistanceTo(final IPoint g) {
 		// WARNING Only 2D now
 		if (isPoint()) return g.euclidianDistanceTo(getLocation());
-		return getInnerGeometry().distance(g.getInnerGeometry());
+		final Geometry g1 = getInnerGeometry();
+		if (g1 instanceof org.locationtech.jts.geom.LineString ls)
+			return GeometryUtils.fastPointToLineStringDistance(g.getX(), g.getY(), ls);
+		return g1.distance(g.getInnerGeometry());
 	}
 
 	@Override
 	public boolean intersects(final IShape g) {
 		if (g == null) return false;
-		// Point detection uses the same "single-point geometry" test as GeometryUtils.robustIntersects
-		// (getNumPoints() == 1) rather than g.isPoint(), so a point wrapped in any IShape implementation
-		// reaches the fast path.
+		final Geometry myself = getInnerGeometry();
 		final Geometry other = g.getInnerGeometry();
-		final boolean singlePoint = other != null && other.getNumPoints() == 1;
-		// Fast path for repeated point-in-polygonal-shape tests (agent locations or trip endpoints
-		// against the world shape): a geometry prepared once answers the test through an STRtree in
-		// O(log n) with the same OGC intersects result, instead of the full O(n) relate the general
-		// path performs. Any failure (invalid geometry, unexpected state) falls back to the robust
-		// path, so robustness semantics are unchanged. The prepared view is cached and invalidated
-		// whenever the geometry changes.
-		if (singlePoint && geometry instanceof Polygonal) {
+		if (myself == null || other == null || myself.isEmpty() || other.isEmpty()) return false;
+		if (!myself.getEnvelopeInternal().intersects(other.getEnvelopeInternal())) return false;
+		if (myself instanceof Polygonal || myself instanceof org.locationtech.jts.geom.Lineal) {
 			try {
-				PreparedGeometry prepared = cachedPrepared;
-				if (prepared == null) {
-					prepared = PREPARED_FACTORY.prepare(geometry);
-					cachedPrepared = prepared;
-				}
-				return prepared.intersects(other);
+				return getPreparedGeometry().intersects(other);
 			} catch (final Exception e) {
 				// fall through to the robust path
 			}
 		}
-		Geometry myself = getInnerGeometry();
 		return GeometryUtils.robustIntersects(myself, other);
 	}
 

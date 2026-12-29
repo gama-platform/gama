@@ -133,6 +133,17 @@ public class GamaCoordinateSequenceFactory {
 	}
 
 	/**
+	 * Creates an {@link ICoordinates} sequence taking ownership of a pre-packed {@code [x0, y0, z0, ...]} array
+	 * without allocating per-vertex {@link IPoint} instances.
+	 */
+	public static ICoordinates createPacked(final int dimension, final double[] ordinates, final boolean ensureCW) {
+		if (ordinates.length == 3)
+			return new UniqueCoordinateSequence(dimension,
+					GamaPointFactory.create(ordinates[0], ordinates[1], ordinates[2]));
+		return new GamaCoordinateSequence(dimension, ordinates, ensureCW);
+	}
+
+	/**
 	 * Creates a new {@link ICoordinates} sequence of the specified length with a default dimension (usually 3).
 	 *
 	 * @param i

@@ -51,10 +51,16 @@ public class WorldProjection extends Projection {
 	@Override
 	public void translate(final Geometry geom) {
 		if (projectedEnv != null) {
-			geom.apply((CoordinateFilter) coord -> {
-				coord.x -= projectedEnv.getMinX();
-				coord.y = -coord.y + projectedEnv.getHeight() + projectedEnv.getMinY();
-
+			final double minX = projectedEnv.getMinX();
+			final double heightPlusMinY = projectedEnv.getHeight() + projectedEnv.getMinY();
+			geom.apply(new org.locationtech.jts.geom.CoordinateSequenceFilter() {
+				@Override
+				public void filter(final org.locationtech.jts.geom.CoordinateSequence seq, final int i) {
+					seq.setOrdinate(i, org.locationtech.jts.geom.CoordinateSequence.X, seq.getX(i) - minX);
+					seq.setOrdinate(i, org.locationtech.jts.geom.CoordinateSequence.Y, -seq.getY(i) + heightPlusMinY);
+				}
+				@Override public boolean isDone() { return false; }
+				@Override public boolean isGeometryChanged() { return true; }
 			});
 			geom.geometryChanged();
 		}
@@ -63,9 +69,16 @@ public class WorldProjection extends Projection {
 	@Override
 	public void inverseTranslate(final Geometry geom) {
 		if (projectedEnv != null) {
-			geom.apply((CoordinateFilter) coord -> {
-				coord.x += projectedEnv.getMinX();
-				coord.y = -coord.y + projectedEnv.getHeight() + projectedEnv.getMinY();
+			final double minX = projectedEnv.getMinX();
+			final double heightPlusMinY = projectedEnv.getHeight() + projectedEnv.getMinY();
+			geom.apply(new org.locationtech.jts.geom.CoordinateSequenceFilter() {
+				@Override
+				public void filter(final org.locationtech.jts.geom.CoordinateSequence seq, final int i) {
+					seq.setOrdinate(i, org.locationtech.jts.geom.CoordinateSequence.X, seq.getX(i) + minX);
+					seq.setOrdinate(i, org.locationtech.jts.geom.CoordinateSequence.Y, -seq.getY(i) + heightPlusMinY);
+				}
+				@Override public boolean isDone() { return false; }
+				@Override public boolean isGeometryChanged() { return true; }
 			});
 			geom.geometryChanged();
 		}
@@ -74,10 +87,15 @@ public class WorldProjection extends Projection {
 	@Override
 	public void convertUnit(final Geometry geom) {
 		if (unitConverter != null) {
-			geom.apply((CoordinateFilter) coord -> {
-				coord.x = unitConverter.convert(coord.x);
-				coord.y = unitConverter.convert(coord.y);
-				coord.z = unitConverter.convert(coord.z);
+			geom.apply(new org.locationtech.jts.geom.CoordinateSequenceFilter() {
+				@Override
+				public void filter(final org.locationtech.jts.geom.CoordinateSequence seq, final int i) {
+					seq.setOrdinate(i, org.locationtech.jts.geom.CoordinateSequence.X, unitConverter.convert(seq.getX(i)));
+					seq.setOrdinate(i, org.locationtech.jts.geom.CoordinateSequence.Y, unitConverter.convert(seq.getY(i)));
+					seq.setOrdinate(i, org.locationtech.jts.geom.CoordinateSequence.Z, unitConverter.convert(seq.getZ(i)));
+				}
+				@Override public boolean isDone() { return false; }
+				@Override public boolean isGeometryChanged() { return true; }
 			});
 			geom.geometryChanged();
 		}
@@ -86,10 +104,15 @@ public class WorldProjection extends Projection {
 	@Override
 	public void inverseConvertUnit(final Geometry geom) {
 		if (inverseUnitConverter != null) {
-			geom.apply((CoordinateFilter) coord -> {
-				coord.x = inverseUnitConverter.convert(coord.x);
-				coord.y = inverseUnitConverter.convert(coord.y);
-				coord.z = inverseUnitConverter.convert(coord.z);
+			geom.apply(new org.locationtech.jts.geom.CoordinateSequenceFilter() {
+				@Override
+				public void filter(final org.locationtech.jts.geom.CoordinateSequence seq, final int i) {
+					seq.setOrdinate(i, org.locationtech.jts.geom.CoordinateSequence.X, inverseUnitConverter.convert(seq.getX(i)));
+					seq.setOrdinate(i, org.locationtech.jts.geom.CoordinateSequence.Y, inverseUnitConverter.convert(seq.getY(i)));
+					seq.setOrdinate(i, org.locationtech.jts.geom.CoordinateSequence.Z, inverseUnitConverter.convert(seq.getZ(i)));
+				}
+				@Override public boolean isDone() { return false; }
+				@Override public boolean isGeometryChanged() { return true; }
 			});
 			geom.geometryChanged();
 		}

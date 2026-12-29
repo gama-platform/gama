@@ -246,6 +246,12 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 	/** The optimizer. */
 	private FloydWarshallShortestPathsGAMA<V, E> optimizer;
 
+	/** Compact CSR router replacing JGraphT HashMap/PairingHeap Dijkstra on non-negative graphs. */
+	private volatile CompactCsrRouter<V, E> csrRouter;
+	private volatile int csrTopologyVersion = -1;
+	private volatile int csrWeightsVersion = -1;
+	private volatile int topologyVersion = 0;
+
 	/** The contraction hierarchy BD. */
 	protected ContractionHierarchyBidirectionalDijkstra<V, E> contractionHierarchyBD = null;
 
@@ -627,9 +633,13 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 					spl = astarAlgo.compute();
 					break;
 				}
-				case Dijkstra:
-					spl = getShortestPath(scope, new DijkstraShortestPath<>(graph), source, target);
+				case Dijkstra: {
+					final IList<E> csrPath =
+							getOrUpdateCsr().findUnidirectional(source, target, graph.getGamlType().getContentType());
+					spl = csrPath != null ? csrPath
+							: getShortestPath(scope, new DijkstraShortestPath<>(graph), source, target);
 					break;
+				}
 				case BellmannFord:
 					spl = getShortestPath(scope, new BellmanFordShortestPath<>(graph), source, target);
 					break;
@@ -651,9 +661,13 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 					}
 					spl = getShortestPath(scope, contractionHierarchyBD, source, target);
 					break;
-				case BidirectionalDijkstra:
-					spl = getShortestPath(scope, new BidirectionalDijkstraShortestPath<>(graph), source, target);
+				case BidirectionalDijkstra: {
+					final IList<E> csrPath =
+							getOrUpdateCsr().findBidirectional(source, target, graph.getGamlType().getContentType());
+					spl = csrPath != null ? csrPath
+							: getShortestPath(scope, new BidirectionalDijkstraShortestPath<>(graph), source, target);
 					break;
+				}
 				case null:
 				default:
 					break;
@@ -904,8 +918,42 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
 	 * @date 30 oct. 2023
 	 */
+	/**
+	 * Returns an up-to-date {@link CompactCsrRouter}, rebuilding topology only when structural mutations occurred and
+	 * refreshing edge weights in O(E) on weight-only updates.
+	 */
+	private CompactCsrRouter<V, E> getOrUpdateCsr() {
+		CompactCsrRouter<V, E> router = csrRouter;
+		if (router != null && csrTopologyVersion == topologyVersion && csrWeightsVersion == version) return router;
+		synchronized (this) {
+			router = csrRouter;
+			final int curTv = topologyVersion;
+			final int curWv = version;
+			if (router != null && csrTopologyVersion == curTv && csrWeightsVersion == curWv) return router;
+			if (router != null && csrTopologyVersion == curTv && router.refreshWeights(graph)) {
+				csrWeightsVersion = curWv;
+				return router;
+			}
+			router = CompactCsrRouter.build(graph);
+			csrRouter = router;
+			csrTopologyVersion = curTv;
+			csrWeightsVersion = curWv;
+			return router;
+		}
+	}
+
 	@Override
 	public void incVersion() {
+		topologyVersion++;
+		version++;
+		invalidateRoutingData();
+	}
+
+	/**
+	 * Marks a weight-only mutation (no vertices/edges/direction changed), invalidating cached routes while keeping
+	 * the CSR topology arrays intact so only {@code double[] edgeWeights} is refreshed.
+	 */
+	public void incWeightsVersion() {
 		version++;
 		invalidateRoutingData();
 	}

@@ -285,6 +285,18 @@ public final class GamlBytecodeCompiler {
 			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_Object, CD_ISTMT_REMOTE, CD_ISTMT);
 
 	// Stage 4A: Dot-attribute access, iterator, and list/map literal descriptors
+	private static final ClassDesc CD_MINIMAL_AGENT = ClassDesc.of("gama.core.agent.MinimalAgent");
+	private static final MethodTypeDesc MTD_MA_GET_SPECIES =
+			MethodTypeDesc.of(ClassDesc.of(ISpecies.class.getName()));
+	private static final MethodTypeDesc MTD_MA_IS_SLOT_INIT = MethodTypeDesc.of(CD_boolean, CD_int);
+	private static final MethodTypeDesc MTD_MA_GET_INT_SLOT = MethodTypeDesc.of(CD_int, CD_int);
+	private static final MethodTypeDesc MTD_MA_GET_DOUBLE_SLOT = MethodTypeDesc.of(CD_double, CD_int);
+	private static final MethodTypeDesc MTD_MA_GET_BOOL_SLOT = MethodTypeDesc.of(CD_boolean, CD_int);
+	private static final MethodTypeDesc MTD_MA_GET_OBJ_SLOT = MethodTypeDesc.of(CD_Object, CD_int);
+	private static final MethodTypeDesc MTD_READ_DOT_VAR =
+			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_Object, CD_ICLASS, CD_IVARIABLE, CD_IEXPR);
+	private static final MethodTypeDesc MTD_SUM_INT = MethodTypeDesc.of(CD_int, CD_ISCOPE, CD_Object);
+	private static final MethodTypeDesc MTD_SUM_DOUBLE = MethodTypeDesc.of(CD_double, CD_ISCOPE, CD_Object);
 	private static final MethodTypeDesc MTD_READ_DOT_INT =
 			MethodTypeDesc.of(CD_int, CD_ISCOPE, CD_Object, CD_ICLASS, CD_int, CD_int, CD_IEXPR);
 	private static final MethodTypeDesc MTD_READ_DOT_DOUBLE =
@@ -4394,31 +4406,79 @@ public final class GamlBytecodeCompiler {
 					}
 					final byte sk = ivar.getSlotKind();
 					if (sk != AttributeLayout.SLOT_NONE) {
+						// #10: Emit monomorphic MinimalAgent check + get*Slot inline at the call site so HotSpot C2
+						// can build a per-site inline cache (inlining GenAgent$N.get*Slot to a single getfield and
+						// CSE-ing repeated species/dead checks on the same 'each' variable) instead of sharing one
+						// megamorphic BytecodeRuntime.readDot*Slot call site across all species.
+						final Label slow = cb.newLabel();
+						final Label done = cb.newLabel();
+						final int maSlot = allocLocal(JvmKind.REF);
+						cb.aload(targetSlot);
+						cb.instanceOf(CD_MINIMAL_AGENT);
+						cb.ifeq(slow);
+						cb.aload(targetSlot);
+						cb.checkcast(CD_MINIMAL_AGENT);
+						cb.astore(maSlot);
+						cb.aload(maSlot);
+						cb.invokevirtual(CD_MINIMAL_AGENT, "getSpecies", MTD_MA_GET_SPECIES);
+						emitLoadConst(cb, targetSpecies, CD_ICLASS);
+						cb.if_acmpne(slow);
+						cb.aload(maSlot);
+						cb.invokevirtual(CD_MINIMAL_AGENT, "dead", MTD_AGENT_DEAD);
+						cb.ifne(slow);
+						cb.aload(maSlot);
+						cb.loadConstant(ivar.getSlotBitIndex());
+						cb.invokevirtual(CD_MINIMAL_AGENT, "isSlotInitialized", MTD_MA_IS_SLOT_INIT);
+						cb.ifeq(slow);
+						cb.aload(maSlot);
+						cb.loadConstant(ivar.getSlotIndex());
+						final JvmKind resKind = switch (sk) {
+							case AttributeLayout.SLOT_INT -> {
+								cb.invokevirtual(CD_MINIMAL_AGENT, "getIntSlot", MTD_MA_GET_INT_SLOT);
+								yield JvmKind.INT;
+							}
+							case AttributeLayout.SLOT_DOUBLE -> {
+								cb.invokevirtual(CD_MINIMAL_AGENT, "getDoubleSlot", MTD_MA_GET_DOUBLE_SLOT);
+								yield JvmKind.DOUBLE;
+							}
+							case AttributeLayout.SLOT_BOOL -> {
+								cb.invokevirtual(CD_MINIMAL_AGENT, "getBoolSlot", MTD_MA_GET_BOOL_SLOT);
+								yield JvmKind.BOOL;
+							}
+							default -> {
+								cb.invokevirtual(CD_MINIMAL_AGENT, "getObjSlot", MTD_MA_GET_OBJ_SLOT);
+								yield JvmKind.REF;
+							}
+						};
+						cb.goto_(done);
+						cb.labelBinding(slow);
 						cb.aload(SCOPE_SLOT);
 						cb.aload(targetSlot);
 						emitLoadConst(cb, targetSpecies, CD_ICLASS);
 						cb.loadConstant(ivar.getSlotIndex());
 						cb.loadConstant(ivar.getSlotBitIndex());
 						emitLoadConst(cb, attrExpr, CD_IEXPR);
-						return switch (sk) {
-							case AttributeLayout.SLOT_INT -> {
-								cb.invokestatic(CD_RUNTIME, "readDotIntSlot", MTD_READ_DOT_INT);
-								yield JvmKind.INT;
-							}
-							case AttributeLayout.SLOT_DOUBLE -> {
-								cb.invokestatic(CD_RUNTIME, "readDotDoubleSlot", MTD_READ_DOT_DOUBLE);
-								yield JvmKind.DOUBLE;
-							}
-							case AttributeLayout.SLOT_BOOL -> {
-								cb.invokestatic(CD_RUNTIME, "readDotBoolSlot", MTD_READ_DOT_BOOL);
-								yield JvmKind.BOOL;
-							}
-							default -> {
-								cb.invokestatic(CD_RUNTIME, "readDotObjSlot", MTD_READ_DOT_OBJ);
-								yield JvmKind.REF;
-							}
-						};
+						switch (sk) {
+							case AttributeLayout.SLOT_INT -> cb.invokestatic(CD_RUNTIME, "readDotIntSlot",
+									MTD_READ_DOT_INT);
+							case AttributeLayout.SLOT_DOUBLE -> cb.invokestatic(CD_RUNTIME, "readDotDoubleSlot",
+									MTD_READ_DOT_DOUBLE);
+							case AttributeLayout.SLOT_BOOL -> cb.invokestatic(CD_RUNTIME, "readDotBoolSlot",
+									MTD_READ_DOT_BOOL);
+							default -> cb.invokestatic(CD_RUNTIME, "readDotObjSlot", MTD_READ_DOT_OBJ);
+						}
+						cb.labelBinding(done);
+						return resKind;
 					}
+					// Non-slotted attribute (e.g. '->' function variable or getter): bypass TypeAttributeExpression's
+					// per-call GamlSpecies.getVar(name) HashMap lookup by passing the resolved IVariable directly.
+					cb.aload(SCOPE_SLOT);
+					cb.aload(targetSlot);
+					emitLoadConst(cb, targetSpecies, CD_ICLASS);
+					emitLoadConst(cb, ivar, CD_IVARIABLE);
+					emitLoadConst(cb, attrExpr, CD_IEXPR);
+					cb.invokestatic(CD_RUNTIME, "readDotVar", MTD_READ_DOT_VAR);
+					return JvmKind.REF;
 				}
 			}
 
@@ -4481,10 +4541,18 @@ public final class GamlBytecodeCompiler {
 				final IArtefact.Operator proto) {
 			final IteratorKind kind = resolveIteratorKind(op, proto);
 			if (kind == null) return null;
-			final String eachName = extractIteratorEachName(op);
-			final IExpression<?> containerExpr = op.arg(1);
-			final IExpression<?> bodyExpr = op.arg(2);
-			final boolean syncScopeEach = bodyNeedsScopeEach(bodyExpr, eachName, ownerClass, modelSpecies);
+			return emitIteratorCore(cb, kind, extractIteratorEachName(op), op.arg(1), null, op.arg(2), IType.NONE);
+		}
+
+		/**
+		 * Shared iterator lowering core supporting both standalone iterators and fused pipelines ({@code length(c where p)},
+		 * {@code sum(c collect e)}, {@code sum((c where p) collect e)}, {@code mean(c collect e)}).
+		 */
+		private JvmKind emitIteratorCore(final CodeBuilder cb, final IteratorKind kind, final String eachName,
+				final IExpression<?> containerExpr, final IExpression<?> filterExpr, final IExpression<?> bodyExpr,
+				final int forcedRetId) {
+			final boolean syncScopeEach = bodyNeedsScopeEach(bodyExpr, eachName, ownerClass, modelSpecies)
+					|| (filterExpr != null && bodyNeedsScopeEach(filterExpr, eachName, ownerClass, modelSpecies));
 
 			// Evaluate and null-check source container
 			final int objSlot = allocLocal(JvmKind.REF);
@@ -4562,8 +4630,9 @@ public final class GamlBytecodeCompiler {
 			cb.labelBinding(containerReady);
 
 			// Allocate and initialize operator-specific result accumulator BEFORE any try/finally wrapper.
-			final JvmKind numKind =
-					bodyExpr.getGamlType().id() == IType.INT ? JvmKind.INT : JvmKind.DOUBLE;
+			final JvmKind numKind = (forcedRetId == IType.INT
+					|| (forcedRetId == IType.NONE && bodyExpr.getGamlType().id() == IType.INT))
+							? JvmKind.INT : JvmKind.DOUBLE;
 			final int resListSlot;
 			final int resIntSlot;
 			final int resDoubleSlot;
@@ -4706,6 +4775,10 @@ public final class GamlBytecodeCompiler {
 					}
 					eachStack.push(new EachBinding(eachName, elemSlot));
 					try {
+						if (filterExpr != null) {
+							emitExprAs(loopCb, filterExpr, JvmKind.BOOL);
+							loopCb.ifeq(loopCont);
+						}
 						switch (kind) {
 							case WHERE -> {
 								emitExprAs(loopCb, bodyExpr, JvmKind.BOOL);
@@ -5760,6 +5833,13 @@ public final class GamlBytecodeCompiler {
 				}
 				case "length" -> {
 					if (retId == IType.INT && a0.getGamlType() != null) {
+						// #9 pipeline fusion: length(c where pred) -> single-pass count(c, pred) without allocating a list.
+						if (a0 instanceof IOperator<?> inner
+								&& inner.getPrototype() instanceof IArtefact.Operator ip
+								&& resolveIteratorKind(inner, ip) == IteratorKind.WHERE) {
+							return emitIteratorCore(cb, IteratorKind.COUNT, extractIteratorEachName(inner),
+									inner.arg(1), null, inner.arg(2), IType.INT);
+						}
 						if (a0.getGamlType().id() == IType.STRING) {
 							emitExprAs(cb, a0, JvmKind.REF);
 							cb.invokestatic(CD_RUNTIME, "stringLength", MTD_STR_LEN);
@@ -5771,6 +5851,62 @@ public final class GamlBytecodeCompiler {
 							cb.invokestatic(CD_RUNTIME, "containerLength", MTD_CONT_LEN);
 							return JvmKind.INT;
 						}
+					}
+				}
+				case "sum", "mean" -> {
+					final boolean isMean = "mean".equals(name);
+					if ((retId == IType.FLOAT || (!isMean && retId == IType.INT))
+							&& a0.getGamlType() != null && a0.getGamlType().isContainer()
+							&& a0.getGamlType().id() != IType.GRAPH) {
+						// #9 pipeline fusion: sum(c collect e) and sum((c where p) collect e) -> single unboxed loop.
+						if (a0 instanceof IOperator<?> collectOp
+								&& collectOp.getPrototype() instanceof IArtefact.Operator cp
+								&& resolveIteratorKind(collectOp, cp) == IteratorKind.COLLECT) {
+							final String collectEach = extractIteratorEachName(collectOp);
+							final IExpression<?> collectSrc = collectOp.arg(1);
+							final IExpression<?> collectBody = collectOp.arg(2);
+							final IteratorKind fusedKind = isMean ? IteratorKind.MEAN_OF : IteratorKind.SUM_OF;
+							final int targetRet = isMean ? IType.FLOAT : retId;
+							if (collectSrc instanceof IOperator<?> whereOp
+									&& whereOp.getPrototype() instanceof IArtefact.Operator wp
+									&& resolveIteratorKind(whereOp, wp) == IteratorKind.WHERE
+									&& java.util.Objects.equals(collectEach, extractIteratorEachName(whereOp))) {
+								return emitIteratorCore(cb, fusedKind, collectEach, whereOp.arg(1), whereOp.arg(2),
+										collectBody, targetRet);
+							}
+							return emitIteratorCore(cb, fusedKind, collectEach, collectSrc, null, collectBody,
+									targetRet);
+						}
+						// #9 direct map.values fast path: sum(m.values) / mean(m.values) avoids allocating a
+						// GamaListWrapper view and skips Containers.sumOf boxing (handles both dot-var and
+						// TypeFieldExpression @getter("values") AST forms).
+						final IExpression<?> targetContainer;
+						if (a0 instanceof IVarExpression<?> ve && isDotVarAccess(ve)
+								&& "values".equals(ve.getVar().literalValue())
+								&& ve.getOwner() != null && ve.getOwner().getGamlType() != null
+								&& ve.getOwner().getGamlType().id() == IType.MAP) {
+							targetContainer = ve.getOwner();
+						} else if (a0 instanceof IOperator<?> valOp && "values".equals(valOp.getName())
+								&& valOp.getPrototype() instanceof IArtefact.Operator vp
+								&& vp.getSignature() != null && vp.getSignature().size() == 1
+								&& valOp.arg(0) != null && valOp.arg(0).getGamlType() != null
+								&& valOp.arg(0).getGamlType().id() == IType.MAP) {
+							targetContainer = valOp.arg(0);
+						} else {
+							targetContainer = a0;
+						}
+						cb.aload(SCOPE_SLOT);
+						emitExprAs(cb, targetContainer, JvmKind.REF);
+						if (isMean) {
+							cb.invokestatic(CD_RUNTIME, "meanDouble", MTD_SUM_DOUBLE);
+							return JvmKind.DOUBLE;
+						}
+						if (retId == IType.INT) {
+							cb.invokestatic(CD_RUNTIME, "sumInt", MTD_SUM_INT);
+							return JvmKind.INT;
+						}
+						cb.invokestatic(CD_RUNTIME, "sumDouble", MTD_SUM_DOUBLE);
+						return JvmKind.DOUBLE;
 					}
 				}
 				case "empty" -> {

@@ -271,7 +271,10 @@ public class SpatialTransformations {
 			final Integer numberOfSegments) {
 		if (g == null) return null;
 		SpatialCommon.requireFinite(scope, size, "The buffer distance");
-		final Geometry gg = g.getInnerGeometry().buffer(size, numberOfSegments);
+		final Geometry inner = g.getInnerGeometry();
+		final Geometry gg = inner instanceof org.locationtech.jts.geom.Point pt && size > 0.0 && numberOfSegments > 0
+				? GeometryUtils.fastPointBuffer(pt, size, numberOfSegments)
+				: inner.buffer(size, numberOfSegments);
 		if (gg != null && !gg.isEmpty()) return GamaShapeFactory.createFrom(gg).withAttributesOf(g);
 		return null;
 	}
@@ -308,7 +311,11 @@ public class SpatialTransformations {
 			final Integer numberOfSegments, final Integer endCap) {
 		if (g == null) return null;
 		SpatialCommon.requireFinite(scope, size, "The buffer distance");
-		final Geometry gg = g.getInnerGeometry().buffer(size, numberOfSegments, endCap);
+		final Geometry inner = g.getInnerGeometry();
+		final Geometry gg = inner instanceof org.locationtech.jts.geom.Point pt && size > 0.0 && numberOfSegments > 0
+				&& endCap == BufferParameters.CAP_ROUND
+						? GeometryUtils.fastPointBuffer(pt, size, numberOfSegments)
+						: inner.buffer(size, numberOfSegments, endCap);
 		if (gg != null && !gg.isEmpty()) return GamaShapeFactory.createFrom(gg).withAttributesOf(g);
 		return null;
 	}
@@ -427,7 +434,10 @@ public class SpatialTransformations {
 	public static IShape enlarged_by(final IScope scope, final IShape g, final Double size) {
 		if (g == null) return null;
 		SpatialCommon.requireFinite(scope, size, "The buffer distance");
-		final Geometry gg = g.getInnerGeometry().buffer(size);
+		final Geometry inner = g.getInnerGeometry();
+		final Geometry gg = inner instanceof org.locationtech.jts.geom.Point pt && size > 0.0
+				? GeometryUtils.fastPointBuffer(pt, size, BufferParameters.DEFAULT_QUADRANT_SEGMENTS)
+				: inner.buffer(size);
 		if (gg != null && !gg.isEmpty()) return GamaShapeFactory.createFrom(gg).withAttributesOf(g);
 		return null;
 	}
@@ -508,7 +518,7 @@ public class SpatialTransformations {
 		final double px = (env.getMinX() + env.getMaxX()) / 2, py = (env.getMinY() + env.getMaxY()) / 2;
 		final IPoint location = requireLocation(scope, g);
 		final double pz = Double.isNaN(location.getZ()) ? 0 : location.getZ();
-		geom.apply((final Coordinate c) -> {
+		GeometryUtils.applyCoordinateFilter(geom, (final Coordinate c) -> {
 			final double x = c.x - px, y = c.y - py, z = (Double.isNaN(c.z) ? 0 : c.z) - pz;
 			final double nx = m[0][0] * x + m[0][1] * y + m[0][2] * z + m[0][3] + px;
 			final double ny = m[1][0] * x + m[1][1] * y + m[1][2] * z + m[1][3] + py;

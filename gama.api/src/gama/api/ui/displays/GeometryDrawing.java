@@ -40,17 +40,26 @@ public final class GeometryDrawing {
 		this.source = editor.edit(source, new GeometryEditor.CoordinateSequenceOperation() {
 			@Override
 			public CoordinateSequence edit(final CoordinateSequence coordinates, final Geometry geometry) {
-				final IPoint[] points = new IPoint[coordinates.size()];
-				for (int i = 0; i < points.length; i++) {
-					points[i] = GamaPointFactory.create(coordinates.getX(i), coordinates.getY(i), coordinates.getZ(i));
+				final double[] packed;
+				if (coordinates instanceof gama.api.utils.geometry.GamaCoordinateSequence gcs) {
+					packed = gcs.copyPackedOrdinates();
+				} else {
+					final int n = coordinates.size();
+					packed = new double[n * 3];
+					for (int i = 0, k = 0; i < n; i++, k += 3) {
+						packed[k] = coordinates.getX(i);
+						packed[k + 1] = coordinates.getY(i);
+						final double z = coordinates.getZ(i);
+						packed[k + 2] = Double.isNaN(z) ? 0.0d : z;
+					}
 				}
-				if (geometry instanceof LinearRing && points.length > 0) {
+				if (geometry instanceof LinearRing && packed.length >= 3) {
 					// A moving shape may change between copying its first and closing vertices.
-					final IPoint last = points[points.length - 1];
-					last.setLocation(points[0].getX(), points[0].getY(), last.getZ());
+					packed[packed.length - 3] = packed[0];
+					packed[packed.length - 2] = packed[1];
 				}
-				// The array is owned already: copying it again would also normalize winding during collection.
-				return GamaCoordinateSequenceFactory.create(points, false);
+				// Packed double[] snapshot avoids per-vertex GamaPoint allocations and defers winding normalization.
+				return GamaCoordinateSequenceFactory.createPacked(3, packed, false);
 			}
 		});
 		this.beginArrow = beginArrow;

@@ -94,7 +94,7 @@ public class SpatialThreeD {
 			@Override
 			public void filter(final CoordinateSequence seq, final int i) {
 				if (i == index) {
-					seq.getCoordinate(i).z = z;
+					seq.setOrdinate(i, CoordinateSequence.Z, z);
 					done = true;
 				}
 			}
@@ -148,7 +148,7 @@ public class SpatialThreeD {
 
 			@Override
 			public void filter(final CoordinateSequence seq, final int i) {
-				if (i <= zs.length - 1) { seq.getCoordinate(i).z = zs[i]; }
+				if (i <= zs.length - 1) { seq.setOrdinate(i, CoordinateSequence.Z, zs[i]); }
 			}
 
 			@Override

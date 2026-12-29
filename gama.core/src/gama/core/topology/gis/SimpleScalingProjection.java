@@ -40,7 +40,7 @@ public class SimpleScalingProjection implements IProjection {
 	@Override
 	public Geometry transform(final Geometry geom) {
 		if (scaling != null) {
-			geom.apply(scaling);
+			gama.api.utils.geometry.GeometryUtils.applyCoordinateFilter(geom, scaling);
 			geom.geometryChanged();
 		}
 		return geom;
@@ -49,7 +49,7 @@ public class SimpleScalingProjection implements IProjection {
 	@Override
 	public Geometry inverseTransform(final Geometry geom) {
 		if (inverseScaling != null) {
-			geom.apply(inverseScaling);
+			gama.api.utils.geometry.GeometryUtils.applyCoordinateFilter(geom, inverseScaling);
 			geom.geometryChanged();
 		}
 		return geom;
