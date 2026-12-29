@@ -89,8 +89,13 @@ public abstract class Scaling3D implements ITransformation3D {
 		 */
 		@Override
 		public void filter(final Coordinate coord) {
-			((IPoint) coord).multiplyBy(factor);
-
+			if (coord instanceof IPoint p) {
+				p.multiplyBy(factor);
+			} else {
+				coord.x *= factor;
+				coord.y *= factor;
+				if (!Double.isNaN(coord.z)) { coord.z *= factor; }
+			}
 		}
 
 		@Override

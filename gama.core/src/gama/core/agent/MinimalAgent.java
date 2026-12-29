@@ -150,8 +150,8 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	/** The name. */
 	protected String name;
 
-	/** The geometry. */
-	protected final IShape geometry;
+	/** The geometry (may be {@code null} on lazy analytical grid agents until materialized via {@link #getGeometry}). */
+	protected volatile IShape geometry;
 
 	/** The hash code. */
 	public final int hashCode;
@@ -227,7 +227,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 			this.objSlots = null;
 		}
 		this.extraInitMask = layout.totalCount() > 64 ? new long[(layout.totalCount() - 1) >>> 6] : null;
-		geometry.setAgent(this);
+		if (geometry != null) { geometry.setAgent(this); }
 	}
 
 	@Override
@@ -267,8 +267,9 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		if (!newGeomLocation.equals(newLocalGeom.getLocation())) { newLocalGeom.setLocation(newGeomLocation); }
 
 		newLocalGeom.setAgent(this);
-		final IEnvelope previous = GamaEnvelopeFactory.of(geometry);
-		geometry.setGeometry(newLocalGeom);
+		final IShape currentGeom = getGeometry(scope);
+		final IEnvelope previous = GamaEnvelopeFactory.of(currentGeom);
+		currentGeom.setGeometry(newLocalGeom);
 
 		topology.updateAgent(previous, this);
 
@@ -854,7 +855,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	/** Sets the initialization bit of a slot; used by the slot setters and by generated subclasses. */
-	protected final void markSlotInitialized(final int bitIndex) {
+	protected void markSlotInitialized(final int bitIndex) {
 		if (bitIndex < 64) {
 			final long bit = 1L << bitIndex;
 			if ((initMask & bit) == 0L) { initMask |= bit; }
@@ -866,7 +867,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	}
 
 	/** Clears the initialization bit of a slot without touching its value. */
-	protected final void clearSlotBit(final int bitIndex) {
+	protected void clearSlotBit(final int bitIndex) {
 		if (bitIndex < 64) {
 			initMask &= ~(1L << bitIndex);
 		} else {
@@ -874,7 +875,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		}
 	}
 
-	private boolean hasAnyInitializedSlot() {
+	protected boolean hasAnyInitializedSlot() {
 		if (initMask != 0L) return true;
 		if (extraInitMask != null) { for (final long w : extraInitMask) { if (w != 0L) return true; } }
 		return false;
@@ -1167,7 +1168,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		final IPopulation<? extends IAgent> p = getPopulation();
 		// if (p != null) { p.removeValue(null, this); }
 		if (p != null && !p.isDisposing()) { p.removeValue(null, this); }
-		final IShape s = getGeometry();
+		final IShape s = this.geometry;
 		if (s != null) { s.dispose(); }
 		initMask = 0L;
 		if (extraInitMask != null) { Arrays.fill(extraInitMask, 0L); }

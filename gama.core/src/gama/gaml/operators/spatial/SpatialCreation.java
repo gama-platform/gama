@@ -14,6 +14,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.Lineal;
+import org.locationtech.jts.geom.LinearRing;
+import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.geom.Puntal;
 
 import gama.annotations.doc;
 import gama.annotations.example;
@@ -2543,6 +2548,31 @@ public class SpatialCreation {
 			throws GamaRuntimeException {
 		final IShape g = GamaShapeFactory.castToShape(scope, toBeCastedIntoGeometry, false);
 		if (g == null) return circle(scope, width);
+		if (width != null && width > 0.0 && Double.isFinite(width)) {
+			final Geometry inner = g.getInnerGeometry();
+			// Subtracting a 0D Puntal or 1D Lineal from its 2D positive buffer is a mathematical identity in OGC/JTS
+			// set difference (avoids running JTS OverlayOp on every `width around line_path` call).
+			if (inner instanceof Puntal || inner instanceof Lineal) {
+				final IShape enlarged = SpatialTransformations.enlarged_by(scope, g, width);
+				if (enlarged != null) { enlarged.losePredefinedProperty(); }
+				return enlarged;
+			}
+			// For a convex polygon without holes, its positive buffer strictly encloses it with 0 interior holes, so
+			// the annulus is directly Polygon(outer.exteriorRing, [inner.exteriorRing]) without running OverlayOp.
+			if (inner instanceof Polygon poly && poly.getNumInteriorRing() == 0 && poly.getArea() > 0.0
+					&& GeometryUtils.isConvexRing(poly.getExteriorRing())) {
+				final IShape enlarged = SpatialTransformations.enlarged_by(scope, g, width);
+				if (enlarged != null && enlarged.getInnerGeometry() instanceof Polygon outerPoly
+						&& outerPoly.getNumInteriorRing() == 0 && outerPoly.getArea() > poly.getArea()) {
+					final LinearRing hole = (LinearRing) poly.getExteriorRing().copy();
+					final Polygon annulus = GeometryUtils.getGeometryFactory().createPolygon(
+							(LinearRing) outerPoly.getExteriorRing().copy(), new LinearRing[] { hole });
+					final IShape res = GamaShapeFactory.createFrom(annulus).withAttributesOf(enlarged);
+					res.losePredefinedProperty();
+					return res;
+				}
+			}
+		}
 		return SpatialOperators.minus(scope, SpatialTransformations.enlarged_by(scope, g, width), g);
 	}
 

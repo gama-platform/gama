@@ -557,13 +557,15 @@ public class GamaShape implements IShape {
 	 * @return the double
 	 */
 	private double computeAverageZOrdinate() {
+		final ICoordinates seq = GamaCoordinateSequenceFactory.pointsOf(geometry);
+		final int n = seq.size();
+		if (n == 0) return 0d;
 		double z = 0d;
-		final Coordinate[] coords = geometry.getCoordinates();
-		for (final Coordinate c : coords) {
-			if (Double.isNaN(c.z)) { continue; }
-			z += c.z;
+		for (int i = 0; i < n; i++) {
+			final double zi = seq.getZ(i);
+			if (!Double.isNaN(zi)) { z += zi; }
 		}
-		return z / coords.length;
+		return z / n;
 	}
 
 	@Override
@@ -626,6 +628,8 @@ public class GamaShape implements IShape {
 		final Geometry other = g.getInnerGeometry();
 		if (myself == null || other == null || myself.isEmpty() || other.isEmpty()) return false;
 		if (!myself.getEnvelopeInternal().covers(other.getEnvelopeInternal())) return false;
+		if (other instanceof org.locationtech.jts.geom.Point pt && (myself instanceof Polygon || myself instanceof MultiPolygon))
+			return GeometryUtils.pointInPolygonCovers(pt.getX(), pt.getY(), myself);
 		if (myself instanceof Polygonal) {
 			try {
 				return getPreparedGeometry().covers(other);
@@ -666,6 +670,10 @@ public class GamaShape implements IShape {
 		final Geometry other = g.getInnerGeometry();
 		if (myself == null || other == null || myself.isEmpty() || other.isEmpty()) return false;
 		if (!myself.getEnvelopeInternal().intersects(other.getEnvelopeInternal())) return false;
+		if (other instanceof org.locationtech.jts.geom.Point pt && (myself instanceof Polygon || myself instanceof MultiPolygon))
+			return GeometryUtils.pointInPolygonCovers(pt.getX(), pt.getY(), myself);
+		if (myself instanceof org.locationtech.jts.geom.Point pt && (other instanceof Polygon || other instanceof MultiPolygon))
+			return GeometryUtils.pointInPolygonCovers(pt.getX(), pt.getY(), other);
 		if (myself instanceof Polygonal || myself instanceof org.locationtech.jts.geom.Lineal) {
 			try {
 				return getPreparedGeometry().intersects(other);

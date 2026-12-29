@@ -48,6 +48,7 @@ import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.species.ISpecies;
 import gama.api.kernel.topology.ICoordinateReferenceSystem;
 import gama.api.kernel.topology.IGrid;
+import gama.api.kernel.topology.IGridColumnStorage;
 import gama.api.kernel.topology.INeighborhood;
 import gama.api.kernel.topology.IProjection;
 import gama.api.runtime.scope.IScope;
@@ -92,11 +93,11 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	/** Number of cells above which a warning is emitted when a grid is built from a file */
 	private static final int LARGE_GRID_WARNING_THRESHOLD = 10_000_000;
 
-	/** Rough lower bound of the memory used by each cell agent (agent, attributes, scheduling), in bytes */
-	private static final long BYTES_PER_AGENT = 250;
+	/** Rough lower bound of the memory used by each cell agent with SoA attributes and lazy geometry, in bytes. */
+	private static final long BYTES_PER_AGENT = 112;
 
-	/** Rough lower bound of the memory used by the shape of each cell, depending on whether it is individual */
-	private static final long BYTES_PER_INDIVIDUAL_SHAPE = 250, BYTES_PER_PROXY_SHAPE = 64;
+	/** Rough lower bound of the memory used by the shape of each cell when eagerly materialized, in bytes. */
+	private static final long BYTES_PER_INDIVIDUAL_SHAPE = 0, BYTES_PER_PROXY_SHAPE = 0;
 
 	/**
 	 * Estimates (as a lower bound) the memory needed to create a grid of agents and fails fast, with an explanatory
@@ -182,8 +183,8 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	/** The is horizontal orientation. */
 	protected Boolean isHorizontalOrientation = null;
 
-	/** The neighborhood. */
-	public INeighborhood neighborhood;
+	/** The neighborhood (lazily initialized via {@link #getNeighborhood()}). */
+	public volatile INeighborhood neighborhood;
 
 	/** The actual number of cells. */
 	int actualNumberOfCells;
@@ -202,11 +203,33 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	/** The reference shape. */
 	final IShape referenceShape;
 
+	/**
+	 * True when this grid covers a rectangular environment without partial/hex cells, allowing cell shapes to be
+	 * computed analytically on {@link SoaGridAgent} and materialized lazily only when explicitly requested.
+	 */
+	private boolean lazyRectangularCells;
+
+	/** Structure-of-Arrays column store backing cell attributes when populated by {@link GridPopulation}. */
+	private volatile IGridColumnStorage columnStorage;
+
+	@Override
+	public IGridColumnStorage getColumnStorage() { return columnStorage; }
+
+	@Override
+	public void setColumnStorage(final IGridColumnStorage storage) { this.columnStorage = storage; }
+
+	/** Returns {@code true} when rectangular cell shapes are deferred for lazy analytical evaluation. */
+	boolean isLazyRectangularCells() { return lazyRectangularCells; }
+
 	@Override
 	public void dispose() {
 		if (neighborhood != null) { neighborhood.clear(); }
 		neighborhood = null;
 		gridValue = null;
+		if (columnStorage != null) {
+			columnStorage.clearAll();
+			columnStorage = null;
+		}
 		_clear();
 		matrix = null;
 		cellSpecies = null;
@@ -379,7 +402,7 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			for (int j = 1; j < gfiles.size(); j++) {
 				final GamaGridFile gfile2 = gfiles.get(j);
 				String taCRS = crsF.get(j - 1);
-				IPoint loc = matrix[i].getLocation();
+				IPoint loc = getCellLocation(i);
 				// See #3306 : initCRS was never used to compute the location
 				if (taCRS != null) {
 					// Resolve each projection at its first use, preserving raster evaluation order.
@@ -652,6 +675,17 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	 */
 	private void createCells(final IScope scope, final boolean partialCells) throws GamaRuntimeException {
 		final boolean isRectangle = environmentFrame.getInnerGeometry().isRectangle();
+		final int n = numRows * numCols;
+		// Rectangular grids covering the whole environment defer shape creation: GridPopulation populates matrix[]
+		// with analytical SoaGridAgent cells (0 GamaShape / Polygon / GamaPoint allocations until a cell's shape is
+		// explicitly inspected or mutated), and non-agent grids materialize CellProxyGeometry/GamaShape on demand.
+		if (isRectangle && !partialCells && !Boolean.TRUE.equals(isHexagon)) {
+			lazyRectangularCells = true;
+			actualNumberOfCells = n;
+			firstCell = n > 0 ? 0 : -1;
+			lastCell = n - 1;
+			return;
+		}
 		final IPoint origin = GamaPointFactory.create(environmentFrame.getEnvelope().getMinX(),
 				environmentFrame.getEnvelope().getMinY());
 
@@ -667,13 +701,52 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			}
 		}
 
-		final int n = numRows * numCols;
 		try (TaskProgress progress = TaskProgress.begin(scope, "Building the cells of the grid")) {
 			for (int i = 0; i < n; i++) {
 				if (i % numCols == 0) { progress.report(i, n); }
 				createCell(scope, i, partialCells, isRectangle, translatedReferenceFrame, xs);
 			}
 		}
+	}
+
+	/** Lazily materializes the exact cell shape (individual rectangle or proxy) for index {@code i}. */
+	IShape createCellShape(final int i) {
+		final int yy = i / numCols;
+		final int xx = i - yy * numCols;
+		if (useIndividualShapes) {
+			final double minX = xx * cellWidth;
+			final double maxX = (xx + 1) * cellWidth;
+			final double minY = yy * cellHeight;
+			final double maxY = (yy + 1) * cellHeight;
+			final IPoint p0 = GamaPointFactory.create(minX, minY);
+			return GamaShapeFactory.createFrom(GeometryUtils.getGeometryFactory().createRectangle(p0,
+					GamaPointFactory.create(maxX, minY), GamaPointFactory.create(maxX, maxY),
+					GamaPointFactory.create(minX, maxY), p0));
+		}
+		return new CellProxyGeometry(GamaPointFactory.create((xx + 0.5) * cellWidth, (yy + 0.5) * cellHeight));
+	}
+
+	/** Returns cell {@code i}, materializing its shape on demand for standalone non-agent lazy grids. */
+	private IShape ensureCellAt(final int i) {
+		final IShape s = matrix[i];
+		if (s != null || !lazyRectangularCells) return s;
+		final IShape created = createCellShape(i);
+		matrix[i] = created;
+		return created;
+	}
+
+	/** Materializes all entries when a standalone non-agent lazy grid is bulk-iterated without agents. */
+	private void ensureAllCellsMaterialized() {
+		if (!lazyRectangularCells || matrix == null) return;
+		for (int i = 0; i < matrix.length; i++) {
+			if (matrix[i] == null) { matrix[i] = createCellShape(i); }
+		}
+	}
+
+	/** Returns the center location of cell {@code i} without forcing shape materialization. */
+	private IPoint getCellLocation(final int i) {
+		final IShape s = matrix[i];
+		return s != null ? s.getLocation() : SoaGridAgent.analyticalCenter(this, i);
 	}
 
 	/**
@@ -711,16 +784,24 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 
 	@Override
 	public INeighborhood getNeighborhood() {
-		if (neighborhood == null) {
-			if (useNeighborsCache) {
-				neighborhood = isHexagon ? isHorizontalOrientation != null && !isHorizontalOrientation
-						? new GridHexagonalNeighborhoodVertical(this) : new GridHexagonalNeighborhoodHorizontal(this)
-						: usesVN ? new GridVonNeumannNeighborhood(this) : new GridMooreNeighborhood(this);
-			} else {
-				neighborhood = new NoCacheNeighborhood(this);
+		INeighborhood n = neighborhood;
+		if (n == null) {
+			synchronized (this) {
+				n = neighborhood;
+				if (n == null) {
+					if (useNeighborsCache) {
+						n = isHexagon ? isHorizontalOrientation != null && !isHorizontalOrientation
+								? new GridHexagonalNeighborhoodVertical(this)
+								: new GridHexagonalNeighborhoodHorizontal(this)
+								: usesVN ? new GridVonNeumannNeighborhood(this) : new GridMooreNeighborhood(this);
+					} else {
+						n = new NoCacheNeighborhood(this);
+					}
+					neighborhood = n;
+				}
 			}
 		}
-		return neighborhood;
+		return n;
 	}
 
 	@Override
@@ -861,7 +942,7 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 		if (c == null) return null;
 		final int p = getPlaceIndexAt(c);
 		if (p == -1) return null;
-		return matrix[p];
+		return ensureCellAt(p);
 	}
 
 	@Override
@@ -873,7 +954,7 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	@Override
 	public IShape get(final IScope scope, final int col, final int row) {
 		final int index = getPlaceIndexAt(col, row);
-		if (index != -1) return matrix[index];
+		if (index != -1) return ensureCellAt(index);
 		return null;
 	}
 
@@ -910,8 +991,11 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	@Override
 	protected IList _listValue(final IScope scope, final IType contentType, final boolean cast) {
 		if (actualNumberOfCells == 0) return GamaListFactory.getEmptyList();
-		if (cellSpecies == null) return cast ? GamaListFactory.create(scope, contentType, matrix)
-				: GamaListFactory.wrap(contentType, matrix);
+		if (cellSpecies == null) {
+			ensureAllCellsMaterialized();
+			return cast ? GamaListFactory.create(scope, contentType, matrix)
+					: GamaListFactory.wrap(contentType, matrix);
+		}
 		final IList result = GamaListFactory.create(contentType, actualNumberOfCells);
 		for (final IShape a : matrix) {
 			if (a != null) {
@@ -925,6 +1009,7 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 
 	@Override
 	public java.lang.Iterable<IShape> iterable(final IScope scope) {
+		if (cellSpecies == null) { ensureAllCellsMaterialized(); }
 		return Arrays.asList(matrix);
 	}
 
@@ -943,13 +1028,13 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	@Override
 	public IShape _first(final IScope scope) {
 		if (firstCell == -1) return null;
-		return matrix[firstCell];
+		return ensureCellAt(firstCell);
 	}
 
 	@Override
 	public IShape _last(final IScope scope) {
 		if (lastCell == -1) return null;
-		return matrix[lastCell];
+		return ensureCellAt(lastCell);
 	}
 
 	@Override
@@ -1568,7 +1653,8 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			final ITopology topo, final IList<IAgent> on) throws GamaRuntimeException {
 		if ("Dijkstra".equals(optimizer))
 			return computeShortestPathBetweenDijkstra(scope, source, target, topo, on, null);
-		if (!neighborhood.isVN() && "JPS".equals(optimizer))
+		// Use getNeighborhood() because neighborhood is lazily initialized on first access.
+		if ("JPS".equals(optimizer) && !getNeighborhood().isVN())
 			return computeShortestPathBetweenJPS(scope, source, target, topo, on);
 		if ("BF".equals(optimizer)) return computeShortestPathBetweenBF(scope, source, target, topo, on);
 		return computeShortestPathBetweenAStar(scope, source, target, topo, on, null);
@@ -1828,7 +1914,8 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 				final int index = getPlaceIndexAt(i, j);
 				// BUGFIX AD 28/01/13 Changed "1" into "-1"
 				if (index != -1) {
-					final IAgent ag = matrix[index].getAgent();
+					final IShape cell = matrix[index];
+					final IAgent ag = cell == null ? null : cell.getAgent();
 					if (ag != null) { shapes.add(ag); }
 				}
 			}
@@ -1981,7 +2068,7 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	@Override
 	public IShape getNthElement(final Integer index) {
 		if (index == null || index > lastCell) return null;
-		return matrix[index];
+		return ensureCellAt(index);
 	}
 
 	@Override
@@ -1989,6 +2076,7 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 
 	@Override
 	public StreamEx<IShape> stream(final IScope scope) {
+		if (cellSpecies == null) { ensureAllCellsMaterialized(); }
 		return StreamEx.of(matrix);
 	}
 
@@ -2084,11 +2172,33 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 		}
 		final int n = Math.min(length, matrix.length);
 		final gama.api.gaml.symbols.IVariable var = cellSpecies == null ? null : cellSpecies.getVar(varName);
+		final IGridColumnStorage soa = columnStorage;
 		if (var != null && var.isDirectSlotWritable()) {
 			final byte sk = var.getSlotKind();
 			final int typedIdx = var.getSlotIndex();
 			final int bitIdx = var.getSlotBitIndex();
 			if (sk == gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE && typedIdx >= 0 && bitIdx >= 0) {
+				if (soa != null && soa.size() >= n && soa.getLayout() == cellSpecies.getAttributeLayout()) {
+					final double[] col = soa.doubleCol(typedIdx);
+					final boolean colAlreadyInit = soa.isColumnInitialized(bitIdx);
+					final long[] m0 = bitIdx < 64 ? soa.initMask0() : null;
+					final long bit = bitIdx < 64 ? 1L << bitIdx : 0L;
+					for (int i = 0; i < n; i++) {
+						double val = output[i];
+						if (val == -Double.MAX_VALUE) { continue; }
+						if (isGradient) {
+							if (val <= input[i]) { continue; }
+							if (val < minValue) { val = 0; }
+						} else if (val < minValue) {
+							val = minValue;
+						}
+						col[i] = val;
+						if (!colAlreadyInit) {
+							if (m0 != null) { m0[i] |= bit; } else { soa.markSlotInitialized(i, bitIdx); }
+						}
+					}
+					return;
+				}
 				for (int i = 0; i < n; i++) {
 					double val = output[i];
 					if (val == -Double.MAX_VALUE) { continue; }
@@ -2108,6 +2218,27 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 				return;
 			}
 			if (sk == gama.api.kernel.object.AttributeLayout.SLOT_INT && typedIdx >= 0 && bitIdx >= 0) {
+				if (soa != null && soa.size() >= n && soa.getLayout() == cellSpecies.getAttributeLayout()) {
+					final int[] col = soa.intCol(typedIdx);
+					final boolean colAlreadyInit = soa.isColumnInitialized(bitIdx);
+					final long[] m0 = bitIdx < 64 ? soa.initMask0() : null;
+					final long bit = bitIdx < 64 ? 1L << bitIdx : 0L;
+					for (int i = 0; i < n; i++) {
+						double val = output[i];
+						if (val == -Double.MAX_VALUE) { continue; }
+						if (isGradient) {
+							if (val <= input[i]) { continue; }
+							if (val < minValue) { val = 0; }
+						} else if (val < minValue) {
+							val = minValue;
+						}
+						col[i] = (int) val;
+						if (!colAlreadyInit) {
+							if (m0 != null) { m0[i] |= bit; } else { soa.markSlotInitialized(i, bitIdx); }
+						}
+					}
+					return;
+				}
 				for (int i = 0; i < n; i++) {
 					double val = output[i];
 					if (val == -Double.MAX_VALUE) { continue; }
@@ -2175,11 +2306,21 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			return;
 		}
 		final gama.api.gaml.symbols.IVariable var = cellSpecies == null ? null : cellSpecies.getVar(varName);
+		final IGridColumnStorage soa = columnStorage;
 		if (var != null) {
 			final byte sk = var.getSlotKind();
 			final int typedIdx = var.getSlotIndex();
 			final int bitIdx = var.getSlotBitIndex();
 			if (sk == gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE && typedIdx >= 0 && bitIdx >= 0) {
+				if (soa != null && soa.size() >= length && soa.getLayout() == cellSpecies.getAttributeLayout()
+						&& soa.isColumnInitialized(bitIdx)) {
+					final double[] col = soa.doubleCol(typedIdx);
+					for (int i = 0; i < length; i++) {
+						final double val = col[i];
+						input[i] = val < minValue ? 0 : val;
+					}
+					return;
+				}
 				for (int i = 0; i < length; i++) {
 					final IAgent ag = matrix[i].getAgent();
 					final double val;
@@ -2194,6 +2335,15 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 				return;
 			}
 			if (sk == gama.api.kernel.object.AttributeLayout.SLOT_INT && typedIdx >= 0 && bitIdx >= 0) {
+				if (soa != null && soa.size() >= length && soa.getLayout() == cellSpecies.getAttributeLayout()
+						&& soa.isColumnInitialized(bitIdx)) {
+					final int[] col = soa.intCol(typedIdx);
+					for (int i = 0; i < length; i++) {
+						final double val = col[i];
+						input[i] = val < minValue ? 0 : val;
+					}
+					return;
+				}
 				for (int i = 0; i < length; i++) {
 					final IAgent ag = matrix[i].getAgent();
 					final double val;
@@ -2246,7 +2396,22 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 		}
 		final int length = Math.min(matrix.length, input.length);
 		final gama.api.gaml.symbols.IVariable var = cellSpecies == null ? null : cellSpecies.getVar(varName);
+		final IGridColumnStorage soa = columnStorage;
 		if (var != null) {
+			if (soa != null && soa.size() >= length && soa.getLayout() == cellSpecies.getAttributeLayout()
+					&& soa.isColumnInitialized(var.getSlotBitIndex())) {
+				final byte sk = var.getSlotKind();
+				final int typedIdx = var.getSlotIndex();
+				if (sk == gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE && typedIdx >= 0) {
+					System.arraycopy(soa.doubleCol(typedIdx), 0, input, 0, length);
+					return;
+				}
+				if (sk == gama.api.kernel.object.AttributeLayout.SLOT_INT && typedIdx >= 0) {
+					final int[] col = soa.intCol(typedIdx);
+					for (int i = 0; i < length; i++) { input[i] = col[i]; }
+					return;
+				}
+			}
 			for (int i = 0; i < length; i++) {
 				final Object raw = var.value(scope, matrix[i].getAgent());
 				input[i] = raw instanceof Double d ? d : Cast.asFloat(scope, raw);

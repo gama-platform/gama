@@ -297,6 +297,14 @@ public interface IPopulation<T extends IAgent>
 		 */
 		IGrid getGrid();
 
+		/**
+		 * Returns the Structure-of-Arrays column storage for this grid population, or {@code null} if not active.
+		 */
+		default gama.api.kernel.topology.IGridColumnStorage getColumnStorage() {
+			final IGrid g = getGrid();
+			return g == null ? null : g.getColumnStorage();
+		}
+
 	}
 
 	/**

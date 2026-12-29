@@ -136,18 +136,41 @@ public class GridPopulation extends AbstractPopulation<IAgent> implements IPopul
 
 	@Override
 	public IList<IAgent> createAgents(final IScope scope, final IContainer<?, ? extends IShape> geometries) {
-		final int n = getGrid().actualNumberOfCells;
-		final int step = Math.max(1, n / 100);
-		final boolean usesRegularAgents = GamlAgent.class.isAssignableFrom(species.getDescription().getJavaBase());
-		final gama.api.compilation.acceleration.ICompiledAgentFactory genFactory =
-				gama.api.compilation.acceleration.ExecutionAcceleration.get().agentFactory(this, scope);
+		final GamaSpatialMatrix grid = getGrid();
+		final int n = grid.actualNumberOfCells;
+		final int matrixLen = grid.matrix.length;
+		final int step = Math.max(1, matrixLen / 100);
+		final Class<?> javaBase = species.getDescription().getJavaBase();
+		final boolean usesRegularAgents = GamlAgent.class.isAssignableFrom(javaBase);
+		final boolean useSoa = javaBase == MinimalAgent.class || javaBase == GamlAgent.class;
+		final gama.api.kernel.object.AttributeLayout layout = species.getAttributeLayout();
+		final GridAttributeStorage soa =
+				useSoa && layout != null && !layout.isEmpty() ? new GridAttributeStorage(matrixLen, layout) : null;
+		grid.setColumnStorage(soa);
+		final gama.api.compilation.acceleration.ICompiledAgentFactory genFactory = useSoa ? null
+				: gama.api.compilation.acceleration.ExecutionAcceleration.get().agentFactory(this, scope);
+		final boolean lazyCells = grid.isLazyRectangularCells();
 		try (TaskProgress progress = TaskProgress.begin(scope, "Creating the agents of " + getName())) {
-			for (int i = 0; i < n; i++) {
-				if (i % step == 0) { progress.report(i, n); }
-				final IShape s = getGrid().matrix[i];
-				if (s != null) {
-					getGrid().matrix[i] = genFactory != null ? genFactory.createOneAgent(this, i, s)
-							: (usesRegularAgents ? new GamlAgent(this, i, s) : new MinimalAgent(this, i, s));
+			for (int i = 0; i < matrixLen; i++) {
+				if (i % step == 0) { progress.report(i, matrixLen); }
+				if (lazyCells) {
+					if (useSoa) {
+						grid.matrix[i] = usesRegularAgents ? new SoaGridGamlAgent(this, i, null, soa, grid)
+								: new SoaGridAgent(this, i, null, soa, grid);
+					} else {
+						final IShape s = grid.createCellShape(i);
+						grid.matrix[i] = genFactory != null ? genFactory.createOneAgent(this, i, s)
+								: (usesRegularAgents ? new GamlAgent(this, i, s) : new MinimalAgent(this, i, s));
+					}
+				} else {
+					final IShape s = grid.matrix[i];
+					if (s != null) {
+						grid.matrix[i] = useSoa
+								? (usesRegularAgents ? new SoaGridGamlAgent(this, i, s, soa, grid)
+										: new SoaGridAgent(this, i, s, soa, grid))
+								: genFactory != null ? genFactory.createOneAgent(this, i, s)
+										: (usesRegularAgents ? new GamlAgent(this, i, s) : new MinimalAgent(this, i, s));
+					}
 				}
 			}
 		}
@@ -160,23 +183,24 @@ public class GridPopulation extends AbstractPopulation<IAgent> implements IPopul
 				}
 				gridInitVars.add(var);
 			}
-			final long total = (long) n * (gridInitVars.size() + 1);
+			final long total = (long) matrixLen * (gridInitVars.size() + 1);
 			long done = 0;
 			for (final IVariable var : gridInitVars) {
-				for (int i = 0; i < n; i++, done++) {
+				for (int i = 0; i < matrixLen; i++, done++) {
 					if (i % step == 0) { progress.report(done, total); }
-					final IAgent a = (IAgent) getGrid().matrix[i];
+					final IAgent a = (IAgent) grid.matrix[i];
 					if (a != null) { var.initializeWith(scope, a, null); }
 				}
 			}
 			if (!canSkipDefaultInit) {
-				for (int i = 0; i < n; i++, done++) {
+				for (int i = 0; i < matrixLen; i++, done++) {
 					if (i % step == 0) { progress.report(done, total); }
-					final IAgent a = (IAgent) getGrid().matrix[i];
+					final IAgent a = (IAgent) grid.matrix[i];
 					if (a != null) { a.schedule(scope); }
 				}
 			}
 		}
+		if (soa != null) { soa.refreshFullyInitializedMask(); }
 		fireAgentsAdded(scope, (IList) getAgents(scope));
 		return null;
 

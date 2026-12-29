@@ -47,11 +47,16 @@ import gama.api.kernel.simulation.IExperimentAgent;
 import gama.api.kernel.simulation.ISimulationAgent;
 import gama.api.kernel.skill.ISkill;
 import gama.api.kernel.species.ISpecies;
+import gama.api.kernel.topology.IGrid;
+import gama.api.kernel.topology.IGridColumnStorage;
 import gama.api.runtime.GamaExecutorService;
 import gama.api.runtime.scope.Invocation;
 import gama.api.runtime.scope.IScope;
+import gama.api.types.color.GamaColorFactory;
+import gama.api.types.color.IColor;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
+import gama.core.topology.grid.GridVectorKernel;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
 import gama.api.types.map.GamaMapFactory;
@@ -87,7 +92,8 @@ public final class BytecodeRuntime {
 	 * reading the preference each time was a measurable cost. Kept consistent with live preference changes by a
 	 * change listener registered when the cache is first filled, so runtime toggling still takes effect.
 	 */
-	private static volatile Boolean cachedCompilation;
+	/** 0 = uninitialized, 1 = enabled, -1 = disabled (primitive avoids Boolean unboxing on every check). */
+	private static volatile int cachedCompilationState;
 
 	private BytecodeRuntime() {}
 
@@ -107,21 +113,27 @@ public final class BytecodeRuntime {
 	 * property overrides the preference value for deterministic testing and benchmarking.
 	 */
 	public static boolean isEnabled() {
-		if (SYS_PROP_OVERRIDE != null) return SYS_PROP_OVERRIDE;
-		Boolean enabled = cachedCompilation;
-		if (enabled == null) {
+		if (SYS_PROP_OVERRIDE != null) return SYS_PROP_OVERRIDE.booleanValue();
+		int state = cachedCompilationState;
+		if (state == 0) {
 			synchronized (BytecodeRuntime.class) {
-				enabled = cachedCompilation;
-				if (enabled == null) {
-					enabled = Boolean.TRUE.equals(BytecodeAccelerator.COMPILATION.getValue());
-					cachedCompilation = enabled;
+				state = cachedCompilationState;
+				if (state == 0) {
+					final boolean on = Boolean.TRUE.equals(BytecodeAccelerator.COMPILATION.getValue());
+					state = on ? 1 : -1;
+					cachedCompilationState = state;
+					gama.api.compilation.acceleration.ExecutionAcceleration.setGloballyEnabled(on);
 					// Registered after the initial read so a change committed during initialization
 					// still updates the cache rather than being overwritten by the stale initial value.
-					BytecodeAccelerator.COMPILATION.onChange(v -> cachedCompilation = Boolean.TRUE.equals(v));
+					BytecodeAccelerator.COMPILATION.onChange(v -> {
+						final boolean next = Boolean.TRUE.equals(v);
+						cachedCompilationState = next ? 1 : -1;
+						gama.api.compilation.acceleration.ExecutionAcceleration.setGloballyEnabled(next);
+					});
 				}
 			}
 		}
-		return enabled;
+		return state > 0;
 	}
 
 	/**
@@ -1464,6 +1476,64 @@ public final class BytecodeRuntime {
 			callOrder[i] = formalValues[formalIndexMap[i]];
 		}
 		return callOrder;
+	}
+
+	// -------------------------------------------------------------------------
+	// Roadmap #11: SoA Grid stepping & SIMD vector kernel runtime helpers
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Validates that {@code agents[0..count-1]} is the dense living array of a grid population backed by a compatible
+	 * {@link IGridColumnStorage} (or empty-layout non-hex grid) with no dead cells. Returns the owning {@link IGrid} on
+	 * match, or {@code null} to delegate cleanly to the standard per-agent compiled step.
+	 */
+	public static IGrid resolveSoaGrid(final IScope scope, final ISpecies species, final IShape[] agents,
+			final int count, final boolean requireNonHex) {
+		if (scope == null || species == null || agents == null || count <= 0) return null;
+		final IPopulation<? extends IAgent> pop = species.getPopulation(scope);
+		if (!(pop instanceof IPopulation.Grid gp)) return null;
+		if (agents != gp.toLivingAgentsArray() || count != agents.length) return null;
+		final IGrid grid = gp.getGrid();
+		if (grid == null || grid.length(scope) != count) return null;
+		if (requireNonHex && grid.isHexagon()) return null;
+		final AttributeLayout layout = species.getAttributeLayout();
+		final IGridColumnStorage soa = grid.getColumnStorage();
+		if (layout != null && !layout.isEmpty()) {
+			if (soa == null || soa.size() != count || soa.getLayout() != layout || soa.hasDeadCells()) return null;
+		} else if (soa != null && soa.hasDeadCells()) {
+			return null;
+		}
+		return grid;
+	}
+
+	/** Executes a SIMD {@link GridVectorKernel} over {@code grid}/{@code soa}; returns false to fall back to scalar. */
+	public static boolean execVectorKernel(final GridVectorKernel kernel, final IScope scope, final IGrid grid,
+			final IGridColumnStorage soa, final int count) {
+		return kernel != null && kernel.execute(scope, grid, soa, count);
+	}
+
+	/** Converts a GAML color expression result to its packed ARGB {@code int} for direct grid pixel writes. */
+	public static int colorToRgb(final IScope scope, final Object val) {
+		if (val instanceof IColor c) return c.getRGB();
+		final IColor c = GamaColorFactory.castToColor(scope, val);
+		return c == null ? 0 : c.getRGB();
+	}
+
+	/** Converts a packed ARGB grid pixel {@code int} back to a cached {@link IColor}. */
+	public static IColor rgbToColor(final int argb) {
+		return GamaColorFactory.get(argb);
+	}
+
+	/** Cold fallback for reading an uninitialized SoA slot on cell {@code agents[index]} (handles push/pop safely). */
+	public static Object readSoaFallback(final IScope scope, final IShape[] agents, final int index,
+			final IExpression<?> fallback) {
+		final IAgent ag = (IAgent) agents[index];
+		final boolean pushed = scope.push(ag);
+		try {
+			return fallback.evaluateInterpreted(scope);
+		} finally {
+			if (pushed) { scope.pop(ag); }
+		}
 	}
 
 	// -------------------------------------------------------------------------

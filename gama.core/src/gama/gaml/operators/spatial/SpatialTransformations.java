@@ -272,8 +272,8 @@ public class SpatialTransformations {
 		if (g == null) return null;
 		SpatialCommon.requireFinite(scope, size, "The buffer distance");
 		final Geometry inner = g.getInnerGeometry();
-		final Geometry gg = inner instanceof org.locationtech.jts.geom.Point pt && size > 0.0 && numberOfSegments > 0
-				? GeometryUtils.fastPointBuffer(pt, size, numberOfSegments)
+		final Geometry gg = size > 0.0 && numberOfSegments > 0
+				? GeometryUtils.fastRoundBuffer(inner, size, numberOfSegments)
 				: inner.buffer(size, numberOfSegments);
 		if (gg != null && !gg.isEmpty()) return GamaShapeFactory.createFrom(gg).withAttributesOf(g);
 		return null;
@@ -312,10 +312,9 @@ public class SpatialTransformations {
 		if (g == null) return null;
 		SpatialCommon.requireFinite(scope, size, "The buffer distance");
 		final Geometry inner = g.getInnerGeometry();
-		final Geometry gg = inner instanceof org.locationtech.jts.geom.Point pt && size > 0.0 && numberOfSegments > 0
-				&& endCap == BufferParameters.CAP_ROUND
-						? GeometryUtils.fastPointBuffer(pt, size, numberOfSegments)
-						: inner.buffer(size, numberOfSegments, endCap);
+		final Geometry gg = size > 0.0 && numberOfSegments > 0 && endCap == BufferParameters.CAP_ROUND
+				? GeometryUtils.fastRoundBuffer(inner, size, numberOfSegments)
+				: inner.buffer(size, numberOfSegments, endCap);
 		if (gg != null && !gg.isEmpty()) return GamaShapeFactory.createFrom(gg).withAttributesOf(g);
 		return null;
 	}
@@ -435,8 +434,8 @@ public class SpatialTransformations {
 		if (g == null) return null;
 		SpatialCommon.requireFinite(scope, size, "The buffer distance");
 		final Geometry inner = g.getInnerGeometry();
-		final Geometry gg = inner instanceof org.locationtech.jts.geom.Point pt && size > 0.0
-				? GeometryUtils.fastPointBuffer(pt, size, BufferParameters.DEFAULT_QUADRANT_SEGMENTS)
+		final Geometry gg = size > 0.0
+				? GeometryUtils.fastRoundBuffer(inner, size, BufferParameters.DEFAULT_QUADRANT_SEGMENTS)
 				: inner.buffer(size);
 		if (gg != null && !gg.isEmpty()) return GamaShapeFactory.createFrom(gg).withAttributesOf(g);
 		return null;

@@ -19,6 +19,7 @@ import java.text.FieldPosition;
 import java.text.NumberFormat;
 import java.text.ParsePosition;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 
@@ -53,10 +54,7 @@ import org.jfree.chart.ui.RectangleInsets;
 import org.jfree.data.category.CategoryDataset;
 import org.jfree.data.general.PieDataset;
 import org.jfree.data.statistics.BoxAndWhiskerCategoryDataset;
-import org.jfree.data.xy.DefaultIntervalXYDataset;
-import org.jfree.data.xy.XYIntervalDataItem;
-import org.jfree.data.xy.XYIntervalSeries;
-import org.jfree.data.xy.XYIntervalSeriesCollection;
+import org.jfree.data.xy.AbstractIntervalXYDataset;
 
 import gama.annotations.constants.IKeyword;
 import gama.api.gaml.expressions.IExpression;
@@ -70,6 +68,173 @@ import gama.api.ui.displays.IDisplaySurface;
  * JFreeChart output implementation for Scatter, Series, and XY charts.
  */
 public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
+
+	/**
+	 * Primitive {@code double[]}-backed single-series {@link org.jfree.data.xy.IntervalXYDataset} replacing
+	 * {@code XYIntervalSeriesCollection} to eliminate per-point {@code XYIntervalDataItem} / {@code XYInterval} /
+	 * {@code Double} allocations (~600 MB/min in JFR) while supporting zero-boxing incremental appends and
+	 * {@code Arrays.copyOf} rendering snapshots.
+	 */
+	private static final class PrimitiveIntervalXYDataset extends AbstractIntervalXYDataset {
+		private static final long serialVersionUID = 1L;
+		private static final double[] EMPTY = new double[0];
+
+		private Comparable<?> seriesKey;
+		private int count;
+		private double[] x = EMPTY;
+		private double[] y = EMPTY;
+		private boolean hasXErr;
+		private double[] xMin = EMPTY;
+		private double[] xMax = EMPTY;
+		private boolean hasYErr;
+		private double[] yMin = EMPTY;
+		private double[] yMax = EMPTY;
+
+		PrimitiveIntervalXYDataset() {}
+
+		PrimitiveIntervalXYDataset(final Comparable<?> key) {
+			this.seriesKey = key;
+		}
+
+		private PrimitiveIntervalXYDataset(final Comparable<?> key, final int count, final double[] x, final double[] y,
+				final boolean hasXErr, final double[] xMin, final double[] xMax, final boolean hasYErr,
+				final double[] yMin, final double[] yMax) {
+			this.seriesKey = key;
+			this.count = count;
+			this.x = x;
+			this.y = y;
+			this.hasXErr = hasXErr;
+			this.xMin = xMin;
+			this.xMax = xMax;
+			this.hasYErr = hasYErr;
+			this.yMin = yMin;
+			this.yMax = yMax;
+		}
+
+		void setSeriesKey(final Comparable<?> key) { this.seriesKey = key; }
+
+		void clear() {
+			count = 0;
+			hasXErr = false;
+			hasYErr = false;
+		}
+
+		void ensureCapacity(final int needed, final boolean useXErr, final boolean useYErr) {
+			if (x.length < needed) {
+				final int cap = Math.max(needed, Math.max(16, x.length * 2));
+				x = Arrays.copyOf(x, cap);
+				y = Arrays.copyOf(y, cap);
+				if (hasXErr) {
+					xMin = Arrays.copyOf(xMin, cap);
+					xMax = Arrays.copyOf(xMax, cap);
+				}
+				if (hasYErr) {
+					yMin = Arrays.copyOf(yMin, cap);
+					yMax = Arrays.copyOf(yMax, cap);
+				}
+			}
+			if (useXErr && !hasXErr) {
+				final int cap = Math.max(needed, x.length);
+				xMin = Arrays.copyOf(x, cap);
+				xMax = Arrays.copyOf(x, cap);
+				hasXErr = true;
+			}
+			if (useYErr && !hasYErr) {
+				final int cap = Math.max(needed, y.length);
+				yMin = Arrays.copyOf(y, cap);
+				yMax = Arrays.copyOf(y, cap);
+				hasYErr = true;
+			}
+		}
+
+		void append(final double xv, final double yv) {
+			ensureCapacity(count + 1, false, false);
+			final int idx = count++;
+			x[idx] = xv;
+			y[idx] = yv;
+			if (hasXErr) { xMin[idx] = xv; xMax[idx] = xv; }
+			if (hasYErr) { yMin[idx] = yv; yMax[idx] = yv; }
+		}
+
+		void append(final double xv, final double xLo, final double xHi, final double yv, final double yLo,
+				final double yHi, final boolean useXErr, final boolean useYErr) {
+			ensureCapacity(count + 1, useXErr, useYErr);
+			final int idx = count++;
+			x[idx] = xv;
+			y[idx] = yv;
+			if (hasXErr) {
+				xMin[idx] = useXErr ? xLo : xv;
+				xMax[idx] = useXErr ? xHi : xv;
+			}
+			if (hasYErr) {
+				yMin[idx] = useYErr ? yLo : yv;
+				yMax[idx] = useYErr ? yHi : yv;
+			}
+		}
+
+		void notifyChanged() { fireDatasetChanged(); }
+
+		PrimitiveIntervalXYDataset snapshot() {
+			if (seriesKey == null || count == 0) return new PrimitiveIntervalXYDataset(seriesKey);
+			final double[] sx = Arrays.copyOf(x, count);
+			final double[] sy = Arrays.copyOf(y, count);
+			final double[] sxMin = hasXErr ? Arrays.copyOf(xMin, count) : EMPTY;
+			final double[] sxMax = hasXErr ? Arrays.copyOf(xMax, count) : EMPTY;
+			final double[] syMin = hasYErr ? Arrays.copyOf(yMin, count) : EMPTY;
+			final double[] syMax = hasYErr ? Arrays.copyOf(yMax, count) : EMPTY;
+			return new PrimitiveIntervalXYDataset(seriesKey, count, sx, sy, hasXErr, sxMin, sxMax, hasYErr, syMin,
+					syMax);
+		}
+
+		@Override
+		public int getSeriesCount() { return seriesKey == null ? 0 : 1; }
+
+		@Override
+		public Comparable<?> getSeriesKey(final int series) { return seriesKey; }
+
+		@Override
+		public int getItemCount(final int series) { return count; }
+
+		@Override
+		public double getXValue(final int series, final int item) { return x[item]; }
+
+		@Override
+		public double getStartXValue(final int series, final int item) { return hasXErr ? xMin[item] : x[item]; }
+
+		@Override
+		public double getEndXValue(final int series, final int item) { return hasXErr ? xMax[item] : x[item]; }
+
+		@Override
+		public double getYValue(final int series, final int item) { return y[item]; }
+
+		@Override
+		public double getStartYValue(final int series, final int item) { return hasYErr ? yMin[item] : y[item]; }
+
+		@Override
+		public double getEndYValue(final int series, final int item) { return hasYErr ? yMax[item] : y[item]; }
+
+		@Override
+		public Number getX(final int series, final int item) { return Double.valueOf(getXValue(series, item)); }
+
+		@Override
+		public Number getStartX(final int series, final int item) {
+			return Double.valueOf(getStartXValue(series, item));
+		}
+
+		@Override
+		public Number getEndX(final int series, final int item) { return Double.valueOf(getEndXValue(series, item)); }
+
+		@Override
+		public Number getY(final int series, final int item) { return Double.valueOf(getYValue(series, item)); }
+
+		@Override
+		public Number getStartY(final int series, final int item) {
+			return Double.valueOf(getStartYValue(series, item));
+		}
+
+		@Override
+		public Number getEndY(final int series, final int item) { return Double.valueOf(getEndYValue(series, item)); }
+	}
 
 	public class CustomXYErrorRenderer extends XYErrorRenderer {
 		private static final long serialVersionUID = 1L;
@@ -140,21 +305,8 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 			}
 			for (final var entry : datasets.entrySet()) {
 				if (entry.getValue() == null) continue;
-				final XYIntervalSeriesCollection source = (XYIntervalSeriesCollection) entry.getValue();
-				final DefaultIntervalXYDataset snapshot = new DefaultIntervalXYDataset();
-				for (int i = 0; i < source.getSeriesCount(); i++) {
-					final double[][] values = new double[6][source.getItemCount(i)];
-					for (int j = 0; j < values[0].length; j++) {
-						values[0][j] = source.getXValue(i, j);
-						values[1][j] = source.getStartXValue(i, j);
-						values[2][j] = source.getEndXValue(i, j);
-						values[3][j] = source.getYValue(i, j);
-						values[4][j] = source.getStartYValue(i, j);
-						values[5][j] = source.getEndYValue(i, j);
-					}
-					snapshot.addSeries(source.getSeriesKey(i), values);
-				}
-				plot.setDataset(entry.getKey(), snapshot);
+				final PrimitiveIntervalXYDataset source = (PrimitiveIntervalXYDataset) entry.getValue();
+				plot.setDataset(entry.getKey(), source.snapshot());
 			}
 			// Legend generators can capture the live output and scope. Resolve their items while holding the lock.
 			plot.setFixedLegendItems(chart.getXYPlot().getLegendItems());
@@ -209,12 +361,12 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 	public void createChart(final IScope scope) {
 		super.createChart(scope);
 
-		jfreedataset.add(0, new XYIntervalSeriesCollection());
+		jfreedataset.add(0, new PrimitiveIntervalXYDataset());
 		PlotOrientation orientation = properties.isReverseAxes() ? PlotOrientation.HORIZONTAL : PlotOrientation.VERTICAL;
 
 		switch (type) {
 			case SERIES_CHART, XY_CHART, SCATTER_CHART -> chart = ChartFactory.createXYLineChart(getName(), "", "",
-					(XYIntervalSeriesCollection) jfreedataset.get(0), orientation, true, false, false);
+					(PrimitiveIntervalXYDataset) jfreedataset.get(0), orientation, true, false, false);
 			case BOX_WHISKER_CHART -> {
 				chart = ChartFactory.createBoxAndWhiskerChart(getName(), "Time", "Value",
 						(BoxAndWhiskerCategoryDataset) jfreedataset.get(0), true);
@@ -349,10 +501,10 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 			plot.setDataset(i, null);
 			plot.setRenderer(i, null);
 		}
-		((XYIntervalSeriesCollection) jfreedataset.get(0)).removeAllSeries();
+		((PrimitiveIntervalXYDataset) jfreedataset.get(0)).clear();
 		jfreedataset.clear();
-		jfreedataset.add(0, new XYIntervalSeriesCollection());
-		plot.setDataset((XYIntervalSeriesCollection) jfreedataset.get(0));
+		jfreedataset.add(0, new PrimitiveIntervalXYDataset());
+		plot.setDataset((PrimitiveIntervalXYDataset) jfreedataset.get(0));
 		plot.setRenderer(0, null);
 		idPosition.clear();
 		rendererSet.clear();
@@ -363,17 +515,15 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 	@Override
 	protected void createNewSerie(final IScope scope, final String serieid) {
 		if (chart == null) return;
-		final XYIntervalSeries serie = new XYIntervalSeries(serieid, false, true);
 		final XYPlot plot = (XYPlot) this.chart.getPlot();
-		final XYIntervalSeriesCollection firstdataset = (XYIntervalSeriesCollection) plot.getDataset();
+		final PrimitiveIntervalXYDataset firstdataset = (PrimitiveIntervalXYDataset) plot.getDataset();
 
 		if (!idPosition.containsKey(serieid)) {
 			if (firstdataset.getSeriesCount() == 0) {
-				firstdataset.addSeries(serie);
+				firstdataset.setSeriesKey(serieid);
 				plot.setDataset(0, firstdataset);
 			} else {
-				final XYIntervalSeriesCollection newdataset = new XYIntervalSeriesCollection();
-				newdataset.addSeries(serie);
+				final PrimitiveIntervalXYDataset newdataset = new PrimitiveIntervalXYDataset(serieid);
 				jfreedataset.add(newdataset);
 				plot.setDataset(jfreedataset.size() - 1, newdataset);
 			}
@@ -382,18 +532,17 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 		}
 	}
 
-	private XYIntervalDataItem buildIntervalDataItem(final ChartDataSeries dataserie, final double xVal, final double yVal, final int i) {
-		if (dataserie.isUseYErrValues()) {
-			if (dataserie.isUseXErrValues()) {
-				return new XYIntervalDataItem(xVal, dataserie.xerrvaluesmin.get(i), dataserie.xerrvaluesmax.get(i),
-						yVal, dataserie.yerrvaluesmin.get(i), dataserie.yerrvaluesmax.get(i));
-			}
-			return new XYIntervalDataItem(xVal, xVal, xVal, yVal, dataserie.yerrvaluesmin.get(i), dataserie.yerrvaluesmax.get(i));
+	private void appendIntervalPoint(final PrimitiveIntervalXYDataset serie, final ChartDataSeries dataserie,
+			final double xVal, final double yVal, final int i, final boolean useXErr, final boolean useYErr) {
+		if (!useXErr && !useYErr) {
+			serie.append(xVal, yVal);
+		} else {
+			final double xLo = useXErr ? dataserie.xerrvaluesmin.get(i) : xVal;
+			final double xHi = useXErr ? dataserie.xerrvaluesmax.get(i) : xVal;
+			final double yLo = useYErr ? dataserie.yerrvaluesmin.get(i) : yVal;
+			final double yHi = useYErr ? dataserie.yerrvaluesmax.get(i) : yVal;
+			serie.append(xVal, xLo, xHi, yVal, yLo, yHi, useXErr, useYErr);
 		}
-		if (dataserie.isUseXErrValues()) {
-			return new XYIntervalDataItem(xVal, dataserie.xerrvaluesmin.get(i), dataserie.xerrvaluesmax.get(i), yVal, yVal, yVal);
-		}
-		return new XYIntervalDataItem(xVal, xVal, xVal, yVal, yVal, yVal);
 	}
 
 	@SuppressWarnings ("unchecked")
@@ -403,7 +552,8 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 		final ChartDataSeries dataserie = chartdataset.getDataSeries(scope, serieid);
 		if (dataserie == null || !idPosition.containsKey(dataserie.getSerieId(scope))) return;
 
-		final XYIntervalSeries serie = ((XYIntervalSeriesCollection) jfreedataset.get(idPosition.get(dataserie.getSerieId(scope)))).getSeries(0);
+		final PrimitiveIntervalXYDataset serie =
+				(PrimitiveIntervalXYDataset) jfreedataset.get(idPosition.get(dataserie.getSerieId(scope)));
 		final DoubleList xValues = dataserie.getXValues(scope);
 		final DoubleList yValues = dataserie.getYValues(scope);
 		final DoubleList sValues = dataserie.getSValues(scope);
@@ -411,7 +561,10 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 		if (secondaxis) { this.setUseSecondYAxis(scope, true); }
 
 		if (xValues.isEmpty()) {
-			if (serie.getItemCount() > 0) { serie.clear(); }
+			if (serie.getItemCount(0) > 0) {
+				serie.clear();
+				serie.notifyChanged();
+			}
 			syncedClearGeneration.remove(serieid);
 		} else {
 			final NumberAxis domainAxis = (NumberAxis) ((XYPlot) this.chart.getPlot()).getDomainAxis();
@@ -420,38 +573,41 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 			((XYPlot) this.chart.getPlot()).mapDatasetToRangeAxis(ids, secondaxis ? 1 : 0);
 			domainAxis.setAutoRange(false);
 			rangeAxis.setAutoRange(false);
-			boolean oldNotify = serie.getNotify();
-			serie.setNotify(false);
-			try {
-				final int total = xValues.size();
-				final int stride = total > 3000 ? total / 2000 : 1;
-				final int existing = serie.getItemCount();
-				final long gen = dataserie.getClearGeneration();
-				final Long syncedGen = syncedClearGeneration.get(serieid);
-				// Incremental append fast path for append-only series (turns O(N^2) XYInterval churn into O(N)).
-				final boolean canAppend = stride == 1 && !dataserie.isOngoing_update() && syncedGen != null
-						&& syncedGen.longValue() == gen && existing <= total;
-				if (canAppend) {
+
+			final int total = xValues.size();
+			final int stride = total > 3000 ? total / 2000 : 1;
+			final int existing = serie.getItemCount(0);
+			final long gen = dataserie.getClearGeneration();
+			final Long syncedGen = syncedClearGeneration.get(serieid);
+			final boolean useXErr = dataserie.isUseXErrValues();
+			final boolean useYErr = dataserie.isUseYErrValues();
+			final boolean canAppend = stride == 1 && !dataserie.isOngoing_update() && syncedGen != null
+					&& syncedGen.longValue() == gen && existing <= total;
+			if (canAppend) {
+				if (existing < total) {
+					serie.ensureCapacity(total, useXErr, useYErr);
 					for (int i = existing; i < total; i++) {
-						serie.add(buildIntervalDataItem(dataserie, xValues.get(i), yValues.get(i), i), false);
+						appendIntervalPoint(serie, dataserie, xValues.get(i), yValues.get(i), i, useXErr, useYErr);
 					}
-				} else {
-					serie.clear();
-					for (int i = 0; i < total; i += stride) {
-						serie.add(buildIntervalDataItem(dataserie, xValues.get(i), yValues.get(i), i), false);
-					}
-					if (stride > 1 && (total - 1) % stride != 0) {
-						int last = total - 1;
-						serie.add(buildIntervalDataItem(dataserie, xValues.get(last), yValues.get(last), last), false);
-					}
-					if (stride == 1 && !dataserie.isOngoing_update()) {
-						syncedClearGeneration.put(serieid, gen);
-					} else {
-						syncedClearGeneration.remove(serieid);
-					}
+					serie.notifyChanged();
 				}
-			} finally {
-				serie.setNotify(oldNotify);
+			} else {
+				serie.clear();
+				final int expected = stride == 1 ? total : (total + stride - 1) / stride + 1;
+				serie.ensureCapacity(expected, useXErr, useYErr);
+				for (int i = 0; i < total; i += stride) {
+					appendIntervalPoint(serie, dataserie, xValues.get(i), yValues.get(i), i, useXErr, useYErr);
+				}
+				if (stride > 1 && (total - 1) % stride != 0) {
+					int last = total - 1;
+					appendIntervalPoint(serie, dataserie, xValues.get(last), yValues.get(last), last, useXErr, useYErr);
+				}
+				serie.notifyChanged();
+				if (stride == 1 && !dataserie.isOngoing_update()) {
+					syncedClearGeneration.put(serieid, gen);
+				} else {
+					syncedClearGeneration.remove(serieid);
+				}
 			}
 		}
 		if (!sValues.isEmpty()) {

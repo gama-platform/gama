@@ -13,8 +13,9 @@ package gama.ui.display.opengl.renderer;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.function.Function;
 
 import org.locationtech.jts.geom.Geometry;
@@ -302,8 +303,12 @@ public class JOGLRenderer extends AbstractDisplayGraphics implements IOpenGLRend
 	 *
 	 * @see gama.api.ui.displays.IGraphics#endDrawingLayers()
 	 */
+	/** Per-frame deduplication cache for BufferedImage -> PixelDrawing snapshots (cleared each frame & on dispose). */
+	private final IdentityHashMap<BufferedImage, PixelDrawing> frameImageCache = new IdentityHashMap<>();
+
 	@Override
 	public void endDrawingLayers() {
+		frameImageCache.clear();
 		sceneHelper.endUpdatingScene(consumeCurrentSynchronizer());
 		getSurface().invalidateVisibleRegions();
 	}
@@ -432,6 +437,7 @@ public class JOGLRenderer extends AbstractDisplayGraphics implements IOpenGLRend
 	@Override
 	public void dispose(final GLAutoDrawable drawable) {
 		sceneHelper.garbageCollect(openGL);
+		frameImageCache.clear();
 		sceneHelper.dispose();
 		adaptiveTextHelper.dispose();
 		openGL.dispose();
@@ -479,7 +485,12 @@ public class JOGLRenderer extends AbstractDisplayGraphics implements IOpenGLRend
 		final BufferedImage image = source.getImage(getSurface().getScope(), useCache);
 		if (image == null) throw GamaRuntimeException.error(
 				"Unable to obtain the display image " + source.getId(), getSurface().getScope());
-		return PixelDrawing.fromImage(image);
+		PixelDrawing cached = frameImageCache.get(image);
+		if (cached == null) {
+			cached = PixelDrawing.fromImage(image);
+			if (frameImageCache.size() < 256) { frameImageCache.put(image, cached); }
+		}
+		return cached;
 	}
 
 	private void captureTextures(final IDrawingAttributes attributes) {

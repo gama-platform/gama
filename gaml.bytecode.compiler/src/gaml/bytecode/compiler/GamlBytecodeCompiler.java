@@ -19,6 +19,7 @@ import static java.lang.constant.ConstantDescs.CD_String;
 import static java.lang.constant.ConstantDescs.CD_boolean;
 import static java.lang.constant.ConstantDescs.CD_double;
 import static java.lang.constant.ConstantDescs.CD_int;
+import static java.lang.constant.ConstantDescs.CD_long;
 import static java.lang.constant.ConstantDescs.CD_void;
 import static java.lang.constant.ConstantDescs.INIT_NAME;
 import static java.lang.constant.ConstantDescs.MTD_void;
@@ -37,6 +38,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -85,13 +88,17 @@ import gama.api.kernel.object.IObject;
 import gama.api.kernel.skill.IArchitecture;
 import gama.api.kernel.species.IModelSpecies;
 import gama.api.kernel.species.ISpecies;
+import gama.api.kernel.topology.IGrid;
+import gama.api.kernel.topology.IGridColumnStorage;
 import gama.api.runtime.IExecutable;
 import gama.api.runtime.IStepable;
 import gama.api.runtime.scope.FlowStatus;
 import gama.api.runtime.scope.IExecutionResult;
 import gama.api.runtime.scope.IScope;
+import gama.api.types.color.IColor;
 import gama.api.types.list.IList;
 import gama.api.types.map.IMap;
+import gama.core.topology.grid.GridVectorKernel;
 import gama.dev.DEBUG;
 import gaml.bytecode.compiler.BlockAnalyzer.Analysis;
 import gaml.bytecode.compiler.BlockAnalyzer.JvmKind;
@@ -175,6 +182,12 @@ public final class GamlBytecodeCompiler {
 	private static final ClassDesc CD_STRING_ARRAY = ClassDesc.ofDescriptor("[Ljava/lang/String;");
 	private static final ClassDesc CD_OBJECT_ARRAY = ClassDesc.ofDescriptor("[Ljava/lang/Object;");
 	private static final ClassDesc CD_DOUBLE_ARRAY = ClassDesc.ofDescriptor("[D");
+	private static final ClassDesc CD_BOOL_ARRAY = ClassDesc.ofDescriptor("[Z");
+	private static final ClassDesc CD_LONG_ARRAY = ClassDesc.ofDescriptor("[J");
+	private static final ClassDesc CD_IGRID = ClassDesc.of(IGrid.class.getName());
+	private static final ClassDesc CD_IGRID_SOA = ClassDesc.of(IGridColumnStorage.class.getName());
+	private static final ClassDesc CD_GRID_VEC_KERNEL = ClassDesc.of(GridVectorKernel.class.getName());
+	private static final ClassDesc CD_ICOLOR = ClassDesc.of(IColor.class.getName());
 	private static final ClassDesc CD_METHOD_HANDLE = ClassDesc.of(MethodHandle.class.getName());
 	private static final ClassDesc CD_FLOW_STATUS = ClassDesc.of(FlowStatus.class.getName());
 	private static final ClassDesc CD_LIST = ClassDesc.of(List.class.getName());
@@ -308,6 +321,30 @@ public final class GamlBytecodeCompiler {
 			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_Object, CD_ICLASS, CD_int, CD_int, CD_IEXPR);
 	private static final MethodTypeDesc MTD_READ_DOT_BUILTIN_OBJ =
 			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_Object, CD_IEXPR);
+
+	// Roadmap #11: SoA Grid stepping & SIMD vector kernel descriptors
+	private static final MethodTypeDesc MTD_RESOLVE_SOA_GRID =
+			MethodTypeDesc.of(CD_IGRID, CD_ISCOPE, CD_ISPECIES, CD_ISHAPE_ARRAY, CD_int, CD_boolean);
+	private static final MethodTypeDesc MTD_EXEC_VEC_KERNEL =
+			MethodTypeDesc.of(CD_boolean, CD_GRID_VEC_KERNEL, CD_ISCOPE, CD_IGRID, CD_IGRID_SOA, CD_int);
+	private static final MethodTypeDesc MTD_GRID_GET_SOA = MethodTypeDesc.of(CD_IGRID_SOA);
+	private static final MethodTypeDesc MTD_GRID_GET_VALS = MethodTypeDesc.of(CD_DOUBLE_ARRAY);
+	private static final MethodTypeDesc MTD_GRID_GET_PIXELS = MethodTypeDesc.of(CD_INT_ARRAY);
+	private static final MethodTypeDesc MTD_GRID_GET_COLS = MethodTypeDesc.of(CD_int, CD_ISCOPE);
+	private static final MethodTypeDesc MTD_SOA_INT_COL = MethodTypeDesc.of(CD_INT_ARRAY, CD_int);
+	private static final MethodTypeDesc MTD_SOA_DBL_COL = MethodTypeDesc.of(CD_DOUBLE_ARRAY, CD_int);
+	private static final MethodTypeDesc MTD_SOA_BOOL_COL = MethodTypeDesc.of(CD_BOOL_ARRAY, CD_int);
+	private static final MethodTypeDesc MTD_SOA_OBJ_COL = MethodTypeDesc.of(CD_OBJECT_ARRAY, CD_int);
+	private static final MethodTypeDesc MTD_SOA_INIT_MASK0 = MethodTypeDesc.of(CD_LONG_ARRAY);
+	private static final MethodTypeDesc MTD_SOA_FULLY_INIT = MethodTypeDesc.of(CD_long);
+	private static final MethodTypeDesc MTD_SOA_MARK_SLOT = MethodTypeDesc.of(CD_void, CD_int, CD_int);
+	private static final MethodTypeDesc MTD_SOA_IS_INIT = MethodTypeDesc.of(CD_boolean, CD_int, CD_int);
+	private static final MethodTypeDesc MTD_COLOR_TO_RGB = MethodTypeDesc.of(CD_int, CD_ISCOPE, CD_Object);
+	private static final MethodTypeDesc MTD_RGB_TO_COLOR = MethodTypeDesc.of(CD_ICOLOR, CD_int);
+	private static final MethodTypeDesc MTD_READ_SOA_FB =
+			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_ISHAPE_ARRAY, CD_int, CD_IEXPR);
+	private static final MethodTypeDesc MTD_STEP_BATCH_CALL =
+			MethodTypeDesc.of(CD_boolean, CD_ISCOPE, CD_ISHAPE_ARRAY, CD_int);
 	private static final MethodTypeDesc MTD_READ_DOT_BUILTIN_INT =
 			MethodTypeDesc.of(CD_int, CD_ISCOPE, CD_Object, CD_IEXPR);
 	private static final MethodTypeDesc MTD_WRITE_DOT_INT =
@@ -469,8 +506,10 @@ public final class GamlBytecodeCompiler {
 		final int retId = op.getGamlType() == null ? IType.NONE : op.getGamlType().id();
 		return switch (name) {
 			case "where", "select" -> retId == IType.LIST ? IteratorKind.WHERE : null;
-			// Skip matrix/field overloads of collect which return IMatrix rather than IList.
-			case "collect" -> retId == IType.LIST ? IteratorKind.COLLECT : null;
+			// Skip matrix/field/grid-species overloads of collect which return IMatrix rather than IList.
+			case "collect" -> retId == IType.LIST
+					&& (op.arg(1).getGamlType() == null || !op.arg(1).getGamlType().isGridSpecies())
+							? IteratorKind.COLLECT : null;
 			case "count" -> retId == IType.INT ? IteratorKind.COUNT : null;
 			case "first_with" -> IteratorKind.FIRST_WITH;
 			case "last_with" -> IteratorKind.LAST_WITH;
@@ -1056,6 +1095,574 @@ public final class GamlBytecodeCompiler {
 	}
 
 	/**
+	 * Roadmap #11: Compiles a Structure-of-Arrays (SoA) batch step for a {@code grid} species.
+	 *
+	 * <p>
+	 * Hoists all accessed {@link IGridColumnStorage} primitive/reference column arrays, {@code grid_value[]},
+	 * {@code supportImagePixels[]}, and {@code numCols} once outside the cell loop, inlines frameless grid reflexes
+	 * directly over the columns, skips per-cell {@code scope.push}/{@code pop} and {@code agents[i]} dereferences when
+	 * updates/reflexes are pure, and dispatches pure numeric {@code update:} variables to JDK 25 {@link GridVectorKernel}
+	 * SIMD passes. Transparently delegates to the regular compiled species step if runtime preconditions (dense living
+	 * SoA grid) do not hold (e.g., custom {@code schedules:} subset, clipped grid, or dead cells).
+	 * </p>
+	 */
+	public static ICompiledSpeciesStep compileSoaGridStep(final ISpecies species, final IClass modelSpecies,
+			final IVariable[] updatableVars, final IStatement[] reflexes) {
+		if (species == null || !species.isGrid() || !BytecodeRuntime.isEnabled(species, modelSpecies)) return null;
+		final IVariable[] vars = updatableVars == null ? new IVariable[0] : updatableVars;
+		final IStatement[] refs = reflexes == null ? new IStatement[0] : reflexes;
+		if (vars.length == 0 && refs.length == 0) return null;
+		for (final IStatement r : refs) {
+			if (r == null || !IKeyword.REFLEX.equals(r.getKeyword()) || !(r instanceof AbstractStatementSequence))
+				return null;
+		}
+		try {
+			final AttributeLayout layout = species.getAttributeLayout();
+			if (modelSpecies != null) { modelSpecies.getAttributeLayout(); }
+
+			final ICompiledSpeciesStep fallbackStep =
+					compileSpeciesStepInternal(species, modelSpecies, vars, refs, null);
+			if (fallbackStep == null) return null;
+
+			final SoaScan scan = SoaScan.analyze(species, modelSpecies, layout, vars, refs);
+			final ICompiledStatement[] compiledReflexes = compileReflexBodies(species, modelSpecies, refs);
+
+			final Analysis emptyAnalysis = new Analysis(Map.of(), Set.of(), Set.of(), false, false, true, false,
+					Map.of());
+			final Emitter emitter = new Emitter(emptyAnalysis, species, modelSpecies, 1, 4, 5, 6);
+			final String internalName = PKG_INTERNAL + "GamlSoaGridStep$" + CLASS_COUNTER.incrementAndGet();
+			final ClassDesc classDesc = ClassDesc.ofInternalName(internalName);
+			final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, classDesc, CD_Object);
+
+			final byte[] bytes = classFile.build(classDesc, clb -> {
+				clb.withVersion(ClassFile.JAVA_21_VERSION, 0);
+				clb.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL);
+				clb.withInterfaceSymbols(CD_COMPILED_STEP);
+				clb.withMethodBody(INIT_NAME, MTD_void, ClassFile.ACC_PUBLIC, cb -> {
+					cb.aload(0);
+					cb.invokespecial(CD_Object, INIT_NAME, MTD_void);
+					cb.return_();
+				});
+				clb.withMethodBody("stepBatch", MTD_STEP_BATCH, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cb -> {
+					emitter.emitSoaGridStepBatch(cb, species, layout, vars, refs, compiledReflexes, scan,
+							fallbackStep);
+				});
+			});
+
+			if (BytecodeRuntime.isVerifyEnabled()) {
+				final List<VerifyError> errors = classFile.verify(bytes);
+				if (!errors.isEmpty()) {
+					DEBUG.ERR("SoA grid step bytecode verification failed for " + species.getName() + ": "
+							+ errors.get(0));
+					return fallbackStep;
+				}
+			}
+
+			final MethodHandles.Lookup hidden =
+					LOOKUP.defineHiddenClassWithClassData(bytes, List.copyOf(emitter.classData), true);
+			return (ICompiledSpeciesStep) hidden.lookupClass().getDeclaredConstructor().newInstance();
+		} catch (final Throwable t) {
+			DEBUG.ERR("SoA grid step compilation skipped for " + species.getName() + ": " + t.getMessage());
+			return null;
+		}
+	}
+
+	/** A single unit of work inside a coalesced zero-push scalar SoA pass. */
+	private sealed interface SoaScalarWork {
+		record VarUpdate(IVariable var, IExpression<?> updateExpr) implements SoaScalarWork {}
+		record FullReflex(AbstractStatementSequence reflex, Analysis analysis) implements SoaScalarWork {}
+		record GuardedStmts(IExpression<?> whenExpr, IStatement[] stmts, Analysis analysis) implements SoaScalarWork {}
+		record IfElseSetFallback(IExpression<?> whenExpr, IExpression<?> condExpr, IStatement thenSet,
+				IStatement elseSet, Analysis analysis) implements SoaScalarWork {}
+	}
+
+	/** Ordered execution phase over all 0..count-1 cells when cells are mutually independent. */
+	private sealed interface SoaPhase {
+		record SimdPhase(GridVectorKernel kernel, SoaScalarWork fallback) implements SoaPhase {}
+		record ScalarPhase(List<SoaScalarWork> items) implements SoaPhase {}
+	}
+
+	/** Compile-time analysis of a grid species' updatable vars and reflexes for SoA & SIMD lowering. */
+	private static final class SoaScan {
+		final BitSet usedInt = new BitSet();
+		final BitSet usedDouble = new BitSet();
+		final BitSet usedBool = new BitSet();
+		final BitSet usedObj = new BitSet();
+		long accessedBits0;
+		boolean hasExtraBits;
+		boolean usesGridValue;
+		boolean usesColorPixels;
+		boolean usesGridCoords;
+		boolean needsScopePush;
+		boolean hasCrossCellAccess;
+		final boolean[] inlineReflex;
+		final Analysis[] reflexAnalyses;
+		List<SoaPhase> phases;
+
+		private SoaScan(final int refCount) {
+			this.inlineReflex = new boolean[refCount];
+			this.reflexAnalyses = new Analysis[refCount];
+		}
+
+		static SoaScan analyze(final ISpecies species, final IClass modelSpecies, final AttributeLayout layout,
+				final IVariable[] vars, final IStatement[] refs) {
+			final SoaScan s = new SoaScan(refs.length);
+			for (final IVariable v : vars) {
+				if (v == null) { continue; }
+				final IExpression<?> ue = v.getUpdateExpression();
+				if (ue == null) { continue; }
+				s.scanUpdateTarget(v);
+				s.scanExpr(ue, species, modelSpecies);
+				if (v.isInlineClampedSlotWritable() || IKeyword.GRID_VALUE.equals(v.getName())) {
+					if (v.getMinExpression() != null) { s.scanExpr(v.getMinExpression(), species, modelSpecies); }
+					if (v.getMaxExpression() != null) { s.scanExpr(v.getMaxExpression(), species, modelSpecies); }
+				}
+			}
+			for (int ri = 0; ri < refs.length; ri++) {
+				final AbstractStatementSequence seq = (AbstractStatementSequence) refs[ri];
+				final IExpression<?> whenExpr = seq.getFacet(IKeyword.WHEN);
+				if (whenExpr != null) { s.scanExpr(whenExpr, species, modelSpecies); }
+				final Analysis ra = BlockAnalyzer.analyze(seq, Map.of(), species, modelSpecies);
+				s.reflexAnalyses[ri] = ra;
+				if (ra.hasCompilableWork() && !ra.needsLocalFrame() && !ra.usesMyself()
+						&& !Emitter.calleeContainsUnsupportedInlineControl(seq.getCommands(), false)) {
+					s.inlineReflex[ri] = true;
+					s.scanStatements(seq.getCommands(), species, modelSpecies, ra);
+				} else {
+					s.needsScopePush = true;
+					s.hasCrossCellAccess = true;
+				}
+			}
+			// When every cell is mutually independent and needs no scope push, decompose updates and reflexes in
+			// exact program order into JDK 25 DoubleVector SIMD phases and coalesced zero-push scalar SoA phases.
+			if (!s.hasCrossCellAccess && !s.needsScopePush) {
+				s.phases = s.buildPhases(species, modelSpecies, vars, refs);
+			}
+			return s;
+		}
+
+		private List<SoaPhase> buildPhases(final ISpecies species, final IClass modelSpecies, final IVariable[] vars,
+				final IStatement[] refs) {
+			final List<SoaPhase> out = new ArrayList<>();
+			for (final IVariable v : vars) {
+				if (v == null) { continue; }
+				final IExpression<?> ue = v.getUpdateExpression();
+				if (ue == null) { continue; }
+				final GridVectorKernel k = GridVectorKernel.tryBuild(v, species, modelSpecies);
+				final SoaScalarWork fb = new SoaScalarWork.VarUpdate(v, ue);
+				if (k != null) {
+					out.add(new SoaPhase.SimdPhase(k, fb));
+				} else {
+					appendScalar(out, fb);
+				}
+			}
+			for (int ri = 0; ri < refs.length; ri++) {
+				final AbstractStatementSequence seq = (AbstractStatementSequence) refs[ri];
+				final Analysis ra = reflexAnalyses[ri];
+				final IExpression<?> whenExpr = seq.getFacet(IKeyword.WHEN);
+				final IStatement[] cmds = seq.getCommands();
+				if (cmds == null || cmds.length == 0) { continue; }
+
+				final boolean noLocals = ra.localKinds().isEmpty();
+				final boolean invariantWhen =
+						whenExpr == null || GridVectorKernel.isCellInvariantBoolExpr(whenExpr, modelSpecies);
+				if (noLocals && invariantWhen) {
+					final List<IStatement> pendingScalar = new ArrayList<>();
+					for (final IStatement st : cmds) {
+						if (st == null) { continue; }
+						final List<SoaPhase.SimdPhase> simd =
+								tryDecomposeStmtToSimd(st, whenExpr, ra, species, modelSpecies);
+						if (simd != null && !simd.isEmpty()) {
+							if (!pendingScalar.isEmpty()) {
+								appendScalar(out, new SoaScalarWork.GuardedStmts(whenExpr,
+										pendingScalar.toArray(new IStatement[0]), ra));
+								pendingScalar.clear();
+							}
+							out.addAll(simd);
+						} else {
+							pendingScalar.add(st);
+						}
+					}
+					if (!pendingScalar.isEmpty()) {
+						appendScalar(out, new SoaScalarWork.GuardedStmts(whenExpr,
+								pendingScalar.toArray(new IStatement[0]), ra));
+					}
+				} else if (noLocals) {
+					// Per-cell when: guard: vectorize only when ALL statements decompose to SIMD and no kernel
+					// before the last mutates a column read by whenExpr (preserving exact single-evaluation semantics).
+					final List<SoaPhase.SimdPhase> allSimd = new ArrayList<>();
+					boolean allOk = true;
+					for (final IStatement st : cmds) {
+						if (st == null) { continue; }
+						final List<SoaPhase.SimdPhase> simd =
+								tryDecomposeStmtToSimd(st, whenExpr, ra, species, modelSpecies);
+						if (simd == null || simd.isEmpty()) {
+							allOk = false;
+							break;
+						}
+						allSimd.addAll(simd);
+					}
+					if (allOk && !allSimd.isEmpty()) {
+						for (int i = 0; i < allSimd.size() - 1; i++) {
+							if (allSimd.get(i).kernel().writesColumnReadBy(whenExpr, species)) {
+								allOk = false;
+								break;
+							}
+						}
+					}
+					if (allOk && !allSimd.isEmpty()) {
+						out.addAll(allSimd);
+					} else {
+						appendScalar(out, new SoaScalarWork.FullReflex(seq, ra));
+					}
+				} else {
+					appendScalar(out, new SoaScalarWork.FullReflex(seq, ra));
+				}
+			}
+			return out;
+		}
+
+		private static void appendScalar(final List<SoaPhase> phases, final SoaScalarWork work) {
+			if (!phases.isEmpty() && phases.get(phases.size() - 1) instanceof SoaPhase.ScalarPhase sp) {
+				sp.items().add(work);
+			} else {
+				final List<SoaScalarWork> items = new ArrayList<>();
+				items.add(work);
+				phases.add(new SoaPhase.ScalarPhase(items));
+			}
+		}
+
+		private static IVariable resolveDirectAgentSetTarget(final IStatement st, final ISpecies species) {
+			if (st == null || !IKeyword.SET.equals(st.getKeyword())) return null;
+			final IExpression<?> ne = st.getFacet(IKeyword.NAME);
+			if (!(ne instanceof IVarExpression<?> target) || isDotVarAccess(target)
+					|| target.getCategory() != IVarExpression.Category.AGENT)
+				return null;
+			return species.getVar(target.getName());
+		}
+
+		private static List<SoaPhase.SimdPhase> tryDecomposeStmtToSimd(final IStatement st,
+				final IExpression<?> whenExpr, final Analysis ra, final ISpecies species, final IClass modelSpecies) {
+			final String kw = st.getKeyword();
+			if (IKeyword.SET.equals(kw)) {
+				final IVariable targetVar = resolveDirectAgentSetTarget(st, species);
+				final IExpression<?> valExpr = st.getFacet(IKeyword.VALUE);
+				final GridVectorKernel k = GridVectorKernel.tryBuildAssignment(targetVar, valExpr, whenExpr, null, null,
+						species, modelSpecies);
+				if (k == null) return null;
+				return List.of(new SoaPhase.SimdPhase(k,
+						new SoaScalarWork.GuardedStmts(whenExpr, new IStatement[] { st }, ra)));
+			}
+			if (IKeyword.IF.equals(kw) && st instanceof AbstractStatementSequence ifSeq) {
+				final IExpression<?> condExpr = st.getFacet(IKeyword.CONDITION);
+				final IStatement[] thenCmds = ifSeq.getCommands();
+				if (condExpr == null || thenCmds == null || thenCmds.length == 0) return null;
+				final IStatement alt = BlockAnalyzer.findElseBranch(ifSeq);
+				if (alt == null) {
+					final List<SoaPhase.SimdPhase> res = new ArrayList<>(thenCmds.length);
+					for (final IStatement ts : thenCmds) {
+						final IVariable tv = resolveDirectAgentSetTarget(ts, species);
+						final IExpression<?> val = ts == null ? null : ts.getFacet(IKeyword.VALUE);
+						final GridVectorKernel k = GridVectorKernel.tryBuildAssignment(tv, val, whenExpr, condExpr,
+								null, species, modelSpecies);
+						if (k == null) return null;
+						res.add(new SoaPhase.SimdPhase(k,
+								new SoaScalarWork.IfElseSetFallback(whenExpr, condExpr, ts, null, ra)));
+					}
+					for (int i = 0; i < res.size() - 1; i++) {
+						if (res.get(i).kernel().writesColumnReadBy(condExpr, species)) return null;
+					}
+					return res;
+				}
+				if (alt instanceof AbstractStatementSequence elseSeq) {
+					final IStatement[] elseCmds = elseSeq.getCommands();
+					if (elseCmds == null || elseCmds.length == 0) return null;
+					final int paired = Math.min(thenCmds.length, elseCmds.length);
+					final List<SoaPhase.SimdPhase> res = new ArrayList<>(Math.max(thenCmds.length, elseCmds.length));
+					for (int i = 0; i < paired; i++) {
+						final IStatement ts = thenCmds[i];
+						final IStatement es = elseCmds[i];
+						final IVariable tv = resolveDirectAgentSetTarget(ts, species);
+						final IVariable ev = resolveDirectAgentSetTarget(es, species);
+						if (tv == null || tv != ev) return null;
+						final GridVectorKernel k = GridVectorKernel.tryBuildAssignment(tv, ts.getFacet(IKeyword.VALUE),
+								whenExpr, condExpr, es.getFacet(IKeyword.VALUE), species, modelSpecies);
+						if (k == null) return null;
+						res.add(new SoaPhase.SimdPhase(k,
+								new SoaScalarWork.IfElseSetFallback(whenExpr, condExpr, ts, es, ra)));
+					}
+					for (int i = paired; i < thenCmds.length; i++) {
+						final IStatement ts = thenCmds[i];
+						final IVariable tv = resolveDirectAgentSetTarget(ts, species);
+						final GridVectorKernel k = GridVectorKernel.tryBuildAssignment(tv,
+								ts == null ? null : ts.getFacet(IKeyword.VALUE), whenExpr, condExpr, false, null,
+								species, modelSpecies);
+						if (k == null) return null;
+						res.add(new SoaPhase.SimdPhase(k,
+								new SoaScalarWork.IfElseSetFallback(whenExpr, condExpr, ts, null, ra)));
+					}
+					for (int i = paired; i < elseCmds.length; i++) {
+						final IStatement es = elseCmds[i];
+						final IVariable ev = resolveDirectAgentSetTarget(es, species);
+						final GridVectorKernel k = GridVectorKernel.tryBuildAssignment(ev,
+								es == null ? null : es.getFacet(IKeyword.VALUE), whenExpr, condExpr, true, null,
+								species, modelSpecies);
+						if (k == null) return null;
+						res.add(new SoaPhase.SimdPhase(k,
+								new SoaScalarWork.IfElseSetFallback(whenExpr, condExpr, null, es, ra)));
+					}
+					for (int i = 0; i < res.size() - 1; i++) {
+						if (res.get(i).kernel().writesColumnReadBy(condExpr, species)) return null;
+					}
+					return res;
+				}
+			}
+			return null;
+		}
+
+		private void markSlot(final byte sk, final int idx, final int bit) {
+			if (idx < 0 || sk == AttributeLayout.SLOT_NONE) return;
+			switch (sk) {
+				case AttributeLayout.SLOT_INT -> usedInt.set(idx);
+				case AttributeLayout.SLOT_DOUBLE -> usedDouble.set(idx);
+				case AttributeLayout.SLOT_BOOL -> usedBool.set(idx);
+				case AttributeLayout.SLOT_OBJECT -> usedObj.set(idx);
+				default -> {}
+			}
+			if (bit >= 0 && bit < 64) {
+				accessedBits0 |= 1L << bit;
+			} else if (bit >= 64) {
+				hasExtraBits = true;
+			}
+		}
+
+		private void scanUpdateTarget(final IVariable v) {
+			final byte sk = v.getSlotKind();
+			if ((v.isDirectSlotWritable() || v.isInlineClampedSlotWritable()) && sk != AttributeLayout.SLOT_NONE) {
+				markSlot(sk, v.getSlotIndex(), v.getSlotBitIndex());
+				return;
+			}
+			if (IKeyword.GRID_VALUE.equals(v.getName()) && !v.hasChangeListeners()) {
+				usesGridValue = true;
+				return;
+			}
+			if (IKeyword.COLOR.equals(v.getName()) && !v.hasChangeListeners()) {
+				usesColorPixels = true;
+				return;
+			}
+			needsScopePush = true;
+			hasCrossCellAccess = true;
+		}
+
+		private void scanStatements(final IStatement[] cmds, final ISpecies species, final IClass modelSpecies,
+				final Analysis ra) {
+			if (cmds == null) return;
+			for (final IStatement st : cmds) {
+				if (st == null) { continue; }
+				final String kw = st.getKeyword();
+				if (kw == null) {
+					needsScopePush = true;
+					hasCrossCellAccess = true;
+					continue;
+				}
+				switch (kw) {
+					case IKeyword.LET -> {
+						final IExpression<?> ve = st.getFacet(IKeyword.VALUE);
+						if (ve != null) { scanExpr(ve, species, modelSpecies); }
+					}
+					case IKeyword.SET -> {
+						final IExpression<?> ne = st.getFacet(IKeyword.NAME);
+						final IExpression<?> ve = st.getFacet(IKeyword.VALUE);
+						if (ve != null) { scanExpr(ve, species, modelSpecies); }
+						if (ne instanceof IVarExpression<?> target) {
+							if (isDotVarAccess(target)) {
+								hasCrossCellAccess = true;
+								scanExpr(target.getOwner(), species, modelSpecies);
+							} else if (target.getCategory() == IVarExpression.Category.AGENT) {
+								final IVariable ivar = species.getVar(target.getName());
+								if (ivar != null
+										&& (ivar.isDirectSlotWritable() || ivar.isInlineClampedSlotWritable())
+										&& ivar.getSlotKind() != AttributeLayout.SLOT_NONE) {
+									markSlot(ivar.getSlotKind(), ivar.getSlotIndex(), ivar.getSlotBitIndex());
+									if (ivar.isInlineClampedSlotWritable()) {
+										if (ivar.getMinExpression() != null) {
+											scanExpr(ivar.getMinExpression(), species, modelSpecies);
+										}
+										if (ivar.getMaxExpression() != null) {
+											scanExpr(ivar.getMaxExpression(), species, modelSpecies);
+										}
+									}
+								} else if (ivar != null && IKeyword.GRID_VALUE.equals(target.getName())
+										&& !ivar.hasChangeListeners()) {
+									usesGridValue = true;
+									if (ivar.getMinExpression() != null) {
+										scanExpr(ivar.getMinExpression(), species, modelSpecies);
+									}
+									if (ivar.getMaxExpression() != null) {
+										scanExpr(ivar.getMaxExpression(), species, modelSpecies);
+									}
+								} else if (ivar != null && IKeyword.COLOR.equals(target.getName())
+										&& !ivar.hasChangeListeners()) {
+									usesColorPixels = true;
+								} else {
+									needsScopePush = true;
+									hasCrossCellAccess = true;
+								}
+							} else if (target.getCategory() == IVarExpression.Category.GLOBAL) {
+								hasCrossCellAccess = true;
+							}
+						} else {
+							needsScopePush = true;
+							hasCrossCellAccess = true;
+						}
+					}
+					case IKeyword.IF -> {
+						if (st.getFacet(IKeyword.CONDITION) != null) {
+							scanExpr(st.getFacet(IKeyword.CONDITION), species, modelSpecies);
+						}
+						if (st instanceof AbstractStatementSequence seq) {
+							scanStatements(seq.getCommands(), species, modelSpecies, ra);
+							final IStatement alt = BlockAnalyzer.findElseBranch(seq);
+							if (alt instanceof AbstractStatementSequence altSeq) {
+								scanStatements(altSeq.getCommands(), species, modelSpecies, ra);
+							}
+						}
+					}
+					case IKeyword.LOOP -> {
+						for (final String fk : new String[] { IKeyword.TIMES, IKeyword.WHILE, IKeyword.FROM,
+								IKeyword.TO, IKeyword.STEP, IKeyword.OVER }) {
+							final IExpression<?> fe = st.getFacet(fk);
+							if (fe != null) { scanExpr(fe, species, modelSpecies); }
+						}
+						if (st instanceof AbstractStatementSequence seq) {
+							scanStatements(seq.getCommands(), species, modelSpecies, ra);
+						}
+					}
+					case IKeyword.ADD, IKeyword.PUT, IKeyword.REMOVE -> {
+						hasCrossCellAccess = true;
+						if (st instanceof AbstractContainerStatement acs) {
+							if (acs.getContainerExpr() != null) { scanExpr(acs.getContainerExpr(), species, modelSpecies); }
+							if (acs.getItemExpr() != null) { scanExpr(acs.getItemExpr(), species, modelSpecies); }
+							if (acs.getIndexExpr() != null) { scanExpr(acs.getIndexExpr(), species, modelSpecies); }
+						} else {
+							needsScopePush = true;
+						}
+					}
+					case IKeyword.DO -> {
+						needsScopePush = true;
+						hasCrossCellAccess = true;
+					}
+					case IKeyword.BREAK, IKeyword.CONTINUE -> {}
+					default -> {
+						needsScopePush = true;
+						hasCrossCellAccess = true;
+					}
+				}
+			}
+		}
+
+		private void scanExpr(final IExpression<?> expr, final ISpecies species, final IClass modelSpecies) {
+			if (expr == null || isSafeCompileTimeConst(expr)) return;
+			if (expr instanceof IVarExpression<?> ve) {
+				if (ve.isEach()) return;
+				if (isDotVarAccess(ve)) {
+					hasCrossCellAccess = true;
+					scanExpr(ve.getOwner(), species, modelSpecies);
+					return;
+				}
+				final IVarExpression.Category cat = ve.getCategory();
+				if (cat == IVarExpression.Category.TEMP) return;
+				if (cat == IVarExpression.Category.GLOBAL) {
+					final String gname = ve.getName();
+					if (IKeyword.CYCLE.equals(gname) || "time".equals(gname) || IKeyword.STEP.equals(gname))
+						return;
+					final IVariable gv = modelSpecies == null ? null : modelSpecies.getVar(gname);
+					if (gv == null || gv.getSlotKind() == AttributeLayout.SLOT_NONE) { needsScopePush = true; }
+					return;
+				}
+				if (cat == IVarExpression.Category.AGENT) {
+					final String vname = ve.getName();
+					if (IKeyword.INDEX.equals(vname)) return;
+					if (IKeyword.GRID_X.equals(vname) || IKeyword.GRID_Y.equals(vname)) {
+						usesGridCoords = true;
+						return;
+					}
+					if (IKeyword.GRID_VALUE.equals(vname)) {
+						usesGridValue = true;
+						return;
+					}
+					if (IKeyword.COLOR.equals(vname)) {
+						usesColorPixels = true;
+						return;
+					}
+					final IVariable ivar = species.getVar(vname);
+					if (ivar != null && ivar.getDirectBuiltinKind() == AttributeDeclaration.DIRECT_NONE
+							&& ivar.getSlotKind() != AttributeLayout.SLOT_NONE) {
+						markSlot(ivar.getSlotKind(), ivar.getSlotIndex(), ivar.getSlotBitIndex());
+						return;
+					}
+					needsScopePush = true;
+					hasCrossCellAccess = true;
+					return;
+				}
+				needsScopePush = true;
+				hasCrossCellAccess = true;
+				return;
+			}
+			if (expr instanceof IExpression.ActionCall ac) {
+				needsScopePush = true;
+				hasCrossCellAccess = true;
+				if (!ac.isTargetCurrent() && ac.getTarget() != null) { scanExpr(ac.getTarget(), species, modelSpecies); }
+				if (ac.getArgExprs() != null) {
+					for (final IExpression<?> ae : ac.getArgExprs()) { scanExpr(ae, species, modelSpecies); }
+				}
+				return;
+			}
+			if (expr instanceof IExpression.List le) {
+				if (le.getElements() != null) {
+					for (final IExpression<?> e : le.getElements()) { scanExpr(e, species, modelSpecies); }
+				}
+				return;
+			}
+			if (expr instanceof IExpression.Map me) {
+				if (me.getKeys() != null) {
+					for (final IExpression<?> k : me.getKeys()) { scanExpr(k, species, modelSpecies); }
+				}
+				if (me.getValues() != null) {
+					for (final IExpression<?> v : me.getValues()) { scanExpr(v, species, modelSpecies); }
+				}
+				return;
+			}
+			if (expr instanceof IOperator<?> op && op.getPrototype() instanceof IArtefact.Operator proto
+					&& proto.getSignature() != null) {
+				final int arity = proto.getSignature().size();
+				if (proto.isIterator()) {
+					hasCrossCellAccess = true;
+					if (resolveIteratorKind(op, proto) == null) { needsScopePush = true; }
+				}
+				// Operators with lazy operands (other than '?'/':'/'and'/'or' and compiled iterators) or no helper may
+				// evaluate through scope.getAgent(), so preserve push/pop.
+				final String opName = op.getName();
+				if (proto.getHelper() == null && !"?".equals(opName) && !":".equals(opName) && !"and".equals(opName)
+						&& !"or".equals(opName)) {
+					needsScopePush = true;
+					hasCrossCellAccess = true;
+				}
+				for (int i = 0; i < arity; i++) {
+					try {
+						scanExpr(op.arg(i), species, modelSpecies);
+					} catch (final IndexOutOfBoundsException ignored) {
+						break;
+					}
+				}
+				return;
+			}
+			needsScopePush = true;
+			hasCrossCellAccess = true;
+		}
+	}
+
+	/**
 	 * Emits the reflex or FSM batch entry point into the same hidden class that owns the agent fields.
 	 * The caller must pass the returned constants as that class's hidden class data.
 	 */
@@ -1598,6 +2205,70 @@ public final class GamlBytecodeCompiler {
 		/** Hoisted local holding {@code (inlineAgentClass) self} when inside a generated species class. */
 		private int typedSelfSlot = -1;
 
+		// Roadmap #11: SoA Grid stepping state (hoisted column arrays & cell index)
+		private boolean soaActive;
+		private int soaAgentsSlot = -1;
+		private int soaIdxSlot = -1;
+		private int soaStorageSlot = -1;
+		private int soaInitMask0Slot = -1;
+		private int soaAllInitSlot = -1;
+		private int[] soaIntColSlots;
+		private int[] soaDoubleColSlots;
+		private int[] soaBoolColSlots;
+		private int[] soaObjColSlots;
+		private int soaGridValueSlot = -1;
+		private int soaPixelsSlot = -1;
+		private int soaNumColsSlot = -1;
+
+		private int soaColSlot(final byte sk, final int idx) {
+			if (!soaActive || idx < 0) return -1;
+			return switch (sk) {
+				case AttributeLayout.SLOT_INT -> soaIntColSlots != null && idx < soaIntColSlots.length
+						? soaIntColSlots[idx] : -1;
+				case AttributeLayout.SLOT_DOUBLE -> soaDoubleColSlots != null && idx < soaDoubleColSlots.length
+						? soaDoubleColSlots[idx] : -1;
+				case AttributeLayout.SLOT_BOOL -> soaBoolColSlots != null && idx < soaBoolColSlots.length
+						? soaBoolColSlots[idx] : -1;
+				case AttributeLayout.SLOT_OBJECT -> soaObjColSlots != null && idx < soaObjColSlots.length
+						? soaObjColSlots[idx] : -1;
+				default -> -1;
+			};
+		}
+
+		private void emitSoaSlotPut(final CodeBuilder cb, final byte sk, final int idx, final int bit,
+				final LocalSlot valueSlot) {
+			final int colSlot = soaColSlot(sk, idx);
+			cb.aload(colSlot);
+			cb.iload(soaIdxSlot);
+			loadLocal(cb, valueSlot);
+			switch (sk) {
+				case AttributeLayout.SLOT_INT -> cb.iastore();
+				case AttributeLayout.SLOT_DOUBLE -> cb.dastore();
+				case AttributeLayout.SLOT_BOOL -> cb.bastore();
+				default -> cb.aastore();
+			}
+			if (bit >= 0 && bit < 64 && soaInitMask0Slot >= 0) {
+				final Label skipMark = cb.newLabel();
+				if (soaAllInitSlot >= 0) {
+					cb.iload(soaAllInitSlot);
+					cb.ifne(skipMark);
+				}
+				cb.aload(soaInitMask0Slot);
+				cb.iload(soaIdxSlot);
+				cb.dup2();
+				cb.laload();
+				cb.loadConstant(1L << bit);
+				cb.lor();
+				cb.lastore();
+				cb.labelBinding(skipMark);
+			} else if (bit >= 64 && soaStorageSlot >= 0) {
+				cb.aload(soaStorageSlot);
+				cb.iload(soaIdxSlot);
+				cb.loadConstant(bit);
+				cb.invokeinterface(CD_IGRID_SOA, "markSlotInitialized", MTD_SOA_MARK_SLOT);
+			}
+		}
+
 		/** Allocates and initializes {@link #typedSelfSlot} once at entry (caller guarantees {@code self} matches). */
 		void initTypedSelf(final CodeBuilder cb) {
 			if (inlineAgentClass == null) return;
@@ -1739,6 +2410,482 @@ public final class GamlBytecodeCompiler {
 		private void emitLoadConst(final CodeBuilder cb, final Object value, final ClassDesc desc) {
 			final int idx = addClassData(value);
 			cb.ldc(DynamicConstantDesc.ofNamed(BSM_CLASS_DATA_AT, "_", desc, idx));
+		}
+
+		void emitSoaGridStepBatch(final CodeBuilder cb, final ISpecies species, final AttributeLayout layout,
+				final IVariable[] vars, final IStatement[] reflexes, final ICompiledStatement[] compiledReflexes,
+				final SoaScan scan, final ICompiledSpeciesStep fallbackStep) {
+			final int AGENTS_SLOT = SCOPE_SLOT + 1;
+			final int COUNT_SLOT = SCOPE_SLOT + 2;
+			final int gridSlot = allocLocal(JvmKind.REF);
+			final int exSlot = allocLocal(JvmKind.REF);
+			final int idxSlot = allocLocal(JvmKind.INT);
+			final int agentSlot = scan.needsScopePush ? allocLocal(JvmKind.REF) : -1;
+			final int pushedSlot = scan.needsScopePush ? allocLocal(JvmKind.BOOL) : -1;
+
+			cb.aconst_null();
+			cb.astore(SELF_SLOT);
+			cb.aconst_null();
+			cb.astore(LAST_RESULT_SLOT);
+			if (agentSlot >= 0) {
+				cb.aconst_null();
+				cb.astore(agentSlot);
+			}
+
+			// Stop immediately if scope was already interrupted before stepping this grid.
+			final Label notInterruptedAtEntry = cb.newLabel();
+			cb.aload(SCOPE_SLOT);
+			cb.invokeinterface(CD_ISCOPE, "interrupted", MTD_SCOPE_BOOL);
+			cb.ifeq(notInterruptedAtEntry);
+			cb.iconst_0();
+			cb.ireturn();
+			cb.labelBinding(notInterruptedAtEntry);
+
+			// Verify dense living SoA grid preconditions; otherwise delegate to standard compiled stepBatch.
+			final Label useFallback = cb.newLabel();
+			cb.aload(SCOPE_SLOT);
+			emitLoadConst(cb, species, CD_ISPECIES);
+			cb.aload(AGENTS_SLOT);
+			cb.iload(COUNT_SLOT);
+			if (scan.usesColorPixels || scan.usesGridCoords) { cb.iconst_1(); } else { cb.iconst_0(); }
+			cb.invokestatic(CD_RUNTIME, "resolveSoaGrid", MTD_RESOLVE_SOA_GRID);
+			cb.dup();
+			cb.astore(gridSlot);
+			cb.ifnull(useFallback);
+
+			// Fetch IGridColumnStorage once and hoist all accessed SoA column arrays + grid built-in arrays.
+			final boolean hasLayout = layout != null && !layout.isEmpty();
+			if (hasLayout) {
+				soaStorageSlot = allocLocal(JvmKind.REF);
+				cb.aload(gridSlot);
+				cb.invokeinterface(CD_IGRID, "getColumnStorage", MTD_GRID_GET_SOA);
+				cb.astore(soaStorageSlot);
+			}
+
+			soaActive = true;
+			soaAgentsSlot = AGENTS_SLOT;
+			soaIdxSlot = idxSlot;
+			if (hasLayout && soaStorageSlot >= 0) {
+				if (layout.intCount() > 0) {
+					soaIntColSlots = new int[layout.intCount()];
+					Arrays.fill(soaIntColSlots, -1);
+					for (int c = scan.usedInt.nextSetBit(0); c >= 0; c = scan.usedInt.nextSetBit(c + 1)) {
+						if (c < soaIntColSlots.length) {
+							final int slot = allocLocal(JvmKind.REF);
+							soaIntColSlots[c] = slot;
+							cb.aload(soaStorageSlot);
+							cb.loadConstant(c);
+							cb.invokeinterface(CD_IGRID_SOA, "intCol", MTD_SOA_INT_COL);
+							cb.astore(slot);
+						}
+					}
+				}
+				if (layout.doubleCount() > 0) {
+					soaDoubleColSlots = new int[layout.doubleCount()];
+					Arrays.fill(soaDoubleColSlots, -1);
+					for (int c = scan.usedDouble.nextSetBit(0); c >= 0; c = scan.usedDouble.nextSetBit(c + 1)) {
+						if (c < soaDoubleColSlots.length) {
+							final int slot = allocLocal(JvmKind.REF);
+							soaDoubleColSlots[c] = slot;
+							cb.aload(soaStorageSlot);
+							cb.loadConstant(c);
+							cb.invokeinterface(CD_IGRID_SOA, "doubleCol", MTD_SOA_DBL_COL);
+							cb.astore(slot);
+						}
+					}
+				}
+				if (layout.boolCount() > 0) {
+					soaBoolColSlots = new int[layout.boolCount()];
+					Arrays.fill(soaBoolColSlots, -1);
+					for (int c = scan.usedBool.nextSetBit(0); c >= 0; c = scan.usedBool.nextSetBit(c + 1)) {
+						if (c < soaBoolColSlots.length) {
+							final int slot = allocLocal(JvmKind.REF);
+							soaBoolColSlots[c] = slot;
+							cb.aload(soaStorageSlot);
+							cb.loadConstant(c);
+							cb.invokeinterface(CD_IGRID_SOA, "boolCol", MTD_SOA_BOOL_COL);
+							cb.astore(slot);
+						}
+					}
+				}
+				if (layout.objCount() > 0) {
+					soaObjColSlots = new int[layout.objCount()];
+					Arrays.fill(soaObjColSlots, -1);
+					for (int c = scan.usedObj.nextSetBit(0); c >= 0; c = scan.usedObj.nextSetBit(c + 1)) {
+						if (c < soaObjColSlots.length) {
+							final int slot = allocLocal(JvmKind.REF);
+							soaObjColSlots[c] = slot;
+							cb.aload(soaStorageSlot);
+							cb.loadConstant(c);
+							cb.invokeinterface(CD_IGRID_SOA, "objCol", MTD_SOA_OBJ_COL);
+							cb.astore(slot);
+						}
+					}
+				}
+				if (scan.accessedBits0 != 0L) {
+					soaInitMask0Slot = allocLocal(JvmKind.REF);
+					cb.aload(soaStorageSlot);
+					cb.invokeinterface(CD_IGRID_SOA, "initMask0", MTD_SOA_INIT_MASK0);
+					cb.astore(soaInitMask0Slot);
+
+					if (!scan.hasExtraBits) {
+						soaAllInitSlot = allocLocal(JvmKind.BOOL);
+						emitRefreshSoaAllInit(cb, scan.accessedBits0);
+					}
+				}
+			}
+			if (scan.usesGridValue) {
+				soaGridValueSlot = allocLocal(JvmKind.REF);
+				cb.aload(gridSlot);
+				cb.invokeinterface(CD_IGRID, "getGridValue", MTD_GRID_GET_VALS);
+				cb.dup();
+				cb.astore(soaGridValueSlot);
+				cb.ifnull(useFallback);
+			}
+			if (scan.usesColorPixels) {
+				soaPixelsSlot = allocLocal(JvmKind.REF);
+				cb.aload(gridSlot);
+				cb.invokeinterface(CD_IGRID, "supportImagePixels", MTD_GRID_GET_PIXELS);
+				cb.dup();
+				cb.astore(soaPixelsSlot);
+				cb.ifnull(useFallback);
+			}
+			if (scan.usesGridCoords) {
+				soaNumColsSlot = allocLocal(JvmKind.INT);
+				cb.aload(gridSlot);
+				cb.aload(SCOPE_SLOT);
+				cb.invokeinterface(CD_IGRID, "getCols", MTD_GRID_GET_COLS);
+				cb.dup();
+				cb.istore(soaNumColsSlot);
+				cb.ifle(useFallback);
+			}
+
+			// Phased execution (SIMD passes + coalesced zero-push scalar SoA passes) vs push-wrapped cell loop.
+			if (!scan.needsScopePush && scan.phases != null) {
+				boolean needInitRefresh = false;
+				for (int pi = 0; pi < scan.phases.size(); pi++) {
+					final SoaPhase phase = scan.phases.get(pi);
+					if (pi > 0) {
+						final Label phaseNotInt = cb.newLabel();
+						cb.aload(SCOPE_SLOT);
+						cb.invokeinterface(CD_ISCOPE, "interrupted", MTD_SCOPE_BOOL);
+						cb.ifeq(phaseNotInt);
+						cb.iconst_0();
+						cb.ireturn();
+						cb.labelBinding(phaseNotInt);
+					}
+					if (phase instanceof SoaPhase.SimdPhase sp) {
+						final Label simdDone = cb.newLabel();
+						emitLoadConst(cb, sp.kernel(), CD_GRID_VEC_KERNEL);
+						cb.aload(SCOPE_SLOT);
+						cb.aload(gridSlot);
+						if (soaStorageSlot >= 0) {
+							cb.aload(soaStorageSlot);
+						} else {
+							cb.aload(gridSlot);
+							cb.invokeinterface(CD_IGRID, "getColumnStorage", MTD_GRID_GET_SOA);
+						}
+						cb.iload(COUNT_SLOT);
+						cb.invokestatic(CD_RUNTIME, "execVectorKernel", MTD_EXEC_VEC_KERNEL);
+						cb.ifne(simdDone);
+						// Runtime SIMD decline (e.g. zero divisor or uninitialized read column): run exact scalar
+						// zero-push SoA fallback in place for just this phase.
+						if (needInitRefresh && soaAllInitSlot >= 0) { emitRefreshSoaAllInit(cb, scan.accessedBits0); }
+						emitZeroPushScalarPhase(cb, idxSlot, COUNT_SLOT, exSlot, List.of(sp.fallback()));
+						cb.labelBinding(simdDone);
+						needInitRefresh = true;
+					} else if (phase instanceof SoaPhase.ScalarPhase sc) {
+						if (needInitRefresh && soaAllInitSlot >= 0) {
+							emitRefreshSoaAllInit(cb, scan.accessedBits0);
+							needInitRefresh = false;
+						}
+						emitZeroPushScalarPhase(cb, idxSlot, COUNT_SLOT, exSlot, sc.items());
+					}
+				}
+			} else if (!scan.needsScopePush) {
+				final List<SoaScalarWork> all = new ArrayList<>(vars.length + reflexes.length);
+				for (final IVariable v : vars) {
+					if (v != null && v.getUpdateExpression() != null) {
+						all.add(new SoaScalarWork.VarUpdate(v, v.getUpdateExpression()));
+					}
+				}
+				for (int ri = 0; ri < reflexes.length; ri++) {
+					all.add(new SoaScalarWork.FullReflex((AbstractStatementSequence) reflexes[ri],
+							scan.reflexAnalyses[ri]));
+				}
+				emitZeroPushScalarPhase(cb, idxSlot, COUNT_SLOT, exSlot, all);
+			} else {
+				final Label loopHead = cb.newLabel();
+				final Label loopCont = cb.newLabel();
+				final Label loopExit = cb.newLabel();
+				cb.iconst_0();
+				cb.istore(idxSlot);
+
+				cb.labelBinding(loopHead);
+				cb.iload(idxSlot);
+				cb.iload(COUNT_SLOT);
+				cb.if_icmpge(loopExit);
+
+				final Label notInt = cb.newLabel();
+				cb.aload(SCOPE_SLOT);
+				cb.invokeinterface(CD_ISCOPE, "interrupted", MTD_SCOPE_BOOL);
+				cb.ifeq(notInt);
+				cb.iconst_0();
+				cb.ireturn();
+				cb.labelBinding(notInt);
+
+				cb.aload(AGENTS_SLOT);
+				cb.iload(idxSlot);
+				cb.aaload();
+				cb.dup();
+				final Label notNull = cb.newLabel();
+				cb.ifnonnull(notNull);
+				cb.pop();
+				cb.goto_(loopCont);
+				cb.labelBinding(notNull);
+				cb.checkcast(CD_IAGENT);
+				cb.astore(agentSlot);
+				cb.aload(agentSlot);
+				cb.invokeinterface(CD_IAGENT, "dead", MTD_AGENT_DEAD);
+				cb.ifne(loopCont);
+
+				cb.aload(agentSlot);
+				cb.astore(SELF_SLOT);
+				cb.aload(SCOPE_SLOT);
+				cb.aload(agentSlot);
+				cb.invokeinterface(CD_ISCOPE, "push", MTD_SCOPE_PUSH_OBJ);
+				cb.istore(pushedSlot);
+
+				cb.trying(tryCb -> {
+					final Label afterBody = tryCb.newLabel();
+					final int totalSteps = vars.length + reflexes.length;
+					int stepIdx = 0;
+
+					for (int vi = 0; vi < vars.length; vi++) {
+						stepIdx++;
+						final IVariable v = vars[vi];
+						final IExpression<?> ue = v == null ? null : v.getUpdateExpression();
+						if (ue != null) { emitSpeciesVarUpdate(tryCb, v, ue); }
+						if (stepIdx < totalSteps) { emitDeadOrInterruptedJump(tryCb, agentSlot, afterBody); }
+					}
+					for (int ri = 0; ri < reflexes.length; ri++) {
+						stepIdx++;
+						final IStatement reflex = reflexes[ri];
+						if (scan.inlineReflex[ri]) {
+							emitInlinedSoaReflex(tryCb, (AbstractStatementSequence) reflex, scan.reflexAnalyses[ri]);
+						} else {
+							final ICompiledStatement compiledReflex = compiledReflexes[ri];
+							final IExpression<?> whenExpr =
+									compiledReflex == null ? null : reflex.getFacet(IKeyword.WHEN);
+							final Label nextReflex = tryCb.newLabel();
+							if (whenExpr != null) {
+								emitExprAs(tryCb, whenExpr, JvmKind.BOOL);
+								tryCb.ifeq(nextReflex);
+							}
+							if (compiledReflex != null) {
+								tryCb.aload(SCOPE_SLOT);
+								tryCb.aload(SELF_SLOT);
+								emitLoadConst(tryCb, compiledReflex, CD_COMPILED_STMT);
+								emitLoadConst(tryCb, reflex, CD_ISTMT);
+								tryCb.invokestatic(CD_RUNTIME, "execReflexCompiled", MTD_EXEC_REFLEX_COMPILED);
+							} else {
+								tryCb.aload(SCOPE_SLOT);
+								emitLoadConst(tryCb, reflex, CD_ISTMT);
+								tryCb.invokestatic(CD_RUNTIME, "execFallback", MTD_EXEC_FALLBACK);
+								tryCb.invokestatic(CD_RUNTIME, "isExecutionFailed", MTD_IS_EXEC_FAILED);
+								tryCb.ifne(afterBody);
+							}
+							tryCb.labelBinding(nextReflex);
+						}
+						if (stepIdx < totalSteps) { emitDeadOrInterruptedJump(tryCb, agentSlot, afterBody); }
+					}
+
+					tryCb.labelBinding(afterBody);
+					final Label noPop = tryCb.newLabel();
+					tryCb.iload(pushedSlot);
+					tryCb.ifeq(noPop);
+					tryCb.aload(SCOPE_SLOT);
+					tryCb.aload(agentSlot);
+					tryCb.invokeinterface(CD_ISCOPE, "pop", MTD_SCOPE_POP_OBJ);
+					tryCb.labelBinding(noPop);
+				}, catchCb -> catchCb.catchingAll(handlerCb -> {
+					handlerCb.astore(exSlot);
+					final Label noPop = handlerCb.newLabel();
+					handlerCb.iload(pushedSlot);
+					handlerCb.ifeq(noPop);
+					handlerCb.aload(SCOPE_SLOT);
+					handlerCb.aload(agentSlot);
+					handlerCb.invokeinterface(CD_ISCOPE, "pop", MTD_SCOPE_POP_OBJ);
+					handlerCb.labelBinding(noPop);
+					handlerCb.aload(SCOPE_SLOT);
+					handlerCb.aload(exSlot);
+					handlerCb.invokestatic(CD_RUNTIME, "handleStepException", MTD_HANDLE_STEP_EX);
+					handlerCb.ireturn();
+				}));
+
+				cb.labelBinding(loopCont);
+				cb.iinc(idxSlot, 1);
+				cb.goto_(loopHead);
+				cb.labelBinding(loopExit);
+			}
+
+			soaActive = false;
+			cb.iconst_1();
+			cb.ireturn();
+
+			// Cold fallback: delegate to standard per-agent compiled stepBatch (custom schedules, dead cells, etc.).
+			cb.labelBinding(useFallback);
+			emitLoadConst(cb, fallbackStep, CD_COMPILED_STEP);
+			cb.aload(SCOPE_SLOT);
+			cb.aload(AGENTS_SLOT);
+			cb.iload(COUNT_SLOT);
+			cb.invokeinterface(CD_COMPILED_STEP, "stepBatch", MTD_STEP_BATCH_CALL);
+			cb.ireturn();
+		}
+
+		private void emitRefreshSoaAllInit(final CodeBuilder cb, final long accessedBits0) {
+			final Label notAll = cb.newLabel();
+			final Label allDone = cb.newLabel();
+			cb.aload(soaStorageSlot);
+			cb.invokeinterface(CD_IGRID_SOA, "fullyInitializedMask", MTD_SOA_FULLY_INIT);
+			cb.loadConstant(accessedBits0);
+			cb.land();
+			cb.loadConstant(accessedBits0);
+			cb.lcmp();
+			cb.ifne(notAll);
+			cb.iconst_1();
+			cb.goto_(allDone);
+			cb.labelBinding(notAll);
+			cb.iconst_0();
+			cb.labelBinding(allDone);
+			cb.istore(soaAllInitSlot);
+		}
+
+		private void emitZeroPushScalarPhase(final CodeBuilder cb, final int idxSlot, final int countSlot,
+				final int exSlot, final List<SoaScalarWork> items) {
+			cb.trying(tryCb -> {
+				final Label loopHead = tryCb.newLabel();
+				final Label loopExit = tryCb.newLabel();
+				tryCb.iconst_0();
+				tryCb.istore(idxSlot);
+				tryCb.labelBinding(loopHead);
+				tryCb.iload(idxSlot);
+				tryCb.iload(countSlot);
+				tryCb.if_icmpge(loopExit);
+
+				// Check scope.interrupted() once every 256 cells so C2 can auto-vectorize inner chunks.
+				final Label skipIntCheck = tryCb.newLabel();
+				tryCb.iload(idxSlot);
+				tryCb.loadConstant(255);
+				tryCb.iand();
+				tryCb.ifne(skipIntCheck);
+				tryCb.aload(SCOPE_SLOT);
+				tryCb.invokeinterface(CD_ISCOPE, "interrupted", MTD_SCOPE_BOOL);
+				tryCb.ifeq(skipIntCheck);
+				tryCb.iconst_0();
+				tryCb.ireturn();
+				tryCb.labelBinding(skipIntCheck);
+
+				for (final SoaScalarWork work : items) { emitSoaScalarWork(tryCb, work); }
+
+				tryCb.iinc(idxSlot, 1);
+				tryCb.goto_(loopHead);
+				tryCb.labelBinding(loopExit);
+			}, catchCb -> catchCb.catchingAll(handlerCb -> {
+				handlerCb.astore(exSlot);
+				handlerCb.aload(SCOPE_SLOT);
+				handlerCb.aload(exSlot);
+				handlerCb.invokestatic(CD_RUNTIME, "handleStepException", MTD_HANDLE_STEP_EX);
+				handlerCb.ireturn();
+			}));
+		}
+
+		private void emitSoaScalarWork(final CodeBuilder cb, final SoaScalarWork work) {
+			switch (work) {
+				case SoaScalarWork.VarUpdate vu -> emitSpeciesVarUpdate(cb, vu.var(), vu.updateExpr());
+				case SoaScalarWork.FullReflex fr -> emitInlinedSoaReflex(cb, fr.reflex(), fr.analysis());
+				case SoaScalarWork.GuardedStmts gs -> emitInlinedSoaStmts(cb, gs.whenExpr(), gs.stmts(), gs.analysis());
+				case SoaScalarWork.IfElseSetFallback fb -> emitInlinedSoaIfElseSet(cb, fb.whenExpr(), fb.condExpr(),
+						fb.thenSet(), fb.elseSet(), fb.analysis());
+			}
+		}
+
+		/** Emits a frameless grid reflex inline inside the SoA loop so all self attribute accesses hit column arrays. */
+		private void emitInlinedSoaReflex(final CodeBuilder cb, final AbstractStatementSequence reflex,
+				final Analysis rAnalysis) {
+			emitInlinedSoaStmts(cb, reflex.getFacet(IKeyword.WHEN), reflex.getCommands(), rAnalysis);
+		}
+
+		private void emitInlinedSoaStmts(final CodeBuilder cb, final IExpression<?> whenExpr, final IStatement[] cmds,
+				final Analysis rAnalysis) {
+			final Label nextBlock = cb.newLabel();
+			if (whenExpr != null) {
+				emitExprAs(cb, whenExpr, JvmKind.BOOL);
+				cb.ifeq(nextBlock);
+			}
+			final Analysis savedAnalysis = this.analysis;
+			final Map<String, LocalSlot> savedLocals = new HashMap<>(this.jvmLocals);
+			final Label savedRetLabel = this.inlineReturnLabel;
+			final LocalSlot savedRetSlot = this.inlineReturnSlot;
+			this.analysis = rAnalysis;
+			this.jvmLocals.clear();
+			this.inlineReturnLabel = nextBlock;
+			this.inlineReturnSlot = new LocalSlot(LAST_RESULT_SLOT, JvmKind.REF);
+			try {
+				for (final Map.Entry<String, JvmKind> entry : rAnalysis.localKinds().entrySet()) {
+					if (!rAnalysis.escapedLocals().contains(entry.getKey())) {
+						final LocalSlot slot = new LocalSlot(allocLocal(entry.getValue()), entry.getValue());
+						this.jvmLocals.put(entry.getKey(), slot);
+						emitDefaultForLocal(cb, null, slot);
+					}
+				}
+				emitStatements(cb, cmds, false);
+			} finally {
+				this.analysis = savedAnalysis;
+				this.jvmLocals.clear();
+				this.jvmLocals.putAll(savedLocals);
+				this.inlineReturnLabel = savedRetLabel;
+				this.inlineReturnSlot = savedRetSlot;
+			}
+			cb.labelBinding(nextBlock);
+		}
+
+		private void emitInlinedSoaIfElseSet(final CodeBuilder cb, final IExpression<?> whenExpr,
+				final IExpression<?> condExpr, final IStatement thenSet, final IStatement elseSet,
+				final Analysis rAnalysis) {
+			final Label done = cb.newLabel();
+			if (whenExpr != null) {
+				emitExprAs(cb, whenExpr, JvmKind.BOOL);
+				cb.ifeq(done);
+			}
+			final Analysis savedAnalysis = this.analysis;
+			final Map<String, LocalSlot> savedLocals = new HashMap<>(this.jvmLocals);
+			final Label savedRetLabel = this.inlineReturnLabel;
+			final LocalSlot savedRetSlot = this.inlineReturnSlot;
+			this.analysis = rAnalysis;
+			this.jvmLocals.clear();
+			this.inlineReturnLabel = done;
+			this.inlineReturnSlot = new LocalSlot(LAST_RESULT_SLOT, JvmKind.REF);
+			try {
+				final Label elseLabel = cb.newLabel();
+				emitExprAs(cb, condExpr, JvmKind.BOOL);
+				cb.ifeq(elseLabel);
+				if (thenSet != null) { emitAssign(cb, thenSet, false, false); }
+				if (elseSet != null) {
+					cb.goto_(done);
+					cb.labelBinding(elseLabel);
+					emitAssign(cb, elseSet, false, false);
+				} else {
+					cb.labelBinding(elseLabel);
+				}
+			} finally {
+				this.analysis = savedAnalysis;
+				this.jvmLocals.clear();
+				this.jvmLocals.putAll(savedLocals);
+				this.inlineReturnLabel = savedRetLabel;
+				this.inlineReturnSlot = savedRetSlot;
+			}
+			cb.labelBinding(done);
 		}
 
 		void emitSpeciesStepBatch(final CodeBuilder cb, final ISpecies species, final IVariable[] vars,
@@ -2131,10 +3278,68 @@ public final class GamlBytecodeCompiler {
 
 		private void emitSpeciesVarUpdate(final CodeBuilder cb, final IVariable v, final IExpression<?> updateExpr) {
 			final byte sk = v.getSlotKind();
+			if (soaActive && !v.hasChangeListeners()) {
+				if (IKeyword.GRID_VALUE.equals(v.getName()) && soaGridValueSlot >= 0) {
+					final int tmp = allocLocal(JvmKind.DOUBLE);
+					emitExprAs(cb, updateExpr, JvmKind.DOUBLE);
+					final IExpression<?> minExpr = v.getMinExpression();
+					final IExpression<?> maxExpr = v.getMaxExpression();
+					if (minExpr != null && maxExpr != null) {
+						emitExprAs(cb, minExpr, JvmKind.DOUBLE);
+						emitExprAs(cb, maxExpr, JvmKind.DOUBLE);
+						cb.invokestatic(CD_RUNTIME, "clampDouble", MTD_CLAMP_DDD);
+					} else if (minExpr != null) {
+						emitExprAs(cb, minExpr, JvmKind.DOUBLE);
+						cb.invokestatic(CD_RUNTIME, "clampDoubleMin", MTD_DD_D);
+					} else if (maxExpr != null) {
+						emitExprAs(cb, maxExpr, JvmKind.DOUBLE);
+						cb.invokestatic(CD_RUNTIME, "clampDoubleMax", MTD_DD_D);
+					}
+					cb.dstore(tmp);
+					cb.aload(soaGridValueSlot);
+					cb.iload(soaIdxSlot);
+					cb.dload(tmp);
+					cb.dastore();
+					return;
+				}
+				if (IKeyword.COLOR.equals(v.getName()) && soaPixelsSlot >= 0) {
+					final int tmp = allocLocal(JvmKind.REF);
+					emitExprAs(cb, updateExpr, JvmKind.REF);
+					cb.astore(tmp);
+					cb.aload(soaPixelsSlot);
+					cb.iload(soaIdxSlot);
+					cb.aload(SCOPE_SLOT);
+					cb.aload(tmp);
+					cb.invokestatic(CD_RUNTIME, "colorToRgb", MTD_COLOR_TO_RGB);
+					cb.iastore();
+					return;
+				}
+			}
 			if (v.isDirectSlotWritable() && sk != AttributeLayout.SLOT_NONE) {
 				final int idx = v.getSlotIndex();
 				final int bit = v.getSlotBitIndex();
 				if (emitInlinePrimitiveUpdate(cb, v, updateExpr)) return;
+				if (soaActive && soaColSlot(sk, idx) >= 0) {
+					final JvmKind kind = switch (sk) {
+						case AttributeLayout.SLOT_INT -> JvmKind.INT;
+						case AttributeLayout.SLOT_DOUBLE -> JvmKind.DOUBLE;
+						case AttributeLayout.SLOT_BOOL -> JvmKind.BOOL;
+						default -> JvmKind.REF;
+					};
+					final LocalSlot valSlot = new LocalSlot(allocLocal(kind), kind);
+					emitExprAs(cb, updateExpr, kind);
+					if (sk == AttributeLayout.SLOT_OBJECT) {
+						final int rawTmp = allocLocal(JvmKind.REF);
+						cb.astore(rawTmp);
+						cb.aload(SCOPE_SLOT);
+						emitLoadConst(cb, v.getType(), CD_ITYPE);
+						cb.aload(rawTmp);
+						cb.invokestatic(CD_RUNTIME, "castLocal", MTD_CAST_LOCAL);
+					}
+					storeLocal(cb, valSlot);
+					emitSoaSlotPut(cb, sk, idx, bit, valSlot);
+					return;
+				}
 				switch (sk) {
 					case AttributeLayout.SLOT_INT -> {
 						final int tmp = allocLocal(JvmKind.INT);
@@ -2213,6 +3418,10 @@ public final class GamlBytecodeCompiler {
 						cb.invokestatic(CD_RUNTIME, "clampIntMax", MTD_II_I);
 					}
 					cb.istore(tmp);
+					if (soaActive && soaColSlot(sk, idx) >= 0) {
+						emitSoaSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.INT));
+						return;
+					}
 					if (resolveInlineSlot(ownerClass, sk, idx, bit) != null) {
 						emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.INT));
 						return;
@@ -2241,6 +3450,10 @@ public final class GamlBytecodeCompiler {
 						cb.invokestatic(CD_RUNTIME, "clampDoubleMax", MTD_DD_D);
 					}
 					cb.dstore(tmp);
+					if (soaActive && soaColSlot(sk, idx) >= 0) {
+						emitSoaSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.DOUBLE));
+						return;
+					}
 					if (resolveInlineSlot(ownerClass, sk, idx, bit) != null) {
 						emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.DOUBLE));
 						return;
@@ -2517,18 +3730,81 @@ public final class GamlBytecodeCompiler {
 
 			if (!isLet && cat == IVarExpression.Category.AGENT && ownerClass != null) {
 				final IVariable ivar = ownerClass.getVar(varExpr.getName());
-				if (ivar != null && ivar.isDirectSlotWritable()) {
+				if (soaActive && ivar != null && !ivar.hasChangeListeners() && valExpr != null) {
+					if (IKeyword.GRID_VALUE.equals(varExpr.getName()) && soaGridValueSlot >= 0) {
+						final int tmp = allocLocal(JvmKind.DOUBLE);
+						final IExpression<?> minExpr = ivar.getMinExpression();
+						final IExpression<?> maxExpr = ivar.getMaxExpression();
+						emitExprAs(cb, valExpr, JvmKind.DOUBLE);
+						if (minExpr != null && maxExpr != null) {
+							emitExprAs(cb, minExpr, JvmKind.DOUBLE);
+							emitExprAs(cb, maxExpr, JvmKind.DOUBLE);
+							cb.invokestatic(CD_RUNTIME, "clampDouble", MTD_CLAMP_DDD);
+						} else if (minExpr != null) {
+							emitExprAs(cb, minExpr, JvmKind.DOUBLE);
+							cb.invokestatic(CD_RUNTIME, "clampDoubleMin", MTD_DD_D);
+						} else if (maxExpr != null) {
+							emitExprAs(cb, maxExpr, JvmKind.DOUBLE);
+							cb.invokestatic(CD_RUNTIME, "clampDoubleMax", MTD_DD_D);
+						}
+						cb.dstore(tmp);
+						cb.aload(soaGridValueSlot);
+						cb.iload(soaIdxSlot);
+						cb.dload(tmp);
+						cb.dastore();
+						if (needResult) {
+							cb.dload(tmp);
+							cb.invokestatic(CD_Double, "valueOf", MTD_BOX_DOUBLE);
+							cb.astore(LAST_RESULT_SLOT);
+						}
+						return;
+					}
+					if (IKeyword.COLOR.equals(varExpr.getName()) && soaPixelsSlot >= 0) {
+						final int tmp = allocLocal(JvmKind.REF);
+						emitExprAs(cb, valExpr, JvmKind.REF);
+						cb.astore(tmp);
+						cb.aload(soaPixelsSlot);
+						cb.iload(soaIdxSlot);
+						cb.aload(SCOPE_SLOT);
+						cb.aload(tmp);
+						cb.invokestatic(CD_RUNTIME, "colorToRgb", MTD_COLOR_TO_RGB);
+						cb.iastore();
+						if (needResult) {
+							cb.aload(tmp);
+							cb.astore(LAST_RESULT_SLOT);
+						}
+						return;
+					}
+				}
+				if (ivar != null && (ivar.isDirectSlotWritable() || ivar.isInlineClampedSlotWritable())) {
 					final byte sk = ivar.getSlotKind();
 					final int idx = ivar.getSlotIndex();
 					final int bit = ivar.getSlotBitIndex();
+					final boolean clamped = ivar.isInlineClampedSlotWritable();
+					final IExpression<?> minExpr = clamped ? ivar.getMinExpression() : null;
+					final IExpression<?> maxExpr = clamped ? ivar.getMaxExpression() : null;
 					if (valExpr != null && sk != AttributeLayout.SLOT_NONE) {
-						final boolean isInline = resolveInlineSlot(ownerClass, sk, idx, bit) != null;
+						final boolean isSoa = soaActive && soaColSlot(sk, idx) >= 0;
+						final boolean isInline = !isSoa && resolveInlineSlot(ownerClass, sk, idx, bit) != null;
 						switch (sk) {
 							case AttributeLayout.SLOT_INT -> {
 								final int tmp = allocLocal(JvmKind.INT);
 								emitExprAs(cb, valExpr, JvmKind.INT);
+								if (minExpr != null && maxExpr != null) {
+									emitExprAs(cb, minExpr, JvmKind.INT);
+									emitExprAs(cb, maxExpr, JvmKind.INT);
+									cb.invokestatic(CD_RUNTIME, "clampInt", MTD_CLAMP_III);
+								} else if (minExpr != null) {
+									emitExprAs(cb, minExpr, JvmKind.INT);
+									cb.invokestatic(CD_RUNTIME, "clampIntMin", MTD_II_I);
+								} else if (maxExpr != null) {
+									emitExprAs(cb, maxExpr, JvmKind.INT);
+									cb.invokestatic(CD_RUNTIME, "clampIntMax", MTD_II_I);
+								}
 								cb.istore(tmp);
-								if (isInline) {
+								if (isSoa) {
+									emitSoaSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.INT));
+								} else if (isInline) {
 									emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.INT));
 								} else {
 									cb.aload(SCOPE_SLOT);
@@ -2550,8 +3826,21 @@ public final class GamlBytecodeCompiler {
 							case AttributeLayout.SLOT_DOUBLE -> {
 								final int tmp = allocLocal(JvmKind.DOUBLE);
 								emitExprAs(cb, valExpr, JvmKind.DOUBLE);
+								if (minExpr != null && maxExpr != null) {
+									emitExprAs(cb, minExpr, JvmKind.DOUBLE);
+									emitExprAs(cb, maxExpr, JvmKind.DOUBLE);
+									cb.invokestatic(CD_RUNTIME, "clampDouble", MTD_CLAMP_DDD);
+								} else if (minExpr != null) {
+									emitExprAs(cb, minExpr, JvmKind.DOUBLE);
+									cb.invokestatic(CD_RUNTIME, "clampDoubleMin", MTD_DD_D);
+								} else if (maxExpr != null) {
+									emitExprAs(cb, maxExpr, JvmKind.DOUBLE);
+									cb.invokestatic(CD_RUNTIME, "clampDoubleMax", MTD_DD_D);
+								}
 								cb.dstore(tmp);
-								if (isInline) {
+								if (isSoa) {
+									emitSoaSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.DOUBLE));
+								} else if (isInline) {
 									emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.DOUBLE));
 								} else {
 									cb.aload(SCOPE_SLOT);
@@ -2574,7 +3863,9 @@ public final class GamlBytecodeCompiler {
 								final int tmp = allocLocal(JvmKind.BOOL);
 								emitExprAs(cb, valExpr, JvmKind.BOOL);
 								cb.istore(tmp);
-								if (isInline) {
+								if (isSoa) {
+									emitSoaSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.BOOL));
+								} else if (isInline) {
 									emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(tmp, JvmKind.BOOL));
 								} else {
 									cb.aload(SCOPE_SLOT);
@@ -2597,14 +3888,18 @@ public final class GamlBytecodeCompiler {
 								final int tmp = allocLocal(JvmKind.REF);
 								emitExprAs(cb, valExpr, JvmKind.REF);
 								cb.astore(tmp);
-								if (isInline) {
+								if (isSoa || isInline) {
 									cb.aload(SCOPE_SLOT);
 									emitLoadConst(cb, ivar.getType(), CD_ITYPE);
 									cb.aload(tmp);
 									cb.invokestatic(CD_RUNTIME, "castLocal", MTD_CAST_LOCAL);
 									final int castTmp = allocLocal(JvmKind.REF);
 									cb.astore(castTmp);
-									emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(castTmp, JvmKind.REF));
+									if (isSoa) {
+										emitSoaSlotPut(cb, sk, idx, bit, new LocalSlot(castTmp, JvmKind.REF));
+									} else {
+										emitDirectSlotPut(cb, sk, idx, bit, new LocalSlot(castTmp, JvmKind.REF));
+									}
 									if (needResult) {
 										cb.aload(castTmp);
 										cb.astore(LAST_RESULT_SLOT);
@@ -4306,6 +5601,12 @@ public final class GamlBytecodeCompiler {
 				final IVarExpression.Category cat = ve.getCategory();
 				if (cat == IVarExpression.Category.TEMP) return jvmLocals.containsKey(ve.getName());
 				if (cat == IVarExpression.Category.AGENT && ownerClass != null) {
+					if (soaActive) {
+						final String vname = ve.getName();
+						if (IKeyword.INDEX.equals(vname)) return true;
+						if (IKeyword.GRID_X.equals(vname) || IKeyword.GRID_Y.equals(vname)) return soaNumColsSlot >= 0;
+						if (IKeyword.GRID_VALUE.equals(vname)) return soaGridValueSlot >= 0;
+					}
 					final IVariable ivar = ownerClass.getVar(ve.getName());
 					if (ivar != null) {
 						if (ivar.getDirectBuiltinKind() == AttributeDeclaration.DIRECT_INDEX) return true;
@@ -4435,6 +5736,38 @@ public final class GamlBytecodeCompiler {
 					return JvmKind.REF;
 				}
 				if (cat == IVarExpression.Category.AGENT && ownerClass != null) {
+					if (soaActive) {
+						final String vname = ve.getName();
+						if (IKeyword.INDEX.equals(vname)) {
+							cb.iload(soaIdxSlot);
+							return JvmKind.INT;
+						}
+						if (IKeyword.GRID_X.equals(vname) && soaNumColsSlot >= 0) {
+							cb.iload(soaIdxSlot);
+							cb.iload(soaNumColsSlot);
+							cb.irem();
+							return JvmKind.INT;
+						}
+						if (IKeyword.GRID_Y.equals(vname) && soaNumColsSlot >= 0) {
+							cb.iload(soaIdxSlot);
+							cb.iload(soaNumColsSlot);
+							cb.idiv();
+							return JvmKind.INT;
+						}
+						if (IKeyword.GRID_VALUE.equals(vname) && soaGridValueSlot >= 0) {
+							cb.aload(soaGridValueSlot);
+							cb.iload(soaIdxSlot);
+							cb.daload();
+							return JvmKind.DOUBLE;
+						}
+						if (IKeyword.COLOR.equals(vname) && soaPixelsSlot >= 0) {
+							cb.aload(soaPixelsSlot);
+							cb.iload(soaIdxSlot);
+							cb.iaload();
+							cb.invokestatic(CD_RUNTIME, "rgbToColor", MTD_RGB_TO_COLOR);
+							return JvmKind.REF;
+						}
+					}
 					final IVariable ivar = ownerClass.getVar(ve.getName());
 					if (ivar != null) {
 						final byte directBuiltin = ivar.getDirectBuiltinKind();
@@ -5952,6 +7285,61 @@ public final class GamlBytecodeCompiler {
 
 		private JvmKind emitSlottedAgentRead(final CodeBuilder cb, final IClass cls, final byte sk, final int idx,
 				final int bit, final IExpression<?> fallback) {
+			if (soaActive && cls == ownerClass && soaColSlot(sk, idx) >= 0) {
+				final int colSlot = soaColSlot(sk, idx);
+				final Label fastRead = cb.newLabel();
+				final Label uninit = cb.newLabel();
+				final Label done = cb.newLabel();
+				if (bit >= 0 && bit < 64 && soaInitMask0Slot >= 0) {
+					if (soaAllInitSlot >= 0) {
+						cb.iload(soaAllInitSlot);
+						cb.ifne(fastRead);
+					}
+					cb.aload(soaInitMask0Slot);
+					cb.iload(soaIdxSlot);
+					cb.laload();
+					cb.loadConstant(1L << bit);
+					cb.land();
+					cb.lconst_0();
+					cb.lcmp();
+					cb.ifeq(uninit);
+				} else {
+					cb.aload(soaStorageSlot);
+					cb.iload(soaIdxSlot);
+					cb.loadConstant(bit);
+					cb.invokeinterface(CD_IGRID_SOA, "isSlotInitialized", MTD_SOA_IS_INIT);
+					cb.ifeq(uninit);
+				}
+				cb.labelBinding(fastRead);
+				cb.aload(colSlot);
+				cb.iload(soaIdxSlot);
+				switch (sk) {
+					case AttributeLayout.SLOT_INT -> cb.iaload();
+					case AttributeLayout.SLOT_DOUBLE -> cb.daload();
+					case AttributeLayout.SLOT_BOOL -> cb.baload();
+					default -> cb.aaload();
+				}
+				cb.goto_(done);
+				cb.labelBinding(uninit);
+				cb.aload(SCOPE_SLOT);
+				cb.aload(soaAgentsSlot);
+				cb.iload(soaIdxSlot);
+				emitLoadConst(cb, fallback, CD_IEXPR);
+				cb.invokestatic(CD_RUNTIME, "readSoaFallback", MTD_READ_SOA_FB);
+				switch (sk) {
+					case AttributeLayout.SLOT_INT -> unboxToKind(cb, JvmKind.INT);
+					case AttributeLayout.SLOT_DOUBLE -> unboxToKind(cb, JvmKind.DOUBLE);
+					case AttributeLayout.SLOT_BOOL -> unboxToKind(cb, JvmKind.BOOL);
+					default -> {}
+				}
+				cb.labelBinding(done);
+				return switch (sk) {
+					case AttributeLayout.SLOT_INT -> JvmKind.INT;
+					case AttributeLayout.SLOT_DOUBLE -> JvmKind.DOUBLE;
+					case AttributeLayout.SLOT_BOOL -> JvmKind.BOOL;
+					default -> JvmKind.REF;
+				};
+			}
 			if (resolveInlineSlot(cls, sk, idx, bit) != null) {
 				// Direct getfield on hoisted typedSelfSlot: skips BytecodeRuntime.read*Slot, species check & tableswitch!
 				final Label uninit = cb.newLabel();
@@ -6792,31 +8180,49 @@ public final class GamlBytecodeCompiler {
 				final IArtefact.Operator proto) {
 			final IGamaGetter<?> helper = proto.getHelper();
 			if (helper == null || proto.getSignature() == null || proto.getSignature().size() != 3) return null;
+			final boolean[] lazy = proto.getLazyness();
+			if (lazy != null && lazy.length > 0 && lazy[0]) return null;
 			final String eachName = extractIteratorEachName(op);
 			final IExpression<?> containerExpr = op.arg(1);
 			final IExpression<?> bodyExpr = op.arg(2);
 			if (eachName == null || containerExpr == null || bodyExpr == null) return null;
 
+			final boolean containerLazy = lazy != null && lazy.length > 1 && lazy[1];
+			final boolean bodyLazy = lazy == null || lazy.length <= 2 || lazy[2];
 			IExpression<?> compiledBodyArg = bodyExpr;
-			if (bodyExpr instanceof IOperator<?> pairOp && "::".equals(pairOp.getName())) {
-				// Operators like as_map inspect (body instanceof IOperator && "::".equals(name)) directly, so preserve
-				// the pair AST node and pre-compile its key and value sub-expressions in place.
-				LoweringRules.precompile(pairOp.arg(0), ownerClass, modelSpecies);
-				LoweringRules.precompile(pairOp.arg(1), ownerClass, modelSpecies);
-			} else if (bodyExpr.getClass().getName().startsWith("gaml.compiler.expressions.")) {
-				// AbstractExpression caches ICompiledExpression in place, preserving exact AST class/interface identity.
-				LoweringRules.precompile(bodyExpr, ownerClass, modelSpecies);
-			} else {
-				final ICompiledExpression ce = compileExpression(bodyExpr, ownerClass, modelSpecies);
-				if (ce != null) { compiledBodyArg = new BytecodeRuntime.CompiledBodyExpression(bodyExpr, ce); }
+			if (bodyLazy) {
+				if (bodyExpr instanceof IOperator<?> pairOp && "::".equals(pairOp.getName())) {
+					// Operators like as_map inspect (body instanceof IOperator && "::".equals(name)) directly, so
+					// preserve the pair AST node and pre-compile its key and value sub-expressions in place.
+					LoweringRules.precompile(pairOp.arg(0), ownerClass, modelSpecies);
+					LoweringRules.precompile(pairOp.arg(1), ownerClass, modelSpecies);
+				} else if (bodyExpr.getClass().getName().startsWith("gaml.compiler.expressions.")) {
+					// AbstractExpression caches ICompiledExpression in place, preserving exact AST class/interface
+					// identity.
+					LoweringRules.precompile(bodyExpr, ownerClass, modelSpecies);
+				} else {
+					final ICompiledExpression ce = compileExpression(bodyExpr, ownerClass, modelSpecies);
+					if (ce != null) { compiledBodyArg = new BytecodeRuntime.CompiledBodyExpression(bodyExpr, ce); }
+				}
 			}
 
 			cb.aload(SCOPE_SLOT);
 			emitLoadConst(cb, helper, CD_IGAMA_GETTER);
 			cb.loadConstant(op.literalValue());
 			cb.loadConstant(eachName);
-			emitExprAs(cb, containerExpr, JvmKind.REF);
-			emitLoadConst(cb, compiledBodyArg, CD_Object);
+			if (containerLazy) {
+				// Overloads like Containers.collectExpression(scope, each, IExpression source, IExpression filter)
+				// inspect the source IExpression directly (e.g. grid species -> matrix), so pass it unevaluated.
+				LoweringRules.precompile(containerExpr, ownerClass, modelSpecies);
+				emitLoadConst(cb, containerExpr, CD_Object);
+			} else {
+				emitExprAs(cb, containerExpr, JvmKind.REF);
+			}
+			if (bodyLazy) {
+				emitLoadConst(cb, compiledBodyArg, CD_Object);
+			} else {
+				emitExprAs(cb, bodyExpr, JvmKind.REF);
+			}
 			cb.invokestatic(CD_RUNTIME, "callTernary", MTD_CALL_TERNARY);
 			return JvmKind.REF;
 		}

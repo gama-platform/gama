@@ -44,7 +44,7 @@ public class SimulationClock implements IClock {
 	private static final long COARSE_PARK_THRESHOLD_NANOS = 2_000_000L;
 
 	/** Final spin-wait window absorbing OS scheduler jitter without burning noticeable CPU. */
-	private static final long SPIN_THRESHOLD_NANOS = 400_000L;
+	private static final long SPIN_THRESHOLD_NANOS = 800_000L;
 
 	/** Upper bound on nanosecond delays so {@code deadline - System.nanoTime()} never overflows signed {@code long}. */
 	private static final long MAX_DELAY_NANOS = Long.MAX_VALUE / 2L;

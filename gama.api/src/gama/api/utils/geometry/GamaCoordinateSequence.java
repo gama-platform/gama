@@ -18,8 +18,12 @@ import java.util.Arrays;
 import java.util.Iterator;
 
 import org.apache.commons.lang3.ArrayUtils;
+import org.locationtech.jts.algorithm.CGAlgorithmsDD;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateXY;
+import org.locationtech.jts.geom.CoordinateXYM;
 import org.locationtech.jts.geom.Envelope;
+import org.locationtech.jts.geom.Location;
 
 import gama.api.types.geometry.GamaPoint;
 import gama.api.types.geometry.GamaPointFactory;
@@ -55,6 +59,9 @@ public class GamaCoordinateSequence implements ICoordinates {
 	 * array so in-place mutations on returned {@link GamaPoint} references remain visible.
 	 */
 	private volatile IPoint[] points;
+
+	/** Cached JTS {@link Coordinate} view over {@link #points}; avoids repeated allocations in JTS {@code getCoordinates()}. */
+	private volatile Coordinate[] cachedCoordinateArray;
 
 	private static double sanitizeZ(final double z) {
 		return Double.isNaN(z) ? 0.0d : z;
@@ -267,7 +274,8 @@ public class GamaCoordinateSequence implements ICoordinates {
 			final int k = index * 3;
 			coord.x = ord[k];
 			coord.y = ord[k + 1];
-			coord.setZ(ord[k + 2]);
+			// JTS callers such as Area.ofRingSigned pass a 2D CoordinateXY (or CoordinateXYM) whose setZ() throws.
+			if (!(coord instanceof CoordinateXY) && !(coord instanceof CoordinateXYM)) { coord.setZ(ord[k + 2]); }
 			return;
 		}
 		final IPoint[] p = pts != null ? pts : materializePoints();
@@ -346,24 +354,93 @@ public class GamaCoordinateSequence implements ICoordinates {
 
 	@Override
 	public Coordinate[] toCoordinateArray() {
-		final IPoint[] pts = this.points;
-		final double[] ord = this.ordinates;
-		if (pts == null && ord != null) {
-			final int size = ord.length / 3;
-			final Coordinate[] result = new Coordinate[size];
-			for (int i = 0, k = 0; i < size; i++, k += 3) {
-				result[i] = (Coordinate) GamaPointFactory.create(ord[k], ord[k + 1], ord[k + 2]);
-			}
-			return result;
-		}
-		final IPoint[] p = pts != null ? pts : materializePoints();
+		final Coordinate[] cached = this.cachedCoordinateArray;
+		if (cached != null) return cached;
+		final IPoint[] p = this.points != null ? this.points : materializePoints();
 		final int size = p.length;
 		final Coordinate[] result = new Coordinate[size];
 		for (int i = 0; i < size; i++) {
 			final IPoint pt = p[i];
 			result[i] = pt instanceof GamaPoint g ? g.toCoordinate() : (Coordinate) pt;
 		}
+		this.cachedCoordinateArray = result;
 		return result;
+	}
+
+	/**
+	 * Zero-allocation point-in-ring test operating directly on packed {@link #ordinates} (or {@link #points} if
+	 * materialized), matching JTS {@code RayCrossingCounter} boundary and double-double orientation semantics without
+	 * calling {@link #toCoordinateArray()}.
+	 */
+	public int locatePointInRing(final double px, final double py) {
+		final IPoint[] pts = this.points;
+		final double[] ord = this.ordinates;
+		if (pts == null && ord != null) {
+			final int n = ord.length / 3;
+			if (n < 4) return Location.EXTERIOR;
+			int crossings = 0;
+			double x1 = ord[0], y1 = ord[1];
+			for (int k = 3; k < ord.length; k += 3) {
+				final double x2 = ord[k], y2 = ord[k + 1];
+				if (px == x1 && py == y1) return Location.BOUNDARY;
+				if (y1 == y2) {
+					if (py == y1 && px >= Math.min(x1, x2) && px <= Math.max(x1, x2)) return Location.BOUNDARY;
+				} else {
+					final double yMin = y1 < y2 ? y1 : y2;
+					final double yMax = y1 < y2 ? y2 : y1;
+					if (py >= yMin && py <= yMax) {
+						final double xMax = x1 > x2 ? x1 : x2;
+						if (px <= xMax) {
+							final double xMin = x1 < x2 ? x1 : x2;
+							if (px < xMin) {
+								if ((y1 > py) != (y2 > py)) { crossings++; }
+							} else {
+								final int orient = y2 > y1
+										? CGAlgorithmsDD.orientationIndex(x1, y1, x2, y2, px, py)
+										: CGAlgorithmsDD.orientationIndex(x2, y2, x1, y1, px, py);
+								if (orient == 0) return Location.BOUNDARY;
+								if (orient > 0 && ((y1 > py) != (y2 > py))) { crossings++; }
+							}
+						}
+					}
+				}
+				x1 = x2;
+				y1 = y2;
+			}
+			return (crossings & 1) == 1 ? Location.INTERIOR : Location.EXTERIOR;
+		}
+		final IPoint[] p = pts != null ? pts : materializePoints();
+		if (p.length < 4) return Location.EXTERIOR;
+		int crossings = 0;
+		double x1 = p[0].getX(), y1 = p[0].getY();
+		for (int i = 1; i < p.length; i++) {
+			final double x2 = p[i].getX(), y2 = p[i].getY();
+			if (px == x1 && py == y1) return Location.BOUNDARY;
+			if (y1 == y2) {
+				if (py == y1 && px >= Math.min(x1, x2) && px <= Math.max(x1, x2)) return Location.BOUNDARY;
+			} else {
+				final double yMin = y1 < y2 ? y1 : y2;
+				final double yMax = y1 < y2 ? y2 : y1;
+				if (py >= yMin && py <= yMax) {
+					final double xMax = x1 > x2 ? x1 : x2;
+					if (px <= xMax) {
+						final double xMin = x1 < x2 ? x1 : x2;
+						if (px < xMin) {
+							if ((y1 > py) != (y2 > py)) { crossings++; }
+						} else {
+							final int orient = y2 > y1
+									? CGAlgorithmsDD.orientationIndex(x1, y1, x2, y2, px, py)
+									: CGAlgorithmsDD.orientationIndex(x2, y2, x1, y1, px, py);
+							if (orient == 0) return Location.BOUNDARY;
+							if (orient > 0 && ((y1 > py) != (y2 > py))) { crossings++; }
+						}
+					}
+				}
+			}
+			x1 = x2;
+			y1 = y2;
+		}
+		return (crossings & 1) == 1 ? Location.INTERIOR : Location.EXTERIOR;
 	}
 
 	@Override
@@ -829,7 +906,10 @@ public class GamaCoordinateSequence implements ICoordinates {
 		}
 		final IPoint[] p = pts != null ? pts : materializePoints();
 		if (!isRing(p)) return;
-		if (signedArea(p) <= 0) { ArrayUtils.reverse(p); }
+		if (signedArea(p) <= 0) {
+			ArrayUtils.reverse(p);
+			this.cachedCoordinateArray = null;
+		}
 	}
 
 	@Override
@@ -887,6 +967,7 @@ public class GamaCoordinateSequence implements ICoordinates {
 		}
 		final IPoint[] p = pts != null ? pts : materializePoints();
 		ArrayUtils.reverse(p);
+		this.cachedCoordinateArray = null;
 	}
 
 	@Override

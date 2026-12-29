@@ -556,4 +556,14 @@ public interface IGrid extends IMatrix<IShape>, ISpatialIndex, IDiffusionTarget 
 	 */
 	void setValue(int index, double value);
 
+	/**
+	 * Returns the Structure-of-Arrays column store backing this grid's cell attributes, or {@code null} when not active.
+	 */
+	default IGridColumnStorage getColumnStorage() { return null; }
+
+	/**
+	 * Attaches a Structure-of-Arrays column store to this grid.
+	 */
+	default void setColumnStorage(final IGridColumnStorage storage) {}
+
 }

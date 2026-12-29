@@ -195,7 +195,7 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 		if (cached != null && cached.revision() == rev
 				&& cached.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias))
 			return cached.pixels();
-		if (allowAsync && supportsRenderingSnapshot() && cached != null
+		if (allowAsync && cached != null
 				&& cached.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias)) {
 			scheduleAsyncRaster(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
 			return cached.pixels();
@@ -252,7 +252,7 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 			synchronized (lock) {
 				if (chart == null) return null;
 				revision = chartRevision.get();
-				if (supportsRenderingSnapshot() && frontImage != null && renderedRevision == revision
+				if (frontImage != null && renderedRevision == revision
 						&& (int) area.getWidth() == sizeX && (int) area.getHeight() == sizeY
 						&& frontImage.getWidth() == rasterWidth && frontImage.getHeight() == rasterHeight
 						&& oldAntiAlias == antiAlias) return frontImage;
@@ -283,6 +283,7 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 					synchronized (lock) {
 						renderingChart.draw(g2D, area, null);
 					}
+					renderedRevision = revision;
 				} else {
 					renderingChart.draw(g2D, area, null);
 					final BufferedImage previous = frontImage;

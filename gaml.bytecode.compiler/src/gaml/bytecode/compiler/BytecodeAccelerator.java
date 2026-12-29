@@ -172,8 +172,14 @@ public final class BytecodeAccelerator implements IExecutionAccelerator {
 		final IArchitecture control = species.getArchitecture();
 		if (control == null) return null;
 		final IStatement[] reflexes = control.getPlainReflexes();
-		if (reflexes != null)
+		if (reflexes != null) {
+			if (species.isGrid() && pop instanceof IPopulation.Grid) {
+				final ICompiledSpeciesStep soaStep =
+						GamlBytecodeCompiler.compileSoaGridStep(species, model, pop.getUpdatableVars(), reflexes);
+				if (soaStep != null) return soaStep;
+			}
 			return GamlBytecodeCompiler.compileSpeciesStep(species, model, pop.getUpdatableVars(), reflexes);
+		}
 		final IArchitecture.FsmSpec fsmSpec = control.getFsmSpec();
 		return fsmSpec == null ? null
 				: GamlBytecodeCompiler.compileFsmSpeciesStep(species, model, pop.getUpdatableVars(), fsmSpec);

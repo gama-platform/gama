@@ -17,17 +17,22 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
 import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.Lineal;
 import org.locationtech.jts.geom.LinearRing;
 import org.locationtech.jts.geom.MultiLineString;
 import org.locationtech.jts.geom.MultiPoint;
 import org.locationtech.jts.geom.MultiPolygon;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.geom.Polygonal;
 import org.locationtech.jts.geom.PrecisionModel;
+import org.locationtech.jts.geom.Puntal;
 import org.locationtech.jts.geom.TopologyException;
 import org.locationtech.jts.geom.prep.PreparedGeometry;
 import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
 import org.locationtech.jts.operation.buffer.BufferParameters;
+import org.locationtech.jts.operation.overlayng.OverlayNG;
+import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
 import org.locationtech.jts.precision.EnhancedPrecisionOp;
 import org.locationtech.jts.precision.GeometryPrecisionReducer;
 import org.locationtech.jts.util.AssertionFailedException;
@@ -286,6 +291,12 @@ public class SpatialOperators {
 	 */
 	private static Geometry difference(final Geometry first, final Geometry g2) {
 		Geometry g1 = first;
+		if (g1 == null || g1.isEmpty() || g2 == null || g2.isEmpty()) return g1;
+		// Fast rejections: disjoint envelopes or subtracting a strictly lower-dimensional geometry (0D/1D from 2D,
+		// or 0D from 1D) leaves g1 unchanged in OGC/JTS closure-difference semantics without running OverlayOp.
+		if (!g1.getEnvelopeInternal().intersects(g2.getEnvelopeInternal())) return g1.copy();
+		if (g1 instanceof Polygonal && (g2 instanceof Puntal || g2 instanceof Lineal)) return g1.copy();
+		if (g1 instanceof Lineal && g2 instanceof Puntal) return g1.copy();
 		if (g2 instanceof GeometryCollection g2c) {
 			final int nb = g2c.getNumGeometries();
 			for (int i = 0; i < nb; i++) {
@@ -295,7 +306,7 @@ public class SpatialOperators {
 			return g1;
 		}
 		try {
-			return g1.difference(g2);
+			return OverlayNGRobust.overlay(g1, g2, OverlayNG.DIFFERENCE);
 		} catch (AssertionFailedException | TopologyException e) {
 			try {
 				final PrecisionModel pm = new PrecisionModel(PrecisionModel.FLOATING_SINGLE);

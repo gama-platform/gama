@@ -31,6 +31,7 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.GeometryFilter;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.LinearRing;
+import org.locationtech.jts.geom.Location;
 import org.locationtech.jts.geom.MultiLineString;
 import org.locationtech.jts.geom.MultiPoint;
 import org.locationtech.jts.geom.MultiPolygon;
@@ -215,6 +216,67 @@ public class GeometryUtils {
 	 *            the polygon in which the point must lie; must not be {@code null}
 	 * @return a random {@link IPoint} inside {@code polygon}, or {@code null} if no valid point can be produced
 	 */
+	/**
+	 * Zero-allocation point-in-polygon location test using packed {@link GamaCoordinateSequence#locatePointInRing}
+	 * directly on the exterior ring and holes, falling back to JTS only for non-GAMA coordinate sequences.
+	 */
+	public static int locatePointInPolygon(final double px, final double py, final Polygon polygon) {
+		if (polygon == null || polygon.isEmpty()) return Location.EXTERIOR;
+		final Envelope env = polygon.getEnvelopeInternal();
+		if (px < env.getMinX() || px > env.getMaxX() || py < env.getMinY() || py > env.getMaxY())
+			return Location.EXTERIOR;
+		final int extLoc = locatePointInLinearRing(px, py, polygon.getExteriorRing());
+		if (extLoc == Location.EXTERIOR) return Location.EXTERIOR;
+		if (extLoc == Location.BOUNDARY) return Location.BOUNDARY;
+		final int numHoles = polygon.getNumInteriorRing();
+		for (int i = 0; i < numHoles; i++) {
+			final LinearRing hole = polygon.getInteriorRingN(i);
+			final Envelope hEnv = hole.getEnvelopeInternal();
+			if (px < hEnv.getMinX() || px > hEnv.getMaxX() || py < hEnv.getMinY() || py > hEnv.getMaxY()) { continue; }
+			final int hLoc = locatePointInLinearRing(px, py, hole);
+			if (hLoc == Location.INTERIOR) return Location.EXTERIOR;
+			if (hLoc == Location.BOUNDARY) return Location.BOUNDARY;
+		}
+		return Location.INTERIOR;
+	}
+
+	private static int locatePointInLinearRing(final double px, final double py, final LinearRing ring) {
+		final CoordinateSequence seq = ring.getCoordinateSequence();
+		if (seq instanceof GamaCoordinateSequence gcs) return gcs.locatePointInRing(px, py);
+		return org.locationtech.jts.algorithm.RayCrossingCounter.locatePointInRing(new Coordinate(px, py), seq);
+	}
+
+	/**
+	 * Returns {@code true} iff {@code (px, py)} lies in the interior or on the boundary of polygonal {@code geom}
+	 * (zero allocations for packed {@link GamaCoordinateSequence} polygons and multipolygons).
+	 */
+	public static boolean pointInPolygonCovers(final double px, final double py, final Geometry geom) {
+		if (geom instanceof Polygon poly) return locatePointInPolygon(px, py, poly) != Location.EXTERIOR;
+		if (geom instanceof MultiPolygon mp) {
+			final int n = mp.getNumGeometries();
+			for (int i = 0; i < n; i++) {
+				if (locatePointInPolygon(px, py, (Polygon) mp.getGeometryN(i)) != Location.EXTERIOR) return true;
+			}
+			return false;
+		}
+		return false;
+	}
+
+	/** Returns the uniform Z ordinate if all exterior-ring vertices share one Z value (NaN treated as 0), else NaN. */
+	private static double uniformHorizontalZ(final Polygon polygon) {
+		final CoordinateSequence seq = polygon.getExteriorRing().getCoordinateSequence();
+		final int n = seq.size();
+		if (n == 0) return 0.0;
+		final double raw0 = seq.getZ(0);
+		final double z0 = Double.isNaN(raw0) ? 0.0 : raw0;
+		for (int i = 1; i < n; i++) {
+			final double raw = seq.getZ(i);
+			final double zi = Double.isNaN(raw) ? 0.0 : raw;
+			if (zi != z0) return Double.NaN;
+		}
+		return z0;
+	}
+
 	private static IPoint pointInPolygon(final IScope scope, final Polygon polygon) {
 
 		final IRandom rand = scope.getRandom();
@@ -224,12 +286,30 @@ public class GeometryUtils {
 		final double yMin = env.getMinY();
 		final double yMax = env.getMaxY();
 
-		if (polygon.getArea() > 0) {
-			// --- triangulation-based sampling ---
+		final double polyArea = polygon.getArea();
+		if (polyArea > 0) {
+			// Fast path for horizontal/2D polygons: avoids per-call JTS BufferOp + DelaunayTriangulationBuilder
+			// (~1.3 GB/min in JFR) while keeping uniform distribution and exact 3D Z interpolation on tilted polygons.
+			final double flatZ = uniformHorizontalZ(polygon);
+			if (!Double.isNaN(flatZ)) {
+				if (polygon.getNumInteriorRing() == 0 && polygon.isRectangle())
+					return GamaPointFactory.create(rand.between(xMin, xMax), rand.between(yMin, yMax), flatZ);
+				final double envArea = (xMax - xMin) * (yMax - yMin);
+				if (envArea > 0.0 && polyArea >= envArea * 0.25) {
+					for (int attempt = 0; attempt < 32; attempt++) {
+						final double rx = rand.between(xMin, xMax);
+						final double ry = rand.between(yMin, yMax);
+						if (locatePointInPolygon(rx, ry, polygon) != Location.EXTERIOR)
+							return GamaPointFactory.create(rx, ry, flatZ);
+					}
+				}
+			}
+
+			// --- triangulation-based sampling (tilted 3D or very concave/sliver polygons) ---
 			// Collect all valid triangles that lie inside the polygon together with their areas.
 			final List<Coordinate[]> triangles = new ArrayList<>();
 			final List<Double> areas = new ArrayList<>();
-			final double sizeTol = Math.sqrt(polygon.getArea()) / 100.0;
+			final double sizeTol = Math.sqrt(polyArea) / 100.0;
 			final DelaunayTriangulationBuilder dtb = new DelaunayTriangulationBuilder();
 			final PreparedGeometry buffered = PREPARED_GEOMETRY_FACTORY.create(polygon.buffer(sizeTol, 5, 0));
 			final IEnvelope envBuf = GamaEnvelopeFactory.of(buffered.getGeometry());
@@ -1356,7 +1436,9 @@ public class GeometryUtils {
 	public static void applyCoordinateFilter(final Geometry geometry,
 			final org.locationtech.jts.geom.CoordinateFilter filter) {
 		if (geometry == null || filter == null) return;
-		final Coordinate tmp = new Coordinate();
+		// Reuse a single GamaPoint (both a JTS Coordinate and an IPoint) so GAMA CoordinateFilters that cast
+		// Coordinate to IPoint (e.g. Scaling3D.Uniform) work in place without materializing the sequence.
+		final Coordinate tmp = GamaPointFactory.create().toCoordinate();
 		geometry.apply(new CoordinateSequenceFilter() {
 			@Override
 			public void filter(final CoordinateSequence seq, final int i) {
@@ -1364,7 +1446,7 @@ public class GeometryUtils {
 				filter.filter(tmp);
 				seq.setOrdinate(i, CoordinateSequence.X, tmp.x);
 				seq.setOrdinate(i, CoordinateSequence.Y, tmp.y);
-				seq.setOrdinate(i, CoordinateSequence.Z, tmp.getZ());
+				if (seq.getDimension() > 2) { seq.setOrdinate(i, CoordinateSequence.Z, tmp.getZ()); }
 			}
 
 			@Override
@@ -1675,6 +1757,135 @@ public class GeometryUtils {
 		final ICoordinates seq = GamaCoordinateSequenceFactory.createPacked(3, packed, true);
 		final GamaGeometryFactory gf = getGeometryFactory();
 		return gf.createPolygon(gf.createLinearRing(seq), null);
+	}
+
+	/**
+	 * Analytical round-cap buffer for points, 2-vertex line segments (capsule), and axis-aligned rectangles (rounded
+	 * box), bypassing JTS {@code BufferOp} / {@code MCIndexNoder} while matching its polygonal output and packed
+	 * {@link GamaCoordinateSequence} layout. Falls back to {@code geom.buffer(radius, quadrantSegments)} otherwise.
+	 */
+	public static Geometry fastRoundBuffer(final Geometry geom, final double radius, final int quadrantSegments) {
+		if (geom == null || geom.isEmpty()) return geom;
+		if (radius <= 0.0 || quadrantSegments <= 0) return geom.buffer(radius, quadrantSegments);
+		if (geom instanceof Point pt) return fastPointBuffer(pt, radius, quadrantSegments);
+		if (geom instanceof LineString ls && !(geom instanceof LinearRing) && ls.getNumPoints() == 2) {
+			final CoordinateSequence seq = ls.getCoordinateSequence();
+			final double x0 = seq.getX(0), y0 = seq.getY(0);
+			final double x1 = seq.getX(1), y1 = seq.getY(1);
+			final double dx = x1 - x0, dy = y1 - y0;
+			final double lenSq = dx * dx + dy * dy;
+			if (lenSq == 0.0) {
+				final double z0 = seq.getZ(0);
+				return fastPointBuffer(
+						getGeometryFactory()
+								.createPoint(GamaPointFactory.create(x0, y0, Double.isNaN(z0) ? 0.0 : z0).toCoordinate()),
+						radius, quadrantSegments);
+			}
+			final double len = Math.sqrt(lenSq);
+			final double tx = dx / len, ty = dy / len;
+			final double nx = -ty, ny = tx;
+			final int semiSteps = quadrantSegments * 2;
+			final int nPts = 2 * (semiSteps + 1) + 1;
+			final double[] packed = new double[nPts * 3];
+			final double step = Math.PI / semiSteps;
+			int k = 0;
+			// Semicircle around (x1, y1): from right-normal (-nx,-ny) through front (tx,ty) to left-normal (nx,ny)
+			for (int i = 0; i <= semiSteps; i++) {
+				final double angle = -Math.PI * 0.5 + i * step;
+				final double ca = Math.cos(angle) * radius;
+				final double sa = Math.sin(angle) * radius;
+				packed[k++] = x1 + ca * tx + sa * nx;
+				packed[k++] = y1 + ca * ty + sa * ny;
+				packed[k++] = 0.0;
+			}
+			// Semicircle around (x0, y0): from left-normal (nx,ny) through back (-tx,-ty) to right-normal (-nx,-ny)
+			for (int i = 0; i <= semiSteps; i++) {
+				final double angle = Math.PI * 0.5 + i * step;
+				final double ca = Math.cos(angle) * radius;
+				final double sa = Math.sin(angle) * radius;
+				packed[k++] = x0 + ca * tx + sa * nx;
+				packed[k++] = y0 + ca * ty + sa * ny;
+				packed[k++] = 0.0;
+			}
+			packed[k] = packed[0];
+			packed[k + 1] = packed[1];
+			packed[k + 2] = 0.0;
+			final ICoordinates outSeq = GamaCoordinateSequenceFactory.createPacked(3, packed, true);
+			final GamaGeometryFactory gf = getGeometryFactory();
+			return gf.createPolygon(gf.createLinearRing(outSeq), null);
+		}
+		if (geom instanceof Polygon poly && poly.getNumInteriorRing() == 0 && poly.isRectangle()) {
+			final Envelope env = poly.getEnvelopeInternal();
+			final double minX = env.getMinX(), maxX = env.getMaxX();
+			final double minY = env.getMinY(), maxY = env.getMaxY();
+			final int nPts = 4 * (quadrantSegments + 1) + 1;
+			final double[] packed = new double[nPts * 3];
+			final double step = (Math.PI * 0.5) / quadrantSegments;
+			int k = 0;
+			// Top-right corner: 0 .. pi/2
+			for (int i = 0; i <= quadrantSegments; i++) {
+				final double a = i * step;
+				packed[k++] = maxX + radius * Math.cos(a);
+				packed[k++] = maxY + radius * Math.sin(a);
+				packed[k++] = 0.0;
+			}
+			// Top-left corner: pi/2 .. pi
+			for (int i = 0; i <= quadrantSegments; i++) {
+				final double a = Math.PI * 0.5 + i * step;
+				packed[k++] = minX + radius * Math.cos(a);
+				packed[k++] = maxY + radius * Math.sin(a);
+				packed[k++] = 0.0;
+			}
+			// Bottom-left corner: pi .. 3*pi/2
+			for (int i = 0; i <= quadrantSegments; i++) {
+				final double a = Math.PI + i * step;
+				packed[k++] = minX + radius * Math.cos(a);
+				packed[k++] = minY + radius * Math.sin(a);
+				packed[k++] = 0.0;
+			}
+			// Bottom-right corner: 3*pi/2 .. 2*pi
+			for (int i = 0; i <= quadrantSegments; i++) {
+				final double a = Math.PI * 1.5 + i * step;
+				packed[k++] = maxX + radius * Math.cos(a);
+				packed[k++] = minY + radius * Math.sin(a);
+				packed[k++] = 0.0;
+			}
+			packed[k] = packed[0];
+			packed[k + 1] = packed[1];
+			packed[k + 2] = 0.0;
+			final ICoordinates outSeq = GamaCoordinateSequenceFactory.createPacked(3, packed, true);
+			final GamaGeometryFactory gf = getGeometryFactory();
+			return gf.createPolygon(gf.createLinearRing(outSeq), null);
+		}
+		return geom.buffer(radius, quadrantSegments);
+	}
+
+	/**
+	 * Returns {@code true} if {@code ring} is a strictly non-self-intersecting convex polygon ring (O(V), zero
+	 * allocations). Used by {@code around()} to construct the annulus hole directly without JTS {@code OverlayOp}.
+	 */
+	public static boolean isConvexRing(final LinearRing ring) {
+		if (ring == null) return false;
+		final CoordinateSequence seq = ring.getCoordinateSequence();
+		final int n = seq.size() - 1; // excluding closing duplicate vertex
+		if (n < 3) return false;
+		int sign = 0;
+		for (int i = 0; i < n; i++) {
+			final int i1 = (i + 1) % n;
+			final int i2 = (i + 2) % n;
+			final double x0 = seq.getX(i), y0 = seq.getY(i);
+			final double x1 = seq.getX(i1), y1 = seq.getY(i1);
+			final double x2 = seq.getX(i2), y2 = seq.getY(i2);
+			final double cross = (x1 - x0) * (y2 - y1) - (y1 - y0) * (x2 - x1);
+			if (cross > 0.0) {
+				if (sign < 0) return false;
+				sign = 1;
+			} else if (cross < 0.0) {
+				if (sign > 0) return false;
+				sign = -1;
+			}
+		}
+		return sign != 0;
 	}
 
 	/**

@@ -354,7 +354,8 @@ public final class SpeciesClassGenerator {
 	}
 
 	private static Factory tryGenerate(final ISpecies species, final IPopulation<?> population, final IClass model) {
-		if (species.getDescription() == null) return null;
+		// Grids use SoaGridAgent / GridAttributeStorage + SoA stepBatch compilation instead of per-agent GenAgent.
+		if (species.isGrid() || species.getDescription() == null) return null;
 		final Class<?> javaBase = species.getDescription().getJavaBase();
 		if (javaBase != MinimalAgent.class && javaBase != GamlAgent.class) return null;
 		final AttributeLayout layout = species.getAttributeLayout();
