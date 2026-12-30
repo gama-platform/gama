@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import com.google.common.collect.Ordering;
 
@@ -135,6 +137,14 @@ public class GamaQuadTree implements ISpatialIndex {
 		private final ISpatialIndex quadtree;
 
 		/**
+		 * Shared-read / exclusive-write lock so concurrent parallel spatial queries do not serialize on a single
+		 * monitor while structural mutations remain strictly exclusive.
+		 */
+		private final ReentrantReadWriteLock rwLock = new ReentrantReadWriteLock();
+		private final Lock readLock = rwLock.readLock();
+		private final Lock writeLock = rwLock.writeLock();
+
+		/**
 		 * Instantiates a new quad tree synchronizer.
 		 *
 		 * @param qt
@@ -145,59 +155,109 @@ public class GamaQuadTree implements ISpatialIndex {
 		}
 
 		@Override
-		public synchronized void insert(final IAgent agent) {
-			quadtree.insert(agent);
+		public void insert(final IAgent agent) {
+			writeLock.lock();
+			try {
+				quadtree.insert(agent);
+			} finally {
+				writeLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized void remove(final IEnvelope previous, final IAgent agent) {
-			quadtree.remove(previous, agent);
+		public void remove(final IEnvelope previous, final IAgent agent) {
+			writeLock.lock();
+			try {
+				quadtree.remove(previous, agent);
+			} finally {
+				writeLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized void update(final IEnvelope previous, final IAgent agent) {
-			quadtree.update(previous, agent);
+		public void update(final IEnvelope previous, final IAgent agent) {
+			writeLock.lock();
+			try {
+				quadtree.update(previous, agent);
+			} finally {
+				writeLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized IAgent firstAtDistance(final IScope scope, final IShape source, final double dist,
+		public IAgent firstAtDistance(final IScope scope, final IShape source, final double dist,
 				final IAgentFilter f) {
-			return quadtree.firstAtDistance(scope, source, dist, f);
+			readLock.lock();
+			try {
+				return quadtree.firstAtDistance(scope, source, dist, f);
+			} finally {
+				readLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized IAgent firstAtDistance(final IScope scope, final IShape source, final double[] distances,
+		public IAgent firstAtDistance(final IScope scope, final IShape source, final double[] distances,
 				final IAgentFilter f) {
-			return quadtree.firstAtDistance(scope, source, distances, f);
+			readLock.lock();
+			try {
+				return quadtree.firstAtDistance(scope, source, distances, f);
+			} finally {
+				readLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized Collection<IAgent> firstAtDistance(final IScope scope, final IShape source,
+		public Collection<IAgent> firstAtDistance(final IScope scope, final IShape source,
 				final double dist, final IAgentFilter f, final int number, final Collection<IAgent> alreadyChosen) {
-			return quadtree.firstAtDistance(scope, source, dist, f, number, alreadyChosen);
+			readLock.lock();
+			try {
+				return quadtree.firstAtDistance(scope, source, dist, f, number, alreadyChosen);
+			} finally {
+				readLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized Collection<IAgent> allInEnvelope(final IScope scope, final IShape source,
+		public Collection<IAgent> allInEnvelope(final IScope scope, final IShape source,
 				final IEnvelope envelope, final IAgentFilter f, final boolean contained) {
-			return quadtree.allInEnvelope(scope, source, envelope, f, contained);
+			readLock.lock();
+			try {
+				return quadtree.allInEnvelope(scope, source, envelope, f, contained);
+			} finally {
+				readLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized Collection<IAgent> allInEnvelope(final IScope scope, final IShape source,
+		public Collection<IAgent> allInEnvelope(final IScope scope, final IShape source,
 				final IEnvelope envelope, final IAgentFilter f, final boolean contained, final boolean shuffle) {
-			return quadtree.allInEnvelope(scope, source, envelope, f, contained, shuffle);
+			readLock.lock();
+			try {
+				return quadtree.allInEnvelope(scope, source, envelope, f, contained, shuffle);
+			} finally {
+				readLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized Collection<IAgent> allAtDistance(final IScope scope, final IShape source, final double dist,
+		public Collection<IAgent> allAtDistance(final IScope scope, final IShape source, final double dist,
 				final IAgentFilter f) {
-			return quadtree.allAtDistance(scope, source, dist, f);
+			readLock.lock();
+			try {
+				return quadtree.allAtDistance(scope, source, dist, f);
+			} finally {
+				readLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized void dispose() {
-			quadtree.dispose();
+		public void dispose() {
+			writeLock.lock();
+			try {
+				quadtree.dispose();
+			} finally {
+				writeLock.unlock();
+			}
 		}
 
 	}

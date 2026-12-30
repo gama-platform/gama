@@ -42,8 +42,11 @@ import org.locationtech.jts.geom.TopologyException;
 import org.locationtech.jts.geom.impl.CoordinateArraySequenceFactory;
 import org.locationtech.jts.geom.prep.PreparedGeometry;
 import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
+import org.locationtech.jts.geom.util.GeometryFixer;
 import org.locationtech.jts.io.WKTWriter;
 import org.locationtech.jts.operation.buffer.BufferParameters;
+import org.locationtech.jts.operation.overlayng.OverlayNG;
+import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
 import org.locationtech.jts.precision.GeometryPrecisionReducer;
 import org.locationtech.jts.simplify.DouglasPeuckerSimplifier;
 import org.locationtech.jts.simplify.TopologyPreservingSimplifier;
@@ -856,10 +859,56 @@ public class GeometryUtils {
 		final IList<IShape> result = GamaListFactory.create(Types.GEOMETRY);
 		final Geometry bufferClip = sizeTol != 0.0 ? clip.buffer(sizeTol, 5, 0) : clip;
 		final PreparedGeometry buffered = PREPARED_GEOMETRY_FACTORY.create(bufferClip);
-		final IEnvelope env = GamaEnvelopeFactory.of(buffered.getGeometry());
+		final PreparedGeometry preparedClip = toCLip ? PREPARED_GEOMETRY_FACTORY.create(clip) : null;
+		final Envelope env = buffered.getGeometry().getEnvelopeInternal();
+		final boolean clipIsPoly = clip instanceof Polygon || clip instanceof MultiPolygon;
+		final boolean bufIsPoly = bufferClip instanceof Polygon || bufferClip instanceof MultiPolygon;
 		for (int i = 0; i < geom.getNumGeometries(); i++) {
 			final Geometry gg = geom.getGeometryN(i);
-			if (toCLip && !clip.covers(gg.getCentroid())) { continue; }
+			if (gg instanceof Polygon tri) {
+				final CoordinateSequence seq = tri.getExteriorRing().getCoordinateSequence();
+				if (seq.size() >= 3) {
+					final double x0 = seq.getX(0), y0 = seq.getY(0);
+					final double x1 = seq.getX(1), y1 = seq.getY(1);
+					final double x2 = seq.getX(2), y2 = seq.getY(2);
+					final double cx = (x0 + x1 + x2) / 3.0;
+					final double cy = (y0 + y1 + y2) / 3.0;
+					if (toCLip) {
+						final boolean centroidInClip = clipIsPoly ? pointInPolygonCovers(cx, cy, clip)
+								: preparedClip.covers(getGeometryFactory().createPoint(new Coordinate(cx, cy)));
+						if (!centroidInClip) { continue; }
+					}
+					boolean cond = env.covers(cx, cy);
+					if (cond && toCLip) {
+						if (approxClipping) {
+							if (bufIsPoly) {
+								cond = pointInPolygonCovers(cx, cy, bufferClip)
+										&& pointInPolygonCovers(x0, y0, bufferClip)
+										&& pointInPolygonCovers(x1, y1, bufferClip)
+										&& pointInPolygonCovers(x2, y2, bufferClip);
+							} else {
+								final GeometryFactory gf = getGeometryFactory();
+								cond = buffered.covers(gf.createPoint(new Coordinate(cx, cy)))
+										&& buffered.covers(gf.createPoint(new Coordinate(x0, y0)))
+										&& buffered.covers(gf.createPoint(new Coordinate(x1, y1)))
+										&& buffered.covers(gf.createPoint(new Coordinate(x2, y2)));
+							}
+						} else {
+							cond = buffered.covers(gg);
+						}
+					}
+					if (cond) {
+						if (setZ) {
+							final ICoordinates cc = GamaCoordinateSequenceFactory.pointsOf(gg);
+							cc.setAllZ(elevation);
+							gg.geometryChanged();
+						}
+						result.add(GamaShapeFactory.createFrom(gg));
+					}
+					continue;
+				}
+			}
+			if (toCLip && !preparedClip.covers(gg.getCentroid())) { continue; }
 			final Coordinate[] coord = gg.getCoordinates();
 			boolean cond = env.covers(gg.getCentroid().getCoordinate());
 			cond = cond && (!toCLip || (approxClipping
@@ -867,7 +916,7 @@ public class GeometryUtils {
 							&& buffered.covers(getGeometryFactory().createPoint(coord[0]))
 							&& buffered.covers(getGeometryFactory().createPoint(coord[1]))
 							&& buffered.covers(getGeometryFactory().createPoint(coord[2]))
-					: bufferClip.covers(gg)));
+					: buffered.covers(gg)));
 			if (cond) {
 				if (setZ) {
 					final ICoordinates cc = GamaCoordinateSequenceFactory.pointsOf(gg);
@@ -877,12 +926,6 @@ public class GeometryUtils {
 				result.add(GamaShapeFactory.createFrom(gg));
 			}
 		}
-		/*
-		 * applyToInnerGeometries(geom, (gg) -> { final ICoordinates cc = getContourCoordinates(gg); if
-		 * (cc.isCoveredBy(env) && buffered.covers(gg)) {
-		 *
-		 * } });
-		 */
 		return result;
 	}
 
@@ -1739,20 +1782,28 @@ public class GeometryUtils {
 	 */
 	public static Geometry fixesPolygonCWS(final Geometry g) {
 		if (g instanceof Polygon p) {
-			final boolean clockwise = Orientation.isCCW(p.getExteriorRing().getCoordinates());
 			if (p.getNumInteriorRing() == 0) return g;
+			final boolean clockwise = Orientation.isCCW(p.getExteriorRing().getCoordinateSequence());
 			boolean change = false;
-			final LinearRing[] holes = new LinearRing[p.getNumInteriorRing()];
-			final GeometryFactory geomFact = new GeometryFactory();
-			for (int i = 0; i < p.getNumInteriorRing(); i++) {
+			final int numHoles = p.getNumInteriorRing();
+			final LinearRing[] holes = new LinearRing[numHoles];
+			final GeometryFactory geomFact = getGeometryFactory();
+			for (int i = 0; i < numHoles; i++) {
 				final LinearRing hole = p.getInteriorRingN(i);
-				if (!clockwise && !Orientation.isCCW(hole.getCoordinates())
-						|| clockwise && Orientation.isCCW(hole.getCoordinates())) {
+				final CoordinateSequence seq = hole.getCoordinateSequence();
+				final boolean holeCCW = Orientation.isCCW(seq);
+				if ((!clockwise && !holeCCW) || (clockwise && holeCCW)) {
 					change = true;
-					final Coordinate[] coords = hole.getCoordinates();
-					ArrayUtils.reverse(coords);
-					final CoordinateSequence points = CoordinateArraySequenceFactory.instance().create(coords);
-					holes[i] = new LinearRing(points, geomFact);
+					final int n = seq.size();
+					final double[] ord = new double[n * 3];
+					for (int k = 0; k < n; k++) {
+						final int src = n - 1 - k;
+						ord[k * 3] = seq.getX(src);
+						ord[k * 3 + 1] = seq.getY(src);
+						final double z = seq.getZ(src);
+						ord[k * 3 + 2] = Double.isNaN(z) ? 0.0 : z;
+					}
+					holes[i] = geomFact.createLinearRing(GamaCoordinateSequenceFactory.createPacked(3, ord, false));
 				} else {
 					holes[i] = hole;
 				}
@@ -1760,7 +1811,7 @@ public class GeometryUtils {
 			if (change) return geomFact.createPolygon(p.getExteriorRing(), holes);
 		} else if (g instanceof GeometryCollection gc) {
 			boolean change = false;
-			final GeometryFactory geomFact = new GeometryFactory();
+			final GeometryFactory geomFact = getGeometryFactory();
 			final Geometry[] geometries = new Geometry[gc.getNumGeometries()];
 			for (int i = 0; i < gc.getNumGeometries(); i++) {
 				final Geometry gg = gc.getGeometryN(i);
@@ -1784,19 +1835,18 @@ public class GeometryUtils {
 	 * @return the geometry
 	 */
 	public static Geometry cleanGeometry(final Geometry g) {
-		// follow the proposition of https://locationtech.github.io/jts/jts-faq.html#G1
 		if (g == null || g.isEmpty()) return g;
-		Geometry g2 = g.buffer(0.0, BufferParameters.DEFAULT_QUADRANT_SEGMENTS, BufferParameters.CAP_FLAT);
-		if (g2.isEmpty()) {
-			if (!(g instanceof Polygon p)) return GeometryUtils.getGeometryFactory().createGeometry(g);
-			Geometry g3 = GeometryUtils.getGeometryFactory().createPolygon(p.getExteriorRing().getCoordinates());
-			for (int i = 0; i < p.getNumInteriorRing(); i++) {
-				Geometry g4 = GeometryUtils.getGeometryFactory().createPolygon(p.getInteriorRingN(i).getCoordinates());
-				g3 = g3.difference(g4);
-			}
-			return g3;
+		// Use JTS 1.21 GeometryFixer instead of the legacy buffer(0) hack: preserves lines/points and fixes
+		// self-intersections without distorting rings or collapsing valid shells to empty.
+		final Geometry fixed = GeometryFixer.fix(g);
+		if (fixed != null && !fixed.isEmpty()) return fixed;
+		if (!(g instanceof Polygon p)) return GeometryUtils.getGeometryFactory().createGeometry(g);
+		Geometry g3 = GeometryUtils.getGeometryFactory().createPolygon(p.getExteriorRing(), null);
+		for (int i = 0; i < p.getNumInteriorRing(); i++) {
+			final Geometry g4 = GeometryUtils.getGeometryFactory().createPolygon(p.getInteriorRingN(i), null);
+			g3 = OverlayNGRobust.overlay(g3, g4, OverlayNG.DIFFERENCE);
 		}
-		return g2;
+		return g3;
 	}
 
 	/**
@@ -2570,7 +2620,7 @@ public class GeometryUtils {
 	public static Geometry robustUnion(final Geometry geom1, final Geometry geom2) {
 		Geometry geom = null;
 		try {
-			geom = geom1.union(geom2);
+			geom = OverlayNGRobust.overlay(geom1, geom2, OverlayNG.UNION);
 		} catch (final Exception e) {
 			try {
 				final PrecisionModel pm = new PrecisionModel(PrecisionModel.FLOATING_SINGLE);
@@ -2595,7 +2645,7 @@ public class GeometryUtils {
 	public static Geometry robustIntersection(final Geometry geom1, final Geometry geom2) {
 		Geometry geom = null;
 		try {
-			geom = geom1.intersection(geom2);
+			geom = OverlayNGRobust.overlay(geom1, geom2, OverlayNG.INTERSECTION);
 		} catch (final Exception ex) {
 			try {
 				final PrecisionModel pm = new PrecisionModel(PrecisionModel.FLOATING_SINGLE);

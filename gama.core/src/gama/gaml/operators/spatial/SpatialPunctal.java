@@ -14,6 +14,9 @@ import org.locationtech.jts.algorithm.Centroid;
 import org.locationtech.jts.algorithm.distance.DistanceToPoint;
 import org.locationtech.jts.algorithm.distance.PointPairDistance;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateSequence;
+import org.locationtech.jts.geom.CoordinateSequenceFilter;
+import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
 import org.locationtech.jts.operation.distance.DistanceOp;
 
@@ -354,19 +357,58 @@ public class SpatialPunctal {
 	public static IPoint farthest_point_to(final IShape g, final IPoint p) {
 		if (g == null) return p.getLocation();
 		if (p == null) return g.getLocation();
-
-		final Coordinate[] cg = g.getInnerGeometry().getCoordinates();
-		if (cg.length == 0) return p;
-		Coordinate pt_max = cg[0];
-		double dist_max = p.distance(pt_max);
-		for (int i = 1; i < cg.length; i++) {
-			final double dist = p.distance(cg[i]);
-			if (dist > dist_max) {
-				pt_max = cg[i];
-				dist_max = dist;
-			}
+		final IShape shape = g.getGeometry();
+		if (shape == null || !shape.hasGeometry()) return p;
+		final double px = p.getX(), py = p.getY();
+		if (shape instanceof IPoint pt) return GamaPointFactory.create(pt);
+		if (shape instanceof GamaPointShape ps && ps.isExactPoint())
+			return GamaPointFactory.create(ps.getX(), ps.getY(), ps.getZ());
+		if (shape instanceof GamaLineShape ls && ls.isParametric()) {
+			final double d0 = (ls.getX0() - px) * (ls.getX0() - px) + (ls.getY0() - py) * (ls.getY0() - py);
+			final double d1 = (ls.getX1() - px) * (ls.getX1() - px) + (ls.getY1() - py) * (ls.getY1() - py);
+			return d1 > d0 ? GamaPointFactory.create(ls.getX1(), ls.getY1(), ls.getZ1())
+					: GamaPointFactory.create(ls.getX0(), ls.getY0(), ls.getZ0());
 		}
-		return GamaPointFactory.create(pt_max);
+		if (shape instanceof GamaRectangleShape rs && rs.isExactRectangle()) {
+			final double fx = px <= rs.getCenterX() ? rs.getCenterX() + rs.getHalfWidth()
+					: rs.getCenterX() - rs.getHalfWidth();
+			final double fy = py <= rs.getCenterY() ? rs.getCenterY() + rs.getHalfHeight()
+					: rs.getCenterY() - rs.getHalfHeight();
+			return GamaPointFactory.create(fx, fy, rs.getCenterZ());
+		}
+		if (shape instanceof GamaCircleShape cs && cs.isExactCircle()) {
+			final double dx = cs.getCx() - px, dy = cs.getCy() - py;
+			final double len = Math.hypot(dx, dy);
+			if (len == 0.0) return GamaPointFactory.create(cs.getCx() + cs.getRadius(), cs.getCy(), cs.getCz());
+			final double scale = cs.getRadius() / len;
+			return GamaPointFactory.create(cs.getCx() + dx * scale, cs.getCy() + dy * scale, cs.getCz());
+		}
+
+		final Geometry inner = shape.getInnerGeometry();
+		if (inner == null || inner.isEmpty()) return p;
+		final double[] best = { -1.0, 0.0, 0.0, 0.0 };
+		inner.apply(new CoordinateSequenceFilter() {
+			@Override
+			public void filter(final CoordinateSequence seq, final int i) {
+				final double x = seq.getX(i), y = seq.getY(i);
+				final double dx = x - px, dy = y - py;
+				final double d2 = dx * dx + dy * dy;
+				if (d2 > best[0]) {
+					best[0] = d2;
+					best[1] = x;
+					best[2] = y;
+					final double z = seq.getZ(i);
+					best[3] = Double.isNaN(z) ? 0.0 : z;
+				}
+			}
+
+			@Override
+			public boolean isDone() { return false; }
+
+			@Override
+			public boolean isGeometryChanged() { return false; }
+		});
+		return best[0] < 0.0 ? p : GamaPointFactory.create(best[1], best[2], best[3]);
 	}
 
 	/**

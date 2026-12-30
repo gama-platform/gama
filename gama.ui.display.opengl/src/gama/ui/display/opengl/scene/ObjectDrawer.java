@@ -80,8 +80,9 @@ public abstract class ObjectDrawer<T extends AbstractObject<?, ?>, G extends IOp
 		final Scaling3D size = object.getAttributes().getSize();
 		if (size != null) {
 			if (object instanceof gama.ui.display.opengl.scene.geometry.PrimitiveObject primitive) {
-				final double extent = primitive.getUnitExtent() * primitive.getGeometryScale();
-				final double factor = Math.min(size.getX() / extent, size.getY() / extent);
+				final double extentX = primitive.getUnitExtent() * primitive.getGeometryScaleX();
+				final double extentY = primitive.getUnitExtent() * primitive.getGeometryScaleY();
+				final double factor = Math.min(size.getX() / extentX, size.getY() / extentY);
 				if (factor != 1d) { gl.scaleBy(factor, factor, factor); }
 				return true;
 			}

@@ -99,8 +99,15 @@ public class GeometryDrawer extends ObjectDrawer<GeometryObject, OpenGL> {
 			applyRotation(object);
 			applyTranslation(object);
 			applyScaling(object);
-			final double scale = object.getGeometryScale();
-			if (scale != 1d) { gl.scaleBy(scale, scale, scale); }
+			if (object instanceof PrimitiveObject primitive) {
+				final double sx = primitive.getGeometryScaleX();
+				final double sy = primitive.getGeometryScaleY();
+				final double sz = primitive.getGeometryScaleZ();
+				if (sx != 1d || sy != 1d || sz != 1d) { gl.scaleBy(sx, sy, sz); }
+			} else {
+				final double scale = object.getGeometryScale();
+				if (scale != 1d) { gl.scaleBy(scale, scale, scale); }
+			}
 			final IColor border = !object.isFilled() && object.getAttributes().getBorder() == null
 					? object.getAttributes().getColor() : object.getAttributes().getBorder();
 			final double height = object.getDrawingDepth();

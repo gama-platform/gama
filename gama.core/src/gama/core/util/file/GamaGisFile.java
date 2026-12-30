@@ -233,12 +233,17 @@ public abstract class GamaGisFile extends GamaGeometryFile {
 		final Polygon gs[] = new Polygon[geom.getNumGeometries()];
 		for (int i = 0; i < geom.getNumGeometries(); i++) {
 			final Polygon p = (Polygon) geom.getGeometryN(i);
+			// Preserve packed GamaCoordinateSequence without unpacking to Coordinate[].
 			final ICoordinates coords = GamaCoordinateSequenceFactory.pointsOf(p);
-			final LinearRing lr = getGeometryFactory().createLinearRing(coords.toCoordinateArray());
+			final LinearRing lr = getGeometryFactory().createLinearRing(coords);
 			final Collector.AsList<LinearRing> holes = Collector.getList();
 			for (int j = 0; j < p.getNumInteriorRing(); j++) {
 				final LinearRing h = p.getInteriorRingN(j);
-				if (!hasNullElements(h.getCoordinates())) { holes.add(h); }
+				final org.locationtech.jts.geom.CoordinateSequence hSeq = h.getCoordinateSequence();
+				if (hSeq instanceof gama.api.utils.geometry.GamaCoordinateSequence
+						|| !hasNullElements(h.getCoordinates())) {
+					holes.add(h);
+				}
 			}
 			LinearRing[] stockArr = new LinearRing[holes.size()];
 			stockArr = holes.items().toArray(stockArr);

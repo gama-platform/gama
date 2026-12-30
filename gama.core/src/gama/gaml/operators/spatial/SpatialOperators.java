@@ -14,6 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateSequence;
+import org.locationtech.jts.geom.CoordinateSequenceFilter;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
@@ -31,7 +33,9 @@ import org.locationtech.jts.geom.Puntal;
 import org.locationtech.jts.geom.TopologyException;
 import org.locationtech.jts.geom.prep.PreparedGeometry;
 import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
+import org.locationtech.jts.index.hprtree.HPRtree;
 import org.locationtech.jts.operation.buffer.BufferParameters;
+import org.locationtech.jts.operation.overlayng.CoverageUnion;
 import org.locationtech.jts.operation.overlayng.OverlayNG;
 import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
 import org.locationtech.jts.precision.EnhancedPrecisionOp;
@@ -61,7 +65,13 @@ import gama.api.types.geometry.IShape;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
 import gama.api.types.misc.IContainer;
+import gama.api.utils.geometry.GamaCoordinateSequenceFactory;
 import gama.api.utils.geometry.GeometryUtils;
+import gama.api.utils.geometry.IEnvelope;
+import gama.core.geometry.GamaCircleShape;
+import gama.core.geometry.GamaPointShape;
+import gama.core.geometry.GamaRectangleShape;
+import gama.core.geometry.GamaShape;
 
 /**
  * Provides GAML geometric set-algebra operators (intersection, union, difference, buffer, etc.).
@@ -120,9 +130,49 @@ public class SpatialOperators {
 	})
 	public static IShape inter(final IScope scope, final IShape g1, final IShape g2) {
 		if (g2 == null || g1 == null) return null;
-		if (g2.isPoint() && g1.covers(g2.getLocation())) return g2.copy(scope);
-		if (g1.isPoint() && g2.covers(g1.getLocation())) return g1.copy(scope);
-		Geometry geom = GeometryUtils.robustIntersection(g1.getInnerGeometry(), g2.getInnerGeometry());
+		final IShape s1 = g1.getGeometry();
+		final IShape s2 = g2.getGeometry();
+		if (s1 == null || s2 == null || !s1.hasGeometry() || !s2.hasGeometry()) return null;
+		if (s2.isPoint() && s1.covers(s2.getLocation())) return s2.copy(scope);
+		if (s1.isPoint() && s2.covers(s1.getLocation())) return s1.copy(scope);
+		// Exact O(1) intersection for two axis-aligned rectangles.
+		if (s1 instanceof GamaRectangleShape r1 && r1.isExactRectangle()
+				&& s2 instanceof GamaRectangleShape r2 && r2.isExactRectangle()) {
+			final double minX = Math.max(r1.getCenterX() - r1.getHalfWidth(), r2.getCenterX() - r2.getHalfWidth());
+			final double maxX = Math.min(r1.getCenterX() + r1.getHalfWidth(), r2.getCenterX() + r2.getHalfWidth());
+			final double minY = Math.max(r1.getCenterY() - r1.getHalfHeight(), r2.getCenterY() - r2.getHalfHeight());
+			final double maxY = Math.min(r1.getCenterY() + r1.getHalfHeight(), r2.getCenterY() + r2.getHalfHeight());
+			if (minX > maxX || minY > maxY) return null;
+			final double z = r1.getCenterZ();
+			final IShape res;
+			if (minX == maxX && minY == maxY) {
+				res = GamaShapeFactory.buildPoint(GamaPointFactory.create(minX, minY, z));
+			} else if (minX == maxX || minY == maxY) {
+				res = GamaShapeFactory.buildLine(GamaPointFactory.create(minX, minY, z),
+						GamaPointFactory.create(maxX, maxY, z));
+			} else {
+				res = new GamaRectangleShape(0.5 * (minX + maxX), 0.5 * (minY + maxY), z, 0.5 * (maxX - minX),
+						0.5 * (maxY - minY));
+			}
+			res.withAttributesOf(g1);
+			res.losePredefinedProperty();
+			return res;
+		}
+		// Parametric disjointness and containment shortcuts (avoid JTS overlay when A ∩ B is empty, A, or B).
+		if (isParametricOrPoint(s1) || isParametricOrPoint(s2)) {
+			if (!s1.intersects(s2)) return null;
+			if (s1.covers(s2)) {
+				final IShape res = s2.copy(scope).withAttributesOf(g1);
+				res.losePredefinedProperty();
+				return res;
+			}
+			if (s2.covers(s1)) {
+				final IShape res = s1.copy(scope).withAttributesOf(g1);
+				res.losePredefinedProperty();
+				return res;
+			}
+		}
+		Geometry geom = GeometryUtils.robustIntersection(s1.getInnerGeometry(), s2.getInnerGeometry());
 		if (geom == null || geom.isEmpty()) return null;
 		// WARNING The attributes of the left-hand shape are kept, but not
 		// those of the right-hand shape
@@ -163,6 +213,21 @@ public class SpatialOperators {
 			return g2.copy(scope);
 		}
 		if (g2 == null) return g1.copy(scope);
+		final IShape s1 = g1.getGeometry();
+		final IShape s2 = g2.getGeometry();
+		if (s1 != null && s2 != null && s1.hasGeometry() && s2.hasGeometry()
+				&& (isParametricOrPoint(s1) || isParametricOrPoint(s2))) {
+			if (s1.covers(s2)) {
+				final IShape res = s1.copy(scope).withAttributesOf(g1);
+				res.losePredefinedProperty();
+				return res;
+			}
+			if (s2.covers(s1)) {
+				final IShape res = s2.copy(scope).withAttributesOf(g1);
+				res.losePredefinedProperty();
+				return res;
+			}
+		}
 		final Geometry geom1 = g1.getInnerGeometry();
 		final Geometry geom2 = g2.getInnerGeometry();
 		Geometry geom = GeometryUtils.robustUnion(geom1, geom2);
@@ -583,106 +648,193 @@ public class SpatialOperators {
 	@no_test
 	public static IShape masked_by(final IScope scope, final IShape source, final IContainer<?, IShape> obstacles,
 			final Integer prec) {
+		if (source == null || !source.hasGeometry()) return null;
 		final int precision = prec == null ? 120 : prec;
 		final IAgent a = scope.getAgent();
 		final IPoint location = a != null ? a.getLocation() : GamaPointFactory.create(0, 0);
-		final Geometry visiblePercept = GeometryUtils.getGeometryFactory().createGeometry(source.getInnerGeometry());
-		final boolean isPoint = source.isPoint();
-		if (obstacles != null && !obstacles.isEmpty(scope)) {
-			// Defer list conversion to inside the non-null/non-empty branch
-			final List<IShape> obst = obstacles.listValue(scope, Types.GEOMETRY, false);
-			final org.locationtech.jts.geom.Point pt = GeometryUtils.getGeometryFactory().createPoint(location.toCoordinate());
-			final Geometry locG = GeometryUtils.fastPointEnvelope(location.getX(), location.getY(), 0.01);
-			double percepDist = 0;
-			for (final IPoint p : source.getPoints()) {
-				final double dist = location.euclidianDistanceTo(p);
-				if (dist > percepDist) { percepDist = dist; }
-			}
-			final Geometry gbuff = GeometryUtils.fastPointBuffer(pt, percepDist, Math.max(1, precision / 4));
-			// Reuse cached PreparedGeometry on GamaShape obstacles to avoid per-call STRtree rebuilds
-			final List<PreparedGeometry> preparedObst = new ArrayList<>(obst.size());
-			for (final IShape s : obst) {
-				if (s instanceof gama.core.geometry.GamaShape gs && gs.getInnerGeometry() != null) {
-					preparedObst.add(gs.getPreparedGeometry());
-				} else if (s != null && s.getInnerGeometry() != null) {
-					preparedObst.add(PreparedGeometryFactory.prepare(s.getInnerGeometry()));
-				}
-			}
-			final List<IShape> geoms = new ArrayList<>();
-			final Coordinate[] gbuffCoords = gbuff.getCoordinates();
-			for (int k = 1; k < gbuff.getNumPoints(); k++) {
-				final IList<IPoint> coordinates = GamaListFactory.create(Types.POINT, 4);
-				coordinates.add(location);
-				coordinates.add(GamaPointFactory.create(gbuffCoords[k - 1]));
-				coordinates.add(GamaPointFactory.create(gbuffCoords[k]));
-				coordinates.add(location);
-				final IShape gg = SpatialOperators.inter(scope, source, SpatialCreation.polygon(scope, coordinates));
+		final IShape srcShape = source.getGeometry();
+		final boolean isPoint = srcShape.isPoint();
+		if (obstacles == null || obstacles.isEmpty(scope)) return source.copy(scope);
 
-				if (gg != null && (isPoint || !gg.isPoint())) {
-					final IShape s = GamaShapeFactory
-							.createFrom(GeometryUtils.geometryCollectionManagement(gg.getInnerGeometry()));
-					geoms.add(s);
-				}
+		// Pre-filter obstacles against source's bounding box; if none overlap, visibility is unoccluded.
+		final IEnvelope srcEnv = srcShape.getEnvelope();
+		final double sMinX = srcEnv.getMinX(), sMaxX = srcEnv.getMaxX();
+		final double sMinY = srcEnv.getMinY(), sMaxY = srcEnv.getMaxY();
+		final List<MaskedObstacle> filteredObst = new ArrayList<>();
+		for (final IShape raw : obstacles.iterable(scope)) {
+			if (raw == null || !raw.hasGeometry()) { continue; }
+			final Geometry og = raw.getInnerGeometry();
+			if (og == null || og.isEmpty()) { continue; }
+			final Envelope oe = og.getEnvelopeInternal();
+			if (oe.getMaxX() < sMinX || oe.getMinX() > sMaxX || oe.getMaxY() < sMinY || oe.getMinY() > sMaxY) {
+				continue;
 			}
-			final IList<IShape> geomsVisible = GamaListFactory.create();
-			final PreparedGeometry ref = PreparedGeometryFactory.prepare(locG);
+			final IShape os = raw.getGeometry();
+			final PreparedGeometry pg = os instanceof GamaShape gs
+					? gs.getPreparedGeometry()
+					: PreparedGeometryFactory.prepare(og);
+			filteredObst.add(new MaskedObstacle(raw, pg));
+		}
+		if (filteredObst.isEmpty()) return source.copy(scope);
 
-			for (final IShape geom : geoms) {
-				if (!intersectionPrepared(geom, preparedObst)) {
-					geomsVisible.addValue(scope, geom);
+		final double lx = location.getX(), ly = location.getY(), lz = location.getZ();
+		final double percepDist;
+		final boolean srcIsCenteredCircle;
+		if (srcShape instanceof GamaCircleShape cs && cs.isExactCircle()) {
+			final double dx = cs.getCx() - lx, dy = cs.getCy() - ly;
+			percepDist = Math.hypot(dx, dy) + cs.getRadius();
+			srcIsCenteredCircle = Math.abs(dx) <= 1e-9 && Math.abs(dy) <= 1e-9;
+		} else if (srcShape instanceof GamaRectangleShape rs && rs.isExactRectangle()) {
+			final double dx = Math.abs(rs.getCenterX() - lx) + rs.getHalfWidth();
+			final double dy = Math.abs(rs.getCenterY() - ly) + rs.getHalfHeight();
+			percepDist = Math.hypot(dx, dy);
+			srcIsCenteredCircle = false;
+		} else {
+			final double[] maxDistSq = { 0.0 };
+			srcShape.getInnerGeometry().apply(new CoordinateSequenceFilter() {
+				@Override
+				public void filter(final CoordinateSequence seq, final int i) {
+					final double dx = seq.getX(i) - lx, dy = seq.getY(i) - ly;
+					final double d2 = dx * dx + dy * dy;
+					if (d2 > maxDistSq[0]) { maxDistSq[0] = d2; }
+				}
+
+				@Override
+				public boolean isDone() { return false; }
+
+				@Override
+				public boolean isGeometryChanged() { return false; }
+			});
+			percepDist = Math.sqrt(maxDistSq[0]);
+			srcIsCenteredCircle = false;
+		}
+
+		// Index filtered obstacles in JTS 1.21 HPRtree when there are enough to amortize tree construction.
+		final HPRtree obstIndex;
+		if (filteredObst.size() > 4) {
+			obstIndex = new HPRtree();
+			for (final MaskedObstacle mo : filteredObst) {
+				obstIndex.insert(mo.prepared().getGeometry().getEnvelopeInternal(), mo);
+			}
+			obstIndex.build();
+		} else {
+			obstIndex = null;
+		}
+
+		final PreparedGeometry pgSrc = srcIsCenteredCircle ? null
+				: (srcShape instanceof GamaShape gs ? gs.getPreparedGeometry()
+						: PreparedGeometryFactory.prepare(srcShape.getInnerGeometry()));
+		final var gf = GeometryUtils.getGeometryFactory();
+		final int segs = 4 * Math.max(1, precision / 4);
+		final double dTheta = (2.0 * Math.PI) / segs;
+		final List<IShape> geoms = new ArrayList<>(segs);
+		double prevX = lx + percepDist;
+		double prevY = ly;
+		for (int k = 1; k <= segs; k++) {
+			final double angle = k == segs ? 0.0 : -k * dTheta;
+			final double curX = k == segs ? lx + percepDist : lx + percepDist * Math.cos(angle);
+			final double curY = k == segs ? ly : ly + percepDist * Math.sin(angle);
+			final double[] ord = { lx, ly, lz, prevX, prevY, lz, curX, curY, lz, lx, ly, lz };
+			final Polygon wedgeGeom = gf.createPolygon(
+					gf.createLinearRing(GamaCoordinateSequenceFactory.createPacked(3, ord, false)), null);
+			prevX = curX;
+			prevY = curY;
+
+			if (srcIsCenteredCircle) {
+				geoms.add(GamaShapeFactory.createFrom(wedgeGeom));
+			} else if (pgSrc.intersects(wedgeGeom)) {
+				if (pgSrc.covers(wedgeGeom)) {
+					geoms.add(GamaShapeFactory.createFrom(wedgeGeom));
 				} else {
-					final IShape perceptReal = difference(scope, geom, obst, ref);
-
-					if (perceptReal != null && (isPoint || !perceptReal.isPoint())) {
-						geomsVisible.addValue(scope, perceptReal);
+					final IShape gg = SpatialOperators.inter(scope, source, GamaShapeFactory.createFrom(wedgeGeom));
+					if (gg != null && (isPoint || !gg.isPoint())) {
+						geoms.add(GamaShapeFactory
+								.createFrom(GeometryUtils.geometryCollectionManagement(gg.getInnerGeometry())));
 					}
 				}
 			}
-			IList<IShape> geomVisibleF = GamaListFactory.create(Types.GEOMETRY);
-			for (final IShape geom : geomsVisible) {
-				if (geom.getGeometries().size() > 1) {
-					for (IShape g : geom.getGeometries()) { if (g.intersects(location)) { geomVisibleF.add(g); } }
+		}
 
-				} else {
-					geomVisibleF.add(geom);
+		final Geometry locG = GeometryUtils.fastPointEnvelope(lx, ly, 0.01);
+		final PreparedGeometry ref = PreparedGeometryFactory.prepare(locG);
+		final IList<IShape> geomsVisible = GamaListFactory.create();
+		final List<IShape> hitObst = new ArrayList<>();
+
+		for (final IShape geom : geoms) {
+			final Geometry inner = geom.getInnerGeometry();
+			if (inner == null) { continue; }
+			hitObst.clear();
+			@SuppressWarnings ("unchecked")
+			final List<MaskedObstacle> candidates = obstIndex != null
+					? obstIndex.query(inner.getEnvelopeInternal()) : filteredObst;
+			for (int i = 0, n = candidates.size(); i < n; i++) {
+				final MaskedObstacle mo = candidates.get(i);
+				if (mo.prepared().intersects(inner)) { hitObst.add(mo.shape()); }
+			}
+			if (hitObst.isEmpty()) {
+				geomsVisible.addValue(scope, geom);
+			} else {
+				final IShape perceptReal = difference(scope, geom, hitObst, ref);
+				if (perceptReal != null && (isPoint || !perceptReal.isPoint())) {
+					geomsVisible.addValue(scope, perceptReal);
 				}
 			}
-			boolean isPolygon = false;
-			boolean isLine = false;
-			for (final IShape geom : geomVisibleF) {
-				isLine = isLine || geom.isLine();
-				isPolygon = isPolygon || !geom.isPoint() && !geom.isLine();
-			}
-			final boolean isPolygonF = isPolygon;
-			final boolean isLineF = isLine;
-
-			geomVisibleF.removeIf(g -> (isPolygonF || isLineF) && g.isPoint() && isPolygonF && g.isLine());
-			if (geomVisibleF.isEmpty(scope)) return null;
-			IShape result = GamaShapeFactory.castToShape(scope, geomVisibleF, false);
-			if (result == null || result.getInnerGeometry() == null) {
-				geomVisibleF = geomVisibleF.stream().map(g -> SpatialTransformations.enlarged_by(scope, g, 0.1))
-						.collect(GamaListFactory.toGamaList());
-				result = GamaShapeFactory.castToShape(scope, geomVisibleF, false);
-			}
-			if (result == null || result.getInnerGeometry() == null) return null;
-			if (result.getInnerGeometry() instanceof GeometryCollection) {
-
-				result = SpatialTransformations.enlarged_by(scope, result, 0.1);
-			}
-			return result;
 		}
-		return GamaShapeFactory.createFrom(visiblePercept);
-	}
 
-	/**
-	 * Intersection check using pre-built PreparedGeometry for each obstacle, avoiding per-call preparation overhead.
-	 */
-	private static boolean intersectionPrepared(final IShape geom, final List<PreparedGeometry> preparedGeoms) {
-		if (geom == null) return false;
-		final Geometry inner = geom.getInnerGeometry();
-		if (inner == null) return false;
-		for (final PreparedGeometry pg : preparedGeoms) { if (pg.intersects(inner)) return true; }
-		return false;
+		IList<IShape> geomVisibleF = GamaListFactory.create(Types.GEOMETRY);
+		for (final IShape geom : geomsVisible) {
+			if (geom.getGeometries().size() > 1) {
+				for (final IShape g : geom.getGeometries()) { if (g.intersects(location)) { geomVisibleF.add(g); } }
+			} else {
+				geomVisibleF.add(geom);
+			}
+		}
+		boolean isPolygon = false;
+		boolean isLine = false;
+		for (final IShape geom : geomVisibleF) {
+			isLine = isLine || geom.isLine();
+			isPolygon = isPolygon || !geom.isPoint() && !geom.isLine();
+		}
+		final boolean isPolygonF = isPolygon;
+		final boolean isLineF = isLine;
+
+		geomVisibleF.removeIf(g -> (isPolygonF || isLineF) && g.isPoint() && isPolygonF && g.isLine());
+		if (geomVisibleF.isEmpty(scope)) return null;
+
+		// Fast path: non-overlapping radial polygonal wedges form a valid coverage that CoverageUnion dissolves in O(V).
+		IShape result = null;
+		if (isPolygon && !isLine && geomVisibleF.size() > 1) {
+			boolean allPoly = true;
+			final List<Geometry> polys = new ArrayList<>(geomVisibleF.size());
+			for (final IShape s : geomVisibleF) {
+				final Geometry g = s.getInnerGeometry();
+				if (g instanceof Polygon || g instanceof MultiPolygon) {
+					polys.add(g);
+				} else {
+					allPoly = false;
+					break;
+				}
+			}
+			if (allPoly) {
+				try {
+					final Geometry merged = CoverageUnion.union(gf.createGeometryCollection(polys.toArray(new Geometry[0])));
+					if (merged != null && !merged.isEmpty()) { result = GamaShapeFactory.createFrom(merged); }
+				} catch (final RuntimeException e) {
+					result = null;
+				}
+			}
+		}
+		if (result == null) { result = GamaShapeFactory.castToShape(scope, geomVisibleF, false); }
+		if (result == null || result.getInnerGeometry() == null) {
+			geomVisibleF = geomVisibleF.stream().map(g -> SpatialTransformations.enlarged_by(scope, g, 0.1))
+					.collect(GamaListFactory.toGamaList());
+			result = GamaShapeFactory.castToShape(scope, geomVisibleF, false);
+		}
+		if (result == null || result.getInnerGeometry() == null) return null;
+		if (result.getInnerGeometry() instanceof GeometryCollection) {
+			result = SpatialTransformations.enlarged_by(scope, result, 0.1);
+		}
+		return result;
 	}
 
 	/**
@@ -774,24 +926,24 @@ public class SpatialOperators {
 		SpatialCommon.requireFinitePoint(scope, pt, "The split point");
 		final IList<IShape> lines = GamaListFactory.create(Types.GEOMETRY);
 		List<Geometry> geoms = null;
-		// Compute split coordinate once, shared between both branches
-		final Coordinate splitCoord = pt.toCoordinate();
-		if (geom.getInnerGeometry() instanceof LineString ls) {
-			geoms = splitLineAt(ls.getCoordinates(), splitCoord);
-		} else if (geom.getInnerGeometry() instanceof MultiLineString ml) {
-			// Find the closest constituent LineString — create the Point only once
-			final Point splitPt = GeometryUtils.getGeometryFactory().createPoint(splitCoord);
-			Geometry closest = ml.getGeometryN(0);
-			double distMin = closest.distance(splitPt);
+		final double sx = pt.getX(), sy = pt.getY();
+		final double szRaw = pt.getZ();
+		final double sz = Double.isNaN(szRaw) ? 0.0 : szRaw;
+		final Geometry inner = geom.getInnerGeometry();
+		if (inner instanceof LineString ls) {
+			geoms = splitLineAt(ls.getCoordinateSequence(), sx, sy, sz);
+		} else if (inner instanceof MultiLineString ml) {
+			LineString closest = (LineString) ml.getGeometryN(0);
+			double distMinSq = GeometryUtils.fastPointToLineStringDistSq(sx, sy, closest);
 			for (int i = 1; i < ml.getNumGeometries(); i++) {
-				final Geometry sub = ml.getGeometryN(i);
-				final double d = sub.distance(splitPt);
-				if (d < distMin) {
-					distMin = d;
+				final LineString sub = (LineString) ml.getGeometryN(i);
+				final double dSq = GeometryUtils.fastPointToLineStringDistSq(sx, sy, sub);
+				if (dSq < distMinSq) {
+					distMinSq = dSq;
 					closest = sub;
 				}
 			}
-			geoms = splitLineAt(((LineString) closest).getCoordinates(), splitCoord);
+			geoms = splitLineAt(closest.getCoordinateSequence(), sx, sy, sz);
 		}
 		if (geoms != null) { for (final Geometry g : geoms) { lines.add(GamaShapeFactory.createFrom(g)); } }
 		for (final IShape li : lines) { li.copyAttributesOf(geom); }
@@ -803,35 +955,59 @@ public class SpatialOperators {
 	}
 
 	/**
-	 * Builds the two sub-LineStrings that result from splitting <code>coords</code> at the given point. The closest
-	 * segment is found using {@link org.locationtech.jts.algorithm.Distance#pointToSegment} to avoid allocating any JTS
-	 * geometry object inside the hot loop.
+	 * Builds the two sub-LineStrings that result from splitting {@code seq} at {@code (sx, sy, sz)} using packed
+	 * {@link GamaCoordinateSequence} storage without calling {@link Geometry#getCoordinates()}.
 	 */
-	private static List<Geometry> splitLineAt(final Coordinate[] coords, final Coordinate split) {
-		final int nb = coords.length;
-		int indexTarget = -1;
-		double distanceT = Double.MAX_VALUE;
+	private static List<Geometry> splitLineAt(final CoordinateSequence seq, final double sx, final double sy,
+			final double sz) {
+		final int nb = seq.size();
+		int indexTarget = 0;
+		double distanceTSq = Double.MAX_VALUE;
 		for (int i = 0; i < nb - 1; i++) {
-			final double distT =
-					org.locationtech.jts.algorithm.Distance.pointToSegment(split, coords[i], coords[i + 1]);
-			if (distT < distanceT) {
-				distanceT = distT;
+			final double distSq = GeometryUtils.pointToSegmentDistSq(sx, sy, seq.getX(i), seq.getY(i),
+					seq.getX(i + 1), seq.getY(i + 1));
+			if (distSq < distanceTSq) {
+				distanceTSq = distSq;
 				indexTarget = i;
 			}
 		}
-		final org.locationtech.jts.geom.GeometryFactory gf = GeometryUtils.getGeometryFactory();
-		final Coordinate[] coords1 = new Coordinate[indexTarget + 2];
-		for (int i = 0; i <= indexTarget; i++) { coords1[i] = coords[i]; }
-		coords1[indexTarget + 1] = split;
+		final var gf = GeometryUtils.getGeometryFactory();
+		final int n1 = indexTarget + 2;
+		final double[] ord1 = new double[n1 * 3];
+		for (int i = 0; i <= indexTarget; i++) {
+			ord1[i * 3] = seq.getX(i);
+			ord1[i * 3 + 1] = seq.getY(i);
+			final double z = seq.getZ(i);
+			ord1[i * 3 + 2] = Double.isNaN(z) ? 0.0 : z;
+		}
+		ord1[(indexTarget + 1) * 3] = sx;
+		ord1[(indexTarget + 1) * 3 + 1] = sy;
+		ord1[(indexTarget + 1) * 3 + 2] = sz;
 
-		final Coordinate[] coords2 = new Coordinate[nb - indexTarget];
-		coords2[0] = split;
-		for (int i = indexTarget + 1, k = 1; i < nb; i++, k++) { coords2[k] = coords[i]; }
+		final int n2 = nb - indexTarget;
+		final double[] ord2 = new double[n2 * 3];
+		ord2[0] = sx;
+		ord2[1] = sy;
+		ord2[2] = sz;
+		for (int i = indexTarget + 1, k = 1; i < nb; i++, k++) {
+			ord2[k * 3] = seq.getX(i);
+			ord2[k * 3 + 1] = seq.getY(i);
+			final double z = seq.getZ(i);
+			ord2[k * 3 + 2] = Double.isNaN(z) ? 0.0 : z;
+		}
 
 		final List<Geometry> result = new ArrayList<>(2);
-		result.add(gf.createLineString(coords1));
-		result.add(gf.createLineString(coords2));
+		result.add(gf.createLineString(GamaCoordinateSequenceFactory.createPacked(3, ord1, false)));
+		result.add(gf.createLineString(GamaCoordinateSequenceFactory.createPacked(3, ord2, false)));
 		return result;
 	}
+
+	/** Returns {@code true} if {@code s} is an exact parametric shape or {@link IPoint}. */
+	private static boolean isParametricOrPoint(final IShape s) {
+		return s instanceof IPoint || (s instanceof GamaShape gs && gs.isParametric());
+	}
+
+	/** Cached obstacle entry pairing its shape and prepared JTS geometry for HPRtree lookup in {@link #masked_by}. */
+	private record MaskedObstacle(IShape shape, PreparedGeometry prepared) {}
 
 }

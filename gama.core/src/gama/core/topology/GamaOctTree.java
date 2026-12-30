@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import com.google.common.collect.Ordering;
 
@@ -255,147 +257,122 @@ public class GamaOctTree implements ISpatialIndex {
 	static class OctTreeSynchronizer implements ISpatialIndex {
 
 		/**
-		 * The underlying spatial index that is being synchronized. All delegation calls are made to this object
-		 * while holding the monitor lock of the enclosing {@link OctTreeSynchronizer} instance.
+		 * The underlying spatial index that is being synchronized. Queries acquire the shared read lock so parallel
+		 * species can query concurrently; mutations acquire the exclusive write lock.
 		 */
 		private final ISpatialIndex octree;
+		private final ReentrantReadWriteLock rwLock = new ReentrantReadWriteLock();
+		private final Lock readLock = rwLock.readLock();
+		private final Lock writeLock = rwLock.writeLock();
 
-		/**
-		 * Instantiates a new {@link OctTreeSynchronizer} wrapping the given spatial index.
-		 *
-		 * @param ot
-		 *            the underlying spatial index to synchronize; must not be {@code null}
-		 */
 		public OctTreeSynchronizer(final ISpatialIndex ot) {
 			octree = ot;
 		}
 
-		/**
-		 * Inserts an agent into the underlying spatial index under a lock.
-		 *
-		 * @param agent
-		 *            the agent to insert; {@code null} is silently ignored by the delegate
-		 */
 		@Override
-		public synchronized void insert(final IAgent agent) {
-			octree.insert(agent);
-		}
-
-		/**
-		 * Removes an agent from the underlying spatial index under a lock.
-		 *
-		 * @param previous
-		 *            the agent's previous bounding envelope before the move or death
-		 * @param agent
-		 *            the agent to remove
-		 */
-		@Override
-		public synchronized void remove(final IEnvelope previous, final IAgent agent) {
-			octree.remove(previous, agent);
+		public void insert(final IAgent agent) {
+			writeLock.lock();
+			try {
+				octree.insert(agent);
+			} finally {
+				writeLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized void update(final IEnvelope previous, final IAgent agent) {
-			octree.update(previous, agent);
+		public void remove(final IEnvelope previous, final IAgent agent) {
+			writeLock.lock();
+			try {
+				octree.remove(previous, agent);
+			} finally {
+				writeLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized IAgent firstAtDistance(final IScope scope, final IShape source, final double[] distances,
+		public void update(final IEnvelope previous, final IAgent agent) {
+			writeLock.lock();
+			try {
+				octree.update(previous, agent);
+			} finally {
+				writeLock.unlock();
+			}
+		}
+
+		@Override
+		public IAgent firstAtDistance(final IScope scope, final IShape source, final double[] distances,
 				final IAgentFilter f) {
-			return octree.firstAtDistance(scope, source, distances, f);
+			readLock.lock();
+			try {
+				return octree.firstAtDistance(scope, source, distances, f);
+			} finally {
+				readLock.unlock();
+			}
 		}
 
-		/**
-		 * Finds the first (closest) agent within the given distance under a lock.
-		 *
-		 * @param scope
-		 *            the current execution scope
-		 * @param source
-		 *            the source shape
-		 * @param dist
-		 *            the maximum distance
-		 * @param f
-		 *            the agent filter
-		 * @return the closest matching agent, or {@code null}
-		 */
 		@Override
-		public synchronized IAgent firstAtDistance(final IScope scope, final IShape source, final double dist,
+		public IAgent firstAtDistance(final IScope scope, final IShape source, final double dist,
 				final IAgentFilter f) {
-			return octree.firstAtDistance(scope, source, dist, f);
+			readLock.lock();
+			try {
+				return octree.firstAtDistance(scope, source, dist, f);
+			} finally {
+				readLock.unlock();
+			}
 		}
 
-		/**
-		 * Finds the N closest agents within the given distance under a lock.
-		 *
-		 * @param scope
-		 *            the current execution scope
-		 * @param source
-		 *            the source shape
-		 * @param dist
-		 *            the maximum distance
-		 * @param f
-		 *            the agent filter
-		 * @param number
-		 *            the maximum number of results
-		 * @param alreadyChosen
-		 *            agents to exclude from the results
-		 * @return a collection of up to {@code number} matching agents
-		 */
 		@Override
-		public synchronized Collection<IAgent> firstAtDistance(final IScope scope, final IShape source,
+		public Collection<IAgent> firstAtDistance(final IScope scope, final IShape source,
 				final double dist, final IAgentFilter f, final int number, final Collection<IAgent> alreadyChosen) {
-			return octree.firstAtDistance(scope, source, dist, f, number, alreadyChosen);
+			readLock.lock();
+			try {
+				return octree.firstAtDistance(scope, source, dist, f, number, alreadyChosen);
+			} finally {
+				readLock.unlock();
+			}
 		}
 
-		/**
-		 * Returns all agents whose envelope intersects (or is contained in) the given envelope, under a lock.
-		 *
-		 * @param scope
-		 *            the current execution scope
-		 * @param source
-		 *            the source shape (used for additional filtering)
-		 * @param envelope
-		 *            the search envelope
-		 * @param f
-		 *            the agent filter
-		 * @param contained
-		 *            if {@code true}, only fully contained agents are returned
-		 * @return a collection of matching agents
-		 */
 		@Override
-		public synchronized Collection<IAgent> allInEnvelope(final IScope scope, final IShape source,
+		public Collection<IAgent> allInEnvelope(final IScope scope, final IShape source,
 				final IEnvelope envelope, final IAgentFilter f, final boolean contained) {
-			return octree.allInEnvelope(scope, source, envelope, f, contained);
+			readLock.lock();
+			try {
+				return octree.allInEnvelope(scope, source, envelope, f, contained);
+			} finally {
+				readLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized Collection<IAgent> allInEnvelope(final IScope scope, final IShape source,
+		public Collection<IAgent> allInEnvelope(final IScope scope, final IShape source,
 				final IEnvelope envelope, final IAgentFilter f, final boolean contained, final boolean shuffle) {
-			return octree.allInEnvelope(scope, source, envelope, f, contained, shuffle);
+			readLock.lock();
+			try {
+				return octree.allInEnvelope(scope, source, envelope, f, contained, shuffle);
+			} finally {
+				readLock.unlock();
+			}
 		}
 
-		/**
-		 * Returns all agents within the given distance from the source, under a lock.
-		 *
-		 * @param scope
-		 *            the current execution scope
-		 * @param source
-		 *            the source shape
-		 * @param dist
-		 *            the maximum distance
-		 * @param f
-		 *            the agent filter
-		 * @return a collection of matching agents
-		 */
 		@Override
-		public synchronized Collection<IAgent> allAtDistance(final IScope scope, final IShape source, final double dist,
+		public Collection<IAgent> allAtDistance(final IScope scope, final IShape source, final double dist,
 				final IAgentFilter f) {
-			return octree.allAtDistance(scope, source, dist, f);
+			readLock.lock();
+			try {
+				return octree.allAtDistance(scope, source, dist, f);
+			} finally {
+				readLock.unlock();
+			}
 		}
 
 		@Override
-		public synchronized void dispose() {
-			octree.dispose();
+		public void dispose() {
+			writeLock.lock();
+			try {
+				octree.dispose();
+			} finally {
+				writeLock.unlock();
+			}
 		}
 
 	}

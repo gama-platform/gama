@@ -101,12 +101,23 @@ public class JOGLRenderer extends AbstractDisplayGraphics implements IOpenGLRend
 		return rect;
 	}
 
+	@Override
+	public Rectangle2D drawRectanglePrimitive(final double width, final double height, final IPoint center,
+			final IDrawingAttributes attributes) {
+		final ModelScene scene = sceneHelper.getSceneToUpdate();
+		if (scene == null) return null;
+		tryToHighlight(attributes);
+		scene.addPrimitive(primitiveSource, width, height, 1.0, center, attributes);
+		getPreparationDiagnostics().primitive();
+		return rect;
+	}
+
 	/** Renderer-thread-only realization of the few primitives that still need polygon vertices. */
 	private Geometry getPrimitiveGeometry(final IShape.Type type) {
 		return primitiveGeometry.computeIfAbsent(type, t -> {
 			final IShape shape = switch (t) {
 				case CIRCLE, SPHERE -> GamaShapeFactory.buildCircle(1, origin);
-				case SQUARE, CUBE -> GamaShapeFactory.buildSquare(1, origin);
+				case SQUARE, CUBE, BOX, POLYGON -> GamaShapeFactory.buildSquare(1, origin);
 				default -> throw new IllegalArgumentException("Unsupported drawing primitive: " + t);
 			};
 			final Geometry unitGeometry = shape.getInnerGeometry();

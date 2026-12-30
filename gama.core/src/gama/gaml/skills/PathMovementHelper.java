@@ -23,6 +23,8 @@ import org.locationtech.jts.algorithm.Distance;
 import org.locationtech.jts.geom.CoordinateSequence;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.Point;
+import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.geom.impl.CoordinateArraySequence;
 
 import gama.api.GAMA;
@@ -496,8 +498,10 @@ public class PathMovementHelper {
 	 */
 	private static CoordinateSequence coordinatesOf(final IShape shape) {
 		final Geometry geometry = shape.getInnerGeometry();
-		return geometry instanceof LineString line ? line.getCoordinateSequence()
-				: new CoordinateArraySequence(geometry.getCoordinates());
+		if (geometry instanceof LineString line) return line.getCoordinateSequence();
+		if (geometry instanceof Polygon poly) return poly.getExteriorRing().getCoordinateSequence();
+		if (geometry instanceof Point pt) return pt.getCoordinateSequence();
+		return new CoordinateArraySequence(geometry.getCoordinates());
 	}
 
 	/**

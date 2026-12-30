@@ -19,19 +19,26 @@ import gama.api.ui.layers.IDrawingAttributes;
 /** A per-scene placement of renderer-owned, immutable unit geometry. */
 public final class PrimitiveObject extends GeometryObject {
 
-	private final double scale, x, y, z;
+	private final double scaleX, scaleY, scaleZ, x, y, z;
 	private final Function<Type, Geometry> geometry;
 
 	public PrimitiveObject(final Geometry unitGeometry, final double scale, final IPoint center,
 			final IDrawingAttributes attributes) {
-		this(type -> unitGeometry, scale, center, attributes);
+		this(type -> unitGeometry, scale, scale, scale, center, attributes);
 	}
 
 	public PrimitiveObject(final Function<Type, Geometry> geometry,
 			final double scale, final IPoint center, final IDrawingAttributes attributes) {
+		this(geometry, scale, scale, scale, center, attributes);
+	}
+
+	public PrimitiveObject(final Function<Type, Geometry> geometry, final double scaleX, final double scaleY,
+			final double scaleZ, final IPoint center, final IDrawingAttributes attributes) {
 		super(attributes);
 		this.geometry = geometry;
-		this.scale = scale;
+		this.scaleX = scaleX;
+		this.scaleY = scaleY;
+		this.scaleZ = scaleZ;
 		x = center.getX();
 		y = center.getY();
 		z = center.getZ();
@@ -50,10 +57,16 @@ public final class PrimitiveObject extends GeometryObject {
 	}
 
 	@Override
-	public double getGeometryScale() { return scale; }
+	public double getGeometryScale() { return scaleX; }
+
+	public double getGeometryScaleX() { return scaleX; }
+
+	public double getGeometryScaleY() { return scaleY; }
+
+	public double getGeometryScaleZ() { return scaleZ; }
 
 	@Override
-	public double getDrawingDepth() { return super.getDrawingDepth() / scale; }
+	public double getDrawingDepth() { return super.getDrawingDepth() / scaleZ; }
 
 	@Override
 	public void getTranslationInto(final IPoint point) {
@@ -73,7 +86,7 @@ public final class PrimitiveObject extends GeometryObject {
 			if (depth != null) {
 				switch (getAttributes().getType()) {
 					case SPHERE -> point.setZ(z + depth);
-					case CUBE -> point.setZ(z + depth / 2);
+					case CUBE, BOX -> point.setZ(z + depth / 2);
 					default -> {}
 				}
 			}

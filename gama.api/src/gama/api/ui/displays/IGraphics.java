@@ -235,6 +235,25 @@ public interface IGraphics {
 		throw new UnsupportedOperationException("Primitive drawing is not supported by this graphics");
 	}
 
+	/**
+	 * Draw an axis-aligned rectangular primitive ({@code BOX}, {@code SQUARE}, {@code CUBE}, or rectangular
+	 * {@code POLYGON}) without materializing a per-shape JTS geometry. Returns {@code null} when not supported by this
+	 * graphics implementation, allowing callers to fall back cleanly.
+	 */
+	default Rectangle2D drawRectanglePrimitive(final double width, final double height, final IPoint center,
+			final IDrawingAttributes attributes) {
+		return null;
+	}
+
+	/**
+	 * Draw a 2-point line segment primitive without materializing a JTS {@link org.locationtech.jts.geom.LineString}.
+	 * Returns {@code null} when not supported by this graphics implementation.
+	 */
+	default Rectangle2D drawLinePrimitive(final double x0, final double y0, final double z0, final double x1,
+			final double y1, final double z1, final IDrawingAttributes attributes) {
+		return null;
+	}
+
 	/** Storage owned by the scene being prepared, never by a scene still being rendered. */
 	default double[] getFieldBuffer(final Object owner, final int length) { return new double[length]; }
 

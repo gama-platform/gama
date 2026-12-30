@@ -271,6 +271,8 @@ public class SpatialTransformations {
 			final Integer numberOfSegments) {
 		if (g == null) return null;
 		SpatialCommon.requireFinite(scope, size, "The buffer distance");
+		if (numberOfSegments != null && numberOfSegments == BufferParameters.DEFAULT_QUADRANT_SEGMENTS)
+			return enlarged_by(scope, g, size);
 		final Geometry inner = g.getInnerGeometry();
 		final Geometry gg = size > 0.0 && numberOfSegments > 0
 				? GeometryUtils.fastRoundBuffer(inner, size, numberOfSegments)
@@ -311,6 +313,9 @@ public class SpatialTransformations {
 			final Integer numberOfSegments, final Integer endCap) {
 		if (g == null) return null;
 		SpatialCommon.requireFinite(scope, size, "The buffer distance");
+		if (numberOfSegments != null && numberOfSegments == BufferParameters.DEFAULT_QUADRANT_SEGMENTS
+				&& endCap != null && endCap == BufferParameters.CAP_ROUND)
+			return enlarged_by(scope, g, size);
 		final Geometry inner = g.getInnerGeometry();
 		final Geometry gg = size > 0.0 && numberOfSegments > 0 && endCap == BufferParameters.CAP_ROUND
 				? GeometryUtils.fastRoundBuffer(inner, size, numberOfSegments)
@@ -433,18 +438,19 @@ public class SpatialTransformations {
 	public static IShape enlarged_by(final IScope scope, final IShape g, final Double size) {
 		if (g == null) return null;
 		SpatialCommon.requireFinite(scope, size, "The buffer distance");
-		// Exact O(1) parametric buffer fast paths avoiding JTS BufferOp and polygon allocation.
-		if (g instanceof gama.core.geometry.GamaCircleShape c && c.isExactCircle()) {
+		// Unwrap agent geometries so `self + d` / `agent - d` also stay on the exact O(1) parametric path.
+		final IShape geom = g.getGeometry();
+		if (geom instanceof gama.core.geometry.GamaCircleShape c && c.isExactCircle()) {
 			final double newR = c.getRadius() + size;
 			if (newR <= 0.0) return null;
 			return new gama.core.geometry.GamaCircleShape(c.getCx(), c.getCy(), c.getCz(), newR).withAttributesOf(g);
 		}
 		if (size > 0.0
-				&& (g instanceof IPoint || g instanceof gama.core.geometry.GamaPointShape ps && ps.isExactPoint())) {
-			final IPoint loc = g.getLocation();
+				&& (geom instanceof IPoint || geom instanceof gama.core.geometry.GamaPointShape ps && ps.isExactPoint())) {
+			final IPoint loc = geom.getLocation();
 			return GamaShapeFactory.buildCircle(size, loc).withAttributesOf(g);
 		}
-		if (size < 0.0 && g instanceof gama.core.geometry.GamaRectangleShape r && r.isExactRectangle()) {
+		if (size < 0.0 && geom instanceof gama.core.geometry.GamaRectangleShape r && r.isExactRectangle()) {
 			final double newHalfW = r.getHalfWidth() + size;
 			final double newHalfH = r.getHalfHeight() + size;
 			if (newHalfW <= 0.0 || newHalfH <= 0.0) return null;

@@ -538,11 +538,9 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 	@Override
 	public double getDistance(final IScope scope) {
 		if (segments == null || segments.isEmpty()) return Double.MAX_VALUE;
-		final Coordinate[] coordsSource = segments.get(0).getInnerGeometry().getCoordinates();
-		final Coordinate[] coordsTarget = segments.get(getEdgeList().size() - 1).getInnerGeometry().getCoordinates();
-		if (coordsSource.length == 0 || coordsTarget.length == 0) return Double.MAX_VALUE;
-		final IPoint sourceEdges = GamaPointFactory.create(coordsSource[0]);
-		final IPoint targetEdges = GamaPointFactory.create(coordsTarget[coordsTarget.length - 1]);
+		final IPoint sourceEdges = GeometryUtils.getFirstPointOf(segments.get(0));
+		final IPoint targetEdges = GeometryUtils.getLastPointOf(segments.get(getEdgeList().size() - 1));
+		if (sourceEdges == null || targetEdges == null) return Double.MAX_VALUE;
 		final boolean keepSource = source.getLocation().equals(sourceEdges);
 		final boolean keepTarget = target.getLocation().equals(targetEdges);
 		if (keepSource && keepTarget) {
@@ -600,7 +598,10 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 
 		for (int i = index; i < nb; i++) {
 			final IShape line = segments.get(i);
-			final Coordinate coords[] = line.getInnerGeometry().getCoordinates();
+			final Geometry lineGeom = line.getInnerGeometry();
+			final CoordinateSequence seq = lineGeom instanceof LineString ls ? ls.getCoordinateSequence() : null;
+			final Coordinate[] coords = seq == null ? lineGeom.getCoordinates() : null;
+			final int nPts = seq != null ? seq.size() : coords.length;
 			IShape edge = this.getRealObject(line);
 			double w = this.getGraph().getEdgeWeight(edge);
 
@@ -608,10 +609,13 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 			// remove line.getPerimeter() from the coeff computation
 			double coeff = w / edge.getPerimeter();
 
-			for (int j = indexSegment; j < coords.length; j++) {
-				IPoint pt = null;
+			for (int j = indexSegment; j < nPts; j++) {
+				final IPoint pt;
 				if (i == nb - 1 && j == endIndexSegment) {
 					pt = falseTarget;
+				} else if (seq != null) {
+					final double z = seq.getZ(j);
+					pt = GamaPointFactory.create(seq.getX(j), seq.getY(j), Double.isNaN(z) ? 0.0 : z);
 				} else {
 					pt = GamaPointFactory.create(coords[j]);
 				}

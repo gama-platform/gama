@@ -43,6 +43,10 @@ import org.jgrapht.graph.DirectedMultigraph;
 import org.jgrapht.graph.Multigraph;
 import org.jgrapht.util.SupplierUtil;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateSequence;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.index.hprtree.HPRtree;
 
 import gama.annotations.doc;
 import gama.annotations.example;
@@ -327,9 +331,15 @@ public class Graphs {
 		@Override
 		public boolean related(final IScope scope, final IShape p1, final IShape p2) {
 			if (optimizedForTriangulation) {
+				final Geometry g1 = p1.getInnerGeometry();
+				final Geometry g2 = p2.getInnerGeometry();
+				if (g1 instanceof Polygon poly1 && g2 instanceof Polygon poly2) {
+					return trianglesShareEdge(poly1.getExteriorRing().getCoordinateSequence(),
+							poly2.getExteriorRing().getCoordinateSequence());
+				}
 				int nb = 0;
-				final Coordinate[] coord1 = p1.getInnerGeometry().getCoordinates();
-				final Coordinate[] coord2 = p2.getInnerGeometry().getCoordinates();
+				final Coordinate[] coord1 = g1.getCoordinates();
+				final Coordinate[] coord2 = g2.getCoordinates();
 
 				for (int i = 0; i < 3; i++) { if (ArrayUtils.contains(coord2, coord1[i])) { nb++; } }
 
@@ -1790,14 +1800,53 @@ public class Graphs {
 	 *            the vertices
 	 * @return the i graph
 	 */
+	/** Zero-allocation check for whether two triangle rings share an edge (2 vertices in XY). */
+	static boolean trianglesShareEdge(final CoordinateSequence s1, final CoordinateSequence s2) {
+		if (s1.size() < 3 || s2.size() < 3) return false;
+		int nb = 0;
+		for (int i = 0; i < 3; i++) {
+			final double x1 = s1.getX(i), y1 = s1.getY(i);
+			for (int j = 0; j < 3; j++) {
+				if (x1 == s2.getX(j) && y1 == s2.getY(j)) {
+					nb++;
+					break;
+				}
+			}
+		}
+		return nb == 2;
+	}
+
 	public static IGraph spatialLineIntersectionTriangle(final IScope scope, final IContainer vertices) {
 		final IGraph g = new GamaSpatialGraph(scope, vertices.getGamlType().getContentType(), Types.GEOMETRY);
-		for (final Object o : vertices.iterable(scope)) { g.addVertex(o); }
-		for (final Object o1 : vertices.iterable(scope)) {
-			final Coordinate[] coord1 = ((IShape) o1).getInnerGeometry().getCoordinates();
-			for (final Object o2 : vertices.iterable(scope)) {
-				final Coordinate[] coord2 = ((IShape) o2).getInnerGeometry().getCoordinates();
-				if (o1 != o2 && lineInter(coord1, coord2)) { g.addEdge(o1, o2); }
+		final List<IShape> tris = new ArrayList<>();
+		for (final Object o : vertices.iterable(scope)) {
+			g.addVertex(o);
+			if (o instanceof IShape s) { tris.add(s); }
+		}
+		// Index triangles in a static JTS 1.21 HPRtree to avoid O(N^2) all-pairs scanning and getCoordinates() calls.
+		final HPRtree tree = new HPRtree();
+		for (final IShape s : tris) {
+			final Geometry geom = s.getInnerGeometry();
+			if (geom != null && !geom.isEmpty()) { tree.insert(geom.getEnvelopeInternal(), s); }
+		}
+		tree.build();
+		for (final IShape s1 : tris) {
+			final Geometry g1 = s1.getInnerGeometry();
+			if (g1 == null || g1.isEmpty()) { continue; }
+			final CoordinateSequence seq1 = g1 instanceof Polygon p1 ? p1.getExteriorRing().getCoordinateSequence()
+					: null;
+			final Coordinate[] coord1 = seq1 == null ? g1.getCoordinates() : null;
+			@SuppressWarnings ("unchecked")
+			final List<IShape> neighbors = tree.query(g1.getEnvelopeInternal());
+			for (int i = 0, n = neighbors.size(); i < n; i++) {
+				final IShape s2 = neighbors.get(i);
+				if (s1 == s2) { continue; }
+				final Geometry g2 = s2.getInnerGeometry();
+				if (seq1 != null && g2 instanceof Polygon p2) {
+					if (trianglesShareEdge(seq1, p2.getExteriorRing().getCoordinateSequence())) { g.addEdge(s1, s2); }
+				} else if (lineInter(coord1 != null ? coord1 : g1.getCoordinates(), g2.getCoordinates())) {
+					g.addEdge(s1, s2);
+				}
 			}
 		}
 		return g;

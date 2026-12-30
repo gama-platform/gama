@@ -46,7 +46,9 @@ import java.awt.Stroke;
 import java.awt.TexturePaint;
 import java.awt.font.TextLayout;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
@@ -728,6 +730,126 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 	public boolean supportsGeometryCommands() { return true; }
 
 	@Override
+	public boolean supportsPrimitiveDrawing() { return true; }
+
+	@Override
+	public Rectangle2D drawPrimitive(final gama.api.types.geometry.IShape.Type type, final double scale,
+			final IPoint center, final IDrawingAttributes attributes) {
+		if (type == gama.api.types.geometry.IShape.Type.SQUARE
+				|| type == gama.api.types.geometry.IShape.Type.CUBE)
+			return drawRectanglePrimitive(scale, scale, center, attributes);
+		if (type == gama.api.types.geometry.IShape.Type.CIRCLE
+				|| type == gama.api.types.geometry.IShape.Type.SPHERE) {
+			final AxisAngle angle = attributes.getRotation();
+			if (angle != null && (angle.getAxis().getX() != 0.0 || angle.getAxis().getY() != 0.0)) {
+				final Geometry gg = gama.api.types.geometry.GamaShapeFactory.buildCircle(scale, center)
+						.getInnerGeometry();
+				return drawGeometry(new GeometryDrawing(gg, 0, 0, !attributes.isEmpty()), attributes);
+			}
+			double radius = scale;
+			final var size = attributes.getSize();
+			if (size != null && scale > 0.0) {
+				final double factor = Math.min(size.getX() / (2.0 * scale), size.getY() / (2.0 * scale));
+				if (Double.isFinite(factor)) { radius = scale * factor; }
+			}
+			final IPoint loc = attributes.getLocation() != null ? attributes.getLocation() : center;
+			final double px0 = xFromModelUnitsToPixels(loc.getX() - radius);
+			final double py0 = yFromModelUnitsToPixels(loc.getY() - radius);
+			final double px1 = xFromModelUnitsToPixels(loc.getX() + radius);
+			final double py1 = yFromModelUnitsToPixels(loc.getY() + radius);
+			return drawAWTShape(new Ellipse2D.Double(Math.min(px0, px1), Math.min(py0, py1), Math.abs(px1 - px0),
+					Math.abs(py1 - py0)), false, attributes);
+		}
+		return null;
+	}
+
+	@Override
+	public Rectangle2D drawRectanglePrimitive(final double width, final double height, final IPoint center,
+			final IDrawingAttributes attributes) {
+		double factor = 1.0;
+		final var size = attributes.getSize();
+		if (size != null) {
+			final double f = Math.min(width == 0.0 ? Double.POSITIVE_INFINITY : size.getX() / width,
+					height == 0.0 ? Double.POSITIVE_INFINITY : size.getY() / height);
+			if (Double.isFinite(f)) { factor = f; }
+		}
+		final double hw = 0.5 * width * factor;
+		final double hh = 0.5 * height * factor;
+		final IPoint loc = attributes.getLocation() != null ? attributes.getLocation() : center;
+		final AxisAngle angle = attributes.getRotation();
+		if (angle == null) {
+			final double px0 = xFromModelUnitsToPixels(loc.getX() - hw);
+			final double py0 = yFromModelUnitsToPixels(loc.getY() - hh);
+			final double px1 = xFromModelUnitsToPixels(loc.getX() + hw);
+			final double py1 = yFromModelUnitsToPixels(loc.getY() + hh);
+			return drawAWTShape(new Rectangle2D.Double(Math.min(px0, px1), Math.min(py0, py1), Math.abs(px1 - px0),
+					Math.abs(py1 - py0)), false, attributes);
+		}
+		final double cx = center.getX(), cy = center.getY(), cz = center.getZ();
+		final double dx = loc.getX() - cx, dy = loc.getY() - cy;
+		final Rotation3D rotation = new Rotation3D.CenteredOn(new AxisAngle(angle.getAxis(), -angle.getAngle()),
+				center);
+		final IPoint pt = GamaPointFactory.create();
+		final Path2D.Double path = new Path2D.Double(Path2D.WIND_EVEN_ODD, 5);
+		final double[] sx = { -hw, hw, hw, -hw };
+		final double[] sy = { -hh, -hh, hh, hh };
+		for (int i = 0; i < 4; i++) {
+			pt.setLocation(cx + sx[i], cy + sy[i], cz);
+			rotation.filter(pt.toCoordinate());
+			final double px = xFromModelUnitsToPixels(pt.getX() + dx);
+			final double py = yFromModelUnitsToPixels(pt.getY() + dy);
+			if (i == 0) {
+				path.moveTo(px, py);
+			} else {
+				path.lineTo(px, py);
+			}
+		}
+		path.closePath();
+		return drawAWTShape(path, false, attributes);
+	}
+
+	@Override
+	public Rectangle2D drawLinePrimitive(final double x0, final double y0, final double z0, final double x1,
+			final double y1, final double z1, final IDrawingAttributes attributes) {
+		if (attributes.getDepth() != null) return null;
+		final double cx = 0.5 * (x0 + x1), cy = 0.5 * (y0 + y1), cz = 0.5 * (z0 + z1);
+		double factor = 1.0;
+		final var size = attributes.getSize();
+		if (size != null) {
+			final double w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
+			final double f = Math.min(w == 0.0 ? Double.POSITIVE_INFINITY : size.getX() / w,
+					h == 0.0 ? Double.POSITIVE_INFINITY : size.getY() / h);
+			if (Double.isFinite(f)) { factor = f; }
+		}
+		double ax = cx + factor * (x0 - cx), ay = cy + factor * (y0 - cy), az = z0;
+		double bx = cx + factor * (x1 - cx), by = cy + factor * (y1 - cy), bz = z1;
+		final AxisAngle angle = attributes.getRotation();
+		if (angle != null) {
+			final IPoint mid = GamaPointFactory.create(cx, cy, cz);
+			final Rotation3D rotation = new Rotation3D.CenteredOn(new AxisAngle(angle.getAxis(), -angle.getAngle()),
+					mid);
+			final IPoint pt = GamaPointFactory.create(ax, ay, az);
+			rotation.filter(pt.toCoordinate());
+			ax = pt.getX();
+			ay = pt.getY();
+			pt.setLocation(bx, by, bz);
+			rotation.filter(pt.toCoordinate());
+			bx = pt.getX();
+			by = pt.getY();
+		}
+		final IPoint loc = attributes.getLocation();
+		if (loc != null) {
+			final double dx = loc.getX() - cx, dy = loc.getY() - cy;
+			ax += dx;
+			ay += dy;
+			bx += dx;
+			by += dy;
+		}
+		return drawAWTShape(new Line2D.Double(xFromModelUnitsToPixels(ax), yFromModelUnitsToPixels(ay),
+				xFromModelUnitsToPixels(bx), yFromModelUnitsToPixels(by)), true, attributes);
+	}
+
+	@Override
 	public Rectangle2D drawGeometry(final GeometryDrawing command, final IDrawingAttributes attributes) {
 		Geometry source = command.normalizedSource();
 		final IPoint center = GamaCoordinateSequenceFactory.pointsOf(source).getCenter();
@@ -789,13 +911,16 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 			isLine = false;
 			attributes.setFill(attributes.getBorder());
 		}
+		return drawAWTShape(writer.toShape(geometry), isLine, attributes);
+	}
+
+	private Rectangle2D drawAWTShape(final Shape s, final boolean isLine, final IDrawingAttributes attributes) {
 		IColor border = isLine ? attributes.getColor() : attributes.getBorder();
 		if (border == null && attributes.isEmpty()) { border = attributes.getColor(); }
 		if (highlight) {
 			attributes.setFill(GamaColorFactory.get(data.getHighlightColor().getRGB()));
 			if (border != null) { border = attributes.getColor(); }
 		}
-		final Shape s = writer.toShape(geometry);
 		final Stroke stroke = currentRenderer.getStroke();
 		try {
 			currentRenderer.setColor(IColor.toAWTColor(attributes.getColor()));

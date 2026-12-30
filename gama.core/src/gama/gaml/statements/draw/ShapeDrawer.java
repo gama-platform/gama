@@ -47,6 +47,7 @@ import gama.api.utils.prefs.GamaPreferences;
 import gama.api.utils.benchmark.StopWatch;
 import gama.api.GAMA;
 import gama.core.geometry.GamaCircleShape;
+import gama.core.geometry.GamaLineShape;
 import gama.core.geometry.GamaRectangleShape;
 import gama.gaml.operators.spatial.SpatialCreation;
 
@@ -143,8 +144,8 @@ public class ShapeDrawer implements IDrawDelegate {
 
 		final IDrawingAttributes attributes = computeAttributes(scope, data, shape);
 
-		// Fast path for parametric circle/sphere and square/cube shapes (e.g. `draw shape;` or `draw self;`):
-		// route directly to drawPrimitive so JTS polygons are never materialized for OpenGL rendering.
+		// Fast path for parametric shapes (circle/sphere, square/cube, rectangle/box, 2-point line):
+		// route directly to primitive drawing so JTS geometries are never materialized for rendering.
 		final IGraphics graphics = scope.getGraphics();
 		final boolean hasArrows = (items.length > 1 && items[1] != null) || (items.length > 2 && items[2] != null);
 		if (!hasArrows && data.texture.get() == null && graphics.supportsPrimitiveDrawing()) {
@@ -155,9 +156,23 @@ public class ShapeDrawer implements IDrawDelegate {
 				return graphics.drawPrimitive(geomType, cs.getRadius(), cs.getLocation(), attributes);
 			}
 			if (geomShape instanceof GamaRectangleShape rs && rs.isExactRectangle() && rs.getHalfWidth() > 0.0
-					&& rs.getHalfWidth() == rs.getHalfHeight()
-					&& (geomType == IShape.Type.SQUARE || geomType == IShape.Type.CUBE)) {
-				return graphics.drawPrimitive(geomType, rs.getHalfWidth() * 2.0, rs.getLocation(), attributes);
+					&& rs.getHalfHeight() > 0.0) {
+				if (rs.getHalfWidth() == rs.getHalfHeight()
+						&& (geomType == IShape.Type.SQUARE || geomType == IShape.Type.CUBE)) {
+					return graphics.drawPrimitive(geomType, rs.getHalfWidth() * 2.0, rs.getLocation(), attributes);
+				}
+				if (geomType == IShape.Type.BOX || geomType == IShape.Type.SQUARE || geomType == IShape.Type.CUBE
+						|| geomType == IShape.Type.POLYGON) {
+					final Rectangle2D rect = graphics.drawRectanglePrimitive(rs.getHalfWidth() * 2.0,
+							rs.getHalfHeight() * 2.0, rs.getLocation(), attributes);
+					if (rect != null) return rect;
+				}
+			}
+			if (geomShape instanceof GamaLineShape ls && ls.isParametric() && geomType == IShape.Type.LINESTRING
+					&& attributes.getDepth() == null) {
+				final Rectangle2D rect = graphics.drawLinePrimitive(ls.getX0(), ls.getY0(), ls.getZ0(), ls.getX1(),
+						ls.getY1(), ls.getZ1(), attributes);
+				if (rect != null) return rect;
 			}
 		}
 

@@ -272,6 +272,14 @@ public class ModelScene {
 		}
 	}
 
+	public void addPrimitive(final java.util.function.Function<IShape.Type, Geometry> geometry, final double scaleX,
+			final double scaleY, final double scaleZ, final IPoint center, final IDrawingAttributes attributes) {
+		if (currentLayer != null) {
+			currentLayer
+					.addPrimitive(new PrimitiveObject(geometry, scaleX, scaleY, scaleZ, center, attributes.snapshot()));
+		}
+	}
+
 	/**
 	 * Adds the field.
 	 *

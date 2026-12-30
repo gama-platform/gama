@@ -196,10 +196,7 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 			polys[z] = p;
 		}
 		final MultiPolygon m = GeometryUtils.getGeometryFactory().createMultiPolygon(polys);
-
-		// if ( m.isValid() ) { return GamaShapeFactory.createFrom(m.buffer(0.0)); } // Why
-		// buffer (0.0) ???
-		return createFrom(m.buffer(0.0));
+		return createFrom(org.locationtech.jts.geom.util.GeometryFixer.fix(m));
 	}
 
 	/**
