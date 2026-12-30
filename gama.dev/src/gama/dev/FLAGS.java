@@ -83,8 +83,11 @@ public class FLAGS {
 	 */
 	public static final boolean ENABLE_LOGGING = get("enable_logging", true);
 
-	/** Used in DEBUG, set to true to enable legacy logging through GamaLogger, custom implementation of SLF4J. */
-	public static final boolean ENABLE_LEGACY_LOGGING = get("enable_legacy_logging", true);
+	/**
+	 * Used in DEBUG, set to true to enable legacy logging through GamaLogger, custom implementation of SLF4J. False by
+	 * default.
+	 */
+	public static final boolean ENABLE_LEGACY_LOGGING = get("enable_legacy_logging", false);
 
 	/**
 	 * Used in GamaLogFile. Where the platform output (DEBUG.*, System.out, System.err) goes: "console" (default),

@@ -45,7 +45,6 @@ import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.IStartup;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.actions.CompoundContributionItem;
-import org.eclipse.ui.statushandlers.StatusManager;
 
 import gama.ui.navigator.commands.InstallExtension.Extension;
 import gama.ui.shared.resources.GamaIcon;
@@ -224,8 +223,10 @@ public class InstallExtensionsContribution extends CompoundContributionItem impl
 			final ProvisioningUI ui = ProvisioningUI.getDefaultUI();
 			final IMetadataRepositoryManager manager = ui == null ? null
 					: ui.getSession().getProvisioningAgent().getService(IMetadataRepositoryManager.class);
+			// Return WARNING rather than ERROR: Eclipse's ProgressManager pops up an error dialog for ERROR jobs,
+			// whereas WARNING is logged silently by JobManager and surfaced only in the extensions menu and wizard.
 			if (manager == null) {
-				return new Status(IStatus.ERROR, InstallExtension.PLUGIN_ID,
+				return new Status(IStatus.WARNING, InstallExtension.PLUGIN_ID,
 						"The p2 metadata repository service is unavailable.");
 			}
 			final SubMonitor progress = SubMonitor.convert(monitor, "Reading " + source, 100);
@@ -235,7 +236,7 @@ public class InstallExtensionsContribution extends CompoundContributionItem impl
 			} catch (final OperationCanceledException e) {
 				return Status.CANCEL_STATUS;
 			} catch (final ProvisionException e) {
-				return new Status(IStatus.ERROR, InstallExtension.PLUGIN_ID,
+				return new Status(IStatus.WARNING, InstallExtension.PLUGIN_ID,
 						"Unable to read extensions from " + source + ". Check the connection and refresh to retry.", e);
 			}
 		});
@@ -243,9 +244,6 @@ public class InstallExtensionsContribution extends CompoundContributionItem impl
 			@Override
 			public void done(final IJobChangeEvent event) {
 				final IStatus result = event.getResult();
-				if (!result.isOK() && !result.matches(IStatus.CANCEL)) {
-					StatusManager.getManager().handle(result, StatusManager.LOG | StatusManager.SHOW);
-				}
 				if (display.isDisposed()) return;
 				display.asyncExec(() -> {
 					pending--;

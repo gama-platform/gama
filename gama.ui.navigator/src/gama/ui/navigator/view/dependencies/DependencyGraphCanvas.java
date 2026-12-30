@@ -184,7 +184,9 @@ public final class DependencyGraphCanvas extends Canvas {
 
 	public void setMessage(final String text) {
 		message = text;
-		redraw();
+		// Only repaint when the empty-state message is actually visible; redrawing a large graph on every
+		// progress tick floods the UI thread with expensive repaints while a background refresh is running.
+		if (geometry == null) redraw();
 	}
 
 	public Geometry geometry() { return geometry; }
@@ -465,6 +467,12 @@ public final class DependencyGraphCanvas extends Canvas {
 	}
 
 	private void drawRoute(final GC gc, final java.util.List<DependencyGraphLayout.Point> points) {
+		if (points.size() == 2) {
+			final var start = points.get(0);
+			final var end = points.get(1);
+			gc.drawLine((int) start.x(), (int) start.y(), (int) end.x(), (int) end.y());
+			return;
+		}
 		final var path = new Path(getDisplay());
 		try {
 			path.moveTo((float) points.getFirst().x(), (float) points.getFirst().y());

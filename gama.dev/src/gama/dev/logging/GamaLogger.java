@@ -35,13 +35,20 @@ public class GamaLogger extends LegacyAbstractLogger {
 		this.name = name;
 	}
 
-	/** Are {@code trace} messages currently enabled? */
+	/**
+	 * Are {@code trace} messages currently enabled? Gated on {@link DEBUG#IS_ON(String)} so third-party SLF4J
+	 * libraries (such as Jungrapht) do not run expensive trace-only checks or flood the console unless explicitly
+	 * enabled via {@link DEBUG#ON(String)}.
+	 */
 	@Override
-	public boolean isTraceEnabled() { return FLAGS.ENABLE_LEGACY_LOGGING; }
+	public boolean isTraceEnabled() { return FLAGS.ENABLE_LEGACY_LOGGING && DEBUG.IS_ON(name); }
 
-	/** Are {@code debug} messages currently enabled? */
+	/**
+	 * Are {@code debug} messages currently enabled? Gated on {@link DEBUG#IS_ON(String)} so third-party SLF4J
+	 * libraries only emit debug output when explicitly enabled via {@link DEBUG#ON(String)}.
+	 */
 	@Override
-	public boolean isDebugEnabled() { return FLAGS.ENABLE_LEGACY_LOGGING; }
+	public boolean isDebugEnabled() { return FLAGS.ENABLE_LEGACY_LOGGING && DEBUG.IS_ON(name); }
 
 	/** Are {@code info} messages currently enabled? */
 	@Override
