@@ -21,6 +21,8 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.prep.PreparedGeometry;
 import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
 import org.locationtech.jts.geom.util.AffineTransformation;
+import org.locationtech.jts.operation.relateng.RelateNG;
+import org.locationtech.jts.operation.relateng.RelatePredicate;
 
 import com.google.common.collect.Ordering;
 
@@ -46,6 +48,10 @@ import gama.api.utils.collections.ICollector;
 import gama.api.utils.geometry.GeometryUtils;
 import gama.api.utils.geometry.IEnvelope;
 import gama.api.utils.interfaces.IAgentFilter;
+import gama.core.geometry.GamaCircleShape;
+import gama.core.geometry.GamaPointShape;
+import gama.core.geometry.GamaRectangleShape;
+import gama.core.geometry.GamaShape;
 import gama.core.topology.continuous.RootTopology;
 import gama.gaml.operators.Maths;
 import gama.gaml.operators.spatial.SpatialPunctal;
@@ -618,6 +624,54 @@ public abstract class AbstractTopology implements ITopology {
 		return pg1.touches(g2);
 	}
 
+	/**
+	 * Evaluates a spatial relation using a per-call prepared JTS 1.21 {@link RelateNG} instance.
+	 * Unlike legacy {@link PreparedGeometry}, {@link RelateNG} indexes {@code crosses}, {@code overlaps},
+	 * {@code touches}, and {@code coveredBy} across repeated candidates. Keep the {@link RelateNG} local to one
+	 * query because its internal edge intersectors initialize lazily without synchronization.
+	 */
+	public static final boolean accept(final RelateNG rng, final Geometry g2, final SpatialRelation rel) {
+		return switch (rel) {
+			case OVERLAP -> rng.evaluate(g2, RelatePredicate.intersects());
+			case INSIDE -> rng.evaluate(g2, RelatePredicate.covers());
+			case COVER -> rng.evaluate(g2, RelatePredicate.coveredBy());
+			case CROSS -> rng.evaluate(g2, RelatePredicate.crosses());
+			case PARTIALLY_OVERLAP -> rng.evaluate(g2, RelatePredicate.overlaps());
+			case null, default -> rng.evaluate(g2, RelatePredicate.touches());
+		};
+	}
+
+	/**
+	 * Returns {@code true} for relations that legacy {@link PreparedGeometry} does not index and that benefit from a
+	 * per-query prepared {@link RelateNG}.
+	 */
+	public static final boolean usesRelateNG(final SpatialRelation rel) {
+		return rel != SpatialRelation.OVERLAP && rel != SpatialRelation.INSIDE;
+	}
+
+	/**
+	 * Returns {@code true} when {@code src} (already unwrapped via {@link IShape#getGeometry()}) can evaluate
+	 * {@code rel} directly without materializing a JTS {@link Geometry} or building a {@link PreparedGeometry}.
+	 */
+	public static final boolean canEvaluateParametrically(final IShape src, final SpatialRelation rel) {
+		if (src == null) return false;
+		final boolean isPoint = src instanceof IPoint || (src instanceof GamaPointShape ps && ps.isExactPoint());
+		if (rel == SpatialRelation.COVER) return isPoint;
+		if (rel != SpatialRelation.OVERLAP && rel != SpatialRelation.INSIDE) return false;
+		return isPoint || (src instanceof GamaCircleShape cs && cs.isExactCircle())
+				|| (src instanceof GamaRectangleShape rs && rs.isExactRectangle());
+	}
+
+	/**
+	 * Evaluates a parametric spatial relation without materializing {@code src} (or parametric {@code target}).
+	 */
+	public static final boolean evaluateParametric(final IShape src, final IShape target, final SpatialRelation rel) {
+		if (rel == SpatialRelation.OVERLAP) return src.intersects(target);
+		if (rel == SpatialRelation.INSIDE) return src.covers(target);
+		if (rel == SpatialRelation.COVER) return target.covers(src);
+		return false;
+	}
+
 	@Override
 	public Collection<IAgent> getAgentsIn(final IScope scope, final IShape source, final IAgentFilter f,
 			final SpatialRelation relation) {
@@ -627,9 +681,24 @@ public abstract class AbstractTopology implements ITopology {
 		if (!isTorus()) {
 			final IEnvelope envelope = source.getEnvelope();
 			final Collection<IAgent> shapes = getSpatialIndex().allInEnvelope(scope, source, envelope, f, covered);
+			if (shapes.isEmpty()) return shapes;
+			final IShape srcGeom = source.getGeometry();
+			if (canEvaluateParametrically(srcGeom, relation)) {
+				shapes.removeIf(each -> each.dead() || !evaluateParametric(srcGeom, each, relation));
+				return shapes;
+			}
+			if (usesRelateNG(relation) && shapes.size() > 1) {
+				final RelateNG rng = RelateNG.prepare(source.getInnerGeometry());
+				shapes.removeIf(each -> {
+					if (each.dead()) return true;
+					final Geometry geom = each.getInnerGeometry();
+					return geom == null || !accept(rng, geom, relation);
+				});
+				return shapes;
+			}
 			// Reuse the cached PreparedGeometry on GamaShape (matching SpatialQueries.geomsRelated)
 			// instead of rebuilding STRtree/MonotoneChain indexes on every query.
-			final PreparedGeometry pg = source instanceof gama.core.geometry.GamaShape gs
+			final PreparedGeometry pg = srcGeom instanceof GamaShape gs
 					? gs.getPreparedGeometry()
 					: pgFact.create(source.getInnerGeometry());
 			shapes.removeIf(each -> {

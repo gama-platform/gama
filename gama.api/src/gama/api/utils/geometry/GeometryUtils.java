@@ -168,10 +168,11 @@ public class GeometryUtils {
 	 */
 	public static IPoint pointInGeom(final IScope scope, final Geometry geom) {
 		// WARNING Only in 2D for Polygons !
-		if (geom == null) return null;
-		Coordinate[] coordinates = geom.getCoordinates();
-		if (coordinates.length < 1 || coordinates[0] == null) return null;
-		if (geom instanceof Point || coordinates.length < 2) return GamaPointFactory.create(geom.getCoordinate());
+		if (geom == null || geom.isEmpty()) return null;
+		if (geom instanceof Point || geom.getNumPoints() < 2) {
+			final Coordinate c = geom.getCoordinate();
+			return c == null ? null : GamaPointFactory.create(c);
+		}
 		if (geom instanceof LineString ls) return pointInLineString(scope, ls);
 		if (geom instanceof Polygon polygon) return pointInPolygon(scope, polygon);
 		// DEBUG.OUT("Point not in Polygon but in a collection of geometries");
@@ -633,10 +634,13 @@ public class GeometryUtils {
 			for (int i = 0; i < gc.getNumGeometries(); i++) {
 				geoms.addAll(discretization(gc.getGeometryN(i), size_x, size_y, overlaps, borders));
 			}
-		} else {
+		} else if (geom != null && !geom.isEmpty()) {
 			final Envelope env = geom.getEnvelopeInternal();
 			final double xMax = env.getMaxX();
 			final double yMax = env.getMaxY();
+			// Prepare geom once so each grid cell is tested via STRtree/MonotoneChain instead of unindexed RelateOp.
+			final PreparedGeometry pg = PreparedGeometryFactory.prepare(geom);
+			final GeometryFactory gf = getGeometryFactory();
 			double x = env.getMinX();
 			double y;
 			boolean firstX = true;
@@ -644,23 +648,21 @@ public class GeometryUtils {
 				y = env.getMinY();
 				firstX = true;
 				while (y < yMax) {
-					final Coordinate c1 = new Coordinate(x, y);
-					final Coordinate c2 = new Coordinate(x + size_x, y);
-					final Coordinate c3 = new Coordinate(x + size_x, y + size_y);
-					final Coordinate c4 = new Coordinate(x, y + size_y);
-					final Coordinate[] cc = { c1, c2, c3, c4, c1 };
-					final Geometry square =
-							getGeometryFactory().createPolygon(getGeometryFactory().createLinearRing(cc), null);
-					y += size_y;
+					final double x2 = x + size_x;
+					final double y2 = y + size_y;
+					final double[] ord = { x, y, 0.0, x2, y, 0.0, x2, y2, 0.0, x, y2, 0.0, x, y, 0.0 };
+					final Geometry square = gf.createPolygon(
+							gf.createLinearRing(GamaCoordinateSequenceFactory.createPacked(3, ord, false)), null);
+					y = y2;
 					if (!overlaps) {
-						if (square.coveredBy(geom)) {
+						if (pg.covers(square)) {
 							final IShape sq = GamaShapeFactory.createFrom(square);
 							geoms.add(sq);
 							if (firstX && borders != null) { borders.add(sq); }
 							firstX = false;
 
 						}
-					} else if (square.intersects(geom)) {
+					} else if (pg.intersects(square)) {
 						final IShape sq = GamaShapeFactory.createFrom(square);
 						geoms.add(sq);
 						if (firstX && borders != null) { borders.add(sq); }
@@ -1076,36 +1078,41 @@ public class GeometryUtils {
 		final IList<IPoint> locs = GamaListFactory.create(Types.POINT);
 		if (geom instanceof Point) {
 			locs.add(GamaPointFactory.create(geom.getCoordinate()));
-		} else if (geom instanceof LineString) {
+		} else if (geom instanceof LineString ls) {
 			double distCur = 0;
-			final Coordinate[] coordsSimp = geom.getCoordinates();
-			if (coordsSimp.length > 0) { locs.add(GamaPointFactory.create(coordsSimp[0])); }
-			final int nbSp = coordsSimp.length;
+			final CoordinateSequence seq = ls.getCoordinateSequence();
+			final int nbSp = seq.size();
+			if (nbSp > 0) {
+				final double z0 = seq.getZ(0);
+				locs.add(GamaPointFactory.create(seq.getX(0), seq.getY(0), Double.isNaN(z0) ? 0.0 : z0));
+			}
 			for (int i = 0; i < nbSp - 1; i++) {
-
-				Coordinate s = coordsSimp[i];
-				final Coordinate t = coordsSimp[i + 1];
+				double sx = seq.getX(i), sy = seq.getY(i);
+				final double szRaw = seq.getZ(i);
+				double sz = Double.isNaN(szRaw) ? 0.0 : szRaw;
+				final double tx = seq.getX(i + 1), ty = seq.getY(i + 1);
+				final double tzRaw = seq.getZ(i + 1);
+				final double tz = Double.isNaN(tzRaw) ? 0.0 : tzRaw;
 				while (true) {
-					final double dist = s.distance3D(t);
+					final double dx = tx - sx, dy = ty - sy, dz = tz - sz;
+					final double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
 					if (distance - distCur >= dist) {
 						if (distance - distCur > dist) {
 							distCur += dist;
 						} else {
 							distCur = 0;
-							locs.add(GamaPointFactory.create(t));
+							locs.add(GamaPointFactory.create(tx, ty, tz));
 						}
 						break;
 					}
 					final double distTravel = distance - distCur;
 					final double ratio = distTravel / dist;
-					final double x_s = s.x + ratio * (t.x - s.x);
-					final double y_s = s.y + ratio * (t.y - s.y);
-					final double z_s = s.z + ratio * (t.z - s.z);
-					s = new Coordinate(x_s, y_s, z_s);
-					locs.add(GamaPointFactory.create(s));
+					sx += ratio * dx;
+					sy += ratio * dy;
+					sz += ratio * dz;
+					locs.add(GamaPointFactory.create(sx, sy, sz));
 					distCur = 0;
 				}
-
 			}
 			if (locs.size() > 1 && locs.get(0).distance3D(locs.get(locs.size() - 1)) < 0.1 * distance) {
 				locs.remove(locs.size() - 1);
@@ -1133,39 +1140,44 @@ public class GeometryUtils {
 		if (rates == null || rates.isEmpty()) return locs;
 		if (geom instanceof Point) {
 			for (int i = 0; i < rates.size(); i++) { locs.add(GamaPointFactory.create(geom.getCoordinate())); }
-		} else if (geom instanceof LineString) {
+		} else if (geom instanceof LineString ls) {
+			final CoordinateSequence seq = ls.getCoordinateSequence();
+			final int nbSp = seq.size();
+			if (nbSp <= 0) return locs;
+			final double totalLength = ls.getLength();
 			for (Double rate : rates) {
-				final Coordinate[] coordsSimp = geom.getCoordinates();
-				final int nbSp = coordsSimp.length;
-				if (nbSp <= 0) return locs;
 				if (rate > 1.0) { rate = 1.0; }
 				if (rate < 0.0) { rate = 0.0; }
 				if (rate == 0) {
-					locs.add(GamaPointFactory.create(coordsSimp[0]));
+					final double z0 = seq.getZ(0);
+					locs.add(GamaPointFactory.create(seq.getX(0), seq.getY(0), Double.isNaN(z0) ? 0.0 : z0));
 					continue;
 				}
 				if (rate == 1) {
-					locs.add(GamaPointFactory.create(coordsSimp[nbSp - 1]));
+					final double zn = seq.getZ(nbSp - 1);
+					locs.add(GamaPointFactory.create(seq.getX(nbSp - 1), seq.getY(nbSp - 1),
+							Double.isNaN(zn) ? 0.0 : zn));
 					continue;
 				}
 				double distCur = 0;
-				final double distance = rate * geom.getLength();
+				final double distance = rate * totalLength;
 				for (int i = 0; i < nbSp - 1; i++) {
-					Coordinate s = coordsSimp[i];
-					final Coordinate t = coordsSimp[i + 1];
-					final double dist = s.distance3D(t);
+					final double sx = seq.getX(i), sy = seq.getY(i);
+					final double szRaw = seq.getZ(i);
+					final double sz = Double.isNaN(szRaw) ? 0.0 : szRaw;
+					final double tx = seq.getX(i + 1), ty = seq.getY(i + 1);
+					final double tzRaw = seq.getZ(i + 1);
+					final double tz = Double.isNaN(tzRaw) ? 0.0 : tzRaw;
+					final double dx = tx - sx, dy = ty - sy, dz = tz - sz;
+					final double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
 					if (distance - distCur < dist) {
 						final double distTravel = distance - distCur;
 						final double ratio = distTravel / dist;
-						final double x_s = s.x + ratio * (t.x - s.x);
-						final double y_s = s.y + ratio * (t.y - s.y);
-						final double z_s = s.z + ratio * (t.z - s.z);
-						s = new Coordinate(x_s, y_s, z_s);
-						locs.add(GamaPointFactory.create(s));
+						locs.add(GamaPointFactory.create(sx + ratio * dx, sy + ratio * dy, sz + ratio * dz));
 						break;
 					}
 					if (distance - distCur <= dist) {
-						locs.add(GamaPointFactory.create(t));
+						locs.add(GamaPointFactory.create(tx, ty, tz));
 						break;
 					}
 					distCur += dist;
@@ -1341,9 +1353,41 @@ public class GeometryUtils {
 	 * @return the first point of
 	 */
 	public static IPoint getFirstPointOf(final IShape shape) {
-		final Geometry g = shape.getInnerGeometry();
-		if (g.isEmpty()) return null;
-		return (IPoint) g.getCoordinates()[0];
+		return shape == null ? null : getFirstPointOf(shape.getInnerGeometry());
+	}
+
+	/**
+	 * Reads the first coordinate of {@code g} directly from its {@link CoordinateSequence} without calling
+	 * {@link Geometry#getCoordinates()} (which would materialize packed {@link GamaCoordinateSequence} arrays).
+	 */
+	public static IPoint getFirstPointOf(final Geometry g) {
+		if (g == null || g.isEmpty()) return null;
+		if (g instanceof Point pt) {
+			final CoordinateSequence seq = pt.getCoordinateSequence();
+			final double z = seq.getZ(0);
+			return GamaPointFactory.create(seq.getX(0), seq.getY(0), Double.isNaN(z) ? 0.0 : z);
+		}
+		if (g instanceof LineString ls) {
+			final CoordinateSequence seq = ls.getCoordinateSequence();
+			if (seq.size() == 0) return null;
+			final double z = seq.getZ(0);
+			return GamaPointFactory.create(seq.getX(0), seq.getY(0), Double.isNaN(z) ? 0.0 : z);
+		}
+		if (g instanceof Polygon p) {
+			final CoordinateSequence seq = p.getExteriorRing().getCoordinateSequence();
+			if (seq.size() == 0) return null;
+			final double z = seq.getZ(0);
+			return GamaPointFactory.create(seq.getX(0), seq.getY(0), Double.isNaN(z) ? 0.0 : z);
+		}
+		if (g instanceof GeometryCollection gc) {
+			for (int i = 0, n = gc.getNumGeometries(); i < n; i++) {
+				final IPoint pt = getFirstPointOf(gc.getGeometryN(i));
+				if (pt != null) return pt;
+			}
+			return null;
+		}
+		final Coordinate c = g.getCoordinate();
+		return c == null ? null : GamaPointFactory.create(c);
 	}
 
 	/**
@@ -1354,10 +1398,43 @@ public class GeometryUtils {
 	 * @return the last point of
 	 */
 	public static IPoint getLastPointOf(final IShape shape) {
-		final Geometry g = shape.getInnerGeometry();
-		if (g.isEmpty()) return null;
+		return shape == null ? null : getLastPointOf(shape.getInnerGeometry());
+	}
+
+	/**
+	 * Reads the last coordinate of {@code g} directly from its {@link CoordinateSequence} without calling
+	 * {@link Geometry#getCoordinates()}.
+	 */
+	public static IPoint getLastPointOf(final Geometry g) {
+		if (g == null || g.isEmpty()) return null;
+		if (g instanceof Point pt) {
+			final CoordinateSequence seq = pt.getCoordinateSequence();
+			final double z = seq.getZ(0);
+			return GamaPointFactory.create(seq.getX(0), seq.getY(0), Double.isNaN(z) ? 0.0 : z);
+		}
+		if (g instanceof LineString ls) {
+			final CoordinateSequence seq = ls.getCoordinateSequence();
+			final int n = seq.size();
+			if (n == 0) return null;
+			final double z = seq.getZ(n - 1);
+			return GamaPointFactory.create(seq.getX(n - 1), seq.getY(n - 1), Double.isNaN(z) ? 0.0 : z);
+		}
+		if (g instanceof Polygon p) {
+			final CoordinateSequence seq = p.getExteriorRing().getCoordinateSequence();
+			final int n = seq.size();
+			if (n == 0) return null;
+			final double z = seq.getZ(n - 1);
+			return GamaPointFactory.create(seq.getX(n - 1), seq.getY(n - 1), Double.isNaN(z) ? 0.0 : z);
+		}
+		if (g instanceof GeometryCollection gc) {
+			for (int i = gc.getNumGeometries() - 1; i >= 0; i--) {
+				final IPoint pt = getLastPointOf(gc.getGeometryN(i));
+				if (pt != null) return pt;
+			}
+			return null;
+		}
 		final Coordinate[] cc = g.getCoordinates();
-		return (IPoint) cc[cc.length - 1];
+		return cc.length == 0 ? null : GamaPointFactory.create(cc[cc.length - 1]);
 	}
 
 	/**

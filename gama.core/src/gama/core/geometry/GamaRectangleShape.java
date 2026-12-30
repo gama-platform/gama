@@ -56,7 +56,7 @@ public class GamaRectangleShape extends GamaShape {
 	}
 
 	@Override
-	protected boolean isParametric() { return parametric; }
+	public boolean isParametric() { return parametric; }
 
 	/** Returns {@code true} while this shape is represented as an exact axis-aligned rectangle. */
 	public boolean isExactRectangle() { return parametric; }
@@ -363,34 +363,37 @@ public class GamaRectangleShape extends GamaShape {
 	@Override
 	public double euclidianDistanceTo(final IShape g) {
 		if (!parametric) return super.euclidianDistanceTo(g);
-		if (g instanceof IPoint pt) return distanceToPoint(pt.getX(), pt.getY());
-		if (g instanceof GamaPointShape ps && ps.isParametric()) return distanceToPoint(ps.getX(), ps.getY());
-		if (g instanceof GamaRectangleShape r && r.parametric) {
+		final IShape target = g == null ? null : g.getGeometry();
+		if (target == null) return 0.0;
+		if (target instanceof IPoint pt) return distanceToPoint(pt.getX(), pt.getY());
+		if (target instanceof GamaPointShape ps && ps.isParametric()) return distanceToPoint(ps.getX(), ps.getY());
+		if (target instanceof GamaRectangleShape r && r.parametric) {
 			final double dx = Math.max(0.0, Math.abs(cx - r.cx) - (halfW + r.halfW));
 			final double dy = Math.max(0.0, Math.abs(cy - r.cy) - (halfH + r.halfH));
 			return Math.sqrt(dx * dx + dy * dy);
 		}
-		if (g instanceof GamaCircleShape c && c.isParametric())
+		if (target instanceof GamaCircleShape c && c.isParametric())
 			return Math.max(0.0, distanceToPoint(c.getCx(), c.getCy()) - c.getRadius());
-		return super.euclidianDistanceTo(g);
+		return super.euclidianDistanceTo(target);
 	}
 
 	@Override
 	public boolean covers(final IShape g) {
 		if (!parametric) return super.covers(g);
-		if (g == null || !g.hasGeometry()) return false;
+		final IShape target = g == null ? null : g.getGeometry();
+		if (target == null || !target.hasGeometry()) return false;
 		// For an axis-aligned rectangle, R covers any non-empty geometry G iff R's AABB covers G's AABB.
-		if (g instanceof IPoint pt) return containsPoint(pt.getX(), pt.getY());
-		if (g instanceof GamaPointShape ps && ps.isParametric()) return containsPoint(ps.getX(), ps.getY());
-		if (g instanceof GamaRectangleShape r && r.parametric)
+		if (target instanceof IPoint pt) return containsPoint(pt.getX(), pt.getY());
+		if (target instanceof GamaPointShape ps && ps.isParametric()) return containsPoint(ps.getX(), ps.getY());
+		if (target instanceof GamaRectangleShape r && r.parametric)
 			return r.cx - r.halfW >= cx - halfW && r.cx + r.halfW <= cx + halfW
 					&& r.cy - r.halfH >= cy - halfH && r.cy + r.halfH <= cy + halfH;
-		if (g instanceof GamaCircleShape c && c.isParametric())
+		if (target instanceof GamaCircleShape c && c.isParametric())
 			return c.getCx() - c.getRadius() >= cx - halfW && c.getCx() + c.getRadius() <= cx + halfW
 					&& c.getCy() - c.getRadius() >= cy - halfH && c.getCy() + c.getRadius() <= cy + halfH;
-		if (g instanceof GamaLineShape l && l.isParametric())
+		if (target instanceof GamaLineShape l && l.isParametric())
 			return containsPoint(l.getX0(), l.getY0()) && containsPoint(l.getX1(), l.getY1());
-		final Geometry other = g.getInnerGeometry();
+		final Geometry other = target.getInnerGeometry();
 		if (other == null || other.isEmpty()) return false;
 		final var env = other.getEnvelopeInternal();
 		return env.getMinX() >= cx - halfW && env.getMaxX() <= cx + halfW
@@ -400,16 +403,17 @@ public class GamaRectangleShape extends GamaShape {
 	@Override
 	public boolean intersects(final IShape g) {
 		if (!parametric) return super.intersects(g);
-		if (g == null || !g.hasGeometry()) return false;
-		if (g instanceof IPoint pt) return containsPoint(pt.getX(), pt.getY());
-		if (g instanceof GamaPointShape ps && ps.isParametric()) return containsPoint(ps.getX(), ps.getY());
-		if (g instanceof GamaRectangleShape r && r.parametric)
+		final IShape target = g == null ? null : g.getGeometry();
+		if (target == null || !target.hasGeometry()) return false;
+		if (target instanceof IPoint pt) return containsPoint(pt.getX(), pt.getY());
+		if (target instanceof GamaPointShape ps && ps.isParametric()) return containsPoint(ps.getX(), ps.getY());
+		if (target instanceof GamaRectangleShape r && r.parametric)
 			return Math.abs(cx - r.cx) <= halfW + r.halfW && Math.abs(cy - r.cy) <= halfH + r.halfH;
-		if (g instanceof GamaCircleShape c && c.isParametric())
+		if (target instanceof GamaCircleShape c && c.isParametric())
 			return distSqToPoint(c.getCx(), c.getCy()) <= c.getRadius() * c.getRadius();
-		if (g instanceof GamaLineShape l && l.isParametric())
+		if (target instanceof GamaLineShape l && l.isParametric())
 			return intersectsSegment(l.getX0(), l.getY0(), l.getX1(), l.getY1());
-		final Geometry other = g.getInnerGeometry();
+		final Geometry other = target.getInnerGeometry();
 		if (other == null || other.isEmpty()) return false;
 		final var env = other.getEnvelopeInternal();
 		final double minX = cx - halfW, maxX = cx + halfW, minY = cy - halfH, maxY = cy + halfH;
@@ -417,7 +421,7 @@ public class GamaRectangleShape extends GamaShape {
 		// Any non-empty geometry fully inside the rectangle is guaranteed to intersect it.
 		if (env.getMinX() >= minX && env.getMaxX() <= maxX && env.getMinY() >= minY && env.getMaxY() <= maxY)
 			return true;
-		return super.intersects(g);
+		return super.intersects(target);
 	}
 
 	@Override

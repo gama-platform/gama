@@ -25,7 +25,6 @@ import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.scope.IScope;
-import gama.api.types.geometry.GamaPointFactory;
 import gama.api.types.geometry.GamaShapeFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
@@ -43,6 +42,7 @@ import gama.api.types.map.IMap;
 import gama.api.types.misc.IContainer;
 import gama.api.types.topology.ITopology;
 import gama.api.utils.StringUtils;
+import gama.api.utils.geometry.GeometryUtils;
 import gama.core.util.graph.GamaGraph;
 import gama.dev.DEBUG;
 
@@ -416,9 +416,9 @@ public class GamaSpatialGraph extends GamaGraph<IShape, IShape> implements ISpat
 	 */
 	public boolean addEdgeWithNodes(final IScope scope, final IShape e, final IMap<IPoint, IShape> nodes) {
 		if (containsEdge(e)) return false;
-		final Coordinate[] coord = e.getInnerGeometry().getCoordinates();
-		final IShape ptS = GamaPointFactory.create(coord[0]);
-		final IShape ptT = GamaPointFactory.create(coord[coord.length - 1]);
+		final IPoint ptS = GeometryUtils.getFirstPointOf(e);
+		final IPoint ptT = GeometryUtils.getLastPointOf(e);
+		if (ptS == null || ptT == null) return false;
 		final IShape v1 = nodes.get(ptS);
 		if (v1 == null) return false;
 		final IShape v2 = nodes.get(ptT);

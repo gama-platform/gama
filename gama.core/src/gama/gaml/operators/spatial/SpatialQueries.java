@@ -10,8 +10,11 @@
  ********************************************************************************************************/
 package gama.gaml.operators.spatial;
 
+import org.locationtech.jts.geom.Envelope;
+import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.prep.PreparedGeometry;
 import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
+import org.locationtech.jts.operation.relateng.RelateNG;
 
 import com.google.common.collect.Ordering;
 
@@ -30,12 +33,19 @@ import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.GamaShapeFactory;
+import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
 import gama.api.types.misc.IContainer;
 import gama.api.types.topology.ITopology;
+import gama.api.utils.geometry.IEnvelope;
 import gama.api.utils.interfaces.IAgentFilter;
+import gama.core.geometry.GamaCircleShape;
+import gama.core.geometry.GamaLineShape;
+import gama.core.geometry.GamaPointShape;
+import gama.core.geometry.GamaRectangleShape;
+import gama.core.geometry.GamaShape;
 import gama.core.topology.AbstractTopology;
 import gama.core.topology.filter.Different;
 import gama.core.topology.filter.In;
@@ -235,13 +245,76 @@ public class SpatialQueries {
 	 *            the distance
 	 * @return the i list<? extends I shape>
 	 */
+	/**
+	 * Computes the squared 2D Euclidean distance between the axis-aligned box {@code [minX..maxX, minY..maxY]} and the
+	 * 2D bounding box of {@code shape} without allocating envelopes or materializing parametric shapes.
+	 * Returns {@code 0.0} if the shape has no bounds or the boxes overlap.
+	 */
+	private static double envelopeDistanceSq2D(final double minX, final double maxX, final double minY,
+			final double maxY, final IShape shape) {
+		final IShape s = shape.getGeometry();
+		if (s == null) return 0.0;
+		final double bMinX, bMaxX, bMinY, bMaxY;
+		if (s instanceof IPoint pt) {
+			bMinX = bMaxX = pt.getX();
+			bMinY = bMaxY = pt.getY();
+		} else if (s instanceof GamaPointShape ps && ps.isExactPoint()) {
+			bMinX = bMaxX = ps.getX();
+			bMinY = bMaxY = ps.getY();
+		} else if (s instanceof GamaCircleShape cs && cs.isExactCircle()) {
+			final double r = cs.getRadius();
+			bMinX = cs.getCx() - r;
+			bMaxX = cs.getCx() + r;
+			bMinY = cs.getCy() - r;
+			bMaxY = cs.getCy() + r;
+		} else if (s instanceof GamaRectangleShape rs && rs.isExactRectangle()) {
+			bMinX = rs.getCenterX() - rs.getHalfWidth();
+			bMaxX = rs.getCenterX() + rs.getHalfWidth();
+			bMinY = rs.getCenterY() - rs.getHalfHeight();
+			bMaxY = rs.getCenterY() + rs.getHalfHeight();
+		} else if (s instanceof GamaLineShape ls && ls.isParametric()) {
+			bMinX = Math.min(ls.getX0(), ls.getX1());
+			bMaxX = Math.max(ls.getX0(), ls.getX1());
+			bMinY = Math.min(ls.getY0(), ls.getY1());
+			bMaxY = Math.max(ls.getY0(), ls.getY1());
+		} else {
+			final Geometry g = s.getInnerGeometry();
+			if (g == null || g.isEmpty()) return 0.0;
+			final Envelope env = g.getEnvelopeInternal();
+			bMinX = env.getMinX();
+			bMaxX = env.getMaxX();
+			bMinY = env.getMinY();
+			bMaxY = env.getMaxY();
+		}
+		final double dx = minX > bMaxX ? minX - bMaxX : (bMinX > maxX ? bMinX - maxX : 0.0);
+		final double dy = minY > bMaxY ? minY - bMaxY : (bMinY > maxY ? bMinY - maxY : 0.0);
+		return dx * dx + dy * dy;
+	}
+
 	public static IList<? extends IShape> geomAtDistance(final IScope scope, final IContainer<?, ? extends IShape> list,
 			final Double distance) {
 		final IShape ag = scope.getAgent();
 		final IList<IShape> geoms = GamaListFactory.create(Types.GEOMETRY);
+		final ITopology topology = scope.getTopology();
+		// 2D Euclidean envelope distance is a strict lower bound only on non-toroidal continuous topologies
+		// (grid topologies measure cell hops and weighted graph topologies can have weights smaller than Euclidean length).
+		final boolean useEnvFilter = ag != null && distance != null && distance >= 0.0 && topology.isContinuous()
+				&& !topology.isTorus();
+		final double sMinX, sMaxX, sMinY, sMaxY, distSq;
+		if (useEnvFilter) {
+			final IEnvelope sEnv = ag.getEnvelope();
+			sMinX = sEnv.getMinX();
+			sMaxX = sEnv.getMaxX();
+			sMinY = sEnv.getMinY();
+			sMaxY = sEnv.getMaxY();
+			distSq = distance * distance;
+		} else {
+			sMinX = sMaxX = sMinY = sMaxY = distSq = 0.0;
+		}
 		for (final IShape shape : list.iterable(scope)) {
 			if (shape == null) { continue; }
-			if (scope.getTopology().distanceBetween(scope, ag, shape) <= distance) {
+			if (useEnvFilter && envelopeDistanceSq2D(sMinX, sMaxX, sMinY, sMaxY, shape) > distSq) { continue; }
+			if (topology.distanceBetween(scope, ag, shape) <= distance) {
 				geoms.add(shape);
 			}
 		}
@@ -494,7 +567,27 @@ public class SpatialQueries {
 	public static IList<? extends IShape> geomsRelated(final IScope scope, final IContainer<?, ? extends IShape> list,
 			final IShape source, final ITopology.SpatialRelation relation) {
 		final IList<IShape> geoms = GamaListFactory.create(Types.GEOMETRY);
-		final PreparedGeometry pg = source instanceof gama.core.geometry.GamaShape gs
+		if (source == null) return geoms;
+		final IShape srcGeom = source.getGeometry();
+		if (AbstractTopology.canEvaluateParametrically(srcGeom, relation)) {
+			for (final IShape shape : list.iterable(scope)) {
+				if (shape == null) { continue; }
+				if (AbstractTopology.evaluateParametric(srcGeom, shape, relation)) { geoms.add(shape); }
+			}
+			return geoms;
+		}
+		if (AbstractTopology.usesRelateNG(relation)) {
+			final Geometry g1 = source.getInnerGeometry();
+			if (g1 == null) return geoms;
+			final RelateNG rng = RelateNG.prepare(g1);
+			for (final IShape shape : list.iterable(scope)) {
+				if (shape == null) { continue; }
+				final Geometry g2 = shape.getInnerGeometry();
+				if (g2 != null && AbstractTopology.accept(rng, g2, relation)) { geoms.add(shape); }
+			}
+			return geoms;
+		}
+		final PreparedGeometry pg = srcGeom instanceof GamaShape gs
 				? gs.getPreparedGeometry()
 				: PreparedGeometryFactory.prepare(source.getInnerGeometry());
 		for (final IShape shape : list.iterable(scope)) {
@@ -644,12 +737,31 @@ public class SpatialQueries {
 			final IShape source) {
 		IShape shp = null;
 		double distMin = Double.MAX_VALUE;
+		double distMinSq = Double.POSITIVE_INFINITY;
+		final ITopology topology = scope.getTopology();
+		final boolean useEnvFilter = source != null && topology.isContinuous() && !topology.isTorus();
+		final double sMinX, sMaxX, sMinY, sMaxY;
+		if (useEnvFilter) {
+			final IEnvelope sEnv = source.getEnvelope();
+			sMinX = sEnv.getMinX();
+			sMaxX = sEnv.getMaxX();
+			sMinY = sEnv.getMinY();
+			sMaxY = sEnv.getMaxY();
+		} else {
+			sMinX = sMaxX = sMinY = sMaxY = 0.0;
+		}
 		for (final IShape shape : list.iterable(scope)) {
 			if (shape == null) { continue; }
-			final double dist = scope.getTopology().distanceBetween(scope, source, shape);
+			if (useEnvFilter && shp != null
+					&& envelopeDistanceSq2D(sMinX, sMaxX, sMinY, sMaxY, shape) >= distMinSq) {
+				continue;
+			}
+			final double dist = topology.distanceBetween(scope, source, shape);
 			if (dist < distMin) {
 				shp = shape;
 				distMin = dist;
+				distMinSq = dist * dist;
+				if (distMin == 0.0) { break; }
 			}
 		}
 		return shp;

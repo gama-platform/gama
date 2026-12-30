@@ -27,6 +27,7 @@
       </programArgsLin>
       <vmArgs>-Xms4G -Xmx16G
 -XX:+UseParallelGC
+-XX:+UseCompactObjectHeaders
 -Dorg.eclipse.swt.graphics.Resource.reportNonDisposed=false
 -Dosgi.locking=none -Dosgi.checkConfiguration=false -Dosgi.requiredJavaVersion=25 -Dosgi.bundlefile.limit=0 -Dosgi.support.class.certificate=false
 -Declipse.log.level=ERROR
@@ -37,6 +38,7 @@
 -Dswt.autoScale=exact
 -Declipse.e4.inject.javax.disabled=true
 -Djts.relate=ng
+-Djts.overlay=ng
 --add-opens=java.base/java.lang.invoke=ALL-UNNAMED
 --add-exports=java.base/java.lang=ALL-UNNAMED --add-exports=java.desktop/sun.awt=ALL-UNNAMED
 --add-exports=java.desktop/sun.java2d=ALL-UNNAMED --add-exports=java.desktop/sun.java2d.loops=ALL-UNNAMED

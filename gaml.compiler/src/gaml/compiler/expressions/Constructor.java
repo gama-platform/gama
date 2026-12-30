@@ -206,7 +206,7 @@ public class Constructor implements IOperator<IObject> {
 	// TODO The arguments are not ordered...
 	@Override
 	public IExpression<?> arg(final int i) {
-		if (i < 0 || i > parameters.size()) return null;
+		if (parameters == null || i < 0 || i >= parameters.size()) return null;
 		return parameters.getExpr(i);
 	}
 

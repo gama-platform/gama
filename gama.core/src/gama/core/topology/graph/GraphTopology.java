@@ -18,6 +18,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.locationtech.jts.geom.CoordinateSequence;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.LineString;
+
 import com.google.common.collect.Ordering;
 
 import gama.api.exceptions.GamaRuntimeException;
@@ -38,6 +42,7 @@ import gama.api.types.topology.ITopology;
 import gama.api.utils.collections.Collector;
 import gama.api.utils.collections.ICollector;
 import gama.api.utils.geometry.GamaEnvelopeFactory;
+import gama.api.utils.geometry.GeometryUtils;
 import gama.api.utils.geometry.IEnvelope;
 import gama.api.utils.interfaces.IAgentFilter;
 import gama.core.topology.AbstractTopology;
@@ -591,6 +596,56 @@ public class GraphTopology extends AbstractTopology {
 	 *            the compute other
 	 * @return the gama spatial path
 	 */
+	/**
+	 * Checks whether two edges share the exact same set of vertices (forward or reversed) without calling
+	 * {@link Geometry#getCoordinates()} on packed {@link LineString} sequences.
+	 */
+	private static boolean sameEdgeVertices(final IShape a, final IShape b) {
+		if (a == b) return true;
+		if (a == null || b == null) return false;
+		final Geometry ga = a.getInnerGeometry();
+		final Geometry gb = b.getInnerGeometry();
+		if (ga instanceof LineString la && gb instanceof LineString lb) {
+			final CoordinateSequence sa = la.getCoordinateSequence();
+			final CoordinateSequence sb = lb.getCoordinateSequence();
+			final int na = sa.size();
+			final int nb = sb.size();
+			if (na == nb) {
+				boolean forward = true;
+				for (int i = 0; i < na; i++) {
+					if (sa.getX(i) != sb.getX(i) || sa.getY(i) != sb.getY(i)) {
+						forward = false;
+						break;
+					}
+				}
+				if (forward) return true;
+				boolean reverse = true;
+				for (int i = 0; i < na; i++) {
+					final int j = na - 1 - i;
+					if (sa.getX(i) != sb.getX(j) || sa.getY(i) != sb.getY(j)) {
+						reverse = false;
+						break;
+					}
+				}
+				if (reverse) return true;
+			}
+			// Fallback when vertex multiplicity or ordering differs: compare 2D/3D point sets without getCoordinates().
+			final Set<IPoint> setA = new LinkedHashSet<>(na);
+			for (int i = 0; i < na; i++) {
+				final double z = sa.getZ(i);
+				setA.add(GamaPointFactory.create(sa.getX(i), sa.getY(i), Double.isNaN(z) ? 0.0 : z));
+			}
+			final Set<IPoint> setB = new LinkedHashSet<>(nb);
+			for (int i = 0; i < nb; i++) {
+				final double z = sb.getZ(i);
+				setB.add(GamaPointFactory.create(sb.getX(i), sb.getY(i), Double.isNaN(z) ? 0.0 : z));
+			}
+			return setA.equals(setB);
+		}
+		return new LinkedHashSet<>(Arrays.asList(ga.getCoordinates()))
+				.equals(new LinkedHashSet<>(Arrays.asList(gb.getCoordinates())));
+	}
+
 	IPath pathFromEdgesUndirected(final IScope scope, final IList<IShape> listOfEdges, final IShape edgeS,
 			final IShape edgeT, final IShape source, final IShape target, final boolean sourceNode,
 			final boolean targetNode, final IShape nodeS, final IShape nodeSbis, final IShape nodeT,
@@ -598,9 +653,7 @@ public class GraphTopology extends AbstractTopology {
 		IList<IShape> edges = listOfEdges;
 		if (edges.isEmpty() || edges.get(0) == null) return null;
 		if (!sourceNode) {
-			Set edgesSetInit = new LinkedHashSet(Arrays.asList(edges.get(0).getInnerGeometry().getCoordinates()));
-			final Set edgesSetS = new LinkedHashSet(Arrays.asList(edgeS.getInnerGeometry().getCoordinates()));
-			if (!edgesSetS.equals(edgesSetInit)) {
+			if (!sameEdgeVertices(edgeS, edges.get(0))) {
 				double l1 = 0;
 				double l2 = 1;
 				IList<IShape> edgesbis = null;
@@ -613,18 +666,13 @@ public class GraphTopology extends AbstractTopology {
 					edges.add(0, edgeS);
 				} else {
 					edges = edgesbis;
-					edgesSetInit = new LinkedHashSet(Arrays.asList(edges.get(0).getInnerGeometry().getCoordinates()));
-					if (!edgesSetS.equals(edgesSetInit)) { edges.add(0, edgeS); }
+					if (!sameEdgeVertices(edgeS, edges.get(0))) { edges.add(0, edgeS); }
 				}
 
 			}
 		}
 		if (!targetNode) {
-			final Set edgesSetEnd =
-					new LinkedHashSet(Arrays.asList(edges.get(edges.size() - 1).getInnerGeometry().getCoordinates()));
-			final Set edgesSetT = new LinkedHashSet(Arrays.asList(edgeT.getInnerGeometry().getCoordinates()));
-
-			if (!edgesSetT.equals(edgesSetEnd)) { edges.add(edgeT); }
+			if (!sameEdgeVertices(edgeT, edges.get(edges.size() - 1))) { edges.add(edgeT); }
 		}
 
 		// return new GamaPath(this, source, target, edges);
@@ -788,7 +836,7 @@ public class GraphTopology extends AbstractTopology {
 		IList<IShape> edges;
 
 		if (!sourceNode && !targetNode && edgeS.equals(edgeT)) {
-			final IPoint ptS = GamaPointFactory.create(edgeS.getInnerGeometry().getCoordinates()[0]);
+			final IPoint ptS = GeometryUtils.getFirstPointOf(edgeS);
 			if (source.euclidianDistanceTo(ptS) < target.euclidianDistanceTo(ptS)) {
 				edges = GamaListFactory.create(Types.GEOMETRY);
 				edges.add(edgeS);
@@ -1115,7 +1163,7 @@ public class GraphTopology extends AbstractTopology {
 			final IShape source, final IShape target, final boolean sourceNode, final boolean targetNode, final int k) {
 		final IList results = GamaListFactory.create(Types.PATH);
 		if (edgeS.equals(edgeT)) {
-			final IPoint ptS = GamaPointFactory.create(edgeS.getInnerGeometry().getCoordinates()[0]);
+			final IPoint ptS = GeometryUtils.getFirstPointOf(edgeS);
 			if (source.euclidianDistanceTo(ptS) < target.euclidianDistanceTo(ptS)) {
 				final IList<IShape> edges = GamaListFactory.create(Types.GEOMETRY);
 				edges.add(edgeS);

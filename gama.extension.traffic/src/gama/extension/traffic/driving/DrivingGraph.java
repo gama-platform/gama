@@ -13,12 +13,10 @@ package gama.extension.traffic.driving;
 import java.util.List;
 
 import org.apache.commons.collections4.OrderedBidiMap;
-import org.locationtech.jts.geom.Coordinate;
 
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
-import gama.api.types.geometry.GamaPointFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
 import gama.api.types.graph.GraphEvent;
@@ -27,6 +25,7 @@ import gama.api.types.graph.GraphEvent.GraphEventType;
 import gama.api.types.map.IMap;
 import gama.api.types.misc.IContainer;
 import gama.api.utils.StringUtils;
+import gama.api.utils.geometry.GeometryUtils;
 import gama.core.topology.graph.GamaSpatialGraph;
 
 /**
@@ -64,9 +63,9 @@ public class DrivingGraph extends GamaSpatialGraph {
 	@Override
 	public boolean addEdgeWithNodes(final IScope scope, final IShape e, final IMap<IPoint, IShape> nodes) {
 		if (containsEdge(e)) return false;
-		final Coordinate[] coord = e.getInnerGeometry().getCoordinates();
-		final IShape ptS = GamaPointFactory.create(coord[0]);
-		final IShape ptT = GamaPointFactory.create(coord[coord.length - 1]);
+		final IPoint ptS = GeometryUtils.getFirstPointOf(e);
+		final IPoint ptT = GeometryUtils.getLastPointOf(e);
+		if (ptS == null || ptT == null) return false;
 		final IShape v1 = nodes.get(ptS);
 		if (v1 == null) return false;
 		final IShape v2 = nodes.get(ptT);

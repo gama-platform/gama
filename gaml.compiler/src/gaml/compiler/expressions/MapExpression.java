@@ -262,7 +262,7 @@ public class MapExpression extends AbstractExpression<IMap<Object, Object>> impl
 
 	@Override
 	public IExpression<?> arg(final int i) {
-		if (i < 0 || i > vals.length) return null;
+		if (vals == null || i < 0 || i >= vals.length) return null;
 		return vals[i];
 	}
 

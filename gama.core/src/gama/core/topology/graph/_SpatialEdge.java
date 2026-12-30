@@ -17,6 +17,7 @@ import gama.api.types.geometry.GamaPointFactory;
 import gama.api.types.geometry.IShape;
 import gama.api.types.graph._Edge;
 import gama.api.utils.StringUtils;
+import gama.api.utils.geometry.GeometryUtils;
 
 /**
  * The Class _SpatialEdge.
@@ -55,7 +56,7 @@ public class _SpatialEdge extends _Edge<IShape, IShape> {
 		Object s = source;
 		final IShape g = (IShape) edge;
 		if (s == null) {
-			final Coordinate c1 = g.getGeometry().getInnerGeometry().getCoordinates()[0];
+			final Coordinate c1 = GeometryUtils.getFirstPointOf(g.getGeometry()).toCoordinate();
 			s = findVertexWithCoordinates(c1);
 		}
 		super.buildSource(edge, s);
@@ -66,8 +67,7 @@ public class _SpatialEdge extends _Edge<IShape, IShape> {
 		Object s = target;
 		final IShape g = (IShape) edge;
 		if (s == null) {
-			final Coordinate[] points = g.getGeometry().getInnerGeometry().getCoordinates();
-			final Coordinate c1 = points[points.length - 1];
+			final Coordinate c1 = GeometryUtils.getLastPointOf(g.getGeometry()).toCoordinate();
 			s = findVertexWithCoordinates(c1);
 		}
 		super.buildTarget(edge, s);

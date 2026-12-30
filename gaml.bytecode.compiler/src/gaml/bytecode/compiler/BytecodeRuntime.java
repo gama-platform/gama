@@ -319,55 +319,121 @@ public final class BytecodeRuntime {
 
 	public static int readIntSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
-		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
-			return self.getIntSlot(typedIndex);
+		if (self != null) {
+			final IClass cls = self.getSpecies();
+			if (cls == expectedSpecies) {
+				if (self.isSlotInitialized(bitIndex)) return self.getIntSlot(typedIndex);
+			} else if (cls != null && fallback instanceof IVarExpression.Agent<?> av) {
+				final IVariable sv = av.resolveVar(cls);
+				if (sv != null && sv.getSlotKind() == AttributeLayout.SLOT_INT
+						&& self.isSlotInitialized(sv.getSlotBitIndex()))
+					return self.getIntSlot(sv.getSlotIndex());
+			}
+		}
 		return toInt(scope, evalFallbackOnSelf(scope, self, fallback));
 	}
 
 	public static double readDoubleSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
-		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
-			return self.getDoubleSlot(typedIndex);
+		if (self != null) {
+			final IClass cls = self.getSpecies();
+			if (cls == expectedSpecies) {
+				if (self.isSlotInitialized(bitIndex)) return self.getDoubleSlot(typedIndex);
+			} else if (cls != null && fallback instanceof IVarExpression.Agent<?> av) {
+				final IVariable sv = av.resolveVar(cls);
+				if (sv != null && sv.getSlotKind() == AttributeLayout.SLOT_DOUBLE
+						&& self.isSlotInitialized(sv.getSlotBitIndex()))
+					return self.getDoubleSlot(sv.getSlotIndex());
+			}
+		}
 		return toDouble(scope, evalFallbackOnSelf(scope, self, fallback));
 	}
 
 	public static boolean readBoolSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
-		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
-			return self.getBoolSlot(typedIndex);
+		if (self != null) {
+			final IClass cls = self.getSpecies();
+			if (cls == expectedSpecies) {
+				if (self.isSlotInitialized(bitIndex)) return self.getBoolSlot(typedIndex);
+			} else if (cls != null && fallback instanceof IVarExpression.Agent<?> av) {
+				final IVariable sv = av.resolveVar(cls);
+				if (sv != null && sv.getSlotKind() == AttributeLayout.SLOT_BOOL
+						&& self.isSlotInitialized(sv.getSlotBitIndex()))
+					return self.getBoolSlot(sv.getSlotIndex());
+			}
+		}
 		return toBool(scope, evalFallbackOnSelf(scope, self, fallback));
 	}
 
 	public static Object readObjSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> fallback) {
-		if (self != null && self.getSpecies() == expectedSpecies && self.isSlotInitialized(bitIndex))
-			return self.getObjSlot(typedIndex);
+		if (self != null) {
+			final IClass cls = self.getSpecies();
+			if (cls == expectedSpecies) {
+				if (self.isSlotInitialized(bitIndex)) return self.getObjSlot(typedIndex);
+			} else if (cls != null && fallback instanceof IVarExpression.Agent<?> av) {
+				final IVariable sv = av.resolveVar(cls);
+				if (sv != null && sv.getSlotKind() == AttributeLayout.SLOT_OBJECT
+						&& self.isSlotInitialized(sv.getSlotBitIndex()))
+					return self.getObjSlot(sv.getSlotIndex());
+			}
+		}
 		return evalFallbackOnSelf(scope, self, fallback);
 	}
 
 	public static void writeIntSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final int value, final IVarExpression<?> fallback) {
-		if (self != null && self.getSpecies() == expectedSpecies && self.hasSlottedStorage()) {
-			self.setIntSlot(typedIndex, bitIndex, value);
-			return;
+		if (self != null && self.hasSlottedStorage()) {
+			final IClass cls = self.getSpecies();
+			if (cls == expectedSpecies) {
+				self.setIntSlot(typedIndex, bitIndex, value);
+				return;
+			}
+			if (cls != null && fallback instanceof IVarExpression.Agent<?> av) {
+				final IVariable sv = av.resolveVar(cls);
+				if (sv != null && sv.isDirectSlotWritable() && sv.getSlotKind() == AttributeLayout.SLOT_INT) {
+					self.setIntSlot(sv.getSlotIndex(), sv.getSlotBitIndex(), value);
+					return;
+				}
+			}
 		}
 		fallback.setVal(scope, value, false);
 	}
 
 	public static void writeDoubleSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final double value, final IVarExpression<?> fallback) {
-		if (self != null && self.getSpecies() == expectedSpecies && self.hasSlottedStorage()) {
-			self.setDoubleSlot(typedIndex, bitIndex, value);
-			return;
+		if (self != null && self.hasSlottedStorage()) {
+			final IClass cls = self.getSpecies();
+			if (cls == expectedSpecies) {
+				self.setDoubleSlot(typedIndex, bitIndex, value);
+				return;
+			}
+			if (cls != null && fallback instanceof IVarExpression.Agent<?> av) {
+				final IVariable sv = av.resolveVar(cls);
+				if (sv != null && sv.isDirectSlotWritable() && sv.getSlotKind() == AttributeLayout.SLOT_DOUBLE) {
+					self.setDoubleSlot(sv.getSlotIndex(), sv.getSlotBitIndex(), value);
+					return;
+				}
+			}
 		}
 		fallback.setVal(scope, value, false);
 	}
 
 	public static void writeBoolSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final boolean value, final IVarExpression<?> fallback) {
-		if (self != null && self.getSpecies() == expectedSpecies && self.hasSlottedStorage()) {
-			self.setBoolSlot(typedIndex, bitIndex, value);
-			return;
+		if (self != null && self.hasSlottedStorage()) {
+			final IClass cls = self.getSpecies();
+			if (cls == expectedSpecies) {
+				self.setBoolSlot(typedIndex, bitIndex, value);
+				return;
+			}
+			if (cls != null && fallback instanceof IVarExpression.Agent<?> av) {
+				final IVariable sv = av.resolveVar(cls);
+				if (sv != null && sv.isDirectSlotWritable() && sv.getSlotKind() == AttributeLayout.SLOT_BOOL) {
+					self.setBoolSlot(sv.getSlotIndex(), sv.getSlotBitIndex(), value);
+					return;
+				}
+			}
 		}
 		fallback.setVal(scope, value, false);
 	}
@@ -375,9 +441,19 @@ public final class BytecodeRuntime {
 	public static void writeObjSlot(final IScope scope, final IObject self, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final Object value, final IType<?> type,
 			final IVarExpression<?> fallback) {
-		if (self != null && self.getSpecies() == expectedSpecies && self.hasSlottedStorage()) {
-			self.setObjSlot(typedIndex, bitIndex, castLocal(scope, type, value));
-			return;
+		if (self != null && self.hasSlottedStorage()) {
+			final IClass cls = self.getSpecies();
+			if (cls == expectedSpecies) {
+				self.setObjSlot(typedIndex, bitIndex, castLocal(scope, type, value));
+				return;
+			}
+			if (cls != null && fallback instanceof IVarExpression.Agent<?> av) {
+				final IVariable sv = av.resolveVar(cls);
+				if (sv != null && sv.isDirectSlotWritable() && sv.getSlotKind() == AttributeLayout.SLOT_OBJECT) {
+					self.setObjSlot(sv.getSlotIndex(), sv.getSlotBitIndex(), castLocal(scope, sv.getType(), value));
+					return;
+				}
+			}
 		}
 		fallback.setVal(scope, value, false);
 	}
@@ -730,6 +806,8 @@ public final class BytecodeRuntime {
 
 	/** Returns {@code obj} as a {@link List} when it supports {@link java.util.RandomAccess}, else {@code null}. */
 	public static List<?> extractRandomAccessList(final Object obj) {
+		// Concrete GamaList fast path avoids secondary-super-cache interface checks (List + RandomAccess) on hot loops.
+		if (obj instanceof gama.api.types.list.GamaList<?> gl) return gl;
 		return obj instanceof List<?> list && list instanceof java.util.RandomAccess ? list : null;
 	}
 
@@ -928,6 +1006,9 @@ public final class BytecodeRuntime {
 	/**
 	 * Polymorphic / nil / dead / cross-scope fallback for a Stage 3 direct action call using the already-evaluated
 	 * arguments (so neither target nor arguments are ever evaluated twice, and caller locals need not escape).
+	 * Dispatches directly to the concrete subspecies' {@link CompiledAction} (or deduced-signature
+	 * {@link PrimitiveStatement}) to avoid {@code Arguments}/{@code Invocation}/{@code ExecutionScope.executeValue}
+	 * overhead on polymorphic hierarchies.
 	 */
 	public static Object invokeActionFallback(final IScope scope, final Object targetObj, final String actionName,
 			final String[] argNames, final Object[] argValues) {
@@ -943,6 +1024,38 @@ public final class BytecodeRuntime {
 					+ scope.getAgent() + ". Check that it is defined for this agent; actions defined in 'global' must"
 					+ " be called on the simulation (e.g. ask simulation { do " + actionName + "(); }).", scope);
 		final boolean useTargetScope = scope.getRoot() instanceof IExperimentAgent && object instanceof ISimulationAgent;
+		if (!useTargetScope && !(object instanceof IAgent a && a.dead()) && !scope.interrupted()
+				&& !GAMA.isBenchmarking() && !scope.isTracing()) {
+			if (executer instanceof gama.api.gaml.statements.ActionStatement action) {
+				final CompiledAction ca = GamlBytecodeCompiler.getOrCompileDirectAction(action, context,
+						scope.getModel());
+				if (ca != null) {
+					final Object res = ca.invokePolymorphic(scope, object, argNames, argValues);
+					if (res != CompiledAction.NOT_HANDLED) return res;
+				}
+			} else if (executer instanceof PrimitiveStatement prim) {
+				final IGamaHelper helper = prim.getHelper();
+				final int n = argNames == null ? 0 : argNames.length;
+				if (helper != null && (prim.hasDeducedSignature() || (n == 0 && prim.hasNoFormalArgs()))) {
+					final ISkill skill = prim.getSkill();
+					final IVarAndActionSupport receiver = skill == null ? object : skill;
+					final boolean pushed = object != scope.getCurrentObjectOrAgent() && scope.push(object);
+					try {
+						scope.setCurrentSymbol(prim);
+						try {
+							return n == 0 && prim.hasNoFormalArgs()
+									? helper.run(scope, scope.getAgent(), receiver)
+									: helper.run(scope, scope.getAgent(), receiver,
+											prim.valuesInFormalOrder(argNames, argValues));
+						} finally {
+							scope.setCurrentSymbol(null);
+						}
+					} finally {
+						if (pushed) { scope.pop(object); }
+					}
+				}
+			}
+		}
 		final Arguments args = argNames != null && argNames.length > 0
 				? Arguments.ofEvaluated(argNames, argValues, argNames.length, scope.getCurrentObjectOrAgent()) : null;
 		return scope.executeValue(executer, object, useTargetScope, args);
@@ -1092,44 +1205,112 @@ public final class BytecodeRuntime {
 	public static int readDotIntSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> attrExpr) {
 		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
-			if (ma.getSpecies() == expectedSpecies && !ma.dead() && ma.isSlotInitialized(bitIndex))
-				return ma.getIntSlot(typedIndex);
-		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
-				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
-			return o.getIntSlot(typedIndex);
+			if (!ma.dead()) {
+				final IClass cls = ma.getSpecies();
+				if (cls == expectedSpecies) {
+					if (ma.isSlotInitialized(bitIndex)) return ma.getIntSlot(typedIndex);
+				} else if (cls != null && attrExpr instanceof IVarExpression.Agent<?> av) {
+					final IVariable sv = av.resolveVar(cls);
+					if (sv != null && sv.getSlotKind() == AttributeLayout.SLOT_INT
+							&& ma.isSlotInitialized(sv.getSlotBitIndex()))
+						return ma.getIntSlot(sv.getSlotIndex());
+				}
+			}
+		} else if (targetObj instanceof IObject o && !(o instanceof IAgent a && a.dead())) {
+			final IClass cls = o.getSpecies();
+			if (cls == expectedSpecies) {
+				if (o.isSlotInitialized(bitIndex)) return o.getIntSlot(typedIndex);
+			} else if (cls != null && attrExpr instanceof IVarExpression.Agent<?> av) {
+				final IVariable sv = av.resolveVar(cls);
+				if (sv != null && sv.getSlotKind() == AttributeLayout.SLOT_INT
+						&& o.isSlotInitialized(sv.getSlotBitIndex()))
+					return o.getIntSlot(sv.getSlotIndex());
+			}
+		}
 		return toInt(scope, readDotFallback(scope, targetObj, attrExpr));
 	}
 
 	public static double readDotDoubleSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> attrExpr) {
 		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
-			if (ma.getSpecies() == expectedSpecies && !ma.dead() && ma.isSlotInitialized(bitIndex))
-				return ma.getDoubleSlot(typedIndex);
-		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
-				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
-			return o.getDoubleSlot(typedIndex);
+			if (!ma.dead()) {
+				final IClass cls = ma.getSpecies();
+				if (cls == expectedSpecies) {
+					if (ma.isSlotInitialized(bitIndex)) return ma.getDoubleSlot(typedIndex);
+				} else if (cls != null && attrExpr instanceof IVarExpression.Agent<?> av) {
+					final IVariable sv = av.resolveVar(cls);
+					if (sv != null && sv.getSlotKind() == AttributeLayout.SLOT_DOUBLE
+							&& ma.isSlotInitialized(sv.getSlotBitIndex()))
+						return ma.getDoubleSlot(sv.getSlotIndex());
+				}
+			}
+		} else if (targetObj instanceof IObject o && !(o instanceof IAgent a && a.dead())) {
+			final IClass cls = o.getSpecies();
+			if (cls == expectedSpecies) {
+				if (o.isSlotInitialized(bitIndex)) return o.getDoubleSlot(typedIndex);
+			} else if (cls != null && attrExpr instanceof IVarExpression.Agent<?> av) {
+				final IVariable sv = av.resolveVar(cls);
+				if (sv != null && sv.getSlotKind() == AttributeLayout.SLOT_DOUBLE
+						&& o.isSlotInitialized(sv.getSlotBitIndex()))
+					return o.getDoubleSlot(sv.getSlotIndex());
+			}
+		}
 		return toDouble(scope, readDotFallback(scope, targetObj, attrExpr));
 	}
 
 	public static boolean readDotBoolSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> attrExpr) {
 		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
-			if (ma.getSpecies() == expectedSpecies && !ma.dead() && ma.isSlotInitialized(bitIndex))
-				return ma.getBoolSlot(typedIndex);
-		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
-				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
-			return o.getBoolSlot(typedIndex);
+			if (!ma.dead()) {
+				final IClass cls = ma.getSpecies();
+				if (cls == expectedSpecies) {
+					if (ma.isSlotInitialized(bitIndex)) return ma.getBoolSlot(typedIndex);
+				} else if (cls != null && attrExpr instanceof IVarExpression.Agent<?> av) {
+					final IVariable sv = av.resolveVar(cls);
+					if (sv != null && sv.getSlotKind() == AttributeLayout.SLOT_BOOL
+							&& ma.isSlotInitialized(sv.getSlotBitIndex()))
+						return ma.getBoolSlot(sv.getSlotIndex());
+				}
+			}
+		} else if (targetObj instanceof IObject o && !(o instanceof IAgent a && a.dead())) {
+			final IClass cls = o.getSpecies();
+			if (cls == expectedSpecies) {
+				if (o.isSlotInitialized(bitIndex)) return o.getBoolSlot(typedIndex);
+			} else if (cls != null && attrExpr instanceof IVarExpression.Agent<?> av) {
+				final IVariable sv = av.resolveVar(cls);
+				if (sv != null && sv.getSlotKind() == AttributeLayout.SLOT_BOOL
+						&& o.isSlotInitialized(sv.getSlotBitIndex()))
+					return o.getBoolSlot(sv.getSlotIndex());
+			}
+		}
 		return toBool(scope, readDotFallback(scope, targetObj, attrExpr));
 	}
 
 	public static Object readDotObjSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final IExpression<?> attrExpr) {
 		if (targetObj instanceof gama.core.agent.MinimalAgent ma) {
-			if (ma.getSpecies() == expectedSpecies && !ma.dead() && ma.isSlotInitialized(bitIndex))
-				return ma.getObjSlot(typedIndex);
-		} else if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
-				&& !(o instanceof IAgent a && a.dead()) && o.isSlotInitialized(bitIndex))
-			return o.getObjSlot(typedIndex);
+			if (!ma.dead()) {
+				final IClass cls = ma.getSpecies();
+				if (cls == expectedSpecies) {
+					if (ma.isSlotInitialized(bitIndex)) return ma.getObjSlot(typedIndex);
+				} else if (cls != null && attrExpr instanceof IVarExpression.Agent<?> av) {
+					final IVariable sv = av.resolveVar(cls);
+					if (sv != null && sv.getSlotKind() == AttributeLayout.SLOT_OBJECT
+							&& ma.isSlotInitialized(sv.getSlotBitIndex()))
+						return ma.getObjSlot(sv.getSlotIndex());
+				}
+			}
+		} else if (targetObj instanceof IObject o && !(o instanceof IAgent a && a.dead())) {
+			final IClass cls = o.getSpecies();
+			if (cls == expectedSpecies) {
+				if (o.isSlotInitialized(bitIndex)) return o.getObjSlot(typedIndex);
+			} else if (cls != null && attrExpr instanceof IVarExpression.Agent<?> av) {
+				final IVariable sv = av.resolveVar(cls);
+				if (sv != null && sv.getSlotKind() == AttributeLayout.SLOT_OBJECT
+						&& o.isSlotInitialized(sv.getSlotBitIndex()))
+					return o.getObjSlot(sv.getSlotIndex());
+			}
+		}
 		return readDotFallback(scope, targetObj, attrExpr);
 	}
 
@@ -1183,30 +1364,57 @@ public final class BytecodeRuntime {
 
 	public static void writeDotIntSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final int value, final String attrName) {
-		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
-				&& !(o instanceof IAgent a && a.dead()) && o.hasSlottedStorage()) {
-			o.setIntSlot(typedIndex, bitIndex, value);
-			return;
+		if (targetObj instanceof IObject o && !(o instanceof IAgent a && a.dead()) && o.hasSlottedStorage()) {
+			final IClass cls = o.getSpecies();
+			if (cls == expectedSpecies) {
+				o.setIntSlot(typedIndex, bitIndex, value);
+				return;
+			}
+			if (cls != null) {
+				final IVariable sv = cls.getVar(attrName);
+				if (sv != null && sv.isDirectSlotWritable() && sv.getSlotKind() == AttributeLayout.SLOT_INT) {
+					o.setIntSlot(sv.getSlotIndex(), sv.getSlotBitIndex(), value);
+					return;
+				}
+			}
 		}
 		writeDotFallback(scope, targetObj, attrName, value);
 	}
 
 	public static void writeDotDoubleSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final double value, final String attrName) {
-		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
-				&& !(o instanceof IAgent a && a.dead()) && o.hasSlottedStorage()) {
-			o.setDoubleSlot(typedIndex, bitIndex, value);
-			return;
+		if (targetObj instanceof IObject o && !(o instanceof IAgent a && a.dead()) && o.hasSlottedStorage()) {
+			final IClass cls = o.getSpecies();
+			if (cls == expectedSpecies) {
+				o.setDoubleSlot(typedIndex, bitIndex, value);
+				return;
+			}
+			if (cls != null) {
+				final IVariable sv = cls.getVar(attrName);
+				if (sv != null && sv.isDirectSlotWritable() && sv.getSlotKind() == AttributeLayout.SLOT_DOUBLE) {
+					o.setDoubleSlot(sv.getSlotIndex(), sv.getSlotBitIndex(), value);
+					return;
+				}
+			}
 		}
 		writeDotFallback(scope, targetObj, attrName, value);
 	}
 
 	public static void writeDotBoolSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final boolean value, final String attrName) {
-		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
-				&& !(o instanceof IAgent a && a.dead()) && o.hasSlottedStorage()) {
-			o.setBoolSlot(typedIndex, bitIndex, value);
-			return;
+		if (targetObj instanceof IObject o && !(o instanceof IAgent a && a.dead()) && o.hasSlottedStorage()) {
+			final IClass cls = o.getSpecies();
+			if (cls == expectedSpecies) {
+				o.setBoolSlot(typedIndex, bitIndex, value);
+				return;
+			}
+			if (cls != null) {
+				final IVariable sv = cls.getVar(attrName);
+				if (sv != null && sv.isDirectSlotWritable() && sv.getSlotKind() == AttributeLayout.SLOT_BOOL) {
+					o.setBoolSlot(sv.getSlotIndex(), sv.getSlotBitIndex(), value);
+					return;
+				}
+			}
 		}
 		writeDotFallback(scope, targetObj, attrName, value);
 	}
@@ -1214,10 +1422,19 @@ public final class BytecodeRuntime {
 	public static void writeDotObjSlot(final IScope scope, final Object targetObj, final IClass expectedSpecies,
 			final int typedIndex, final int bitIndex, final Object value, final IType<?> type,
 			final String attrName) {
-		if (targetObj instanceof IObject o && o.getSpecies() == expectedSpecies
-				&& !(o instanceof IAgent a && a.dead()) && o.hasSlottedStorage()) {
-			o.setObjSlot(typedIndex, bitIndex, castLocal(scope, type, value));
-			return;
+		if (targetObj instanceof IObject o && !(o instanceof IAgent a && a.dead()) && o.hasSlottedStorage()) {
+			final IClass cls = o.getSpecies();
+			if (cls == expectedSpecies) {
+				o.setObjSlot(typedIndex, bitIndex, castLocal(scope, type, value));
+				return;
+			}
+			if (cls != null) {
+				final IVariable sv = cls.getVar(attrName);
+				if (sv != null && sv.isDirectSlotWritable() && sv.getSlotKind() == AttributeLayout.SLOT_OBJECT) {
+					o.setObjSlot(sv.getSlotIndex(), sv.getSlotBitIndex(), castLocal(scope, sv.getType(), value));
+					return;
+				}
+			}
 		}
 		writeDotFallback(scope, targetObj, attrName, value);
 	}

@@ -14,7 +14,9 @@ import java.util.List;
 
 import org.apache.commons.collections4.OrderedBidiMap;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateSequence;
 import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.LineString;
 
 import gama.annotations.action;
 import gama.annotations.doc;
@@ -181,10 +183,18 @@ public class RoadSkill extends Skill {
 		List<Double> res = (List<Double>) road.getAttribute(road.getScope(), SEGMENT_LENGTHS);
 		if (res.isEmpty()) {
 			Geometry geom = road.getInnerGeometry();
-			if (road.getInnerGeometry() == null) throw GamaRuntimeException
+			if (geom == null) throw GamaRuntimeException
 					.error("The shape of the road has not been initialized", GAMA.getRuntimeScope());
-			Coordinate[] coords = geom.getCoordinates();
-			for (int i = 0; i < coords.length - 1; i += 1) { res.add(coords[i].distance(coords[i + 1])); }
+			if (geom instanceof LineString ls) {
+				final CoordinateSequence seq = ls.getCoordinateSequence();
+				final int n = seq.size();
+				for (int i = 0; i < n - 1; i++) {
+					res.add(Math.hypot(seq.getX(i + 1) - seq.getX(i), seq.getY(i + 1) - seq.getY(i)));
+				}
+			} else {
+				Coordinate[] coords = geom.getCoordinates();
+				for (int i = 0; i < coords.length - 1; i += 1) { res.add(coords[i].distance(coords[i + 1])); }
+			}
 		}
 		return res;
 	}

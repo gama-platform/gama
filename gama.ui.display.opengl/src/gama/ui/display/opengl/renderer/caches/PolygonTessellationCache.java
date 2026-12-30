@@ -38,7 +38,8 @@ import gama.ui.display.opengl.renderer.RenderDiagnostics;
  */
 public final class PolygonTessellationCache implements ITesselator {
 
-	private static final String[] SINGLE_RING_SIGNATURES = new String[256];
+	// Precomputed single-ring signatures up to 2048 vertices to avoid per-frame String concatenation on complex GIS polygons.
+	private static final String[] SINGLE_RING_SIGNATURES = new String[2048];
 	static {
 		for (int i = 0; i < SINGLE_RING_SIGNATURES.length; i++) { SINGLE_RING_SIGNATURES[i] = "1;" + i; }
 	}

@@ -64,17 +64,17 @@ public class GamaPointShape extends GamaShape {
 	}
 
 	@Override
-	protected boolean isParametric() { return parametric; }
+	public boolean isParametric() { return parametric; }
 
 	/** Returns {@code true} while this shape is represented as an exact parametric point. */
 	public boolean isExactPoint() { return parametric; }
 
-	/** Package-private primitive accessors for zero-allocation cross-shape math. */
-	double getX() { return x; }
+	/** Primitive coordinate accessors for zero-allocation cross-shape math and sampling. */
+	public double getX() { return x; }
 
-	double getY() { return y; }
+	public double getY() { return y; }
 
-	double getZ() { return z; }
+	public double getZ() { return z; }
 
 	@Override
 	public boolean hasGeometry() { return parametric || super.hasGeometry(); }
@@ -278,18 +278,20 @@ public class GamaPointShape extends GamaShape {
 	@Override
 	public double euclidianDistanceTo(final IShape g) {
 		if (!parametric) return super.euclidianDistanceTo(g);
-		if (g instanceof IPoint pt) return euclidianDistanceTo(pt);
-		if (g instanceof GamaPointShape ps && ps.parametric) {
+		final IShape target = g == null ? null : g.getGeometry();
+		if (target == null) return 0.0;
+		if (target instanceof IPoint pt) return euclidianDistanceTo(pt);
+		if (target instanceof GamaPointShape ps && ps.parametric) {
 			final double dx = x - ps.x;
 			final double dy = y - ps.y;
 			final double dz = z - ps.z;
 			return Math.sqrt(dx * dx + dy * dy + dz * dz);
 		}
-		if (g instanceof GamaRectangleShape r && r.isParametric()) return r.distanceToPoint(x, y);
-		if (g instanceof GamaCircleShape c && c.isParametric()) return c.distanceToPoint(x, y);
-		if (g instanceof GamaLineShape l && l.isParametric()) return l.distanceToPoint(x, y);
-		if (g.isPoint()) return euclidianDistanceTo(g.getLocation());
-		final Geometry g2 = g.getInnerGeometry();
+		if (target instanceof GamaRectangleShape r && r.isParametric()) return r.distanceToPoint(x, y);
+		if (target instanceof GamaCircleShape c && c.isParametric()) return c.distanceToPoint(x, y);
+		if (target instanceof GamaLineShape l && l.isParametric()) return l.distanceToPoint(x, y);
+		if (target.isPoint()) return euclidianDistanceTo(target.getLocation());
+		final Geometry g2 = target.getInnerGeometry();
 		if (g2 instanceof LineString ls) return GeometryUtils.fastPointToLineStringDistance(x, y, ls);
 		if (g2 instanceof Polygon || g2 instanceof MultiPolygon)
 			return GeometryUtils.fastPointToPolygonDistance(x, y, g2);
@@ -299,31 +301,33 @@ public class GamaPointShape extends GamaShape {
 	@Override
 	public boolean intersects(final IShape g) {
 		if (!parametric) return super.intersects(g);
-		if (g == null || !g.hasGeometry()) return false;
-		if (g instanceof IPoint pt) return x == pt.getX() && y == pt.getY();
-		if (g instanceof GamaPointShape ps && ps.parametric) return x == ps.x && y == ps.y;
-		if (g instanceof GamaRectangleShape r && r.isParametric()) return r.containsPoint(x, y);
-		if (g instanceof GamaCircleShape c && c.isParametric()) return c.containsPoint(x, y);
-		if (g instanceof GamaLineShape l && l.isParametric()) return l.containsPoint(x, y);
-		final Geometry other = g.getInnerGeometry();
+		final IShape target = g == null ? null : g.getGeometry();
+		if (target == null || !target.hasGeometry()) return false;
+		if (target instanceof IPoint pt) return x == pt.getX() && y == pt.getY();
+		if (target instanceof GamaPointShape ps && ps.parametric) return x == ps.x && y == ps.y;
+		if (target instanceof GamaRectangleShape r && r.isParametric()) return r.containsPoint(x, y);
+		if (target instanceof GamaCircleShape c && c.isParametric()) return c.containsPoint(x, y);
+		if (target instanceof GamaLineShape l && l.isParametric()) return l.containsPoint(x, y);
+		final Geometry other = target.getInnerGeometry();
 		if (other == null || other.isEmpty()) return false;
 		final var env = other.getEnvelopeInternal();
 		if (x < env.getMinX() || x > env.getMaxX() || y < env.getMinY() || y > env.getMaxY()) return false;
 		if (other instanceof Polygon || other instanceof MultiPolygon)
 			return GeometryUtils.pointInPolygonCovers(x, y, other);
-		return super.intersects(g);
+		return super.intersects(target);
 	}
 
 	@Override
 	public boolean covers(final IShape g) {
 		if (!parametric) return super.covers(g);
-		if (g == null || !g.hasGeometry()) return false;
-		if (g instanceof IPoint pt) return x == pt.getX() && y == pt.getY();
-		if (g instanceof GamaPointShape ps && ps.parametric) return x == ps.x && y == ps.y;
-		if (g instanceof GamaRectangleShape r && r.isParametric()) return false;
-		if (g instanceof GamaCircleShape c && c.isParametric()) return false;
-		if (g instanceof GamaLineShape l && l.isParametric()) return false;
-		return super.covers(g);
+		final IShape target = g == null ? null : g.getGeometry();
+		if (target == null || !target.hasGeometry()) return false;
+		if (target instanceof IPoint pt) return x == pt.getX() && y == pt.getY();
+		if (target instanceof GamaPointShape ps && ps.parametric) return x == ps.x && y == ps.y;
+		if (target instanceof GamaRectangleShape r && r.isParametric()) return false;
+		if (target instanceof GamaCircleShape c && c.isParametric()) return false;
+		if (target instanceof GamaLineShape l && l.isParametric()) return false;
+		return super.covers(target);
 	}
 
 	@Override

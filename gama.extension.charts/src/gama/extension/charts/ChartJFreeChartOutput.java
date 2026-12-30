@@ -109,17 +109,22 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	private static final java.util.concurrent.ConcurrentHashMap<Float, java.awt.BasicStroke> STROKE_CACHE =
 			new java.util.concurrent.ConcurrentHashMap<>();
 
-	/** Shared daemon worker offloading live GUI chart rasterization from the simulation thread. */
-	private static final java.util.concurrent.ThreadPoolExecutor CHART_RASTER_EXECUTOR = createChartRasterExecutor();
+	/** Minimum interval between background chart rasterizations (~25 Hz) so fast simulations do not burn GB/s copying unseen frames. */
+	private static final long MIN_ASYNC_RASTER_INTERVAL_NANOS = 40_000_000L;
 
-	private static java.util.concurrent.ThreadPoolExecutor createChartRasterExecutor() {
-		final var exec = new java.util.concurrent.ThreadPoolExecutor(2, 2, 30L,
-				java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> {
-					final Thread t = new Thread(r, "GAMA-ChartRasterizer");
-					t.setDaemon(true);
-					return t;
-				});
+	/** Shared daemon worker offloading live GUI chart rasterization from the simulation thread. */
+	private static final java.util.concurrent.ScheduledThreadPoolExecutor CHART_RASTER_EXECUTOR =
+			createChartRasterExecutor();
+
+	private static java.util.concurrent.ScheduledThreadPoolExecutor createChartRasterExecutor() {
+		final var exec = new java.util.concurrent.ScheduledThreadPoolExecutor(2, r -> {
+			final Thread t = new Thread(r, "GAMA-ChartRasterizer");
+			t.setDaemon(true);
+			return t;
+		});
+		exec.setKeepAliveTime(30L, java.util.concurrent.TimeUnit.SECONDS);
 		exec.allowCoreThreadTimeOut(true);
+		exec.setRemoveOnCancelPolicy(true);
 		return exec;
 	}
 
@@ -131,6 +136,7 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	}
 
 	private volatile CachedPixels cachedPixels;
+	private volatile long lastAsyncRasterNanos;
 	private final java.util.concurrent.atomic.AtomicBoolean asyncRasterPending =
 			new java.util.concurrent.atomic.AtomicBoolean();
 
@@ -206,19 +212,27 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	private void scheduleAsyncRaster(final int sizeX, final int sizeY, final int rasterWidth, final int rasterHeight,
 			final boolean antiAlias) {
 		if (!asyncRasterPending.compareAndSet(false, true)) return;
-		CHART_RASTER_EXECUTOR.execute(() -> {
+		final Runnable task = () -> {
 			try {
 				renderPixelsSync(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
 			} finally {
+				lastAsyncRasterNanos = System.nanoTime();
 				asyncRasterPending.set(false);
-				// Coalesce trailing updates: if the chart changed while we were rasterizing, schedule one more pass.
+				// Coalesce trailing updates: if the chart changed while we were rasterizing, schedule one more pass
+				// after the throttle window so paused simulations always display the latest revision without spinning.
 				final CachedPixels latest = cachedPixels;
 				if (chart != null && latest != null && latest.revision() != chartRevision.get()
 						&& latest.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias)) {
 					scheduleAsyncRaster(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
 				}
 			}
-		});
+		};
+		final long remainingNanos = MIN_ASYNC_RASTER_INTERVAL_NANOS - (System.nanoTime() - lastAsyncRasterNanos);
+		if (remainingNanos <= 0L) {
+			CHART_RASTER_EXECUTOR.execute(task);
+		} else {
+			CHART_RASTER_EXECUTOR.schedule(task, remainingNanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+		}
 	}
 
 	private gama.api.ui.displays.PixelDrawing renderPixelsSync(final int sizeX, final int sizeY, final int rasterWidth,

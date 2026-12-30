@@ -46,6 +46,8 @@ import gama.api.utils.interfaces.IImageProvider;
 import gama.api.utils.prefs.GamaPreferences;
 import gama.api.utils.benchmark.StopWatch;
 import gama.api.GAMA;
+import gama.core.geometry.GamaCircleShape;
+import gama.core.geometry.GamaRectangleShape;
 import gama.gaml.operators.spatial.SpatialCreation;
 
 /**
@@ -140,6 +142,25 @@ public class ShapeDrawer implements IDrawDelegate {
 		}
 
 		final IDrawingAttributes attributes = computeAttributes(scope, data, shape);
+
+		// Fast path for parametric circle/sphere and square/cube shapes (e.g. `draw shape;` or `draw self;`):
+		// route directly to drawPrimitive so JTS polygons are never materialized for OpenGL rendering.
+		final IGraphics graphics = scope.getGraphics();
+		final boolean hasArrows = (items.length > 1 && items[1] != null) || (items.length > 2 && items[2] != null);
+		if (!hasArrows && data.texture.get() == null && graphics.supportsPrimitiveDrawing()) {
+			final IShape geomShape = shape.getGeometry();
+			final IShape.Type geomType = attributes.getType();
+			if (geomShape instanceof GamaCircleShape cs && cs.isExactCircle() && cs.getRadius() > 0.0
+					&& (geomType == IShape.Type.CIRCLE || geomType == IShape.Type.SPHERE)) {
+				return graphics.drawPrimitive(geomType, cs.getRadius(), cs.getLocation(), attributes);
+			}
+			if (geomShape instanceof GamaRectangleShape rs && rs.isExactRectangle() && rs.getHalfWidth() > 0.0
+					&& rs.getHalfWidth() == rs.getHalfHeight()
+					&& (geomType == IShape.Type.SQUARE || geomType == IShape.Type.CUBE)) {
+				return graphics.drawPrimitive(geomType, rs.getHalfWidth() * 2.0, rs.getLocation(), attributes);
+			}
+		}
+
 		Geometry gg = shape.getInnerGeometry();
 		if (gg == null) return null;
 

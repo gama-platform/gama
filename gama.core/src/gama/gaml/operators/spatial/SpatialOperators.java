@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
 import org.locationtech.jts.geom.LineString;
@@ -267,11 +268,43 @@ public class SpatialOperators {
 							equals = "rectangle(10,10) - (circle(2) + square(2))")))
 	public static IShape minus(final IScope scope, final IShape g1, final IContainer<?, IShape> agents) {
 		if (g1 == null || agents == null || g1.getInnerGeometry() == null || agents.isEmpty(scope)) return g1;
-		Geometry geom1 = GeometryUtils.getGeometryFactory().createGeometry(g1.getInnerGeometry());
+		final Geometry base = g1.getInnerGeometry();
+		if (base.isEmpty()) return null;
+		final Envelope env1 = base.getEnvelopeInternal();
+		final boolean basePolygonal = base instanceof Polygonal;
+		final boolean baseLineal = base instanceof Lineal;
+		final List<Geometry> overlapping = new ArrayList<>();
 		for (final IShape ag : agents.iterable(scope)) {
-			if (ag != null && ag.getInnerGeometry() != null) {
-				geom1 = difference(geom1, ag.getInnerGeometry());
-				if (geom1 == null || geom1.isEmpty()) return null;
+			if (ag == null) { continue; }
+			final Geometry g2 = ag.getInnerGeometry();
+			if (g2 == null || g2.isEmpty()) { continue; }
+			if (!env1.intersects(g2.getEnvelopeInternal())) { continue; }
+			if (basePolygonal && (g2 instanceof Puntal || g2 instanceof Lineal)) { continue; }
+			if (baseLineal && g2 instanceof Puntal) { continue; }
+			overlapping.add(g2);
+		}
+		Geometry geom1;
+		if (overlapping.isEmpty()) {
+			geom1 = GeometryUtils.getGeometryFactory().createGeometry(base);
+		} else if (overlapping.size() == 1) {
+			geom1 = difference(base, overlapping.get(0));
+		} else {
+			// Union overlapping cutters once via OverlayNGRobust so we run a single difference instead of O(K) sequential
+			// overlays; fall back to sequential difference if union fails (e.g. mixed-dimension collections).
+			Geometry merged = null;
+			try {
+				merged = OverlayNGRobust.union(overlapping);
+			} catch (final RuntimeException e) {
+				merged = null;
+			}
+			if (merged != null && !merged.isEmpty()) {
+				geom1 = difference(base, merged);
+			} else {
+				geom1 = GeometryUtils.getGeometryFactory().createGeometry(base);
+				for (final Geometry g2 : overlapping) {
+					geom1 = difference(geom1, g2);
+					if (geom1 == null || geom1.isEmpty()) return null;
+				}
 			}
 		}
 		if (geom1 == null || geom1.isEmpty()) return null;

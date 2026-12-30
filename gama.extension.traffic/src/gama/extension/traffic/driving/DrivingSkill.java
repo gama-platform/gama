@@ -21,6 +21,9 @@ import java.util.stream.IntStream;
 import org.apache.commons.collections4.OrderedBidiMap;
 import org.apache.commons.lang3.tuple.Pair;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateSequence;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.LineString;
 
 import gama.annotations.action;
 import gama.annotations.doc;
@@ -1199,9 +1202,10 @@ public class DrivingSkill extends MovingSkill {
 		}
 
 		double remainingDist = distMoved;
-		Coordinate coords[] = currentRoad.getInnerGeometry().getCoordinates();
-		IPoint endPt = !violatingOneway ? GamaPointFactory.create(coords[currentSegment + 1])
-				: GamaPointFactory.create(coords[currentSegment]);
+		final Geometry roadGeom = currentRoad.getInnerGeometry();
+		final CoordinateSequence roadSeq = roadGeom instanceof LineString ls ? ls.getCoordinateSequence() : null;
+		final Coordinate[] coords = roadSeq == null ? roadGeom.getCoordinates() : null;
+		IPoint endPt = roadPointAt(roadSeq, coords, !violatingOneway ? currentSegment + 1 : currentSegment);
 		while (remainingDist >= distToGoal || distToGoal < EPSILON) {
 			if (endPt.equals(currentTarget.getLocation())) {
 				// Return to the main loop in `drive` to continue moving across the intersection.
@@ -1217,8 +1221,8 @@ public class DrivingSkill extends MovingSkill {
 					setLocation(vehicle, endPt);
 				} else {
 					vehicle.setLocation(endPt);
-					final IPoint segStart = !violatingOneway ? GamaPointFactory.create(coords[currentSegment])
-							: GamaPointFactory.create(coords[currentSegment + 1]);
+					final IPoint segStart =
+							roadPointAt(roadSeq, coords, !violatingOneway ? currentSegment : currentSegment + 1);
 					final Double segHeading =
 							getTopology(vehicle).directionInDegreesTo(vehicle.getScope(), segStart, endPt);
 					if (segHeading != null) { vehicle.setFloat(scope, IKeyword.HEADING, segHeading); }
@@ -1232,8 +1236,7 @@ public class DrivingSkill extends MovingSkill {
 			remainingDist -= distToGoal;
 			loc = endPt;
 			currentSegment = !violatingOneway ? currentSegment + 1 : currentSegment - 1;
-			endPt = !violatingOneway ? GamaPointFactory.create(coords[currentSegment + 1])
-					: GamaPointFactory.create(coords[currentSegment]);
+			endPt = roadPointAt(roadSeq, coords, !violatingOneway ? currentSegment + 1 : currentSegment);
 			distToGoal =
 					((List<Double>) currentRoad.getAttribute(scope, RoadSkill.SEGMENT_LENGTHS)).get(currentSegment);
 		}
@@ -1258,6 +1261,15 @@ public class DrivingSkill extends MovingSkill {
 
 		updateVehicleOrdering(scope, newLowestLane, vehicle.getFloat(scope, DISTANCE_TO_CURRENT_TARGET) - distMoved);
 		return 0.0;
+	}
+
+	/** Reads a road vertex without materializing packed CoordinateSequence arrays. */
+	private static IPoint roadPointAt(final CoordinateSequence seq, final Coordinate[] fallback, final int index) {
+		if (seq != null) {
+			final double z = seq.getZ(index);
+			return GamaPointFactory.create(seq.getX(index), seq.getY(index), Double.isNaN(z) ? 0.0 : z);
+		}
+		return GamaPointFactory.create(fallback[index]);
 	}
 
 	/**

@@ -2477,19 +2477,34 @@ public class SpatialTransformations {
 	 */
 	
 	private static void modifyPoint(final IScope scope, final IShape shape, final IPoint pt, final boolean first) {
-	    // 1. Get the array of coordinates from the geometry
-	    final org.locationtech.jts.geom.Coordinate[] coords = shape.getInnerGeometry().getCoordinates();
-	    
-	    // 2. Target the correct index (either the first or the last point)
-	    final int index = first ? 0 : coords.length - 1;
-	    
-	    // 3. Directly modify the attributes of the existing Coordinate object in memory!
-	    coords[index].x = pt.getX();
-	    coords[index].y = pt.getY();
-	    coords[index].z = pt.getZ(); // Useful if your graph has elevation/3D coordinates
-	    
-	    // 4. Notify JTS that the internal coordinates have changed so it can update its bounding box
-	    shape.getInnerGeometry().geometryChanged();
+		final IShape geomShape = shape.getGeometry();
+		if (geomShape instanceof gama.core.geometry.GamaLineShape gl && gl.isParametric()) {
+			gl.setEndpoint(first, pt.getX(), pt.getY(), pt.getZ());
+			return;
+		}
+		final Geometry g = shape.getInnerGeometry();
+		if (g instanceof LineString ls) {
+			final org.locationtech.jts.geom.CoordinateSequence seq = ls.getCoordinateSequence();
+			final int size = seq.size();
+			if (size == 0) return;
+			final int index = first ? 0 : size - 1;
+			seq.setOrdinate(index, org.locationtech.jts.geom.CoordinateSequence.X, pt.getX());
+			seq.setOrdinate(index, org.locationtech.jts.geom.CoordinateSequence.Y, pt.getY());
+			if (seq.getDimension() >= 3) {
+				seq.setOrdinate(index, org.locationtech.jts.geom.CoordinateSequence.Z, pt.getZ());
+			}
+			ls.geometryChanged();
+			if (geomShape instanceof gama.core.geometry.GamaShape gs) { gs.invalidateGeometryCaches(); }
+			return;
+		}
+		final org.locationtech.jts.geom.Coordinate[] coords = g.getCoordinates();
+		if (coords.length == 0) return;
+		final int index = first ? 0 : coords.length - 1;
+		coords[index].x = pt.getX();
+		coords[index].y = pt.getY();
+		coords[index].z = pt.getZ();
+		g.geometryChanged();
+		if (geomShape instanceof gama.core.geometry.GamaShape gs) { gs.invalidateGeometryCaches(); }
 	}
 
 	/**

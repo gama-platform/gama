@@ -240,7 +240,7 @@ public class ListExpression extends AbstractExpression<IList<Object>> implements
 
 	@Override
 	public IExpression<?> arg(final int i) {
-		if (i < 0 || i > elements.length) return null;
+		if (elements == null || i < 0 || i >= elements.length) return null;
 		return elements[i];
 	}
 

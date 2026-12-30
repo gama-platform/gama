@@ -243,19 +243,31 @@ public class TextureCache2 implements ITextureCache/* , IPreferenceAfterChangeLi
 		final GL gl = this.gl.getGL();
 		Texture texture = null;
 		try {
-			final TextureData data = createTextureData(gl.getGLProfile(), pd, mipmap);
-			try {
-				texture = takeReusableTexture(pd.getCols(null), pd.getRows(null));
-				if (texture == null) {
+			final int w = pd.getCols(null), h = pd.getRows(null);
+			texture = takeReusableTexture(w, h);
+			if (texture == null) {
+				final TextureData data = createTextureData(gl.getGLProfile(), pd, mipmap);
+				try {
 					texture = new Texture(gl, data);
-				} else {
-					texture.updateSubImage(gl, data, 0, 0, 0);
-					this.gl.invalidateTextureCache();
+				} finally {
+					data.flush();
 				}
-				if (mipmap) { ensureMipmaps(texture.getTextureObject()); }
-			} finally {
-				data.flush();
+			} else {
+				// Direct glTexSubImage2D into the recycled same-sized GPU texture: bypasses constructing a fresh
+				// TextureData + GLPixelBuffer$GLPixelAttributes on every chart/grid frame (~34% of OpenGL CPU).
+				fillPixelBuffer(pd, w, h);
+				texture.bind(gl);
+				gl.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, 1);
+				if (gl.isGL2GL3()) {
+					gl.glPixelStorei(GL2GL3.GL_UNPACK_ROW_LENGTH, 0);
+					gl.glPixelStorei(GL2GL3.GL_UNPACK_SKIP_ROWS, 0);
+					gl.glPixelStorei(GL2GL3.GL_UNPACK_SKIP_PIXELS, 0);
+				}
+				gl.glTexSubImage2D(texture.getTarget(), 0, 0, 0, w, h, GL.GL_BGRA,
+						GL2GL3.GL_UNSIGNED_INT_8_8_8_8_REV, pixelBuffer);
+				this.gl.invalidateTextureCache();
 			}
+			if (mipmap) { ensureMipmaps(texture.getTextureObject()); }
 		} catch (final RuntimeException e) {
 			if (texture != null) {
 				mipmappedTextures.remove(texture.getTextureObject());
@@ -369,9 +381,8 @@ public class TextureCache2 implements ITextureCache/* , IPreferenceAfterChangeLi
 	 *            whether mipmaps must be generated
 	 * @return the texture data borrowing the shared direct buffer
 	 */
-	private TextureData createTextureData(final GLProfile profile, final gama.api.ui.displays.PixelDrawing pd,
-			final boolean mipmap) {
-		final int w = pd.getCols(null), h = pd.getRows(null), size = Math.multiplyExact(w, h);
+	private void fillPixelBuffer(final gama.api.ui.displays.PixelDrawing pd, final int w, final int h) {
+		final int size = Math.multiplyExact(w, h);
 		if (pixelBuffer == null || pixelBuffer.capacity() < size) { pixelBuffer = Buffers.newDirectIntBuffer(size); }
 		pixelBuffer.clear();
 		final int[] raw = pd.getPixels();
@@ -382,6 +393,12 @@ public class TextureCache2 implements ITextureCache/* , IPreferenceAfterChangeLi
 			for (int i = 0; i < size; i++) { pixelBuffer.put((int) numeric[i]); }
 		}
 		pixelBuffer.flip();
+	}
+
+	private TextureData createTextureData(final GLProfile profile, final gama.api.ui.displays.PixelDrawing pd,
+			final boolean mipmap) {
+		final int w = pd.getCols(null), h = pd.getRows(null);
+		fillPixelBuffer(pd, w, h);
 		return new TextureData(profile, GL.GL_RGBA, w, h, 0, GL.GL_BGRA, GL2GL3.GL_UNSIGNED_INT_8_8_8_8_REV, mipmap,
 				false, true, pixelBuffer, null);
 	}

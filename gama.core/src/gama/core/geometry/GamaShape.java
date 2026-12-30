@@ -18,17 +18,20 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
 import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.Lineal;
 import org.locationtech.jts.geom.MultiLineString;
 import org.locationtech.jts.geom.MultiPolygon;
 import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.geom.Polygonal;
 import org.locationtech.jts.geom.prep.PreparedGeometry;
 import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
+import org.locationtech.jts.operation.distance.IndexedFacetDistance;
 
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
+import gama.api.types.geometry.GamaPointFactory;
 import gama.api.types.geometry.GamaShapeFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
@@ -82,6 +85,15 @@ public class GamaShape implements IShape {
 	 */
 	private double cachedPerimeter = -1;
 
+	/** Cached 2D area of {@link #geometry}, or a negative value when not computed yet. */
+	private double cachedArea = -1;
+
+	/** Cached bounding-box center for non-point geometries; callers receive a defensive copy. */
+	private volatile IPoint cachedCenter;
+
+	/** Cached centroid (including average Z) for non-point geometries; callers receive a defensive copy. */
+	private volatile IPoint cachedCentroid;
+
 	/**
 	 * Lazily built prepared view of {@link #geometry}, used to answer repeated point-in-shape tests
 	 * (for example locations against the world shape) in O(log n) instead of a full relate. Invalidated
@@ -90,10 +102,14 @@ public class GamaShape implements IShape {
 	private volatile PreparedGeometry cachedPrepared;
 
 	/**
-	 * Returns a lazily built, cached {@link PreparedGeometry} for this shape's inner geometry (invalidated whenever
-	 * {@link #invalidateGeometryCaches()} runs), avoiding repeated STRtree/MonotoneChain reconstruction across
-	 * spatial queries.
+	 * Lazily built thread-safe {@link IndexedFacetDistance} for complex polygonal/lineal geometries,
+	 * turning repeated non-point distance queries from O(V*W) brute force into R-tree branch-and-bound.
 	 */
+	private volatile IndexedFacetDistance cachedFacetDistance;
+
+	/** Minimum vertex count above which {@link IndexedFacetDistance} amortizes its R-tree construction cost. */
+	private static final int INDEXED_DISTANCE_THRESHOLD = 32;
+
 	/** The extrusion/3D depth of this shape, stored directly on GamaShape so lazy subclasses do not materialize JTS. */
 	protected Double depth;
 
@@ -116,6 +132,22 @@ public class GamaShape implements IShape {
 		return prepared;
 	}
 
+	/**
+	 * Returns a lazily built, thread-safe {@link IndexedFacetDistance} for this shape's inner geometry.
+	 * Note: for {@link Polygonal} geometries, {@link IndexedFacetDistance} computes boundary-to-boundary distance
+	 * only; callers must verify non-intersection first when interior containment should return {@code 0.0}.
+	 */
+	public IndexedFacetDistance getIndexedFacetDistance() {
+		final Geometry g = getInnerGeometry();
+		if (g == null || g.isEmpty()) return null;
+		IndexedFacetDistance dist = cachedFacetDistance;
+		if (dist == null) {
+			dist = new IndexedFacetDistance(g);
+			cachedFacetDistance = dist;
+		}
+		return dist;
+	}
+
 	private static final PreparedGeometryFactory PREPARED_FACTORY = new PreparedGeometryFactory();
 
 	/**
@@ -123,9 +155,13 @@ public class GamaShape implements IShape {
 	 * replaces or mutates the geometry in place, so that no derived value outlives the geometry it was
 	 * computed from.
 	 */
-	protected void invalidateGeometryCaches() {
+	public void invalidateGeometryCaches() {
 		cachedPerimeter = -1;
+		cachedArea = -1;
+		cachedCenter = null;
+		cachedCentroid = null;
 		cachedPrepared = null;
+		cachedFacetDistance = null;
 	}
 
 	/** Normalizes NaN Z values to 0.0, matching {@link gama.api.types.geometry.GamaPoint}. */
@@ -147,7 +183,7 @@ public class GamaShape implements IShape {
 	}
 
 	/** Returns {@code true} on parametric subclasses that are currently backed by primitive fields rather than JTS. */
-	protected boolean isParametric() { return false; }
+	public boolean isParametric() { return false; }
 
 	/** The agent. */
 	private IAgent agent;
@@ -374,7 +410,13 @@ public class GamaShape implements IShape {
 	public IPoint getLocation() {
 		final Geometry g = getInnerGeometry();
 		if (isPoint()) return (IPoint) g.getCoordinate();
-		return GamaCoordinateSequenceFactory.pointsOf(g).getCenter();
+		IPoint center = cachedCenter;
+		if (center == null) {
+			center = GamaCoordinateSequenceFactory.pointsOf(g).getCenter();
+			cachedCenter = center;
+		}
+		// Return a defensive copy because IPoint is mutable in GAMA.
+		return center == null ? null : GamaPointFactory.create(center);
 	}
 
 	@Override
@@ -411,7 +453,10 @@ public class GamaShape implements IShape {
 	@Override
 	public Double getArea() {
 		// WARNING only 2D (XY) area
-		return getInnerGeometry().getArea();
+		if (cachedArea >= 0) return cachedArea;
+		final double result = getInnerGeometry().getArea();
+		if (!Double.isNaN(result)) { cachedArea = result; }
+		return result;
 	}
 
 	@Override
@@ -474,9 +519,16 @@ public class GamaShape implements IShape {
 		final Geometry g = getInnerGeometry();
 		if (g == null) return null;
 		if (isPoint()) return getLocation();
-		final Coordinate c = g.getCentroid().getCoordinate();
-		c.z = computeAverageZOrdinate();
-		return (IPoint) c;
+		IPoint centroid = cachedCentroid;
+		if (centroid == null) {
+			final Coordinate c = g.getCentroid().getCoordinate();
+			if (c == null) return null;
+			c.z = computeAverageZOrdinate();
+			centroid = GamaPointFactory.create(c);
+			cachedCentroid = centroid;
+		}
+		// Return a defensive copy because IPoint is mutable in GAMA.
+		return GamaPointFactory.create(centroid);
 	}
 
 	@Override
@@ -674,14 +726,16 @@ public class GamaShape implements IShape {
 
 	@Override
 	public boolean covers(final IShape g) {
-		if (g == null || !g.hasGeometry()) return false;
+		final IShape target = g == null ? null : g.getGeometry();
+		if (target == null || !target.hasGeometry()) return false;
 		final Geometry myself = getInnerGeometry();
 		if (myself == null || myself.isEmpty()) return false;
-		if (g instanceof GamaPointShape ps && ps.isParametric() && (myself instanceof Polygon || myself instanceof MultiPolygon))
+		if (target instanceof GamaPointShape ps && ps.isParametric()
+				&& (myself instanceof Polygon || myself instanceof MultiPolygon))
 			return GeometryUtils.pointInPolygonCovers(ps.getX(), ps.getY(), myself);
-		if (g instanceof IPoint pt && (myself instanceof Polygon || myself instanceof MultiPolygon))
+		if (target instanceof IPoint pt && (myself instanceof Polygon || myself instanceof MultiPolygon))
 			return GeometryUtils.pointInPolygonCovers(pt.getX(), pt.getY(), myself);
-		final Geometry other = g.getInnerGeometry();
+		final Geometry other = target.getInnerGeometry();
 		if (other == null || other.isEmpty()) return false;
 		if (!myself.getEnvelopeInternal().covers(other.getEnvelopeInternal())) return false;
 		if (other instanceof org.locationtech.jts.geom.Point pt && (myself instanceof Polygon || myself instanceof MultiPolygon))
@@ -699,12 +753,15 @@ public class GamaShape implements IShape {
 	@Override
 	public double euclidianDistanceTo(final IShape g) {
 		// WARNING Only 2D now
-		if (g instanceof IPoint pt) return euclidianDistanceTo(pt);
-		if (g instanceof GamaPointShape ps && ps.isParametric()) return ps.euclidianDistanceTo(this);
-		if (g instanceof GamaCircleShape cs && cs.isParametric()) return cs.euclidianDistanceTo(this);
-		if (isPoint() && g.isPoint()) return g.getLocation().euclidianDistanceTo(getLocation());
+		final IShape target = g == null ? null : g.getGeometry();
+		if (target == null) return 0.0;
+		if (target instanceof IPoint pt) return euclidianDistanceTo(pt);
+		if (target instanceof GamaPointShape ps && ps.isParametric()) return ps.euclidianDistanceTo(this);
+		if (target instanceof GamaCircleShape cs && cs.isParametric()) return cs.euclidianDistanceTo(this);
+		if (isPoint() && target.isPoint()) return target.getLocation().euclidianDistanceTo(getLocation());
 		final Geometry g1 = getInnerGeometry();
-		final Geometry g2 = g.getInnerGeometry();
+		final Geometry g2 = target.getInnerGeometry();
+		if (g1 == null || g2 == null || g1.isEmpty() || g2.isEmpty()) return 0.0;
 		if (g1 instanceof org.locationtech.jts.geom.Point p1) {
 			if (g2 instanceof LineString ls2)
 				return GeometryUtils.fastPointToLineStringDistance(p1.getX(), p1.getY(), ls2);
@@ -716,6 +773,24 @@ public class GamaShape implements IShape {
 				return GeometryUtils.fastPointToLineStringDistance(p2.getX(), p2.getY(), ls1);
 			if (g1 instanceof Polygon || g1 instanceof MultiPolygon)
 				return GeometryUtils.fastPointToPolygonDistance(p2.getX(), p2.getY(), g1);
+		}
+		// Use cached IndexedFacetDistance for complex polygonal/lineal shapes. Because IndexedFacetDistance measures
+		// boundary-to-boundary distance only, check intersection first whenever a polygonal operand's envelope overlaps.
+		final boolean g1Complex = (g1 instanceof Polygonal || g1 instanceof Lineal)
+				&& g1.getNumPoints() >= INDEXED_DISTANCE_THRESHOLD;
+		final boolean g2Complex = (g2 instanceof Polygonal || g2 instanceof Lineal)
+				&& g2.getNumPoints() >= INDEXED_DISTANCE_THRESHOLD;
+		if (g1Complex || g2Complex) {
+			if (g1.getEnvelopeInternal().intersects(g2.getEnvelopeInternal())) {
+				if (g1 instanceof Polygonal && getPreparedGeometry().intersects(g2)) return 0.0;
+				if (g2 instanceof Polygonal) {
+					if (target instanceof GamaShape gs ? gs.getPreparedGeometry().intersects(g1) : g2.intersects(g1))
+						return 0.0;
+				}
+			}
+			return g1Complex ? getIndexedFacetDistance().distance(g2)
+					: (target instanceof GamaShape gs ? gs.getIndexedFacetDistance().distance(g1)
+							: IndexedFacetDistance.distance(g2, g1));
 		}
 		return g1.distance(g2);
 	}
@@ -734,23 +809,25 @@ public class GamaShape implements IShape {
 
 	@Override
 	public boolean intersects(final IShape g) {
-		if (g == null || !g.hasGeometry()) return false;
-		if (g instanceof GamaCircleShape cs && cs.isParametric()) return cs.intersects(this);
-		if (g instanceof GamaRectangleShape rs && rs.isParametric()) return rs.intersects(this);
+		final IShape target = g == null ? null : g.getGeometry();
+		if (target == null || !target.hasGeometry()) return false;
+		if (target instanceof GamaCircleShape cs && cs.isParametric()) return cs.intersects(this);
+		if (target instanceof GamaRectangleShape rs && rs.isParametric()) return rs.intersects(this);
 		final Geometry myself = getInnerGeometry();
 		if (myself == null || myself.isEmpty()) return false;
-		if (g instanceof GamaPointShape ps && ps.isParametric() && (myself instanceof Polygon || myself instanceof MultiPolygon))
+		if (target instanceof GamaPointShape ps && ps.isParametric()
+				&& (myself instanceof Polygon || myself instanceof MultiPolygon))
 			return GeometryUtils.pointInPolygonCovers(ps.getX(), ps.getY(), myself);
-		if (g instanceof IPoint pt && (myself instanceof Polygon || myself instanceof MultiPolygon))
+		if (target instanceof IPoint pt && (myself instanceof Polygon || myself instanceof MultiPolygon))
 			return GeometryUtils.pointInPolygonCovers(pt.getX(), pt.getY(), myself);
-		final Geometry other = g.getInnerGeometry();
+		final Geometry other = target.getInnerGeometry();
 		if (other == null || other.isEmpty()) return false;
 		if (!myself.getEnvelopeInternal().intersects(other.getEnvelopeInternal())) return false;
 		if (other instanceof org.locationtech.jts.geom.Point pt && (myself instanceof Polygon || myself instanceof MultiPolygon))
 			return GeometryUtils.pointInPolygonCovers(pt.getX(), pt.getY(), myself);
 		if (myself instanceof org.locationtech.jts.geom.Point pt && (other instanceof Polygon || other instanceof MultiPolygon))
 			return GeometryUtils.pointInPolygonCovers(pt.getX(), pt.getY(), other);
-		if (myself instanceof Polygonal || myself instanceof org.locationtech.jts.geom.Lineal) {
+		if (myself instanceof Polygonal || myself instanceof Lineal) {
 			try {
 				return getPreparedGeometry().intersects(other);
 			} catch (final Exception e) {

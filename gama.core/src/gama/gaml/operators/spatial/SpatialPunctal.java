@@ -38,6 +38,12 @@ import gama.api.types.geometry.IShape;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
 import gama.api.utils.geometry.GeometryUtils;
+import gama.api.utils.random.IRandom;
+import gama.core.geometry.GamaCircleShape;
+import gama.core.geometry.GamaLineShape;
+import gama.core.geometry.GamaPointShape;
+import gama.core.geometry.GamaRectangleShape;
+import gama.core.geometry.GamaShape;
 import gama.gaml.operators.Maths;
 
 /**
@@ -95,8 +101,24 @@ public class SpatialPunctal {
 			see = { "any_location_in", "closest_points_with", "farthest_point_to", "points_at" })
 	@test (" centroid(world) = {50.0, 50.0, 0.0} ")
 	public static IPoint centroidArea(final IScope scope, final IShape g) {
-		if (g == null || g.getInnerGeometry() == null) return null;
-		final Centroid cent = new Centroid(g.getInnerGeometry());
+		if (g == null || !g.hasGeometry()) return null;
+		final IShape shape = g.getGeometry();
+		if (shape instanceof IPoint pt) return GamaPointFactory.create(pt.getX(), pt.getY());
+		if (shape instanceof GamaPointShape ps && ps.isExactPoint())
+			return GamaPointFactory.create(ps.getX(), ps.getY());
+		if (shape instanceof GamaRectangleShape rs && rs.isExactRectangle())
+			return GamaPointFactory.create(rs.getCenterX(), rs.getCenterY());
+		if (shape instanceof GamaCircleShape cs && cs.isExactCircle())
+			return GamaPointFactory.create(cs.getCx(), cs.getCy());
+		if (shape instanceof GamaLineShape ls && ls.isParametric())
+			return GamaPointFactory.create(0.5 * (ls.getX0() + ls.getX1()), 0.5 * (ls.getY0() + ls.getY1()));
+		if (shape instanceof GamaShape gs) {
+			// Reuse GamaShape's memoized centroid; keep Z = 0.0 to match JTS Centroid(geom) semantics.
+			final IPoint c = gs.getCentroid();
+			return c == null ? null : GamaPointFactory.create(c.getX(), c.getY());
+		}
+		if (shape.getInnerGeometry() == null) return null;
+		final Centroid cent = new Centroid(shape.getInnerGeometry());
 		return GamaPointFactory.create(cent.getCentroid());
 	}
 
@@ -132,8 +154,30 @@ public class SpatialPunctal {
 			@test ("any_location_in(nil) = nil")
 	})
 	public static IPoint any_location_in(final IScope scope, final IShape g) {
-		if (g == null) return null;
-		return GeometryUtils.pointInGeom(scope, g.getInnerGeometry());
+		if (g == null || !g.hasGeometry()) return null;
+		final IShape shape = g.getGeometry();
+		if (shape instanceof IPoint pt) return GamaPointFactory.create(pt);
+		if (shape instanceof GamaPointShape ps && ps.isExactPoint())
+			return GamaPointFactory.create(ps.getX(), ps.getY(), ps.getZ());
+		if (shape instanceof GamaRectangleShape rs && rs.isExactRectangle()) {
+			final IRandom rand = scope.getRandom();
+			final double x = rs.getCenterX() + rand.between(-rs.getHalfWidth(), rs.getHalfWidth());
+			final double y = rs.getCenterY() + rand.between(-rs.getHalfHeight(), rs.getHalfHeight());
+			return GamaPointFactory.create(x, y);
+		}
+		if (shape instanceof GamaCircleShape cs && cs.isExactCircle()) {
+			// Uniform area sampling in a disk: r = R * sqrt(U), theta ~ U[0, 2*pi).
+			final IRandom rand = scope.getRandom();
+			final double r = cs.getRadius() * Math.sqrt(rand.between(0.0, 1.0));
+			final double theta = rand.between(0.0, 2.0 * Math.PI);
+			return GamaPointFactory.create(cs.getCx() + r * Math.cos(theta), cs.getCy() + r * Math.sin(theta));
+		}
+		if (shape instanceof GamaLineShape ls && ls.isParametric()) {
+			final double t = scope.getRandom().between(0.0, 1.0);
+			return GamaPointFactory.create(ls.getX0() + t * (ls.getX1() - ls.getX0()),
+					ls.getY0() + t * (ls.getY1() - ls.getY0()), ls.getZ0() + t * (ls.getZ1() - ls.getZ0()));
+		}
+		return GeometryUtils.pointInGeom(scope, shape.getInnerGeometry());
 	}
 
 	/**

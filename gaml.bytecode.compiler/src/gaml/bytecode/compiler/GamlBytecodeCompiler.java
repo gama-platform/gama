@@ -911,17 +911,36 @@ public final class GamlBytecodeCompiler {
 	}
 
 	/**
+	 * Resolves the highest ancestor species/class that owns {@code action} so an inherited action is compiled once
+	 * against its declaring class and shared across all subspecies via polymorphic slot/action dispatch.
+	 */
+	static IClass resolveActionOwner(final IClass ownerClass, final ActionStatement action) {
+		if (ownerClass == null || action == null) return ownerClass;
+		final String name = action.getName();
+		if (name == null) return ownerClass;
+		IClass owner = ownerClass;
+		IClass parent = owner.getParent();
+		while (parent != null && parent.getAction(name) == action) {
+			owner = parent;
+			parent = owner.getParent();
+		}
+		return owner;
+	}
+
+	/**
 	 * Returns the direct-call binding of {@code action} for {@code ownerClass}, compiling it on first use. The binding
 	 * lives in the action's {@link ActionStatement#getDirectCallCache() cache}, which the runtime clears when the
-	 * action is reassembled; a binding compiled for another owner is never returned. A decline caused only by an
-	 * active recursive compilation is not cached.
+	 * action is reassembled; inherited actions are compiled against their declaring owner and shared by all subspecies.
+	 * A decline caused only by an active recursive compilation is not cached.
 	 */
 	public static CompiledAction getOrCompileDirectAction(final ActionStatement action, final IClass ownerClass,
 			final IClass modelSpecies) {
 		if (action == null || action.isSimulationContext()) return null;
-		final Object cached = action.getDirectCallCache().getForOwner(ownerClass, modelSpecies, action,
+		final IClass declaringOwner = resolveActionOwner(ownerClass, action);
+		final Object cached = action.getDirectCallCache().getForOwner(declaringOwner, modelSpecies, action,
 				(accelerator, a, owner, model) -> compileDirectAction(a, owner, model));
-		return cached instanceof CompiledAction ca && ca.ownerClass() == ownerClass ? ca : null;
+		return cached instanceof CompiledAction ca && (ca.ownerClass() == declaringOwner
+				|| declaringOwner != null && declaringOwner.extendsClassOrSpecies(ca.ownerClass())) ? ca : null;
 	}
 
 	/**
@@ -2504,10 +2523,13 @@ public final class GamlBytecodeCompiler {
 
 		private record EachBinding(String name, int elemSlot, JvmKind kind) {}
 
-		/** Maximum statements in a user-defined self action eligible for compile-time bytecode inlining. */
+		/** Maximum total (recursive) statements in a user-defined self action eligible for compile-time inlining. */
 		private static final int MAX_INLINED_ACTION_STMTS = 12;
+		/** Cap on total statements inlined into one caller method to stay well under HotSpot HugeMethodLimit (8000 B). */
+		private static final int MAX_CALLER_INLINED_STMTS = 24;
 		/** Maximum nested inlining depth to prevent code blow-up or mutual recursion. */
 		private static final int MAX_INLINE_DEPTH = 2;
+		private int inlinedStmtsCount = 0;
 
 		private Analysis analysis;
 		private IClass ownerClass;
@@ -8213,7 +8235,12 @@ public final class GamlBytecodeCompiler {
 			if (inlineDepth >= MAX_INLINE_DEPTH || action == directAction || inliningActions.contains(action))
 				return null;
 			final IStatement[] calleeCmds = action.getCommands();
-			if (calleeCmds == null || calleeCmds.length == 0 || calleeCmds.length > MAX_INLINED_ACTION_STMTS)
+			if (calleeCmds == null || calleeCmds.length == 0) return null;
+			// Count nested statements recursively (not just top-level length) so large actions wrapped in a single
+			// `if (...) { ... }` do not blow the caller past HotSpot's 8,000-byte HugeMethodLimit and lose C2 JIT.
+			final int totalStmts = countInlineStatements(calleeCmds, MAX_INLINED_ACTION_STMTS);
+			if (totalStmts <= 0 || totalStmts > MAX_INLINED_ACTION_STMTS
+					|| inlinedStmtsCount + totalStmts > MAX_CALLER_INLINED_STMTS)
 				return null;
 			if (calleeContainsUnsupportedInlineControl(calleeCmds, false)) return null;
 
@@ -8249,6 +8276,7 @@ public final class GamlBytecodeCompiler {
 
 			inliningActions.add(action);
 			inlineDepth++;
+			inlinedStmtsCount += totalStmts;
 			try {
 				this.analysis = calleeAnalysis;
 				this.jvmLocals.clear();
@@ -8333,6 +8361,47 @@ public final class GamlBytecodeCompiler {
 			cb.labelBinding(doneLabel);
 			loadLocal(cb, resSlot);
 			return retKind;
+		}
+
+		private static int countInlineStatements(final IStatement[] commands, final int limit) {
+			if (commands == null) return 0;
+			int count = 0;
+			for (final IStatement s : commands) {
+				if (s == null || s.getClass() == ArgStatement.class) { continue; }
+				if (++count > limit) return count;
+				final String kw = s.getKeyword();
+				if (IKeyword.IF.equals(kw) && s instanceof AbstractStatementSequence seq) {
+					count += countInlineStatements(seq.getCommands(), limit - count);
+					if (count > limit) return count;
+					final IStatement alt = BlockAnalyzer.findElseBranch(seq);
+					if (alt instanceof AbstractStatementSequence altSeq) {
+						count += countInlineStatements(altSeq.getCommands(), limit - count);
+						if (count > limit) return count;
+					}
+				} else if (IKeyword.LOOP.equals(kw) && s instanceof AbstractStatementSequence seq) {
+					count += countInlineStatements(seq.getCommands(), limit - count);
+					if (count > limit) return count;
+				} else if (IKeyword.SWITCH.equals(kw) && s instanceof IStatement.Switch sw) {
+					final IStatement[] ms = sw.getMatchStatements();
+					if (ms != null) {
+						for (final IStatement m : ms) {
+							if (m instanceof AbstractStatementSequence mSeq) {
+								count += countInlineStatements(mSeq.getCommands(), limit - count);
+								if (count > limit) return count;
+							}
+						}
+					}
+					final IStatement def = sw.getDefaultStatement();
+					if (def instanceof AbstractStatementSequence defSeq) {
+						count += countInlineStatements(defSeq.getCommands(), limit - count);
+						if (count > limit) return count;
+					}
+				} else if (s instanceof AbstractStatementSequence seq) {
+					count += countInlineStatements(seq.getCommands(), limit - count);
+					if (count > limit) return count;
+				}
+			}
+			return count;
 		}
 
 		private static boolean calleeContainsUnsupportedInlineControl(final IStatement[] commands,
@@ -9773,20 +9842,24 @@ public final class GamlBytecodeCompiler {
 			expr.findAny(e -> {
 				if (e instanceof IOperator<?> op && op.getName() != null) {
 					final String n = op.getName();
-					IExpression<?> keyExpr = null;
-					final IExpression<?> target = op.arg(0);
-					if (target != null && target.getGamlType() != null && target.getGamlType().id() == IType.MAP) {
-						if ("internal_at".equals(n) && op.arg(1) instanceof IExpression.List idxList) {
-							final IExpression<?>[] elems = idxList.getElements();
-							if (elems != null && elems.length == 1) { keyExpr = elems[0]; }
-						} else if (IKeyword.AT.equals(n) || "@".equals(n)) {
-							keyExpr = op.arg(1);
+					// Filter operator name before reading operands so 0-arg IOperators (e.g. ActionCallOperator)
+					// are never queried for arg(0).
+					if ("internal_at".equals(n) || IKeyword.AT.equals(n) || "@".equals(n)) {
+						IExpression<?> keyExpr = null;
+						final IExpression<?> target = op.arg(0);
+						if (target != null && target.getGamlType() != null && target.getGamlType().id() == IType.MAP) {
+							if ("internal_at".equals(n) && op.arg(1) instanceof IExpression.List idxList) {
+								final IExpression<?>[] elems = idxList.getElements();
+								if (elems != null && elems.length == 1) { keyExpr = elems[0]; }
+							} else if (IKeyword.AT.equals(n) || "@".equals(n)) {
+								keyExpr = op.arg(1);
+							}
 						}
-					}
-					if (keyExpr instanceof IVarExpression<?> kve && !kve.isEach() && !isDotVarAccess(kve)
-							&& kve.getCategory() == IVarExpression.Category.TEMP) {
-						final LocalSlot ks = jvmLocals.get(kve.getName());
-						if (ks != null && ks.kind == JvmKind.REF) { out.add(ks.index); }
+						if (keyExpr instanceof IVarExpression<?> kve && !kve.isEach() && !isDotVarAccess(kve)
+								&& kve.getCategory() == IVarExpression.Category.TEMP) {
+							final LocalSlot ks = jvmLocals.get(kve.getName());
+							if (ks != null && ks.kind == JvmKind.REF) { out.add(ks.index); }
+						}
 					}
 				}
 				return false;

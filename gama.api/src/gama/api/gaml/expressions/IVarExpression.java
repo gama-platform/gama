@@ -177,6 +177,14 @@ public interface IVarExpression<T> extends IExpression<T> {
 		default T valueOn(final IScope scope, final gama.api.kernel.object.IObject target) {
 			return scope.evaluateValue(this, target);
 		}
+
+		/**
+		 * Resolves the {@link gama.api.gaml.symbols.IVariable} corresponding to this attribute on concrete class
+		 * {@code cls}, or {@code null} if absent.
+		 */
+		default gama.api.gaml.symbols.IVariable resolveVar(final gama.api.kernel.object.IClass cls) {
+			return cls == null ? null : cls.getVar(getName());
+		}
 	}
 
 	/**
