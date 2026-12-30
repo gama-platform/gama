@@ -993,14 +993,13 @@ public class GamaCoordinateSequence implements ICoordinates {
 		final IPoint[] pts = this.points;
 		final double[] ord = this.ordinates;
 		if (pts == null && ord != null) {
-			// Matches Arrays.hashCode(IPoint[]) using GamaPoint.hashCode() formula so packed and materialized
-			// sequences always produce identical hash codes.
+			// Matches Arrays.hashCode(IPoint[]) using GamaPoint.hashCode() (= Coordinate.hashCode()) so packed and
+			// materialized sequences always produce identical hash codes.
 			int arrHash = 1;
 			for (int k = 0; k < ord.length; k += 3) {
 				int ph = 17;
 				ph = 37 * ph + Coordinate.hashCode(ord[k]);
-				ph = 370 * ph + Coordinate.hashCode(ord[k + 1]);
-				ph = 3700 * ph + Coordinate.hashCode(ord[k + 2]);
+				ph = 37 * ph + Coordinate.hashCode(ord[k + 1]);
 				arrHash = 31 * arrHash + ph;
 			}
 			return arrHash;

@@ -129,19 +129,20 @@ public class SpatialOperators {
 			@test ("{10,10} inter geometry(nil) = nil")
 	})
 	public static IShape inter(final IScope scope, final IShape g1, final IShape g2) {
-		if (g2 == null || g1 == null) return null;
+		if (g2 == null || g1 == null || !g1.hasGeometry() || !g2.hasGeometry()) return null;
+		// Preserve the original point return type (GamaPoint vs GamaPointShape) before unwrapping getGeometry().
+		if (g2.isPoint() && g1.covers(g2.getLocation())) return g2.copy(scope);
+		if (g1.isPoint() && g2.covers(g1.getLocation())) return g1.copy(scope);
 		final IShape s1 = g1.getGeometry();
 		final IShape s2 = g2.getGeometry();
 		if (s1 == null || s2 == null || !s1.hasGeometry() || !s2.hasGeometry()) return null;
-		if (s2.isPoint() && s1.covers(s2.getLocation())) return s2.copy(scope);
-		if (s1.isPoint() && s2.covers(s1.getLocation())) return s1.copy(scope);
 		// Exact O(1) intersection for two axis-aligned rectangles.
 		if (s1 instanceof GamaRectangleShape r1 && r1.isExactRectangle()
 				&& s2 instanceof GamaRectangleShape r2 && r2.isExactRectangle()) {
-			final double minX = Math.max(r1.getCenterX() - r1.getHalfWidth(), r2.getCenterX() - r2.getHalfWidth());
-			final double maxX = Math.min(r1.getCenterX() + r1.getHalfWidth(), r2.getCenterX() + r2.getHalfWidth());
-			final double minY = Math.max(r1.getCenterY() - r1.getHalfHeight(), r2.getCenterY() - r2.getHalfHeight());
-			final double maxY = Math.min(r1.getCenterY() + r1.getHalfHeight(), r2.getCenterY() + r2.getHalfHeight());
+			final double minX = Math.max(r1.getMinX(), r2.getMinX());
+			final double maxX = Math.min(r1.getMaxX(), r2.getMaxX());
+			final double minY = Math.max(r1.getMinY(), r2.getMinY());
+			final double maxY = Math.min(r1.getMaxY(), r2.getMaxY());
 			if (minX > maxX || minY > maxY) return null;
 			final double z = r1.getCenterZ();
 			final IShape res;
@@ -151,8 +152,7 @@ public class SpatialOperators {
 				res = GamaShapeFactory.buildLine(GamaPointFactory.create(minX, minY, z),
 						GamaPointFactory.create(maxX, maxY, z));
 			} else {
-				res = new GamaRectangleShape(0.5 * (minX + maxX), 0.5 * (minY + maxY), z, 0.5 * (maxX - minX),
-						0.5 * (maxY - minY));
+				res = GamaRectangleShape.fromBounds(minX, maxX, minY, maxY, z);
 			}
 			res.withAttributesOf(g1);
 			res.losePredefinedProperty();
@@ -685,8 +685,8 @@ public class SpatialOperators {
 			percepDist = Math.hypot(dx, dy) + cs.getRadius();
 			srcIsCenteredCircle = Math.abs(dx) <= 1e-9 && Math.abs(dy) <= 1e-9;
 		} else if (srcShape instanceof GamaRectangleShape rs && rs.isExactRectangle()) {
-			final double dx = Math.abs(rs.getCenterX() - lx) + rs.getHalfWidth();
-			final double dy = Math.abs(rs.getCenterY() - ly) + rs.getHalfHeight();
+			final double dx = Math.max(Math.abs(rs.getMinX() - lx), Math.abs(rs.getMaxX() - lx));
+			final double dy = Math.max(Math.abs(rs.getMinY() - ly), Math.abs(rs.getMaxY() - ly));
 			percepDist = Math.hypot(dx, dy);
 			srcIsCenteredCircle = false;
 		} else {

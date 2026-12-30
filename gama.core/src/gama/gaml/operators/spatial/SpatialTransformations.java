@@ -451,11 +451,13 @@ public class SpatialTransformations {
 			return GamaShapeFactory.buildCircle(size, loc).withAttributesOf(g);
 		}
 		if (size < 0.0 && geom instanceof gama.core.geometry.GamaRectangleShape r && r.isExactRectangle()) {
-			final double newHalfW = r.getHalfWidth() + size;
-			final double newHalfH = r.getHalfHeight() + size;
-			if (newHalfW <= 0.0 || newHalfH <= 0.0) return null;
-			return new gama.core.geometry.GamaRectangleShape(r.getCenterX(), r.getCenterY(), r.getCenterZ(), newHalfW,
-					newHalfH).withAttributesOf(g);
+			final double nMinX = r.getMinX() - size;
+			final double nMaxX = r.getMaxX() + size;
+			final double nMinY = r.getMinY() - size;
+			final double nMaxY = r.getMaxY() + size;
+			if (nMinX >= nMaxX || nMinY >= nMaxY) return null;
+			return gama.core.geometry.GamaRectangleShape.fromBounds(nMinX, nMaxX, nMinY, nMaxY, r.getCenterZ())
+					.withAttributesOf(g);
 		}
 		final Geometry inner = g.getInnerGeometry();
 		final Geometry gg = size > 0.0

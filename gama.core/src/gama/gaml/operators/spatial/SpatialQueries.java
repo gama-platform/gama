@@ -268,10 +268,10 @@ public class SpatialQueries {
 			bMinY = cs.getCy() - r;
 			bMaxY = cs.getCy() + r;
 		} else if (s instanceof GamaRectangleShape rs && rs.isExactRectangle()) {
-			bMinX = rs.getCenterX() - rs.getHalfWidth();
-			bMaxX = rs.getCenterX() + rs.getHalfWidth();
-			bMinY = rs.getCenterY() - rs.getHalfHeight();
-			bMaxY = rs.getCenterY() + rs.getHalfHeight();
+			bMinX = rs.getMinX();
+			bMaxX = rs.getMaxX();
+			bMinY = rs.getMinY();
+			bMaxY = rs.getMaxY();
 		} else if (s instanceof GamaLineShape ls && ls.isParametric()) {
 			bMinX = Math.min(ls.getX0(), ls.getX1());
 			bMaxX = Math.max(ls.getX0(), ls.getX1());

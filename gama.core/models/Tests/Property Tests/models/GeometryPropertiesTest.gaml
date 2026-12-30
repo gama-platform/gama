@@ -66,7 +66,11 @@ experiment GeometryPropertiesTest mode: test autorun: true {
 			geometry b <- random_shape();
 			geometry i <- a inter b;
 			float inter_area <- i = nil ? 0.0 : i.area;
-			if (!close((a union b).area + inter_area, a.area + b.area)) {
+			float lhs <- (a union b).area + inter_area;
+			float rhs <- a.area + b.area;
+			// Exact circles have area pi*r^2, while JTS polygonal overlays discretize them as 32-gons (~0.64% smaller).
+			float tol <- (length(a.points) > 5 or length(b.points) > 5) ? 1e-2 : 1e-6;
+			if (abs(lhs - rhs) > tol * max(1.0, abs(lhs), abs(rhs))) {
 				failures <+ string(a) + " | " + string(b);
 			}
 		}

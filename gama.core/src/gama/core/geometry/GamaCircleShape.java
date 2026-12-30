@@ -372,8 +372,8 @@ public class GamaCircleShape extends GamaShape {
 		}
 		if (target instanceof GamaRectangleShape r && r.isParametric()) {
 			// Farthest corner of the rectangle from (cx, cy) maximizes |x - cx| and |y - cy| independently.
-			final double dx = Math.abs(r.getCx() - cx) + r.getHalfW();
-			final double dy = Math.abs(r.getCy() - cy) + r.getHalfH();
+			final double dx = Math.max(Math.abs(r.getMinX() - cx), Math.abs(r.getMaxX() - cx));
+			final double dy = Math.max(Math.abs(r.getMinY() - cy), Math.abs(r.getMaxY() - cy));
 			return dx * dx + dy * dy <= radius * radius;
 		}
 		if (target instanceof GamaLineShape l && l.isParametric())

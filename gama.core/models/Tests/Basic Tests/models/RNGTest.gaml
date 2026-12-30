@@ -146,14 +146,21 @@ global {
 				rng <- generator;
 				seed <- 123.0;
 				create dummy returns: created;
-				// Polygon sampling draws a triangle weight and two barycentric coordinates.
-				assert rng_usage = 6;
+				// Axis-aligned rectangle sampling draws two uniform coordinates (x and y).
+				assert rng_usage = 4;
 				ask created { do die(); }
 				seed <- 123.0;
 				point p <- any_point_in(square(10));
-				assert rng_usage = 6;
+				assert rng_usage = 4;
 				seed <- 123.0;
 				assert any_location_in(square(10)) = p;
+				assert rng_usage = 4;
+				seed <- 123.0;
+				// General polygon sampling draws a triangle weight and two barycentric coordinates.
+				point tp <- any_point_in(triangle(10));
+				assert rng_usage = 6;
+				seed <- 123.0;
+				assert any_location_in(triangle(10)) = tp;
 				assert rng_usage = 6;
 		}
 	}

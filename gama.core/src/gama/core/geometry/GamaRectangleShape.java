@@ -30,29 +30,46 @@ import gama.api.utils.geometry.Scaling3D;
 
 /**
  * Lightweight axis-aligned rectangular {@link GamaShape} (covering {@code rectangle}, {@code square}, {@code box},
- * {@code cube}, and {@code pyramid}) storing {@code (cx, cy, cz, halfW, halfH)} directly as primitives and
- * materializing a JTS {@link org.locationtech.jts.geom.Polygon} lazily on demand via {@link #getInnerGeometry()}.
+ * {@code cube}, and {@code pyramid}) storing exact bounds {@code (minX, maxX, minY, maxY, cz)} directly as primitives
+ * and materializing a JTS {@link org.locationtech.jts.geom.Polygon} lazily on demand via {@link #getInnerGeometry()}.
  * <p>
- * All 2D metrics, envelopes, distances, and containment predicates are mathematically identical to the JTS rectangle.
- * Non-axis-aligned rotations degrade seamlessly to JTS-backed mode in place.
+ * Storing exact bounds rather than center + half-extents prevents IEEE-754 1-ULP shrinkage when constructing envelopes
+ * or intersecting rectangles. All 2D metrics, envelopes, distances, and containment predicates are mathematically
+ * identical to the JTS rectangle. Non-axis-aligned rotations degrade seamlessly to JTS-backed mode in place.
  */
 public class GamaRectangleShape extends GamaShape {
 
 	/** True while this shape remains an axis-aligned rectangle. */
 	private boolean parametric = true;
 
-	private double cx, cy, cz, halfW, halfH;
+	private double minX, maxX, minY, maxY, cz;
 
 	/**
 	 * Creates an axis-aligned rectangle centered at {@code (cx, cy, cz)} with half-extents {@code halfW, halfH > 0}.
 	 */
 	public GamaRectangleShape(final double cx, final double cy, final double cz, final double halfW,
 			final double halfH) {
-		this.cx = cx;
-		this.cy = cy;
+		final double hw = Math.abs(halfW);
+		final double hh = Math.abs(halfH);
+		this.minX = cx - hw;
+		this.maxX = cx + hw;
+		this.minY = cy - hh;
+		this.maxY = cy + hh;
 		this.cz = sanitizeZ(cz);
-		this.halfW = Math.abs(halfW);
-		this.halfH = Math.abs(halfH);
+	}
+
+	/**
+	 * Creates an axis-aligned rectangle directly from exact bounds {@code [minX, maxX] x [minY, maxY]} at elevation
+	 * {@code cz}, preserving bit-exact envelope corners with zero ULP rounding loss.
+	 */
+	public static GamaRectangleShape fromBounds(final double minX, final double maxX, final double minY,
+			final double maxY, final double cz) {
+		final GamaRectangleShape rect = new GamaRectangleShape(0.0, 0.0, cz, 0.0, 0.0);
+		rect.minX = Math.min(minX, maxX);
+		rect.maxX = Math.max(minX, maxX);
+		rect.minY = Math.min(minY, maxY);
+		rect.maxY = Math.max(minY, maxY);
+		return rect;
 	}
 
 	@Override
@@ -61,41 +78,41 @@ public class GamaRectangleShape extends GamaShape {
 	/** Returns {@code true} while this shape is represented as an exact axis-aligned rectangle. */
 	public boolean isExactRectangle() { return parametric; }
 
-	public double getCenterX() { return cx; }
+	public double getCenterX() { return 0.5 * (minX + maxX); }
 
-	public double getCenterY() { return cy; }
+	public double getCenterY() { return 0.5 * (minY + maxY); }
 
 	public double getCenterZ() { return cz; }
 
-	public double getHalfWidth() { return halfW; }
+	public double getHalfWidth() { return 0.5 * (maxX - minX); }
 
-	public double getHalfHeight() { return halfH; }
+	public double getHalfHeight() { return 0.5 * (maxY - minY); }
 
-	double getCx() { return cx; }
+	public double getMinX() { return minX; }
 
-	double getCy() { return cy; }
+	public double getMaxX() { return maxX; }
+
+	public double getMinY() { return minY; }
+
+	public double getMaxY() { return maxY; }
+
+	double getCx() { return 0.5 * (minX + maxX); }
+
+	double getCy() { return 0.5 * (minY + maxY); }
 
 	double getCz() { return cz; }
 
-	double getHalfW() { return halfW; }
+	double getHalfW() { return 0.5 * (maxX - minX); }
 
-	double getHalfH() { return halfH; }
-
-	double getMinX() { return cx - halfW; }
-
-	double getMaxX() { return cx + halfW; }
-
-	double getMinY() { return cy - halfH; }
-
-	double getMaxY() { return cy + halfH; }
+	double getHalfH() { return 0.5 * (maxY - minY); }
 
 	boolean containsPoint(final double px, final double py) {
-		return px >= cx - halfW && px <= cx + halfW && py >= cy - halfH && py <= cy + halfH;
+		return px >= minX && px <= maxX && py >= minY && py <= maxY;
 	}
 
 	double distSqToPoint(final double px, final double py) {
-		final double dx = Math.max(0.0, Math.abs(px - cx) - halfW);
-		final double dy = Math.max(0.0, Math.abs(py - cy) - halfH);
+		final double dx = px < minX ? minX - px : px > maxX ? px - maxX : 0.0;
+		final double dy = py < minY ? minY - py : py > maxY ? py - maxY : 0.0;
 		return dx * dx + dy * dy;
 	}
 
@@ -105,8 +122,6 @@ public class GamaRectangleShape extends GamaShape {
 
 	/** Exact Liang-Barsky segment vs. axis-aligned box intersection test (zero allocations). */
 	boolean intersectsSegment(final double x0, final double y0, final double x1, final double y1) {
-		final double minX = cx - halfW, maxX = cx + halfW;
-		final double minY = cy - halfH, maxY = cy + halfH;
 		double t0 = 0.0, t1 = 1.0;
 		final double dx = x1 - x0;
 		final double dy = y1 - y0;
@@ -166,8 +181,6 @@ public class GamaRectangleShape extends GamaShape {
 		if (!parametric) return super.getInnerGeometry();
 		Geometry g = geometry;
 		if (g == null) {
-			final double minX = cx - halfW, maxX = cx + halfW;
-			final double minY = cy - halfH, maxY = cy + halfH;
 			// Match InternalGamaShapeFactory's clockwise 5-vertex rectangle ring exactly.
 			final double[] packed = { minX, maxY, cz, minX, minY, cz, maxX, minY, cz, maxX, maxY, cz, minX, maxY, cz };
 			final var gf = getGeometryFactory();
@@ -189,11 +202,11 @@ public class GamaRectangleShape extends GamaShape {
 		if (geom == null || geom == this) return;
 		if (geom instanceof GamaRectangleShape r && r.parametric) {
 			this.parametric = true;
-			this.cx = r.cx;
-			this.cy = r.cy;
+			this.minX = r.minX;
+			this.maxX = r.maxX;
+			this.minY = r.minY;
+			this.maxY = r.maxY;
 			this.cz = r.cz;
-			this.halfW = r.halfW;
-			this.halfH = r.halfH;
 			this.geometry = null;
 			this.depth = null;
 			this.geometricalType = null;
@@ -208,14 +221,20 @@ public class GamaRectangleShape extends GamaShape {
 	@Override
 	public IPoint getLocation() {
 		if (!parametric) return super.getLocation();
-		return GamaPointFactory.create(cx, cy, cz);
+		return GamaPointFactory.create(getCenterX(), getCenterY(), cz);
 	}
 
 	@Override
 	public IPoint setLocation(final IPoint l) {
 		if (!parametric) return super.setLocation(l);
-		this.cx = l.getX();
-		this.cy = l.getY();
+		final double hw = getHalfWidth();
+		final double hh = getHalfHeight();
+		final double lx = l.getX();
+		final double ly = l.getY();
+		this.minX = lx - hw;
+		this.maxX = lx + hw;
+		this.minY = ly - hh;
+		this.maxY = ly + hh;
 		this.cz = sanitizeZ(l.getZ());
 		this.geometry = null;
 		invalidateGeometryCaches();
@@ -225,7 +244,7 @@ public class GamaRectangleShape extends GamaShape {
 	@Override
 	public IPoint getCentroid() {
 		if (!parametric) return super.getCentroid();
-		return GamaPointFactory.create(cx, cy, cz);
+		return GamaPointFactory.create(getCenterX(), getCenterY(), cz);
 	}
 
 	@Override
@@ -233,8 +252,13 @@ public class GamaRectangleShape extends GamaShape {
 		if (!parametric) return super.withScaling(scaling);
 		if (scaling != null) {
 			final double factor = Math.abs(scaling);
-			this.halfW *= factor;
-			this.halfH *= factor;
+			final double cx = getCenterX(), cy = getCenterY();
+			final double hw = getHalfWidth() * factor;
+			final double hh = getHalfHeight() * factor;
+			this.minX = cx - hw;
+			this.maxX = cx + hw;
+			this.minY = cy - hh;
+			this.maxY = cy + hh;
 			if (is3D()) { setDepth(getDepth() * scaling); }
 			this.geometry = null;
 			invalidateGeometryCaches();
@@ -246,15 +270,21 @@ public class GamaRectangleShape extends GamaShape {
 	public GamaShape withScaling(final Scaling3D bounds, final boolean isBoundingBox) {
 		if (!parametric) return super.withScaling(bounds, isBoundingBox);
 		if (bounds != null) {
+			final double cx = getCenterX(), cy = getCenterY();
+			final double hw, hh;
 			if (isBoundingBox) {
-				this.halfW = Math.abs(bounds.getX()) * 0.5;
-				this.halfH = Math.abs(bounds.getY()) * 0.5;
+				hw = Math.abs(bounds.getX()) * 0.5;
+				hh = Math.abs(bounds.getY()) * 0.5;
 				if (is3D()) { setDepth(bounds.getZ()); }
 			} else {
-				this.halfW *= Math.abs(bounds.getX());
-				this.halfH *= Math.abs(bounds.getY());
+				hw = getHalfWidth() * Math.abs(bounds.getX());
+				hh = getHalfHeight() * Math.abs(bounds.getY());
 				if (is3D()) { setDepth(getDepth() * bounds.getZ()); }
 			}
+			this.minX = cx - hw;
+			this.maxX = cx + hw;
+			this.minY = cy - hh;
+			this.maxY = cy + hh;
 			this.geometry = null;
 			invalidateGeometryCaches();
 		}
@@ -274,37 +304,37 @@ public class GamaRectangleShape extends GamaShape {
 	@Override
 	public Double getArea() {
 		if (!parametric) return super.getArea();
-		return 4.0 * halfW * halfH;
+		return (maxX - minX) * (maxY - minY);
 	}
 
 	@Override
 	public double getPerimeter() {
 		if (!parametric) return super.getPerimeter();
-		return 4.0 * (halfW + halfH);
+		return 2.0 * ((maxX - minX) + (maxY - minY));
 	}
 
 	@Override
 	public double getWidthDouble() {
 		if (!parametric) return super.getWidthDouble();
-		return 2.0 * halfW;
+		return maxX - minX;
 	}
 
 	@Override
 	public double getHeightDouble() {
 		if (!parametric) return super.getHeightDouble();
-		return 2.0 * halfH;
+		return maxY - minY;
 	}
 
 	@Override
 	public Double getWidth() {
 		if (!parametric) return super.getWidth();
-		return 2.0 * halfW;
+		return maxX - minX;
 	}
 
 	@Override
 	public Double getHeight() {
 		if (!parametric) return super.getHeight();
-		return 2.0 * halfH;
+		return maxY - minY;
 	}
 
 	@Override
@@ -312,8 +342,8 @@ public class GamaRectangleShape extends GamaShape {
 		if (!parametric) return super.getEnvelope();
 		final Double d = depth;
 		if (d != null && d > 0.0)
-			return GamaEnvelopeFactory.of(cx - halfW, cx + halfW, cy - halfH, cy + halfH, cz - d * 0.5, cz + d * 0.5);
-		return GamaEnvelopeFactory.of(cx - halfW, cx + halfW, cy - halfH, cy + halfH, cz, cz);
+			return GamaEnvelopeFactory.of(minX, maxX, minY, maxY, cz - d * 0.5, cz + d * 0.5);
+		return GamaEnvelopeFactory.of(minX, maxX, minY, maxY, cz, cz);
 	}
 
 	@Override
@@ -333,8 +363,6 @@ public class GamaRectangleShape extends GamaShape {
 	@Override
 	public IList<IPoint> getPoints() {
 		if (!parametric) return super.getPoints();
-		final double minX = cx - halfW, maxX = cx + halfW;
-		final double minY = cy - halfH, maxY = cy + halfH;
 		final IList<IPoint> result = GamaListFactory.create(POINT, 5);
 		result.add(GamaPointFactory.create(minX, maxY, cz));
 		result.add(GamaPointFactory.create(minX, minY, cz));
@@ -347,7 +375,7 @@ public class GamaRectangleShape extends GamaShape {
 	@Override
 	public IShape copy(final IScope scope) {
 		if (!parametric) return super.copy(scope);
-		final GamaRectangleShape copy = new GamaRectangleShape(cx, cy, cz, halfW, halfH);
+		final GamaRectangleShape copy = fromBounds(minX, maxX, minY, maxY, cz);
 		copy.sourceEnvelope = sourceEnvelope;
 		copy.depth = depth;
 		copy.geometricalType = geometricalType;
@@ -368,8 +396,8 @@ public class GamaRectangleShape extends GamaShape {
 		if (target instanceof IPoint pt) return distanceToPoint(pt.getX(), pt.getY());
 		if (target instanceof GamaPointShape ps && ps.isParametric()) return distanceToPoint(ps.getX(), ps.getY());
 		if (target instanceof GamaRectangleShape r && r.parametric) {
-			final double dx = Math.max(0.0, Math.abs(cx - r.cx) - (halfW + r.halfW));
-			final double dy = Math.max(0.0, Math.abs(cy - r.cy) - (halfH + r.halfH));
+			final double dx = r.maxX < minX ? minX - r.maxX : r.minX > maxX ? r.minX - maxX : 0.0;
+			final double dy = r.maxY < minY ? minY - r.maxY : r.minY > maxY ? r.minY - maxY : 0.0;
 			return Math.sqrt(dx * dx + dy * dy);
 		}
 		if (target instanceof GamaCircleShape c && c.isParametric())
@@ -386,18 +414,16 @@ public class GamaRectangleShape extends GamaShape {
 		if (target instanceof IPoint pt) return containsPoint(pt.getX(), pt.getY());
 		if (target instanceof GamaPointShape ps && ps.isParametric()) return containsPoint(ps.getX(), ps.getY());
 		if (target instanceof GamaRectangleShape r && r.parametric)
-			return r.cx - r.halfW >= cx - halfW && r.cx + r.halfW <= cx + halfW
-					&& r.cy - r.halfH >= cy - halfH && r.cy + r.halfH <= cy + halfH;
+			return r.minX >= minX && r.maxX <= maxX && r.minY >= minY && r.maxY <= maxY;
 		if (target instanceof GamaCircleShape c && c.isParametric())
-			return c.getCx() - c.getRadius() >= cx - halfW && c.getCx() + c.getRadius() <= cx + halfW
-					&& c.getCy() - c.getRadius() >= cy - halfH && c.getCy() + c.getRadius() <= cy + halfH;
+			return c.getCx() - c.getRadius() >= minX && c.getCx() + c.getRadius() <= maxX
+					&& c.getCy() - c.getRadius() >= minY && c.getCy() + c.getRadius() <= maxY;
 		if (target instanceof GamaLineShape l && l.isParametric())
 			return containsPoint(l.getX0(), l.getY0()) && containsPoint(l.getX1(), l.getY1());
 		final Geometry other = target.getInnerGeometry();
 		if (other == null || other.isEmpty()) return false;
 		final var env = other.getEnvelopeInternal();
-		return env.getMinX() >= cx - halfW && env.getMaxX() <= cx + halfW
-				&& env.getMinY() >= cy - halfH && env.getMaxY() <= cy + halfH;
+		return env.getMinX() >= minX && env.getMaxX() <= maxX && env.getMinY() >= minY && env.getMaxY() <= maxY;
 	}
 
 	@Override
@@ -408,7 +434,7 @@ public class GamaRectangleShape extends GamaShape {
 		if (target instanceof IPoint pt) return containsPoint(pt.getX(), pt.getY());
 		if (target instanceof GamaPointShape ps && ps.isParametric()) return containsPoint(ps.getX(), ps.getY());
 		if (target instanceof GamaRectangleShape r && r.parametric)
-			return Math.abs(cx - r.cx) <= halfW + r.halfW && Math.abs(cy - r.cy) <= halfH + r.halfH;
+			return r.maxX >= minX && r.minX <= maxX && r.maxY >= minY && r.minY <= maxY;
 		if (target instanceof GamaCircleShape c && c.isParametric())
 			return distSqToPoint(c.getCx(), c.getCy()) <= c.getRadius() * c.getRadius();
 		if (target instanceof GamaLineShape l && l.isParametric())
@@ -416,7 +442,6 @@ public class GamaRectangleShape extends GamaShape {
 		final Geometry other = target.getInnerGeometry();
 		if (other == null || other.isEmpty()) return false;
 		final var env = other.getEnvelopeInternal();
-		final double minX = cx - halfW, maxX = cx + halfW, minY = cy - halfH, maxY = cy + halfH;
 		if (env.getMaxX() < minX || env.getMinX() > maxX || env.getMaxY() < minY || env.getMinY() > maxY) return false;
 		// Any non-empty geometry fully inside the rectangle is guaranteed to intersect it.
 		if (env.getMinX() >= minX && env.getMaxX() <= maxX && env.getMinY() >= minY && env.getMaxY() <= maxY)
@@ -427,14 +452,14 @@ public class GamaRectangleShape extends GamaShape {
 	@Override
 	public int hashCode() {
 		if (!parametric) return super.hashCode();
-		return envelopeHashCode(cx - halfW, cx + halfW, cy - halfH, cy + halfH);
+		return envelopeHashCode(minX, maxX, minY, maxY);
 	}
 
 	@Override
 	public boolean equals(final Object o) {
 		if (this == o) return true;
 		if (parametric && o instanceof GamaRectangleShape r && r.parametric)
-			return cx == r.cx && cy == r.cy && halfW == r.halfW && halfH == r.halfH;
+			return minX == r.minX && maxX == r.maxX && minY == r.minY && maxY == r.maxY;
 		return super.equals(o);
 	}
 

@@ -648,11 +648,14 @@ public class GamaPoint extends Coordinate implements IPoint {
 	}
 
 	/**
-	 * Returns a hash code consistent with {@link #equals(Object)} and {@link #equals3D(IPoint)}.
+	 * Returns a hash code consistent with {@link #equals(Object)}, {@link #equals3D(IPoint)}, and JTS
+	 * {@link Coordinate#hashCode()}.
 	 *
 	 * <p>
-	 * Since {@code z} is guaranteed never to be {@link Double#NaN} (normalised to {@code 0.0} on construction/set),
-	 * no NaN guard is required.
+	 * Because {@code GamaPoint extends Coordinate} and compares equal to a plain JTS {@link Coordinate} with the same
+	 * {@code (x, y)}, this must use {@link Coordinate#hashCode()}'s 2D formula so JTS hash-based structures
+	 * (such as {@code OverlayNG}'s {@code OverlayGraph.nodeMap}) match {@code GamaPoint} and {@code Coordinate}
+	 * vertices in the same bucket.
 	 * </p>
 	 *
 	 * @return the hash code for this point
@@ -661,8 +664,7 @@ public class GamaPoint extends Coordinate implements IPoint {
 	public int hashCode() {
 		int result = 17;
 		result = 37 * result + hashCode(x);
-		result = 370 * result + hashCode(y);
-		return 3700 * result + hashCode(z);
+		return 37 * result + hashCode(y);
 	}
 
 	/**

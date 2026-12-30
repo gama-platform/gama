@@ -164,8 +164,8 @@ public class SpatialPunctal {
 			return GamaPointFactory.create(ps.getX(), ps.getY(), ps.getZ());
 		if (shape instanceof GamaRectangleShape rs && rs.isExactRectangle()) {
 			final IRandom rand = scope.getRandom();
-			final double x = rs.getCenterX() + rand.between(-rs.getHalfWidth(), rs.getHalfWidth());
-			final double y = rs.getCenterY() + rand.between(-rs.getHalfHeight(), rs.getHalfHeight());
+			final double x = rand.between(rs.getMinX(), rs.getMaxX());
+			final double y = rand.between(rs.getMinY(), rs.getMaxY());
 			return GamaPointFactory.create(x, y);
 		}
 		if (shape instanceof GamaCircleShape cs && cs.isExactCircle()) {
@@ -370,10 +370,8 @@ public class SpatialPunctal {
 					: GamaPointFactory.create(ls.getX0(), ls.getY0(), ls.getZ0());
 		}
 		if (shape instanceof GamaRectangleShape rs && rs.isExactRectangle()) {
-			final double fx = px <= rs.getCenterX() ? rs.getCenterX() + rs.getHalfWidth()
-					: rs.getCenterX() - rs.getHalfWidth();
-			final double fy = py <= rs.getCenterY() ? rs.getCenterY() + rs.getHalfHeight()
-					: rs.getCenterY() - rs.getHalfHeight();
+			final double fx = px <= rs.getCenterX() ? rs.getMaxX() : rs.getMinX();
+			final double fy = py <= rs.getCenterY() ? rs.getMaxY() : rs.getMinY();
 			return GamaPointFactory.create(fx, fy, rs.getCenterZ());
 		}
 		if (shape instanceof GamaCircleShape cs && cs.isExactCircle()) {

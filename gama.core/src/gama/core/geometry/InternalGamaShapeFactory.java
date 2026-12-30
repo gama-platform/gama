@@ -100,8 +100,8 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 		final double w = env.getWidth();
 		final double h = env.getHeight();
 		if (w > 0.0 && h > 0.0) {
-			final IPoint c = env.center();
-			final GamaRectangleShape rect = new GamaRectangleShape(c.getX(), c.getY(), c.getZ(), w * 0.5, h * 0.5);
+			final GamaRectangleShape rect = GamaRectangleShape.fromBounds(env.getMinX(), env.getMaxX(), env.getMinY(),
+					env.getMaxY(), env.center().getZ());
 			final double d = env.getDepth();
 			if (d > 0.0) { rect.setDepth(d); }
 			return rect;

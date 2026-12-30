@@ -138,9 +138,9 @@ public class GamaGeometryFactory extends GeometryFactory {
 		if (coordinates == null || coordinates.length == 0) return createLinearRing((CoordinateSequence) null);
 		Coordinate[] coords = coordinates;
 		if (!isRing(coords)) { coords = ArrayUtils.add(coords, coords[0]); }
-		// Pack into a clockwise GamaCoordinateSequence directly so createPolygon()->turnClockwise()
-		// does not re-copy every JTS-constructed ring a second time.
-		return createLinearRing(GamaCoordinateSequenceFactory.create(coords));
+		// Pack into a GamaCoordinateSequence without altering ring orientation: JTS OverlayNG (OverlayEdgeRing)
+		// tests Orientation.isCCW() on the newly built LinearRing to distinguish holes from shells.
+		return createLinearRing(GamaCoordinateSequenceFactory.create(coords, true, false));
 	}
 
 	/**
@@ -186,8 +186,11 @@ public class GamaGeometryFactory extends GeometryFactory {
 		// When the ring is already clockwise, skipping the copy avoids re-boxing every coordinate
 		// (notably on shapefile/GIS loading, where this ran per record). The polygon then shares
 		// the ring's sequence, which is standard JTS factory behavior; geometries are immutable.
-		if (sequence instanceof GamaCoordinateSequence gamaSequence && gamaSequence.isClockwise()) {
-			return ring;
+		if (sequence instanceof GamaCoordinateSequence gamaSequence) {
+			if (gamaSequence.isClockwise()) return ring;
+			final GamaCoordinateSequence cw = gamaSequence.copy();
+			cw.ensureClockwiseness();
+			return createLinearRing(cw);
 		}
 		return createLinearRing(GamaCoordinateSequenceFactory.create(sequence));
 	}

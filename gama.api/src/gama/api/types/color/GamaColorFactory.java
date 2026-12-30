@@ -367,7 +367,11 @@ public class GamaColorFactory {
 		if (c == null) {
 			c = new NamedGamaColor(name, normalize(r), normalize(g), normalize(b), normalize(a));
 			NAME_REGISTRY.put(name, c);
-			INT_REGISTRY.put(c.getRGB(), c);
+			final int rgba = c.getRGB();
+			INT_REGISTRY.put(rgba, c);
+			// NamedGamaColor's constructor invokes createWithRGBA() -> get(rgba), populating FAST_COLOR_CACHE with an
+			// unnamed GamaColor; overwrite the cache slot with the named record so get(rgba) matches INT_REGISTRY.
+			FAST_COLOR_CACHE[(rgba ^ (rgba >>> 16)) & FAST_COLOR_CACHE_MASK] = c;
 		}
 		return c;
 	}
