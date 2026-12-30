@@ -12,6 +12,7 @@ package gaml.compiler.expressions;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.function.Predicate;
 
 import gama.api.compilation.artefacts.IArtefact;
 import gama.api.compilation.descriptions.ITypeDescription;
@@ -189,6 +190,18 @@ public class Constructor implements IOperator<IObject> {
 	@Override
 	public boolean shouldBeParenthesized() {
 		return false;
+	}
+
+	@Override
+	public boolean findAny(final Predicate<IExpression<?>> predicate) {
+		if (predicate.test(this)) return true;
+		if (parameters == null) return false;
+		// Walk argument expressions so analyses (such as bytecode local-escape and `each` detection)
+		// see variables referenced inside constructor arguments.
+		return !parameters.forEachFacet((name, exp) -> {
+			final IExpression<?> expr = exp == null ? null : exp.getExpression();
+			return expr == null || !expr.findAny(predicate);
+		});
 	}
 
 	@Override

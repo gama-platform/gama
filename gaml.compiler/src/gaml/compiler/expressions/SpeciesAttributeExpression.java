@@ -10,6 +10,8 @@
  ********************************************************************************************************/
 package gaml.compiler.expressions;
 
+import java.util.function.Predicate;
+
 import gama.api.compilation.descriptions.ITypeDescription;
 import gama.api.compilation.descriptions.IVarDescriptionUser;
 import gama.api.compilation.descriptions.IVariableDescription;
@@ -65,6 +67,13 @@ public class SpeciesAttributeExpression extends VariableExpression<Object> {
 	public void collectMetaInformation(final GamlProperties meta) {
 		species.collectMetaInformation(meta);
 		attribute.collectMetaInformation(meta);
+	}
+
+	@Override
+	public boolean findAny(final Predicate<IExpression<?>> predicate) {
+		if (predicate.test(this)) return true;
+		if (species != null && species.findAny(predicate)) return true;
+		return attribute != null && attribute.findAny(predicate);
 	}
 
 	@Override
