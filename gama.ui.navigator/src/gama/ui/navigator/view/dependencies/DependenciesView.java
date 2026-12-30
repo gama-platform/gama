@@ -17,6 +17,7 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Path;
+import org.eclipse.core.runtime.ProgressMonitorWrapper;
 import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.emf.common.util.URI;
@@ -24,6 +25,8 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.SWTException;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Canvas;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Label;
@@ -48,31 +51,49 @@ import gama.ui.shared.views.toolbar.GamaToolbar2;
 import gama.ui.shared.views.toolbar.GamaToolbarFactory;
 import gama.ui.shared.views.toolbar.IToolbarDecoratedView;
 import gama.ui.navigator.view.dependencies.ModelDependencyGraph.State;
+import gama.ui.navigator.view.dependencies.DependencyGraphLayout.Algorithm;
 import gama.ui.navigator.view.dependencies.DependencyGraphLayout.Measurements;
+import gama.ui.navigator.view.dependencies.DependencyGraphLayout.Orientation;
 
 /** Saved-file dependency view with optional editor linking, independent of simulations and navigator selection. */
 public final class DependenciesView extends ViewPart implements IToolbarDecoratedView {
 
 	public static final String ID = "gama.ui.navigator.view.Dependencies";
 	private static final String PLUGIN = "gama.ui.navigator";
+	private Composite content;
 	private DependencyGraphCanvas canvas;
+	private Composite statusBar;
+	private Canvas progress;
+	private GridData progressData;
 	private Label status;
+	private Button cancelButton;
+	private GridData cancelData;
+	private boolean loading;
+	private boolean progressTimerScheduled;
+	private int progressTick;
 	private GamaToolbar2 toolbar;
-	private ToolItem backItem, forwardItem, syncItem, refreshItem, resourcesItem;
+	private ToolItem backItem, forwardItem, syncItem, refreshItem, resourcesItem, layoutItem, orientationItem;
 	private final ArrayList<URI> history = new ArrayList<>();
 	private int historyIndex = -1;
 	private URI input;
+	private ModelDependencyGraph loadedGraph;
+	private Measurements loadedMeasurements;
+	private boolean loadedResources;
 	private Job job;
 	private long request;
 	private boolean followEditor;
 	private boolean showResources;
+	private Algorithm layout = Algorithm.LAYERED;
+	private Algorithm renderedLayout;
+	private Orientation orientation = Orientation.HORIZONTAL;
+	private Orientation renderedOrientation;
 	private volatile boolean disposed;
 	private volatile Set<IPath> watchedFiles = Set.of();
 
 	private final UIJob automaticRefreshJob = new UIJob("Refreshing model dependencies") {
 		@Override
 		public IStatus runInUIThread(final IProgressMonitor monitor) {
-			if (!monitor.isCanceled()) loadGraph();
+			if (!monitor.isCanceled()) loadGraph(true);
 			return Status.OK_STATUS;
 		}
 	};
@@ -143,6 +164,8 @@ public final class DependenciesView extends ViewPart implements IToolbarDecorate
 			if (memento.getString("model") != null) input = URI.createURI(memento.getString("model"));
 			followEditor = Boolean.TRUE.equals(memento.getBoolean("followEditor"));
 			showResources = Boolean.TRUE.equals(memento.getBoolean("showResources"));
+			if (Algorithm.FORCE.name().equals(memento.getString("layout"))) layout = Algorithm.FORCE;
+			if (Orientation.VERTICAL.name().equals(memento.getString("orientation"))) orientation = Orientation.VERTICAL;
 		}
 		if (input != null) {
 			history.add(input);
@@ -152,19 +175,56 @@ public final class DependenciesView extends ViewPart implements IToolbarDecorate
 
 	@Override
 	public void createPartControl(final Composite parent) {
-		final var content = GamaToolbarFactory.createToolbars(this, parent);
+		content = GamaToolbarFactory.createToolbars(this, parent);
 		final var layout = new GridLayout(1, false);
 		layout.marginWidth = layout.marginHeight = 0;
 		layout.verticalSpacing = 0;
 		content.setLayout(layout);
 		canvas = new DependencyGraphCanvas(content, this::open);
 		canvas.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-		status = new Label(content, SWT.WRAP);
-		final var statusData = new GridData(SWT.FILL, SWT.BOTTOM, true, false);
-		statusData.horizontalIndent = 8;
-		statusData.verticalIndent = 6;
-		status.setLayoutData(statusData);
+		statusBar = new Composite(content, SWT.NONE);
+		final var statusLayout = new GridLayout(3, false);
+		statusLayout.marginWidth = 8;
+		statusLayout.marginHeight = 4;
+		statusLayout.horizontalSpacing = 8;
+		statusBar.setLayout(statusLayout);
+		statusBar.setLayoutData(new GridData(SWT.FILL, SWT.BOTTOM, true, false));
+		// Pure-SWT busy bar instead of SWT.INDETERMINATE ProgressBar: on macOS Cocoa, NSProgressIndicator
+		// starts an animation that is never stopped on setVisible(false) and can stall sibling NSView repaints.
+		progress = new Canvas(statusBar, SWT.DOUBLE_BUFFERED);
+		progressData = new GridData(SWT.BEGINNING, SWT.CENTER, false, false);
+		progressData.widthHint = 76;
+		progressData.heightHint = 8;
+		progressData.exclude = true;
+		progress.setLayoutData(progressData);
+		progress.setVisible(false);
+		progress.addPaintListener(event -> {
+			final var gc = event.gc;
+			final var area = progress.getClientArea();
+			if (area.width <= 0 || area.height <= 0) return;
+			gc.setAntialias(SWT.ON);
+			gc.setBackground(progress.getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW));
+			gc.setAlpha(70);
+			gc.fillRoundRectangle(0, 0, area.width, area.height, area.height, area.height);
+			final int pill = Math.max(18, area.width / 3);
+			final int span = Math.max(1, area.width - pill);
+			final int phase = progressTick % (span * 2);
+			final int x = phase <= span ? phase : span * 2 - phase;
+			gc.setAlpha(220);
+			gc.setBackground(progress.getDisplay().getSystemColor(SWT.COLOR_LIST_SELECTION));
+			gc.fillRoundRectangle(x, 0, pill, area.height, area.height, area.height);
+		});
+		status = new Label(statusBar, SWT.WRAP);
+		status.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		status.setText("Choose a model or enable Sync with editor.");
+		cancelButton = new Button(statusBar, SWT.PUSH);
+		cancelButton.setText("Cancel");
+		cancelButton.setToolTipText("Cancel dependency loading");
+		cancelData = new GridData(SWT.END, SWT.CENTER, false, false);
+		cancelData.exclude = true;
+		cancelButton.setLayoutData(cancelData);
+		cancelButton.setVisible(false);
+		cancelButton.addListener(SWT.Selection, event -> cancel());
 		if (input != null) watchFiles(Set.of(input));
 		ResourcesPlugin.getWorkspace().addResourceChangeListener(resourceListener,
 				IResourceChangeEvent.POST_CHANGE | IResourceChangeEvent.POST_BUILD);
@@ -193,6 +253,20 @@ public final class DependenciesView extends ViewPart implements IToolbarDecorate
 					refresh();
 				}, SWT.RIGHT);
 		toolbar.setSelection(resourcesItem, showResources);
+		layoutItem = toolbar.check("toolbar/view.layout", "", layoutTooltip(),
+				event -> {
+					layout = layoutItem.getSelection() ? Algorithm.FORCE : Algorithm.LAYERED;
+					layoutItem.setToolTipText(layoutTooltip());
+					relayout();
+				}, SWT.RIGHT);
+		toolbar.setSelection(layoutItem, layout == Algorithm.FORCE);
+		orientationItem = toolbar.check("toolbar/view.orientation", "", orientationTooltip(),
+				event -> {
+					orientation = orientationItem.getSelection() ? Orientation.VERTICAL : Orientation.HORIZONTAL;
+					orientationItem.setToolTipText(orientationTooltip());
+					relayout();
+				}, SWT.RIGHT);
+		toolbar.setSelection(orientationItem, orientation == Orientation.VERTICAL);
 		toolbar.sep(SWT.RIGHT);
 		toolbar.button("toolbar/font.increase", "", "Zoom in (+)", event -> canvas.zoom(1.2), SWT.RIGHT);
 		toolbar.button("toolbar/font.reset", "", "Fit graph (F)", event -> canvas.fit(), SWT.RIGHT);
@@ -207,6 +281,16 @@ public final class DependenciesView extends ViewPart implements IToolbarDecorate
 
 	private String resourcesTooltip() {
 		return (showResources ? "Hide" : "Show") + " resources used by each model";
+	}
+
+	private String layoutTooltip() {
+		return layout == Algorithm.FORCE ? "Switch to layered (hierarchical) layout"
+				: "Switch to force-directed (clustered) layout";
+	}
+
+	private String orientationTooltip() {
+		return orientation == Orientation.VERTICAL ? "Switch to horizontal (left-to-right) orientation"
+				: "Switch to vertical (top-to-bottom) orientation";
 	}
 
 	private void scheduleSyncWithEditor() {
@@ -253,11 +337,41 @@ public final class DependenciesView extends ViewPart implements IToolbarDecorate
 	}
 
 	private void displayInput(final URI uri) {
-		if (!uri.equals(input)) watchFiles(Set.of(uri));
+		if (!uri.equals(input)) {
+			watchFiles(Set.of(uri));
+			loadedGraph = null;
+			loadedMeasurements = null;
+		}
 		input = uri;
 		updateHistoryItems();
 		refreshItem.setEnabled(true);
 		refresh();
+	}
+
+	private void setLoading(final boolean active) {
+		if (statusBar == null || statusBar.isDisposed()) return;
+		loading = active;
+		progress.setVisible(active);
+		progressData.exclude = !active;
+		cancelButton.setVisible(active);
+		cancelData.exclude = !active;
+		statusBar.layout(true, true);
+		content.layout(true, true);
+		if (active && !progressTimerScheduled) {
+			progressTick = 0;
+			progressTimerScheduled = true;
+			animateProgress();
+		}
+	}
+
+	private void animateProgress() {
+		if (!loading || disposed || progress == null || progress.isDisposed()) {
+			progressTimerScheduled = false;
+			return;
+		}
+		progressTick += 4;
+		progress.redraw();
+		progress.getDisplay().timerExec(40, this::animateProgress);
 	}
 
 	private void cancel() {
@@ -265,61 +379,154 @@ public final class DependenciesView extends ViewPart implements IToolbarDecorate
 		automaticRefreshJob.cancel();
 		if (job != null) job.cancel();
 		job = null;
-		status.setText(canvas.geometry() == null ? "Loading canceled. Refresh to try again."
-				: "Refresh canceled. Showing the previous saved-file snapshot.");
-		canvas.setMessage("Loading canceled. Refresh to try again.");
-		status.getParent().layout();
+		content.setRedraw(false);
+		try {
+			status.setText(canvas.geometry() == null ? "Loading canceled. Refresh to try again."
+					: "Refresh canceled. Showing the previous saved-file snapshot.");
+			canvas.setMessage("Loading canceled. Refresh to try again.");
+			setLoading(false);
+		} finally {
+			content.setRedraw(true);
+		}
 	}
 
 	private void refresh() {
 		automaticRefreshJob.cancel();
-		loadGraph();
+		loadGraph(true);
 	}
 
-	private void loadGraph() {
+	private void relayout() {
+		automaticRefreshJob.cancel();
+		loadGraph(false);
+	}
+
+	private void loadGraph(final boolean forceRead) {
 		if (input == null || disposed) return;
 		if (job != null) job.cancel();
 		final long current = ++request;
 		final URI chosen = input;
+		final String chosenName = URI.decode(chosen.lastSegment());
 		final boolean includeResources = showResources;
+		final Algorithm chosenLayout = layout;
+		final Orientation chosenOrientation = orientation;
+		final var cachedGraph = !forceRead && loadedResources == includeResources ? loadedGraph : null;
+		final var cachedSizes = cachedGraph != null ? loadedMeasurements : null;
 		final var display = canvas.getDisplay();
-		final boolean fit = canvas.geometry() == null || !chosen.equals(canvas.geometry().graph().focus());
-		status.setText("Reading saved dependencies of " + URI.decode(chosen.lastSegment()) + "..."
-				+ (canvas.geometry() == null ? "" : " Showing the previous snapshot until ready."));
-		status.getParent().layout();
-		canvas.setMessage("Reading saved model dependencies...");
-		job = new Job("Model dependencies") {
+		final boolean fit = canvas.geometry() == null || !chosen.equals(canvas.geometry().graph().focus())
+				|| chosenLayout != renderedLayout || chosenOrientation != renderedOrientation;
+		final String snapshotSuffix =
+				canvas.geometry() == null ? "" : " Showing the previous snapshot until ready.";
+		content.setRedraw(false);
+		try {
+			if (cachedGraph != null && cachedSizes != null) {
+				final String arranging = "Arranging dependency graph (" + cachedGraph.nodes().size()
+						+ " model files, " + cachedGraph.edges().size() + " imports)...";
+				status.setText(arranging + snapshotSuffix);
+				canvas.setMessage(arranging);
+			} else {
+				status.setText("Reading saved dependencies of " + chosenName + "..." + snapshotSuffix);
+				canvas.setMessage("Reading saved model dependencies...");
+			}
+			setLoading(true);
+		} finally {
+			content.setRedraw(true);
+		}
+		final var cancelLayout = new AtomicReference<Runnable>();
+		final Job nextJob = new Job("Model dependencies") {
+			@Override
+			protected void canceling() {
+				final var cancel = cancelLayout.get();
+				if (cancel != null) cancel.run();
+			}
+
 			@Override
 			protected IStatus run(final IProgressMonitor monitor) {
-				monitor.beginTask("Reading model imports", IProgressMonitor.UNKNOWN);
+				monitor.beginTask(cachedGraph == null ? "Reading model imports" : "Arranging dependency graph",
+						IProgressMonitor.UNKNOWN);
 				try {
-					final var graph = ModelDependencyService.read(chosen, includeResources, monitor);
-					final var sizes = new AtomicReference<Measurements>();
-					if (monitor.isCanceled() || display.isDisposed()) throw new OperationCanceledException();
-					display.syncExec(() -> {
-						if (accepts(current)) {
-							final var files = new LinkedHashSet<>(graph.nodes().keySet());
-							graph.resources().forEach(resource -> files.add(resource.file().uri()));
-							watchFiles(files);
-							sizes.set(canvas.measure(graph));
-						}
-					});
-					if (sizes.get() == null || monitor.isCanceled()) throw new OperationCanceledException();
+					final ModelDependencyGraph graph;
+					final Measurements measured;
+					if (cachedGraph != null && cachedSizes != null) {
+						graph = cachedGraph;
+						measured = cachedSizes;
+					} else {
+						final var readMonitor = new ProgressMonitorWrapper(monitor) {
+							private int filesRead;
+							private long lastUpdateNanos = System.nanoTime();
+
+							@Override
+							public void worked(final int work) {
+								super.worked(work);
+								filesRead += work;
+								final long now = System.nanoTime();
+								if (now - lastUpdateNanos >= 150_000_000L) {
+									lastUpdateNanos = now;
+									final int count = filesRead;
+									post(display, () -> {
+										if (!accepts(current)) return;
+										final String text =
+												"Reading saved model dependencies (" + count + " files read)...";
+										status.setText("Reading saved dependencies of " + chosenName + " (" + count
+												+ " files read)..." + snapshotSuffix);
+										canvas.setMessage(text);
+									});
+								}
+							}
+						};
+						graph = ModelDependencyService.read(chosen, includeResources, readMonitor);
+						final var sizes = new AtomicReference<Measurements>();
+						if (monitor.isCanceled() || display.isDisposed()) throw new OperationCanceledException();
+						display.syncExec(() -> {
+							if (accepts(current)) {
+								final var files = new LinkedHashSet<>(graph.nodes().keySet());
+								graph.resources().forEach(resource -> files.add(resource.file().uri()));
+								watchFiles(files);
+								final String arranging = "Arranging dependency graph (" + graph.nodes().size()
+										+ " model files, " + graph.edges().size() + " imports)...";
+								status.setText(arranging + snapshotSuffix);
+								canvas.setMessage(arranging);
+								final var m = canvas.measure(graph);
+								loadedGraph = graph;
+								loadedMeasurements = m;
+								loadedResources = includeResources;
+								sizes.set(m);
+							}
+						});
+						measured = sizes.get();
+					}
+					if (measured == null || monitor.isCanceled()) throw new OperationCanceledException();
 					monitor.subTask("Arranging dependency graph");
-					final var geometry = DependencyGraphLayout.compute(graph, sizes.get(), monitor);
+					final var geometry = DependencyGraphLayout.compute(graph, measured, chosenLayout,
+							chosenOrientation, monitor, cancelLayout::set);
 					if (monitor.isCanceled()) throw new OperationCanceledException();
 					post(display, () -> {
 						if (!accepts(current)) return;
-						canvas.setGeometry(geometry, fit);
-						final long problems = graph.nodes().values().stream().filter(n -> n.state() != State.AVAILABLE).count();
-						status.setText(graph.nodes().get(chosen).name() + "  |  " + graph.nodes().size() + " model files, "
-								+ graph.edges().size() + " imports"
-								+ (includeResources ? ", " + graph.resources().stream().map(r -> r.file().uri()).distinct().count()
-										+ " resources" : "")
-								+ "  |  Saved files; workspace changes refresh automatically."
-								+ (problems == 0 ? "" : "  " + problems + " files with problems; hover for details."));
-						status.getParent().layout();
-						job = null;
+						// Wrap widget visibility/layout/canvas changes in setRedraw(false/true): on macOS Cocoa,
+						// setRedraw(true) invalidates visible regions and recursively triggers subtree redraws.
+						content.setRedraw(false);
+						try {
+							renderedLayout = chosenLayout;
+							renderedOrientation = chosenOrientation;
+							final long problems =
+									graph.nodes().values().stream().filter(n -> n.state() != State.AVAILABLE).count();
+							final var focusNode = graph.nodes().get(graph.focus());
+							final String focusName = focusNode != null ? focusNode.name() : chosenName;
+							status.setText(focusName + "  |  " + graph.nodes().size() + " model files, "
+									+ graph.edges().size() + " imports"
+									+ (includeResources
+											? ", " + graph.resources().stream().map(r -> r.file().uri()).distinct().count()
+													+ " resources"
+											: "")
+									+ "  |  Saved files; workspace changes refresh automatically."
+									+ (problems == 0 ? "" : "  " + problems + " files with problems; hover for details."));
+							// Restore idle status-bar height before fitting the canvas so geometry matches final bounds.
+							setLoading(false);
+							canvas.setGeometry(geometry, fit);
+						} finally {
+							if (loading) setLoading(false);
+							content.setRedraw(true);
+							if (job == this) job = null;
+						}
 					});
 					return Status.OK_STATUS;
 				} catch (final OperationCanceledException e) {
@@ -327,25 +534,32 @@ public final class DependenciesView extends ViewPart implements IToolbarDecorate
 						if (accepts(current)) cancel();
 					});
 					return Status.CANCEL_STATUS;
-				} catch (final RuntimeException e) {
+				} catch (final Throwable e) {
 					final var error = new Status(IStatus.ERROR, PLUGIN, "Cannot build model dependencies", e);
 					StatusManager.getManager().handle(error, StatusManager.LOG);
 					post(display, () -> {
 						if (!accepts(current)) return;
-						status.setText("Cannot refresh dependencies: " + e.getMessage()
-								+ (canvas.geometry() == null ? "" : ". Showing the previous snapshot."));
-						status.getParent().layout();
-						canvas.setMessage("Cannot load dependencies. See the error log for details.");
-						job = null;
+						content.setRedraw(false);
+						try {
+							status.setText("Cannot refresh dependencies: " + e.getMessage()
+									+ (canvas.geometry() == null ? "" : ". Showing the previous snapshot."));
+							canvas.setMessage("Cannot load dependencies. See the error log for details.");
+							setLoading(false);
+						} finally {
+							content.setRedraw(true);
+							if (job == this) job = null;
+						}
 					});
 					return error;
 				} finally {
+					cancelLayout.set(null);
 					monitor.done();
 				}
 			}
 		};
-		job.setPriority(Job.SHORT);
-		job.schedule();
+		job = nextJob;
+		nextJob.setPriority(Job.SHORT);
+		nextJob.schedule();
 	}
 
 	private void watchFiles(final Collection<URI> uris) {
@@ -424,6 +638,8 @@ public final class DependenciesView extends ViewPart implements IToolbarDecorate
 		if (input != null) memento.putString("model", input.toString());
 		memento.putBoolean("followEditor", followEditor);
 		memento.putBoolean("showResources", showResources);
+		memento.putString("layout", layout.name());
+		memento.putString("orientation", orientation.name());
 	}
 
 	@Override

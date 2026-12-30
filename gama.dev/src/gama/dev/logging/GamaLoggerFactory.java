@@ -15,8 +15,6 @@ import java.util.concurrent.ConcurrentMap;
 
 import org.slf4j.ILoggerFactory;
 
-import gama.dev.DEBUG;
-
 /**
  * An implementation of {@link ILoggerFactory} which always returns {@link GamaLogger} instances.
  *
@@ -33,7 +31,6 @@ public class GamaLoggerFactory implements ILoggerFactory {
 	 */
 	@Override
 	public GamaLogger getLogger(final String name) {
-		DEBUG.ON(name);
 		return loggerMap.computeIfAbsent(name, GamaLogger::new);
 	}
 

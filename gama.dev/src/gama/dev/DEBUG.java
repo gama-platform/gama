@@ -529,11 +529,13 @@ public class DEBUG {
 	 *            the fully qualified class name to check
 	 * @return true if debugging is enabled for the class, false otherwise
 	 */
-	static boolean IS_ON(final String className) {
+	public static boolean IS_ON(final String className) {
+		if (!ENABLE_DEBUG || !ENABLE_LOGGING) return false;
 		// Necessary to loop on the names as the call can emanate from an inner class or
 		// an anonymous class of the
 		// "allowed" class
 		if (FORCE_ON) return true;
+		if (className == null || REGISTERED.isEmpty()) return false;
 		for (final String name : REGISTERED.keySet()) { if (className.startsWith(name)) return true; }
 		return false;
 	}
