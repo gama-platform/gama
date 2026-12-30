@@ -21,7 +21,7 @@ import org.locationtech.jts.geom.TopologyException;
 import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 import org.locationtech.jts.operation.linemerge.LineMerger;
-import org.locationtech.jts.operation.union.CascadedPolygonUnion;
+import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
 import org.locationtech.jts.util.AssertionFailedException;
 
 import gama.api.GAMA;
@@ -723,10 +723,13 @@ public class GamaShapeFactory {
 			if (is_polyline && !(geom instanceof LineString)) { is_polyline = false; }
 			// cpt++;
 		}
+		if (geoms.isEmpty()) return null;
 		if (geoms.size() == 1) return createFrom(geoms.get(0));
 		try {
 			if (is_polygon) {
-				final Geometry geom = CascadedPolygonUnion.union(geoms);
+				// Use OverlayNGRobust (which cascades polygon unions via OverlayNG) instead of
+				// CascadedPolygonUnion's default legacy SnapIfNeededOverlayOp strategy.
+				final Geometry geom = OverlayNGRobust.union(geoms);
 				if (geom != null && !geom.isEmpty()) return createFrom(geom);
 			} else if (is_polyline) {
 				final LineMerger merger = new LineMerger();
@@ -751,7 +754,7 @@ public class GamaShapeFactory {
 			final List<Geometry> gs = new ArrayList<>(geoms.size());
 			for (final Geometry g : geoms) { gs.add(g.buffer(0.0)); }
 			try {
-				final Geometry geom = CascadedPolygonUnion.union(gs);
+				final Geometry geom = OverlayNGRobust.union(gs);
 				if (geom != null && !geom.isEmpty()) return createFrom(geom);
 			} catch (final NullPointerException | AssertionFailedException | TopologyException
 					| IllegalArgumentException f) {}

@@ -665,13 +665,22 @@ public class GamaShape implements IShape {
 	@Override
 	public double euclidianDistanceTo(final IShape g) {
 		// WARNING Only 2D now
+		if (g instanceof IPoint pt) return euclidianDistanceTo(pt);
 		if (isPoint() && g.isPoint()) return g.getLocation().euclidianDistanceTo(getLocation());
 		final Geometry g1 = getInnerGeometry();
 		final Geometry g2 = g.getInnerGeometry();
-		if (g1 instanceof org.locationtech.jts.geom.Point p1 && g2 instanceof org.locationtech.jts.geom.LineString ls2)
-			return GeometryUtils.fastPointToLineStringDistance(p1.getX(), p1.getY(), ls2);
-		if (g2 instanceof org.locationtech.jts.geom.Point p2 && g1 instanceof org.locationtech.jts.geom.LineString ls1)
-			return GeometryUtils.fastPointToLineStringDistance(p2.getX(), p2.getY(), ls1);
+		if (g1 instanceof org.locationtech.jts.geom.Point p1) {
+			if (g2 instanceof LineString ls2)
+				return GeometryUtils.fastPointToLineStringDistance(p1.getX(), p1.getY(), ls2);
+			if (g2 instanceof Polygon || g2 instanceof MultiPolygon)
+				return GeometryUtils.fastPointToPolygonDistance(p1.getX(), p1.getY(), g2);
+		}
+		if (g2 instanceof org.locationtech.jts.geom.Point p2) {
+			if (g1 instanceof LineString ls1)
+				return GeometryUtils.fastPointToLineStringDistance(p2.getX(), p2.getY(), ls1);
+			if (g1 instanceof Polygon || g1 instanceof MultiPolygon)
+				return GeometryUtils.fastPointToPolygonDistance(p2.getX(), p2.getY(), g1);
+		}
 		return g1.distance(g2);
 	}
 
@@ -680,8 +689,10 @@ public class GamaShape implements IShape {
 		// WARNING Only 2D now
 		if (isPoint()) return g.euclidianDistanceTo(getLocation());
 		final Geometry g1 = getInnerGeometry();
-		if (g1 instanceof org.locationtech.jts.geom.LineString ls)
+		if (g1 instanceof LineString ls)
 			return GeometryUtils.fastPointToLineStringDistance(g.getX(), g.getY(), ls);
+		if (g1 instanceof Polygon || g1 instanceof MultiPolygon)
+			return GeometryUtils.fastPointToPolygonDistance(g.getX(), g.getY(), g1);
 		return g1.distance(g.getInnerGeometry());
 	}
 

@@ -627,7 +627,11 @@ public abstract class AbstractTopology implements ITopology {
 		if (!isTorus()) {
 			final IEnvelope envelope = source.getEnvelope();
 			final Collection<IAgent> shapes = getSpatialIndex().allInEnvelope(scope, source, envelope, f, covered);
-			final PreparedGeometry pg = pgFact.create(source.getInnerGeometry());
+			// Reuse the cached PreparedGeometry on GamaShape (matching SpatialQueries.geomsRelated)
+			// instead of rebuilding STRtree/MonotoneChain indexes on every query.
+			final PreparedGeometry pg = source instanceof gama.core.geometry.GamaShape gs
+					? gs.getPreparedGeometry()
+					: pgFact.create(source.getInnerGeometry());
 			shapes.removeIf(each -> {
 				if (each.dead()) return true;
 				final Geometry geom = each.getInnerGeometry();

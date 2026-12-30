@@ -25,7 +25,6 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.CoordinateSequence;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LineString;
-import org.locationtech.jts.geom.Point;
 
 import gama.api.GAMA;
 import gama.api.gaml.types.Cast;
@@ -409,22 +408,25 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 	 */
 	protected double zVal(final IPoint point, final IShape edge) {
 		double z = 0.0;
-		final int nbSp = getPointsOf(edge).length;
-		final IPoint[] temp = new IPoint[2];
-		final Point pointGeom = (Point) point.getInnerGeometry();
-		double distanceS = Double.MAX_VALUE;
-		final IPoint[] edgePoints = GeometryUtils.getPointsOf(edge);
-		for (int i = 0; i < nbSp - 1; i++) {
-			temp[0] = edgePoints[i];
-			temp[1] = edgePoints[i + 1];
-			final LineString segment = GeometryUtils.getGeometryFactory().createLineString(temp, true);
-			final double distS = segment.distance(pointGeom);
-			if (distS < distanceS) {
-				distanceS = distS;
-				final IPoint pt0 = GamaPointFactory.create(temp[0]);
-				final IPoint pt1 = GamaPointFactory.create(temp[1]);
-				z = pt0.getZ() + (pt1.getZ() - pt0.getZ()) * point.distance(pt0) / segment.getLength();
+		final var seq = GamaCoordinateSequenceFactory.pointsOf(edge.getInnerGeometry());
+		final int nbSp = seq.size();
+		if (nbSp < 2) return z;
+		final double px = point.getX();
+		final double py = point.getY();
+		double minDistSq = Double.POSITIVE_INFINITY;
+		double x0 = seq.getX(0), y0 = seq.getY(0), z0 = seq.getZ(0);
+		for (int i = 1; i < nbSp; i++) {
+			final double x1 = seq.getX(i), y1 = seq.getY(i), z1 = seq.getZ(i);
+			final double distSq = GeometryUtils.pointToSegmentDistSq(px, py, x0, y0, x1, y1);
+			if (distSq < minDistSq) {
+				minDistSq = distSq;
+				final double segLen = Math.hypot(x1 - x0, y1 - y0);
+				final double dist0 = Math.hypot(px - x0, py - y0);
+				z = z0 + (z1 - z0) * dist0 / segLen;
 			}
+			x0 = x1;
+			y0 = y1;
+			z0 = z1;
 		}
 		return z;
 	}
@@ -641,21 +643,25 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 	private int getIndexSegment(final IShape line, final IPoint targetLocation, final int defaultIdx,
 			final double initDistance) {
 		int index = defaultIdx;
-		if (line.getInnerGeometry().getNumPoints() >= 3) {
-			final Point pointGeom = (Point) targetLocation.getInnerGeometry();
-			double distanceS = initDistance;
-			final Coordinate coords[] = line.getInnerGeometry().getCoordinates();
-			final int nbSp = coords.length;
-			final Coordinate[] temp = new Coordinate[2];
-			for (int i = 0; i < nbSp - 1; i++) {
-				temp[0] = coords[i];
-				temp[1] = coords[i + 1];
-				final LineString segment = GeometryUtils.getGeometryFactory().createLineString(temp);
-				final double distS = segment.distance(pointGeom);
-				if (distS < distanceS) {
-					distanceS = distS;
-					index = i + 1;
+		if (initDistance <= 0.0) return index;
+		final Geometry inner = line.getInnerGeometry();
+		if (inner.getNumPoints() >= 3) {
+			final var seq = GamaCoordinateSequenceFactory.pointsOf(inner);
+			final int nbSp = seq.size();
+			if (nbSp < 2) return index;
+			final double px = targetLocation.getX();
+			final double py = targetLocation.getY();
+			double minDistSq = initDistance * initDistance;
+			double x0 = seq.getX(0), y0 = seq.getY(0);
+			for (int i = 1; i < nbSp; i++) {
+				final double x1 = seq.getX(i), y1 = seq.getY(i);
+				final double distSq = GeometryUtils.pointToSegmentDistSq(px, py, x0, y0, x1, y1);
+				if (distSq < minDistSq) {
+					minDistSq = distSq;
+					index = i;
 				}
+				x0 = x1;
+				y0 = y1;
 			}
 		}
 		return index;

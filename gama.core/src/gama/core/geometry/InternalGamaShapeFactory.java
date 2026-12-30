@@ -32,6 +32,7 @@ import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LinearRing;
 import org.locationtech.jts.geom.MultiPolygon;
 import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.operation.buffer.BufferParameters;
 import org.locationtech.jts.util.GeometricShapeFactory;
 
 import gama.api.gaml.types.Types;
@@ -252,16 +253,18 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 	 */
 	@Override
 	public IShape buildRectangle(final double width, final double height, final IPoint location) {
-		final IPoint[] points = new IPoint[5];
-		final double x = location == null ? 0 : location.getX();
-		final double y = location == null ? 0 : location.getY();
-		final double z = location == null ? 0 : location.getZ();
-		points[4] = GamaPointFactory.create(x - width / 2.0, y + height / 2.0, z);
-		points[3] = GamaPointFactory.create(x + width / 2.0, y + height / 2.0, z);
-		points[2] = GamaPointFactory.create(x + width / 2.0, y - height / 2.0, z);
-		points[1] = GamaPointFactory.create(x - width / 2.0, y - height / 2.0, z);
-		points[0] = GamaPointFactory.create(x - width / 2.0, y + height / 2.0, z);
-		return createFrom(GeometryUtils.getGeometryFactory().createRectangle(points));
+		final double x = location == null ? 0.0 : location.getX();
+		final double y = location == null ? 0.0 : location.getY();
+		final double rawZ = location == null ? 0.0 : location.getZ();
+		final double z = Double.isNaN(rawZ) ? 0.0d : rawZ;
+		final double hw = width / 2.0;
+		final double hh = height / 2.0;
+		// Pack vertices directly in clockwise order to avoid allocating 5 temporary GamaPoint objects + array.
+		final double[] packed = { x - hw, y + hh, z, x - hw, y - hh, z, x + hw, y - hh, z, x + hw, y + hh, z, x - hw,
+				y + hh, z };
+		final var gf = GeometryUtils.getGeometryFactory();
+		return createFrom(gf.createPolygon(gf.createLinearRing(GamaCoordinateSequenceFactory.createPacked(3, packed, true)),
+				null));
 	}
 
 	/**
@@ -539,12 +542,19 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 	 */
 	@Override
 	public IShape buildCircle(final double radius, final IPoint location) {
-		final Geometry geom = GeometryUtils.getGeometryFactory()
-				.createPoint(location == null ? GamaPointFactory.create(0, 0).toCoordinate() : location.toCoordinate());
-		final Geometry g = geom.buffer(radius);
-		if (location != null) {
-			final Coordinate[] coordinates = g.getCoordinates();
-			for (int i = 0; i < coordinates.length; i++) { coordinates[i].z = location.getZ(); }
+		final double cx = location == null ? 0.0 : location.getX();
+		final double cy = location == null ? 0.0 : location.getY();
+		final double cz = location == null ? 0.0 : location.getZ();
+		// Positive radii use the analytical packed-double buffer directly, avoiding a temporary JTS Point,
+		// full JTS BufferOp, and Coordinate[] materialization for Z assignment.
+		final Geometry g;
+		if (radius > 0.0) {
+			g = GeometryUtils.fastPointBuffer(cx, cy, cz, radius, BufferParameters.DEFAULT_QUADRANT_SEGMENTS);
+		} else {
+			final Geometry geom = GeometryUtils.getGeometryFactory().createPoint(
+					location == null ? GamaPointFactory.create(0, 0).toCoordinate() : location.toCoordinate());
+			g = geom.buffer(radius);
+			if (location != null) { GamaCoordinateSequenceFactory.pointsOf(g).setAllZ(cz); }
 		}
 		IShape shape = createFrom(g);
 		shape.setGeometricalType(Type.CIRCLE);
@@ -571,8 +581,7 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 		factory.setWidth(xRadius);
 		factory.setHeight(yRadius);
 		final Geometry g = factory.createEllipse();
-		final Coordinate[] coordinates = g.getCoordinates();
-		for (int i = 0; i < coordinates.length; i++) { coordinates[i].z = location.getZ(); }
+		GamaCoordinateSequenceFactory.pointsOf(g).setAllZ(location.getZ());
 		return createFrom(g);
 	}
 
@@ -595,8 +604,7 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 		factory.setCentre(location.toCoordinate());
 		factory.setSize(xRadius);
 		final Geometry g = factory.createSupercircle(power);
-		final Coordinate[] coordinates = g.getCoordinates();
-		for (int i = 0; i < coordinates.length; i++) { coordinates[i].z = location.getZ(); }
+		GamaCoordinateSequenceFactory.pointsOf(g).setAllZ(location.getZ());
 		return createFrom(g);
 
 	}
@@ -637,8 +645,7 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 		} else {
 			g = factory.createArc(startAng, angExtent);
 		}
-		final Coordinate[] coordinates = g.getCoordinates();
-		for (int i = 0; i < coordinates.length; i++) { coordinates[i].z = location.getZ(); }
+		GamaCoordinateSequenceFactory.pointsOf(g).setAllZ(location.getZ());
 		return createFrom(g);
 
 	}

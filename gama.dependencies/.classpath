@@ -31,8 +31,8 @@
 	<classpathentry exported="true" kind="lib" path="libs/jsr 363/si-units-2.1.jar"/>
 	<classpathentry exported="true" kind="lib" path="libs/jsr 363/unit-api-2.2.jar"/>
 	<classpathentry exported="true" kind="lib" path="libs/jsr 363/uom-lib-common-2.2.jar"/>
-	<classpathentry exported="true" kind="lib" path="libs/jts 1.20.0/jts-core-1.20.0.jar" sourcepath="libs/jts 1.20.0/jts-core-1.20.0-sources.jar"/>
-	<classpathentry exported="true" kind="lib" path="libs/jts 1.20.0/jts-io-common-1.20.0.jar"/>
+	<classpathentry exported="true" kind="lib" path="libs/jts 1.21.0/jts-core-1.21.0-SNAPSHOT.jar" sourcepath="libs/jts 1.21.0/jts-core-1.21.0-SNAPSHOT-sources.jar"/>
+	<classpathentry exported="true" kind="lib" path="libs/jts 1.21.0/jts-io-common-1.21.0-SNAPSHOT.jar" sourcepath="libs/jts 1.21.0/jts-io-common-1.21.0-SNAPSHOT-sources.jar"/>
 	<classpathentry exported="true" kind="lib" path="libs/math3 3.6.1/commons-math3-3.6.1.jar" sourcepath="libs/math3 3.6.1/commons-math3-3.6.1-sources.jar"/>
 	<classpathentry exported="true" kind="lib" path="libs/streamex 0.8.4/streamex-0.8.4.jar" sourcepath="libs/streamex 0.8.4/streamex-0.8.4-sources.jar"/>
 	<classpathentry exported="true" kind="lib" path="libs/Java-WebSocket 1.6.0/Java-WebSocket-1.6.0.jar" sourcepath="libs/Java-WebSocket 1.6.0/Java-WebSocket-1.6.0-sources.jar"/>

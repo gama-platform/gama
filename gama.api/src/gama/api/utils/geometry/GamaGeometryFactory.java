@@ -135,9 +135,12 @@ public class GamaGeometryFactory extends GeometryFactory {
 	 */
 	@Override
 	public LinearRing createLinearRing(final Coordinate[] coordinates) {
+		if (coordinates == null || coordinates.length == 0) return createLinearRing((CoordinateSequence) null);
 		Coordinate[] coords = coordinates;
 		if (!isRing(coords)) { coords = ArrayUtils.add(coords, coords[0]); }
-		return createLinearRing(JTS_COORDINATES_FACTORY.create(coords));
+		// Pack into a clockwise GamaCoordinateSequence directly so createPolygon()->turnClockwise()
+		// does not re-copy every JTS-constructed ring a second time.
+		return createLinearRing(GamaCoordinateSequenceFactory.create(coords));
 	}
 
 	/**

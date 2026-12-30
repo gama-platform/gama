@@ -1743,9 +1743,17 @@ public class GeometryUtils {
 		if (radius <= 0.0 || quadrantSegments <= 0) return pt.buffer(radius, quadrantSegments);
 		final Coordinate c = pt.getCoordinate();
 		if (c == null) return pt.buffer(radius, quadrantSegments);
-		final double cx = c.x;
-		final double cy = c.y;
-		final double cz = Double.isNaN(c.getZ()) ? 0.0d : c.getZ();
+		return fastPointBuffer(c.x, c.y, c.getZ(), radius, quadrantSegments);
+	}
+
+	/**
+	 * Analytical point buffer around {@code (cx, cy, cz)} producing a clockwise regular
+	 * {@code 4 * quadrantSegments}-gon in packed {@code double[]} storage without allocating a temporary JTS
+	 * {@link Point} or invoking JTS {@code BufferOp}. Requires {@code radius > 0} and {@code quadrantSegments > 0}.
+	 */
+	public static Geometry fastPointBuffer(final double cx, final double cy, final double cz, final double radius,
+			final int quadrantSegments) {
+		final double safeZ = Double.isNaN(cz) ? 0.0d : cz;
 		final int totalSegs = quadrantSegments * 4;
 		final double[] packed = new double[(totalSegs + 1) * 3];
 		final double step = (2.0 * Math.PI) / totalSegs;
@@ -1755,7 +1763,7 @@ public class GeometryUtils {
 			final double angle = i * step;
 			packed[k] = cx + radius * Math.cos(angle);
 			packed[k + 1] = cy - radius * Math.sin(angle);
-			packed[k + 2] = cz;
+			packed[k + 2] = safeZ;
 		}
 		packed[totalSegs * 3] = packed[0];
 		packed[totalSegs * 3 + 1] = packed[1];
@@ -2205,38 +2213,54 @@ public class GeometryUtils {
 	}
 
 	/**
-	 * Analytical 2D Euclidean distance from point {@code (px, py)} to a {@link LineString}, computing squared distances
-	 * over packed coordinates with a single {@link Math#sqrt} at the end (zero allocations, zero {@code StrictMath.hypot}).
+	 * Squared 2D Euclidean distance from point {@code (px, py)} to line segment {@code (ax, ay)-(bx, by)}
+	 * with zero heap allocations.
 	 */
-	public static double fastPointToLineStringDistance(final double px, final double py, final LineString ls) {
-		final CoordinateSequence cs = ls.getCoordinateSequence();
+	public static double pointToSegmentDistSq(final double px, final double py, final double ax, final double ay,
+			final double bx, final double by) {
+		return pointToSegDistSq(px, py, ax, ay, bx, by);
+	}
+
+	/**
+	 * Minimum squared 2D Euclidean distance from {@code (px, py)} to a {@link CoordinateSequence}, looping directly
+	 * over packed {@code double[]} storage when available to avoid virtual calls and allocations.
+	 */
+	private static double fastPointToSequenceDistSq(final double px, final double py, final CoordinateSequence cs) {
+		if (cs instanceof GamaCoordinateSequence gcs) {
+			final double[] ord = gcs.getPackedOrdinatesOrNull();
+			if (ord != null) {
+				final int len = ord.length;
+				if (len == 0) return Double.POSITIVE_INFINITY;
+				double x0 = ord[0], y0 = ord[1];
+				if (len == 3) {
+					final double dx = px - x0, dy = py - y0;
+					return dx * dx + dy * dy;
+				}
+				double minSq = Double.POSITIVE_INFINITY;
+				for (int k = 3; k < len; k += 3) {
+					final double x1 = ord[k], y1 = ord[k + 1];
+					final double distSq = pointToSegDistSq(px, py, x0, y0, x1, y1);
+					if (distSq < minSq) {
+						minSq = distSq;
+						if (minSq == 0.0) return 0.0;
+					}
+					x0 = x1;
+					y0 = y1;
+				}
+				return minSq;
+			}
+		}
 		final int n = cs.size();
 		if (n == 0) return Double.POSITIVE_INFINITY;
 		double x0 = cs.getX(0), y0 = cs.getY(0);
 		if (n == 1) {
 			final double dx = px - x0, dy = py - y0;
-			return Math.sqrt(dx * dx + dy * dy);
+			return dx * dx + dy * dy;
 		}
 		double minSq = Double.POSITIVE_INFINITY;
 		for (int i = 1; i < n; i++) {
 			final double x1 = cs.getX(i), y1 = cs.getY(i);
-			final double vx = x1 - x0, vy = y1 - y0;
-			final double wx = px - x0, wy = py - y0;
-			final double segLenSq = vx * vx + vy * vy;
-			final double distSq;
-			if (segLenSq <= 0.0) {
-				distSq = wx * wx + wy * wy;
-			} else {
-				double t = (wx * vx + wy * vy) / segLenSq;
-				if (t < 0.0) {
-					t = 0.0;
-				} else if (t > 1.0) {
-					t = 1.0;
-				}
-				final double dx = wx - t * vx;
-				final double dy = wy - t * vy;
-				distSq = dx * dx + dy * dy;
-			}
+			final double distSq = pointToSegDistSq(px, py, x0, y0, x1, y1);
 			if (distSq < minSq) {
 				minSq = distSq;
 				if (minSq == 0.0) return 0.0;
@@ -2244,7 +2268,83 @@ public class GeometryUtils {
 			x0 = x1;
 			y0 = y1;
 		}
-		return Math.sqrt(minSq);
+		return minSq;
+	}
+
+	/**
+	 * Analytical 2D Euclidean distance from point {@code (px, py)} to a {@link LineString}, computing squared distances
+	 * over packed coordinates with a single {@link Math#sqrt} at the end (zero allocations, zero {@code StrictMath.hypot}).
+	 */
+	public static double fastPointToLineStringDistance(final double px, final double py, final LineString ls) {
+		final double minSq = fastPointToSequenceDistSq(px, py, ls.getCoordinateSequence());
+		return minSq == Double.POSITIVE_INFINITY ? Double.POSITIVE_INFINITY : Math.sqrt(minSq);
+	}
+
+	private static double pointToEnvelopeDistSq(final double px, final double py, final Envelope env) {
+		double dx = 0.0;
+		if (px < env.getMinX()) {
+			dx = env.getMinX() - px;
+		} else if (px > env.getMaxX()) {
+			dx = px - env.getMaxX();
+		}
+		double dy = 0.0;
+		if (py < env.getMinY()) {
+			dy = env.getMinY() - py;
+		} else if (py > env.getMaxY()) {
+			dy = py - env.getMaxY();
+		}
+		return dx * dx + dy * dy;
+	}
+
+	private static double fastPointToPolygonDistSq(final double px, final double py, final Polygon poly) {
+		if (poly == null || poly.isEmpty()) return 0.0;
+		final LinearRing ext = poly.getExteriorRing();
+		final Envelope env = poly.getEnvelopeInternal();
+		// Outside the polygon bounding box -> guaranteed outside exterior ring, skip point-in-ring test.
+		if (px < env.getMinX() || px > env.getMaxX() || py < env.getMinY() || py > env.getMaxY()) {
+			return fastPointToSequenceDistSq(px, py, ext.getCoordinateSequence());
+		}
+		final int extLoc = locatePointInLinearRing(px, py, ext);
+		if (extLoc == Location.BOUNDARY) return 0.0;
+		if (extLoc == Location.EXTERIOR) return fastPointToSequenceDistSq(px, py, ext.getCoordinateSequence());
+		final int numHoles = poly.getNumInteriorRing();
+		for (int i = 0; i < numHoles; i++) {
+			final LinearRing hole = poly.getInteriorRingN(i);
+			final Envelope hEnv = hole.getEnvelopeInternal();
+			if (px < hEnv.getMinX() || px > hEnv.getMaxX() || py < hEnv.getMinY() || py > hEnv.getMaxY()) { continue; }
+			final int hLoc = locatePointInLinearRing(px, py, hole);
+			if (hLoc == Location.BOUNDARY) return 0.0;
+			// Strictly inside a disjoint valid hole -> nearest point on polygon lies on this hole's ring.
+			if (hLoc == Location.INTERIOR) return fastPointToSequenceDistSq(px, py, hole.getCoordinateSequence());
+		}
+		return 0.0;
+	}
+
+	/**
+	 * Zero-allocation 2D Euclidean distance from point {@code (px, py)} to a {@link Polygon} or {@link MultiPolygon},
+	 * bypassing JTS's brute-force {@code DistanceOp} (which materializes {@code Coordinate[]} and allocates per-segment
+	 * envelopes).
+	 */
+	public static double fastPointToPolygonDistance(final double px, final double py, final Geometry geom) {
+		if (geom == null || geom.isEmpty()) return 0.0;
+		if (geom instanceof Polygon poly) return Math.sqrt(fastPointToPolygonDistSq(px, py, poly));
+		if (geom instanceof MultiPolygon mp) {
+			final int n = mp.getNumGeometries();
+			double minSq = Double.POSITIVE_INFINITY;
+			for (int i = 0; i < n; i++) {
+				final Polygon poly = (Polygon) mp.getGeometryN(i);
+				if (poly.isEmpty()) { continue; }
+				if (minSq < Double.POSITIVE_INFINITY
+						&& pointToEnvelopeDistSq(px, py, poly.getEnvelopeInternal()) >= minSq) {
+					continue;
+				}
+				final double dSq = fastPointToPolygonDistSq(px, py, poly);
+				if (dSq == 0.0) return 0.0;
+				if (dSq < minSq) { minSq = dSq; }
+			}
+			return minSq == Double.POSITIVE_INFINITY ? 0.0 : Math.sqrt(minSq);
+		}
+		return geom.distance(getGeometryFactory().createPoint(new Coordinate(px, py)));
 	}
 
 	public static boolean robustTouches(final Geometry g1, final Geometry g2) {

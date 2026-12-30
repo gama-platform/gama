@@ -54,8 +54,9 @@ public class DependenciesActivator extends GamaBundleActivator {
 	@Override
 	public void initialize(final BundleContext bundleContext) {
 
-		// Installs the new RelateNG JTS library (supposedly more efficient that RelateOp).
+		// Installs the new RelateNG/OverlayNG JTS libraries (supposedly more efficient that RelateOp/OverlayOp).
 		System.setProperty("jts.relate", "ng");
+		System.setProperty("jts.overlay", "ng");
 
 		silenceGdalSidecarTraces();
 
@@ -69,7 +70,7 @@ public class DependenciesActivator extends GamaBundleActivator {
 			}
 			ImageIO.scanForPlugins();
 			DEBUG.BANNER(BANNER_CATEGORY.JAI, "ImageIO extensions", "loaded for",
-					StreamEx.of(ImageIO.getReaderFileSuffixes()).remove(String::isBlank).map(String::toUpperCase)
+					StreamEx.of(ImageIO.getReaderFileSuffixes()).remove(t -> t.isBlank()).map(t -> t.toUpperCase())
 							.distinct().sorted().joining("|"));
 		});
 
