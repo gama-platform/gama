@@ -43,8 +43,12 @@ import com.google.inject.Inject;
 import gama.annotations.constants.IKeyword;
 import gaml.compiler.EGaml;
 import gaml.compiler.gaml.Access;
+import gaml.compiler.gaml.ActionRef;
+import gaml.compiler.gaml.ArgumentDefinition;
+import gaml.compiler.gaml.BinaryOperator;
 import gaml.compiler.gaml.Block;
 import gaml.compiler.gaml.Expression;
+import gaml.compiler.gaml.ExpressionList;
 import gaml.compiler.gaml.Facet;
 import gaml.compiler.gaml.Function;
 import gaml.compiler.gaml.GamlPackage;
@@ -56,12 +60,14 @@ import gaml.compiler.gaml.S_Do;
 import gaml.compiler.gaml.S_Experiment;
 import gaml.compiler.gaml.S_Global;
 import gaml.compiler.gaml.S_Loop;
+import gaml.compiler.gaml.S_Method;
 import gaml.compiler.gaml.S_Reflex;
 import gaml.compiler.gaml.S_Species;
 import gaml.compiler.gaml.SkillRef;
 import gaml.compiler.gaml.StandaloneExperiment;
 import gaml.compiler.gaml.Statement;
 import gaml.compiler.gaml.TypeDefinition;
+import gaml.compiler.gaml.TypeInfo;
 import gaml.compiler.gaml.TypeRef;
 import gaml.compiler.gaml.VarDefinition;
 import gaml.compiler.gaml.VariableRef;
@@ -148,31 +154,48 @@ public class GamlScopeProvider extends org.eclipse.xtext.scoping.impl.SimpleLoca
 		IScope scope = super.getScope(context, reference);
 		if (context == null || !isLocallyScoped(reference)) return scope;
 
-		final Access memberAccess = enclosingMemberAccess(context);
-		if (memberAccess != null) {
-			final IScope memberScope = scopeForReceiver(memberAccess.getLeft(), reference);
+		final Expression receiver = memberAccessReceiver(context);
+		if (receiver != null) {
+			// Keep outer scope as fallback so linking still resolves reopened species,
+			// subtypes, imported global members, and dynamically typed receivers.
+			final IScope memberScope = scopeForReceiver(receiver, reference, scope);
 			if (memberScope != null) return memberScope;
 		}
 
-		if (!isInheritanceFacet(context)) {
-			final List<S_Species> inheritedSpecies = new ArrayList<>();
-			final Set<S_Species> visitedSpecies = Collections.newSetFromMap(new IdentityHashMap<>());
-			final S_Species species = enclosingSpecies(context);
-			if (species != null) { collectInheritedSpecies(species, inheritedSpecies, visitedSpecies); }
-			for (final S_Species inherited : inheritedSpecies) {
-				if (inherited.getBlock() != null) {
-					scope = scopeForBlock(inherited.getBlock(), reference, scope);
+		final List<EObject> containers = new ArrayList<>();
+		for (EObject current = context; current != null; current = current.eContainer()) { containers.add(current); }
+
+		final boolean inheritanceFacet = isInheritanceFacet(context);
+		for (int i = containers.size() - 1; i >= 0; i--) {
+			final EObject current = containers.get(i);
+			if (!inheritanceFacet && current instanceof S_Species species) {
+				final List<S_Species> inheritedSpecies = new ArrayList<>();
+				final Set<S_Species> visitedSpecies = Collections.newSetFromMap(new IdentityHashMap<>());
+				collectInheritedSpecies(species, inheritedSpecies, visitedSpecies);
+				for (final S_Species inherited : inheritedSpecies) {
+					if (inherited.getBlock() != null) {
+						scope = scopeForBlock(inherited.getBlock(), reference, scope);
+					}
 				}
 			}
-		}
-
-		final List<Block> enclosingBlocks = new ArrayList<>();
-		for (EObject current = context; current != null; current = current.eContainer()) {
-			if (current instanceof Block block) { enclosingBlocks.add(block); }
-		}
-
-		for (int i = enclosingBlocks.size() - 1; i >= 0; i--) {
-			scope = scopeForBlock(enclosingBlocks.get(i), reference, scope);
+			if (reference == GamlPackage.Literals.VARIABLE_REF__REF && current instanceof S_Callable callable
+					&& !callable.getArgs().isEmpty()) {
+				scope = Scopes.scopeFor(callable.getArgs(), scope);
+			}
+			if (reference == GamlPackage.Literals.VARIABLE_REF__REF && current instanceof S_Loop loop
+					&& loop.getName() != null) {
+				scope = Scopes.scopeFor(List.of(loop), scope);
+			}
+			if (!inheritanceFacet && current instanceof Statement stmt && isTargetSwitchStatement(stmt)
+					&& stmt.getBlock() != null && isContainedIn(context, stmt.getBlock())) {
+				final S_Species targetSpecies = targetSpeciesOf(stmt);
+				if (targetSpecies != null) {
+					scope = scopeForSpeciesDeclaredMembers(targetSpecies, reference, scope);
+				}
+			}
+			if (current instanceof Block block) {
+				scope = scopeForBlock(block, reference, scope);
+			}
 		}
 
 		if (reference == GamlPackage.Literals.VARIABLE_REF__REF && isAspectFacet(context)) {
@@ -181,11 +204,25 @@ public class GamlScopeProvider extends org.eclipse.xtext.scoping.impl.SimpleLoca
 		return scope;
 	}
 
-	private Access enclosingMemberAccess(final EObject context) {
-		for (EObject current = context; current != null; current = current.eContainer()) {
-			if (current instanceof Access access && ".".equals(access.getOp())
-					&& isContainedIn(context, access.getRight())) {
-				return access;
+	/**
+	 * Returns the receiver expression only when {@code context} is the member identifier of a dot access
+	 * ({@code receiver.member}, {@code receiver.method(...)}, or {@code receiver.action(...);}), not an argument or
+	 * nested expression inside a method call.
+	 */
+	private Expression memberAccessReceiver(final EObject context) {
+		if (context == null) return null;
+		final EObject container = context.eContainer();
+		if (container instanceof Access access && ".".equals(access.getOp()) && access.getRight() == context) {
+			return access.getLeft();
+		}
+		if (container instanceof Function function && function.getLeft() == context) {
+			final EObject parent = function.eContainer();
+			if (parent instanceof Access access && ".".equals(access.getOp()) && access.getRight() == function) {
+				return access.getLeft();
+			}
+			if (parent instanceof S_Do call && ".".equals(call.getKey()) && call.getExpr() == function
+					&& call.getTarget() != null) {
+				return call.getTarget();
 			}
 		}
 		return null;
@@ -198,47 +235,58 @@ public class GamlScopeProvider extends org.eclipse.xtext.scoping.impl.SimpleLoca
 		return false;
 	}
 
-	private IScope scopeForReceiver(final Expression receiver, final EReference reference) {
+	private IScope scopeForReceiver(final Expression receiver, final EReference reference, final IScope fallback) {
 		if (receiver instanceof ReservedLiteral literal) {
 			final String keyword = literal.getOp();
 			final S_Species species = enclosingSpecies(receiver);
-			if ("self".equals(keyword)) return scopeForSelfMembers(receiver, reference);
+			if ("self".equals(keyword)) return scopeForSelfMembers(receiver, reference, fallback);
 			if ("super".equals(keyword) && species != null) {
-				return scopeForParentMembers(species, reference);
+				return scopeForParentMembers(species, reference, fallback);
+			}
+			if ("each".equals(keyword)) {
+				final S_Species iterSpecies = enclosingIteratorSpecies(receiver);
+				if (iterSpecies != null) return scopeForSpeciesMembers(iterSpecies, reference, fallback);
+				return fallback == IScope.NULLSCOPE ? null : fallback;
 			}
 		}
 
 		final S_Species sourceSpecies = sourceSpeciesOf(receiver);
-		if (sourceSpecies != null) { return scopeForSpeciesMembers(sourceSpecies, reference); }
+		if (sourceSpecies != null) { return scopeForSpeciesMembers(sourceSpecies, reference, fallback); }
 
 		final String speciesName = speciesNameOf(receiver);
-		return speciesName == null ? null : scopeForBuiltInSpecies(speciesName, reference, IScope.NULLSCOPE);
+		if (speciesName != null) { return scopeForBuiltInSpecies(speciesName, reference, fallback); }
+		return null;
 	}
 
 	/** Resolves receiver members from source declarations and platform metadata, even in an incomplete model. */
 	public IScope getMemberCompletionScope(final EObject context, final Expression receiver, final String receiverName,
 			final EReference reference, final int offset) {
 		if ("self".equals(receiverName)) {
-			final IScope scope = scopeForSelfMembers(context, reference);
+			final IScope scope = scopeForSelfMembers(context, reference, IScope.NULLSCOPE);
 			return scope == null ? IScope.NULLSCOPE : scope;
 		}
 		if ("super".equals(receiverName)) {
 			final S_Species species = enclosingSpecies(context);
-			return species == null ? IScope.NULLSCOPE : scopeForParentMembers(species, reference);
+			return species == null ? IScope.NULLSCOPE : scopeForParentMembers(species, reference, IScope.NULLSCOPE);
 		}
 		if (receiver != null) {
-			final IScope scope = scopeForReceiver(receiver, reference);
+			final IScope scope = scopeForReceiver(receiver, reference, IScope.NULLSCOPE);
 			if (scope != null) return scope;
 			if (!(receiver instanceof VariableRef)) return IScope.NULLSCOPE;
 		}
 		if (receiverName == null) return IScope.NULLSCOPE;
 		final IEObjectDescription candidate = getCompletionScope(context, GamlPackage.Literals.VARIABLE_REF__REF, offset)
 				.getSingleElement(QualifiedName.create(receiverName));
-		if (candidate != null && candidate.getEObjectOrProxy() instanceof S_Definition definition) {
-			final S_Species species = sourceSpeciesOf(definition.getTkey());
-			if (species != null) return scopeForSpeciesMembers(species, reference);
-			final String type = speciesNameOf(definition.getTkey());
-			if (type != null) return scopeForBuiltInSpecies(type, reference, IScope.NULLSCOPE);
+		if (candidate != null) {
+			final EObject target = EcoreUtil.resolve(candidate.getEObjectOrProxy(), context);
+			final Expression typeExpr = target instanceof S_Definition definition ? definition.getTkey()
+					: target instanceof ArgumentDefinition arg ? arg.getType() : null;
+			if (typeExpr != null) {
+				final S_Species species = sourceSpeciesOf(typeExpr);
+				if (species != null) return scopeForSpeciesMembers(species, reference, IScope.NULLSCOPE);
+				final String type = speciesNameOf(typeExpr);
+				if (type != null) return scopeForBuiltInSpecies(type, reference, IScope.NULLSCOPE);
+			}
 		}
 		return IScope.NULLSCOPE;
 	}
@@ -265,7 +313,7 @@ public class GamlScopeProvider extends org.eclipse.xtext.scoping.impl.SimpleLoca
 			}
 		}
 		scope = Scopes.scopeFor(globals, scope);
-		final IScope selfMembers = scopeForSelfMembers(context, reference);
+		final IScope selfMembers = scopeForSelfMembers(context, reference, IScope.NULLSCOPE);
 		if (selfMembers != null) {
 			final List<IEObjectDescription> members = new ArrayList<>();
 			selfMembers.getAllElements().forEach(members::add);
@@ -350,7 +398,7 @@ public class GamlScopeProvider extends org.eclipse.xtext.scoping.impl.SimpleLoca
 				|| definition instanceof S_Species species && species.getName() != null;
 	}
 
-	private IScope scopeForParentMembers(final S_Species species, final EReference reference) {
+	private IScope scopeForParentMembers(final S_Species species, final EReference reference, final IScope parent) {
 		for (final Facet facet : species.getFacets()) {
 			if (!IKeyword.PARENT.equals(EGaml.getInstance().getKeyOf(facet)) || facet.getExpr() == null) continue;
 			final List<VariableRef> references = new ArrayList<>();
@@ -360,73 +408,217 @@ public class GamlScopeProvider extends org.eclipse.xtext.scoping.impl.SimpleLoca
 				if (contents.next() instanceof VariableRef variableRef) { references.add(variableRef); }
 			}
 			for (final VariableRef variableRef : references) {
-				if (variableRef.getRef() instanceof S_Species parent) {
-					return scopeForSpeciesMembers(parent, reference);
+				if (variableRef.getRef() instanceof S_Species parentSpecies) {
+					return scopeForSpeciesMembers(parentSpecies, reference, parent);
 				}
 				final String parentName = variableRef.getRef() == null ? null : variableRef.getRef().getName();
-				if (parentName != null) { return scopeForBuiltInSpecies(parentName, reference, IScope.NULLSCOPE); }
+				if (parentName != null) { return scopeForBuiltInSpecies(parentName, reference, parent); }
 			}
 		}
-		return scopeForBuiltInSpecies("agent", reference, IScope.NULLSCOPE);
+		return scopeForBuiltInSpecies("agent", reference, parent);
 	}
 
 	private S_Species sourceSpeciesOf(final Expression expression) {
+		return sourceSpeciesOf(expression, Collections.newSetFromMap(new IdentityHashMap<>()));
+	}
+
+	private S_Species sourceSpeciesOf(final Expression expression, final Set<EObject> visited) {
+		if (expression == null || !visited.add(expression)) return null;
+		if (expression instanceof ExpressionList list && list.getExprs().size() == 1) {
+			return sourceSpeciesOf(list.getExprs().get(0), visited);
+		}
 		if (expression instanceof VariableRef reference) {
-			if (reference.getRef() instanceof S_Species species) return species;
-			if (reference.getRef() instanceof S_Definition definition) {
-				final S_Species species = sourceSpeciesOf(definition.getTkey());
-				if (species != null) return species;
-			}
+			final VarDefinition ref = reference.getRef();
+			if (ref == null || ref.eIsProxy() || !visited.add(ref)) return null;
+			if (ref instanceof S_Species species) return species;
+			if (ref instanceof S_Definition definition) return sourceSpeciesOf(definition.getTkey(), visited);
+			if (ref instanceof ArgumentDefinition arg) return sourceSpeciesOf(arg.getType(), visited);
+			if (ref instanceof S_Loop loop) return loopElementSpecies(loop, visited);
 		}
 		if (expression instanceof TypeRef reference && reference.getRef() instanceof S_Species species) {
 			return species;
 		}
-		if (expression instanceof Access access) { return sourceSpeciesOf(access.getRight()); }
+		if (expression instanceof Function function && function.getLeft() instanceof ActionRef actionRef) {
+			final EObject target = actionRef.getRef();
+			if (target != null && !target.eIsProxy() && visited.add(target)) {
+				if (target instanceof S_Species species) return species;
+				if (target instanceof S_Method method) return sourceSpeciesOf(method.getTkey(), visited);
+			}
+		}
+		if (expression instanceof Access access) {
+			if (".".equals(access.getOp())) return sourceSpeciesOf(access.getRight(), visited);
+			if ("[".equals(access.getOp())) return elementSpeciesOf(access.getLeft(), visited);
+		}
+		if (expression instanceof BinaryOperator binary && IKeyword.AS.equals(binary.getOp())) {
+			return sourceSpeciesOf(binary.getRight(), visited);
+		}
+		return null;
+	}
+
+	private S_Species loopElementSpecies(final S_Loop loop, final Set<EObject> visited) {
+		for (final Facet facet : loop.getFacets()) {
+			if (IKeyword.OVER.equals(EGaml.getInstance().getKeyOf(facet))) {
+				return elementSpeciesOf(facet.getExpr(), visited);
+			}
+		}
+		return null;
+	}
+
+	private S_Species elementSpeciesOf(final Expression expression, final Set<EObject> visited) {
+		if (expression == null || !visited.add(expression)) return null;
+		if (expression instanceof ExpressionList list && list.getExprs().size() == 1) {
+			return elementSpeciesOf(list.getExprs().get(0), visited);
+		}
+		if (expression instanceof VariableRef reference) {
+			final VarDefinition ref = reference.getRef();
+			if (ref == null || ref.eIsProxy() || !visited.add(ref)) return null;
+			if (ref instanceof S_Species species) return species;
+			if (ref instanceof S_Definition definition) return elementSpeciesOfType(definition.getTkey(), visited);
+			if (ref instanceof ArgumentDefinition arg) return elementSpeciesOfType(arg.getType(), visited);
+		}
+		if (expression instanceof Function function && function.getLeft() instanceof ActionRef actionRef) {
+			final EObject target = actionRef.getRef();
+			if (target != null && !target.eIsProxy() && visited.add(target)) {
+				if (target instanceof S_Species species) return species;
+				if (target instanceof S_Method method) return elementSpeciesOfType(method.getTkey(), visited);
+			}
+		}
+		if (expression instanceof Access access && ".".equals(access.getOp())) {
+			return elementSpeciesOf(access.getRight(), visited);
+		}
+		if (expression instanceof BinaryOperator binary) {
+			final String op = binary.getOp();
+			if ("of_species".equals(op) || "of_generic_species".equals(op)) {
+				return sourceSpeciesOf(binary.getRight(), visited);
+			}
+			if ("where".equals(op) || "select".equals(op) || "sort_by".equals(op) || "among".equals(op)
+					|| "first_with".equals(op) || "last_with".equals(op)) {
+				return elementSpeciesOf(binary.getLeft(), visited);
+			}
+		}
+		return null;
+	}
+
+	private S_Species elementSpeciesOfType(final Expression typeExpr, final Set<EObject> visited) {
+		if (typeExpr instanceof TypeRef typeRef) {
+			if (typeRef.getRef() instanceof S_Species species) return species;
+			final TypeInfo param = typeRef.getParameter();
+			if (param != null) {
+				if (param.getSecond() != null) return sourceSpeciesOf(param.getSecond(), visited);
+				if (param.getFirst() != null) return sourceSpeciesOf(param.getFirst(), visited);
+			}
+		}
+		return null;
+	}
+
+	private boolean isTargetSwitchStatement(final Statement stmt) {
+		final String key = stmt.getKey();
+		return IKeyword.ASK.equals(key) || IKeyword.CREATE.equals(key);
+	}
+
+	private S_Species targetSpeciesOf(final Statement stmt) {
+		final Set<EObject> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+		if (stmt.getExpr() != null) {
+			final S_Species direct = sourceSpeciesOf(stmt.getExpr(), visited);
+			if (direct != null) return direct;
+			final S_Species elem = elementSpeciesOf(stmt.getExpr(), Collections.newSetFromMap(new IdentityHashMap<>()));
+			if (elem != null) return elem;
+		}
+		for (final Facet facet : stmt.getFacets()) {
+			final String key = EGaml.getInstance().getKeyOf(facet);
+			if (IKeyword.SPECIES.equals(key) || IKeyword.TARGET.equals(key)) {
+				final S_Species sp = sourceSpeciesOf(facet.getExpr());
+				if (sp != null) return sp;
+			}
+		}
+		return null;
+	}
+
+	private S_Species enclosingIteratorSpecies(final EObject context) {
+		for (EObject current = context; current != null; current = current.eContainer()) {
+			if (current instanceof BinaryOperator binary && isContainedIn(context, binary.getRight())) {
+				final S_Species elem =
+						elementSpeciesOf(binary.getLeft(), Collections.newSetFromMap(new IdentityHashMap<>()));
+				if (elem != null) return elem;
+			}
+		}
 		return null;
 	}
 
 	private String speciesNameOf(final Expression expression) {
+		if (expression instanceof ExpressionList list && list.getExprs().size() == 1) {
+			return speciesNameOf(list.getExprs().get(0));
+		}
 		if (expression instanceof VariableRef reference) {
-			if (reference.getRef() instanceof S_Definition definition) {
-				final String typeName = speciesNameOf(definition.getTkey());
-				if (typeName != null) return typeName;
-			}
-			return reference.getRef() == null ? null : reference.getRef().getName();
+			final VarDefinition ref = reference.getRef();
+			if (ref instanceof S_Definition definition) return speciesNameOf(definition.getTkey());
+			if (ref instanceof ArgumentDefinition arg) return speciesNameOf(arg.getType());
+			// Only treat actual type references (not arbitrary local/loop variable names) as built-in species names.
+			if (ref instanceof TypeDefinition type) return type.getName();
+			return null;
 		}
 		if (expression instanceof TypeRef reference) {
 			final TypeDefinition type = reference.getRef();
 			return type == null ? null : type.getName();
 		}
-		if (expression instanceof Access access) { return speciesNameOf(access.getRight()); }
+		if (expression instanceof Access access && ".".equals(access.getOp())) {
+			return speciesNameOf(access.getRight());
+		}
 		return null;
 	}
 
-	private IScope scopeForSpeciesMembers(final S_Species species, final EReference reference) {
+	private IScope scopeForSpeciesMembers(final S_Species species, final EReference reference, final IScope parent) {
 		final List<S_Species> hierarchy = new ArrayList<>();
 		final Set<S_Species> visited = Collections.newSetFromMap(new IdentityHashMap<>());
 		collectInheritedSpecies(species, hierarchy, visited);
 		hierarchy.add(species);
 
-		IScope scope = IScope.NULLSCOPE;
+		IScope scope = parent;
 		for (final S_Species type : hierarchy) {
 			scope = scopeForBuiltInParent(type, reference, scope);
 			scope = scopeForSkills(type, reference, scope);
+		}
+		for (final S_Species type : hierarchy) {
 			scope = scopeForDeclaredMembers(type.getBlock(), reference, scope);
 		}
 		return scope;
 	}
 
-	private IScope scopeForSelfMembers(final EObject context, final EReference reference) {
+	private IScope scopeForSpeciesDeclaredMembers(final S_Species species, final EReference reference,
+			final IScope parent) {
+		final List<S_Species> hierarchy = new ArrayList<>();
+		final Set<S_Species> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+		collectInheritedSpecies(species, hierarchy, visited);
+		hierarchy.add(species);
+
+		IScope scope = parent;
+		for (final S_Species type : hierarchy) {
+			if (type.getBlock() != null) { scope = scopeForBlock(type.getBlock(), reference, scope); }
+		}
+		return scope;
+	}
+
+	private IScope scopeForSelfMembers(final EObject context, final EReference reference, final IScope parent) {
 		for (EObject current = context; current != null; current = current.eContainer()) {
-			if (current instanceof S_Species species) return scopeForSpeciesMembers(species, reference);
+			if (current instanceof Statement stmt && isTargetSwitchStatement(stmt) && stmt.getBlock() != null
+					&& isContainedIn(context, stmt.getBlock())) {
+				final S_Species target = targetSpeciesOf(stmt);
+				if (target != null) return scopeForSpeciesMembers(target, reference, parent);
+				// Inside ask/create on an unresolved target, fall back to outer scope during linking.
+				if (parent != IScope.NULLSCOPE) return parent;
+			}
+			if (current instanceof S_Species species) return scopeForSpeciesMembers(species, reference, parent);
 			if (current instanceof StandaloneExperiment experiment) {
-				return scopeForDeclaredMembers(experiment.getBlock(), reference,
-						scopeForBuiltInSpecies("experiment", reference, IScope.NULLSCOPE));
+				final IScope base = parent == IScope.NULLSCOPE
+						? scopeForBuiltInSpecies("experiment", reference, IScope.NULLSCOPE) : parent;
+				return scopeForDeclaredMembers(experiment.getBlock(), reference, base);
 			}
 			if (current instanceof S_Global || current instanceof S_Experiment) {
 				final Statement section = (Statement) current;
-				IScope scope = scopeForBuiltInSpecies(current instanceof S_Global ? "model" : "experiment",
-						reference, IScope.NULLSCOPE);
+				IScope scope = parent == IScope.NULLSCOPE
+						? scopeForBuiltInSpecies(current instanceof S_Global ? "model" : "experiment", reference,
+								IScope.NULLSCOPE)
+						: parent;
 				if (current instanceof S_Global && current.eContainer() instanceof Block block) {
 					scope = scopeForDeclaredMembers(block, reference, scope);
 				}

@@ -19,7 +19,6 @@ import org.eclipse.xtext.resource.IEObjectDescription;
 import org.eclipse.xtext.resource.impl.DefaultResourceDescriptionStrategy;
 import org.eclipse.xtext.util.IAcceptor;
 
-import gaml.compiler.gaml.ActionArguments;
 import gaml.compiler.gaml.ArgumentDefinition;
 import gaml.compiler.gaml.Block;
 import gaml.compiler.gaml.Model;
@@ -49,7 +48,9 @@ public class GamlResourceDescriptionStrategy extends DefaultResourceDescriptionS
 
 	@Override
 	public boolean createEObjectDescriptions(final EObject o, final IAcceptor<IEObjectDescription> acceptor) {
-		if (o instanceof ActionArguments || o instanceof Block || o instanceof Model) { return true; }
+		if (o instanceof Block || o instanceof Model) { return true; }
+		// S_Callable (S_Action / S_Method) implements ActionArguments via the grammar fragment,
+		// so Statement must be exported before skipping non-statement containers.
 		if (o instanceof Statement) {
 			createDescription(o, acceptor);
 			return true;

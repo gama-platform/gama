@@ -11,6 +11,7 @@
 package gaml.compiler.ui;
 
 import org.eclipse.jface.text.hyperlink.IHyperlinkDetector;
+import org.eclipse.xtext.ui.editor.hyperlinking.IHyperlinkHelper;
 import org.eclipse.jface.text.reconciler.IReconciler;
 import org.eclipse.jface.text.templates.persistence.TemplateStore;
 import org.eclipse.ui.plugin.AbstractUIPlugin;
@@ -80,6 +81,7 @@ import gaml.compiler.ui.editor.GamlDirtyStateSupport;
 import gaml.compiler.ui.editor.GamlEditor;
 import gaml.compiler.ui.editor.GamlEditorTickUpdater;
 import gaml.compiler.ui.editor.GamlHyperlinkDetector;
+import gaml.compiler.ui.editor.GamlHyperlinkHelper;
 import gaml.compiler.ui.editor.GamlMarkOccurrenceActionContributor;
 import gaml.compiler.ui.editor.folding.GamaFoldingActionContributor;
 import gaml.compiler.ui.editor.folding.GamaFoldingRegionProvider;
@@ -327,6 +329,15 @@ public class GamlUiModule extends gaml.compiler.ui.AbstractGamlUiModule {
 	@Override
 	public Class<? extends IHyperlinkDetector> bindIHyperlinkDetector() {
 		return GamlHyperlinkDetector.class;
+	}
+
+	/**
+	 * Bind I hyperlink helper.
+	 *
+	 * @return the class<? extends I hyperlink helper>
+	 */
+	public Class<? extends IHyperlinkHelper> bindIHyperlinkHelper() {
+		return GamlHyperlinkHelper.class;
 	}
 
 	@Override
