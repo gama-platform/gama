@@ -657,7 +657,9 @@ public class PathMovementHelper {
 		if (indexVals == null) return null;
 
 		final IList<IShape> segments = returnPath ? GamaListFactory.create(Types.GEOMETRY) : null;
-		final IMap agents = returnPath ? GamaMapFactory.createUnordered() : null;
+		// Track real objects aligned 1-to-1 with segments so return_path avoids HashMap + GamaShape.hashCode()
+		// (which triggers JTS Envelope computation on every newly constructed LineString segment).
+		ArrayList<IShape> realBySeg = null;
 
 		int index = indexVals.index;
 		int indexSegment = indexVals.indexSegment;
@@ -671,11 +673,13 @@ public class PathMovementHelper {
 		IPoint headingFrom = null, headingTo = null;
 		final GamaSpatialGraph graph = (GamaSpatialGraph) path.getGraph();
 
+		final GamaSpatialPath spatialPath = path instanceof GamaSpatialPath sp ? sp : null;
 		for (int i = index; i < nb; i++) {
 			final IShape line = edges.get(i);
 			final CoordinateSequence coords = coordinatesOf(line);
 
-			final IShape realShape = path.getRealObject(line);
+			final IShape realShape = spatialPath != null ? spatialPath.getRealObjectAt(i, line) : path.getRealObject(line);
+			final IAgent realAgent = realShape == null ? null : realShape.getAgent();
 			final IShape realGeometry = realShape == null ? null : realShape.getGeometry();
 			final double perimeter = realGeometry == null ? 0 : realGeometry.getPerimeter();
 			final Double edgeWeight = weights == null || realShape == null ? null : (Double) weights.get(realShape);
@@ -703,10 +707,14 @@ public class PathMovementHelper {
 						remainingDistance = 0;
 
 						final IShape gl = GamaShapeFactory.buildLine(pto, currentLocation);
-						final IShape sh = path.getRealObject(line);
-						if (sh != null) {
-							final IAgent a = sh.getAgent();
-							if (a != null) { agents.put(gl, a); }
+						if (realAgent != null) {
+							if (realBySeg == null) {
+								realBySeg = new ArrayList<>(Math.max(4, segments.size() + 2));
+								for (int k = 0; k < segments.size(); k++) { realBySeg.add(null); }
+							}
+							realBySeg.add(realAgent);
+						} else if (realBySeg != null) {
+							realBySeg.add(null);
 						}
 						segments.add(gl);
 					} else {
@@ -721,9 +729,14 @@ public class PathMovementHelper {
 					travelledDist += dis;
 					if (returnPath) {
 						final IShape gl = GamaShapeFactory.buildLine(currentLocation, pt);
-						if (path.getRealObject(line) != null) {
-							final IAgent a = path.getRealObject(line).getAgent();
-							if (a != null) { agents.put(gl, a); }
+						if (realAgent != null) {
+							if (realBySeg == null) {
+								realBySeg = new ArrayList<>(Math.max(4, segments.size() + 2));
+								for (int k = 0; k < segments.size(); k++) { realBySeg.add(null); }
+							}
+							realBySeg.add(realAgent);
+						} else if (realBySeg != null) {
+							realBySeg.add(null);
 						}
 						segments.add(gl);
 					}
@@ -740,10 +753,14 @@ public class PathMovementHelper {
 				travelledDist += dis;
 				if (returnPath) {
 					final IShape gl = GamaShapeFactory.buildLine(currentLocation, pt);
-					final IShape sh = path.getRealObject(line);
-					if (sh != null) {
-						final IAgent a = sh.getAgent();
-						if (a != null) { agents.put(gl, a); }
+					if (realAgent != null) {
+						if (realBySeg == null) {
+							realBySeg = new ArrayList<>(Math.max(4, segments.size() + 2));
+							for (int k = 0; k < segments.size(); k++) { realBySeg.add(null); }
+						}
+						realBySeg.add(realAgent);
+					} else if (realBySeg != null) {
+						realBySeg.add(null);
 					}
 					segments.add(gl);
 				}
@@ -770,7 +787,18 @@ public class PathMovementHelper {
 		if (returnPath && segments != null && !segments.isEmpty()) {
 			final IPath followedPath = GamaPathFactory.createFrom(scope, path.getTopology(scope), startLocation,
 					currentLocation, segments, false);
-			followedPath.setRealObjects(agents);
+			if (realBySeg != null) {
+				if (followedPath instanceof GamaSpatialPath sp) {
+					sp.setRealObjectsBySegment(realBySeg.toArray(new IShape[0]));
+				} else {
+					final IMap<IShape, IShape> agentsMap = GamaMapFactory.createUnordered();
+					for (int k = 0; k < realBySeg.size(); k++) {
+						final IShape ra = realBySeg.get(k);
+						if (ra != null) { agentsMap.put(segments.get(k), ra); }
+					}
+					followedPath.setRealObjects(agentsMap);
+				}
+			}
 			result.pathFollowed = followedPath;
 		}
 

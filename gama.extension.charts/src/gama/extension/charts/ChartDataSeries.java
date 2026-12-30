@@ -507,17 +507,27 @@ public void addcbwvalue(final IScope scope, final String dx, final double dmean,
 		if (barvalues != null && barvalues.containsKey(IKeyword.COLOR)) {
 			final Object o = getlistvalue(scope, barvalues, IKeyword.COLOR, listvalue);
 			if (o != null) {
-				if (o instanceof IList) {
+				if (o instanceof IColor col) {
+					this.setMycolor(col);
+				} else if (o instanceof IList) {
 					final IList ol = GamaListFactory.castToList(scope, o);
-					if (ol.size() == 1) { this.setMycolor(GamaColorFactory.castToColor(scope, ol.get(0))); }
+					if (ol.size() == 1) {
+						final Object c0 = ol.get(0);
+						this.setMycolor(c0 instanceof IColor col ? col : GamaColorFactory.castToColor(scope, c0));
+					}
 					if (ol.size() == 2) {
-						this.setMycolor(GamaColorFactory.castToColor(scope, ol.get(1)));
-						this.setMyMincolor(GamaColorFactory.castToColor(scope, ol.get(0)));
+						final Object c0 = ol.get(0);
+						final Object c1 = ol.get(1);
+						this.setMycolor(c1 instanceof IColor col ? col : GamaColorFactory.castToColor(scope, c1));
+						this.setMyMincolor(c0 instanceof IColor col ? col : GamaColorFactory.castToColor(scope, c0));
 					}
 					if (ol.size() > 2) {
-						this.setMyMincolor(GamaColorFactory.castToColor(scope, ol.get(0)));
-						this.setMyMedcolor(GamaColorFactory.castToColor(scope, ol.get(1)));
-						this.setMycolor(GamaColorFactory.castToColor(scope, ol.get(2)));
+						final Object c0 = ol.get(0);
+						final Object c1 = ol.get(1);
+						final Object c2 = ol.get(2);
+						this.setMyMincolor(c0 instanceof IColor col ? col : GamaColorFactory.castToColor(scope, c0));
+						this.setMyMedcolor(c1 instanceof IColor col ? col : GamaColorFactory.castToColor(scope, c1));
+						this.setMycolor(c2 instanceof IColor col ? col : GamaColorFactory.castToColor(scope, c2));
 					}
 				} else {
 					final IColor col = GamaColorFactory.castToColor(scope, o);
@@ -572,17 +582,27 @@ public void addcbwvalue(final IScope scope, final String dx, final double dmean,
 
 			final Object o = getlistvalue(scope, barvalues, IKeyword.COLOR, listvalue);
 			if (o != null) {
-				if (o instanceof IList) {
+				if (o instanceof IColor col) {
+					this.setMycolor(col);
+				} else if (o instanceof IList) {
 					final IList ol = GamaListFactory.castToList(scope, o);
-					if (ol.size() == 1) { this.setMycolor(GamaColorFactory.castToColor(scope, ol.get(0))); }
+					if (ol.size() == 1) {
+						final Object c0 = ol.get(0);
+						this.setMycolor(c0 instanceof IColor col ? col : GamaColorFactory.castToColor(scope, c0));
+					}
 					if (ol.size() == 2) {
-						this.setMycolor(GamaColorFactory.castToColor(scope, ol.get(1)));
-						this.setMyMincolor(GamaColorFactory.castToColor(scope, ol.get(0)));
+						final Object c0 = ol.get(0);
+						final Object c1 = ol.get(1);
+						this.setMycolor(c1 instanceof IColor col ? col : GamaColorFactory.castToColor(scope, c1));
+						this.setMyMincolor(c0 instanceof IColor col ? col : GamaColorFactory.castToColor(scope, c0));
 					}
 					if (ol.size() > 2) {
-						this.setMyMincolor(GamaColorFactory.castToColor(scope, ol.get(0)));
-						this.setMyMedcolor(GamaColorFactory.castToColor(scope, ol.get(1)));
-						this.setMycolor(GamaColorFactory.castToColor(scope, ol.get(2)));
+						final Object c0 = ol.get(0);
+						final Object c1 = ol.get(1);
+						final Object c2 = ol.get(2);
+						this.setMyMincolor(c0 instanceof IColor col ? col : GamaColorFactory.castToColor(scope, c0));
+						this.setMyMedcolor(c1 instanceof IColor col ? col : GamaColorFactory.castToColor(scope, c1));
+						this.setMycolor(c2 instanceof IColor col ? col : GamaColorFactory.castToColor(scope, c2));
 					}
 				} else {
 					final IColor col = GamaColorFactory.castToColor(scope, o);

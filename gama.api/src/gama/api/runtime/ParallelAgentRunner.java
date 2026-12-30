@@ -14,6 +14,7 @@ import java.util.Spliterator;
 import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.RecursiveTask;
 
+import gama.api.compilation.acceleration.ICompiledSpeciesStep;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.simulation.ISimulationAgent;
@@ -122,13 +123,24 @@ public abstract class ParallelAgentRunner<T> extends RecursiveTask<T> implements
 	 */
 	public static <A extends IShape> Boolean step(final IScope scope, final A[] array, final int threshold)
 			throws GamaRuntimeException {
-		if (array == null || array.length == 0) return Boolean.TRUE;
-		if (array.length <= threshold) return ParallelAgentStepper.stepSequential(scope, array, 0, array.length);
+		return step(scope, array, array == null ? 0 : array.length, threshold, null);
+	}
+
+	/**
+	 * Steps the first {@code count} agents of {@code array} in parallel, reusing {@code compiledStep} in every worker
+	 * partition when non-null and avoiding any prefix array copy.
+	 */
+	public static <A extends IShape> Boolean step(final IScope scope, final A[] array, final int count,
+			final int threshold, final ICompiledSpeciesStep compiledStep) throws GamaRuntimeException {
+		if (array == null || count <= 0) return Boolean.TRUE;
+		final int effectiveCount = Math.min(count, array.length);
+		if (effectiveCount <= threshold)
+			return ParallelAgentStepper.stepSequential(scope, array, 0, effectiveCount, compiledStep);
 		// Retain the caller's execution context chain once before fanning out across workers,
 		// so every leaf fork attaches at depth 1 instead of chaining log2(N/threshold) shared frames.
 		final IScope rootRetention = scope.fork(" - parallel - ");
 		try {
-			return execute(from(scope, array, threshold));
+			return execute(from(scope, array, effectiveCount, threshold, compiledStep));
 		} finally {
 			rootRetention.clear();
 		}
@@ -183,9 +195,9 @@ public abstract class ParallelAgentRunner<T> extends RecursiveTask<T> implements
 	 *            the splitting threshold
 	 * @return a new ParallelAgentStepper instance
 	 */
-	private static <A extends IShape> ParallelAgentStepper from(final IScope scope, final A[] array,
-			final int threshold) {
-		return new ParallelAgentStepper(scope, AgentSpliterator.of(array, threshold));
+	private static <A extends IShape> ParallelAgentStepper from(final IScope scope, final A[] array, final int count,
+			final int threshold, final ICompiledSpeciesStep compiledStep) {
+		return new ParallelAgentStepper(scope, AgentSpliterator.of(array, count, threshold), compiledStep);
 	}
 
 	/**

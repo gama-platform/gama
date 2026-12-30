@@ -464,7 +464,11 @@ public class GamaQuadTree implements ISpatialIndex {
 		if (list.isEmpty()) return GamaListFactory.create();
 		if (filter != null) { filter.filter(scope, source, list); }
 		if (list.isEmpty()) return GamaListFactory.create();
-		if (shuffle) { list.shuffleInPlaceWith(scope.getRandom()); }
+		if (shuffle && list.size() > 1) {
+			final List<IAgent> out = new ArrayList<>(list.items());
+			scope.getRandom().shuffleInPlace(out);
+			return out;
+		}
 		return list.items();
 	}
 
@@ -515,13 +519,21 @@ public class GamaQuadTree implements ISpatialIndex {
 			if (list.isEmpty()) return GamaListFactory.create();
 			if (f != null) { f.filter(scope, source, list); }
 			if (list.isEmpty()) return GamaListFactory.create();
-			list.shuffleInPlaceWith(scope.getRandom());
+			if (list.size() > 1) {
+				final List<IAgent> out = new ArrayList<>(list.items());
+				scope.getRandom().shuffleInPlace(out);
+				return out;
+			}
 			return list.items();
 		}
 		final IEnvelope env = buildSearchEnvelope(source, dist);
-		final Collection<IAgent> result = findIntersects(scope, source, env, f);
-		if (result.isEmpty()) return GamaListFactory.create();
-		result.removeIf(each -> source.euclidianDistanceTo(each) > dist);
+		final Collection<IAgent> candidates = findIntersects(scope, source, env, f, false);
+		if (candidates.isEmpty()) return GamaListFactory.create();
+		final List<IAgent> result = new ArrayList<>(candidates.size());
+		for (final IAgent each : candidates) {
+			if (source.euclidianDistanceTo(each) <= dist) { result.add(each); }
+		}
+		if (result.size() > 1) { scope.getRandom().shuffleInPlace(result); }
 		return result;
 	}
 

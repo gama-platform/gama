@@ -110,7 +110,7 @@ public final class SpeciesClassGenerator {
 	private static final MethodTypeDesc MTD_SLOT_BYTE = MethodTypeDesc.of(CD_byte);
 	private static final MethodTypeDesc MTD_AIOOBE_INIT = MethodTypeDesc.of(CD_void, CD_int);
 	private static final MethodType MT_STEP =
-			MethodType.methodType(boolean.class, IScope.class, IShape[].class, int.class);
+			MethodType.methodType(boolean.class, IScope.class, IShape[].class, int.class, int.class);
 
 	private SpeciesClassGenerator() {}
 
@@ -141,13 +141,21 @@ public final class SpeciesClassGenerator {
 			this.inlineStep = inlineStep;
 			this.bodyModel = bodyModel;
 			this.bodies = bodies;
-			this.compiledStep = step == null ? null : (scope, agents, count) -> {
-				try {
-					return (boolean) step.invokeExact(scope, agents, count);
-				} catch (final RuntimeException | Error e) {
-					throw e;
-				} catch (final Throwable t) {
-					throw GamaRuntimeException.create(t, scope);
+			this.compiledStep = step == null ? null : new ICompiledSpeciesStep() {
+				@Override
+				public boolean stepBatch(final IScope scope, final IShape[] agents, final int count) {
+					return stepBatch(scope, agents, 0, count);
+				}
+
+				@Override
+				public boolean stepBatch(final IScope scope, final IShape[] agents, final int begin, final int end) {
+					try {
+						return (boolean) step.invokeExact(scope, agents, begin, end);
+					} catch (final RuntimeException | Error e) {
+						throw e;
+					} catch (final Throwable t) {
+						throw GamaRuntimeException.create(t, scope);
+					}
 				}
 			};
 		}

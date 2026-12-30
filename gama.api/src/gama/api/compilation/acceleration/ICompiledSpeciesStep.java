@@ -32,4 +32,16 @@ public interface ICompiledSpeciesStep {
 	 * interrupted.
 	 */
 	boolean stepBatch(IScope scope, IShape[] agents, int count);
+
+	/**
+	 * Steps the living agents in the half-open slice {@code agents[begin..end)}, returning {@code false} if execution
+	 * failed or was interrupted. Parallel stepping uses this entry point so each worker partition executes the compiled
+	 * batch loop directly without copying its slice.
+	 */
+	default boolean stepBatch(final IScope scope, final IShape[] agents, final int begin, final int end) {
+		if (begin == 0) return stepBatch(scope, agents, end);
+		final int len = end - begin;
+		if (len <= 0) return true;
+		return stepBatch(scope, java.util.Arrays.copyOfRange(agents, begin, end), len);
+	}
 }

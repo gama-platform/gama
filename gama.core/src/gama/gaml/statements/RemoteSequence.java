@@ -49,14 +49,20 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 
 	@Override
 	public void executeBatch(final IScope scope, final IShape[] agents) throws GamaRuntimeException {
-		if (agents == null || agents.length == 0 || commands == null || commands.length == 0 || scope.interrupted())
-			return;
-		final int len = agents.length;
+		if (agents == null || agents.length == 0) return;
+		executeBatch(scope, agents, 0, agents.length);
+	}
+
+	@Override
+	public void executeBatch(final IScope scope, final IShape[] agents, final int begin, final int end)
+			throws GamaRuntimeException {
+		if (agents == null || begin >= end || commands == null || commands.length == 0 || scope.interrupted()) return;
+		final int limit = Math.min(end, agents.length);
 		// Hoist compilation and benchmarking/tracing checks outside the per-agent loop.
 		gama.api.compilation.acceleration.ICompiledStatement cs = null;
 		if (!gama.api.GAMA.isBenchmarking() && !scope.isTracing()) {
 			IAgent firstLiving = null;
-			for (int i = 0; i < len; i++) {
+			for (int i = begin; i < limit; i++) {
 				if (agents[i] instanceof IAgent a && !a.dead()) {
 					firstLiving = a;
 					break;
@@ -71,7 +77,7 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 		if (cs != null && !isCompiledNeedsFrame() && !isCompiledUsesMyself() && !isCreate) {
 			scope.setCurrentSymbol(this);
 			try {
-				for (int i = 0; i < len; i++) {
+				for (int i = begin; i < limit; i++) {
 					if (scope.interrupted()) { break; }
 					final IShape shape = agents[i];
 					if (!(shape instanceof IAgent target) || target.dead()) { continue; }
@@ -104,7 +110,7 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 			if (cs != null) {
 				scope.setCurrentSymbol(this);
 				try {
-					for (int i = 0; i < len; i++) {
+					for (int i = begin; i < limit; i++) {
 						if (scope.interrupted()) { break; }
 						final IShape shape = agents[i];
 						if (!(shape instanceof IAgent target) || target.dead()) { continue; }
@@ -132,7 +138,7 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 					scope.setCurrentSymbol(null);
 				}
 			} else {
-				for (int i = 0; i < len; i++) {
+				for (int i = begin; i < limit; i++) {
 					if (scope.interrupted()) { break; }
 					final IShape shape = agents[i];
 					if (!(shape instanceof IAgent target) || target.dead()) { continue; }

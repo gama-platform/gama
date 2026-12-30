@@ -813,6 +813,12 @@ public class AttributeDeclaration extends Symbol implements IVariable {
 	@Override
 	public boolean isDirectSlotWritable() { return directSlotWritable; }
 
+	/** True when this attribute has a setter (e.g. GridSkill.setColor) with no listeners, among:, or range constraints. */
+	public boolean isSimpleSetterWritable() {
+		return setter != null && !isConstant && !mustNotifyOfChanges && amongExpression == null
+				&& !hasRangeConstraints() && !isFunction();
+	}
+
 	@Override
 	public boolean hasLazyInitCheck() { return checkLazyInit; }
 

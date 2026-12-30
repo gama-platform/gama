@@ -11,6 +11,7 @@ package gama.core.outputs.layers;
 
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Set;
 
@@ -24,6 +25,7 @@ import gama.api.types.matrix.IField;
 import gama.api.ui.displays.IDisplaySurface;
 import gama.api.ui.displays.IGraphics;
 import gama.api.ui.displays.IGraphicsScope;
+import gama.api.ui.displays.PixelDrawing;
 import gama.api.ui.layers.ILayerStatement;
 import gama.api.utils.collections.Collector;
 import gama.api.utils.interfaces.IImageProvider;
@@ -38,6 +40,9 @@ public class GridLayer extends AbstractLayer {
 	static {
 		DEBUG.OFF();
 	}
+
+	/** Last immutable OpenGL pixel snapshot, reused across frames when the grid's ARGB pixels did not change. */
+	private PixelDrawing lastPixels;
 
 	/**
 	 * Instantiates a new grid layer.
@@ -67,7 +72,14 @@ public class GridLayer extends AbstractLayer {
 	@Override
 	public void reloadOn(final IDisplaySurface surface) {
 		super.reloadOn(surface);
+		lastPixels = null;
 		getData().reset();
+	}
+
+	@Override
+	public void dispose() {
+		lastPixels = null;
+		super.dispose();
 	}
 
 	@Override
@@ -104,9 +116,20 @@ public class GridLayer extends AbstractLayer {
 			}
 			return;
 		}
-		final gama.api.ui.displays.PixelDrawing pixels = !drawGridImage ? null
-				: new gama.api.ui.displays.PixelDrawing((int) data.getDimensions().getX(),
-						(int) data.getDimensions().getY(), data.getGrid().getDisplayData());
+		PixelDrawing pixels = null;
+		if (drawGridImage) {
+			final int w = (int) data.getDimensions().getX();
+			final int h = (int) data.getDimensions().getY();
+			final int[] displayData = data.getGrid().getDisplayData();
+			final PixelDrawing prev = lastPixels;
+			if (prev != null && prev.getCols(null) == w && prev.getRows(null) == h
+					&& Arrays.equals(prev.getPixels(), displayData)) {
+				pixels = prev;
+			} else {
+				pixels = new PixelDrawing(w, h, displayData);
+				lastPixels = pixels;
+			}
+		}
 		if (textureFile != null) {
 			attributes.setTextures(Collections.singletonList(textureFile));
 		} else if (pixels != null) {

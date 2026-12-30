@@ -23,6 +23,8 @@ import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.GAML;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.runtime.scope.IScope;
+import gama.api.types.list.GamaListFactory;
+import gama.api.types.map.GamaMapFactory;
 import gama.api.types.map.IMap;
 import gama.api.types.misc.IContainer;
 import gama.api.utils.GamlProperties;
@@ -243,6 +245,10 @@ public class ParametricType implements IContainerType<IContainer<?, ?>> {
 
 	@Override
 	public IContainer<?, ?> createDefaultValue(final IScope scope) {
+		// Construct parameterized maps and lists directly with this type to avoid allocating an untyped container and
+		// immediately re-casting/copying it via mapValue()/listValue().
+		if (type.getClass() == GamaMapType.class) return GamaMapFactory.createWithType(this);
+		if (type.getClass() == GamaListType.class) return GamaListFactory.create(contentsType);
 		final IContainer<?, ?> value = type.createDefaultValue(scope);
 		return value == null ? null : cast(scope, value, null, false);
 	}

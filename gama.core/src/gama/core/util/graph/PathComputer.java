@@ -217,20 +217,24 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 	 * in turn on a shared road graph) can keep one cache per map instead of recomputing everything at each switch.
 	 * The least recently used generation beyond this bound is dropped, which only loses reuse, never validity.
 	 */
-	private static final int MAX_WEIGHT_GENERATIONS = 4;
+	private static final int MAX_WEIGHT_GENERATIONS = 8;
 
 	/**
-	 * Routing caches stashed per applied weight map using reference identity ({@code ==}) in LRU order (index 0 is
-	 * least recently used). Using flat reference arrays avoids invoking {@code Map.hashCode()} / {@code equals()} over
-	 * thousands of weight-map entries on every {@code with_weights} switch. Only touched under {@code synchronized(this)}.
+	 * Routing caches stashed per applied weight map using reference identity ({@code ==}) and {@link GamaMap}
+	 * mutation version in LRU order (index 0 is least recently used). Using flat reference arrays avoids invoking
+	 * {@code Map.hashCode()} / {@code equals()} over thousands of weight-map entries on every {@code with_weights}
+	 * switch. Only touched under {@code synchronized(this)}.
 	 */
 	private final Object[] weightGenKeys = new Object[MAX_WEIGHT_GENERATIONS];
+	private final int[] weightGenModVersions = new int[MAX_WEIGHT_GENERATIONS];
 	@SuppressWarnings ("unchecked")
 	private final Map<Pair<V, V>, IList<IList<E>>>[] weightGenCaches = new Map[MAX_WEIGHT_GENERATIONS];
 	private int weightGenCount;
 
 	/** The weight map instance the active {@link #shortestPathComputed} cache belongs to, or {@link #NO_WEIGHTS_MARKER}. */
 	private Object currentWeightsMarker = NO_WEIGHTS_MARKER;
+	private int currentWeightsModVersion = -1;
+	private boolean currentWeightsFullEdgeMap;
 
 
 	/** The shortest path matrix. */
@@ -933,11 +937,20 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 			final int curTv = topologyVersion;
 			final int curWv = version;
 			if (router != null && csrTopologyVersion == curTv && csrWeightsVersion == curWv) return router;
-			if (router != null && csrTopologyVersion == curTv && router.refreshWeights(graph)) {
-				csrWeightsVersion = curWv;
-				return router;
+			final Object profileKey = currentWeightsFullEdgeMap && currentWeightsMarker != NO_WEIGHTS_MARKER
+					? currentWeightsMarker : null;
+			final int profileModVer = currentWeightsModVersion;
+			if (router != null && csrTopologyVersion == curTv) {
+				if (profileKey != null && router.tryActivateWeightProfile(profileKey, profileModVer)) {
+					csrWeightsVersion = curWv;
+					return router;
+				}
+				if (router.refreshWeights(graph, profileKey, profileModVer)) {
+					csrWeightsVersion = curWv;
+					return router;
+				}
 			}
-			router = CompactCsrRouter.build(graph);
+			router = CompactCsrRouter.build(graph, profileKey, profileModVer);
 			csrRouter = router;
 			csrTopologyVersion = curTv;
 			csrWeightsVersion = curWv;
@@ -976,9 +989,19 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 	 *            the weight map instance being applied; cache identity is by reference
 	 */
 	public void switchWeightsGeneration(final Object weightsMarker) {
+		switchWeightsGeneration(weightsMarker, -1, false);
+	}
+
+	/**
+	 * Switches the routing cache and CSR weight profile identity to {@code (weightsMarker, mapModVersion)}, evicting
+	 * any stale generation if the same {@link gama.api.types.map.GamaMap} was mutated in place.
+	 */
+	public void switchWeightsGeneration(final Object weightsMarker, final int mapModVersion,
+			final boolean fullEdgeMap) {
 		synchronized (this) {
-			if (weightsMarker == currentWeightsMarker) { return; }
-			if (currentWeightsMarker != NO_WEIGHTS_MARKER && !shortestPathComputed.isEmpty()) {
+			if (weightsMarker == currentWeightsMarker && mapModVersion == currentWeightsModVersion) { return; }
+			final boolean mutatedSameMap = weightsMarker == currentWeightsMarker;
+			if (currentWeightsMarker != NO_WEIGHTS_MARKER && !mutatedSameMap && !shortestPathComputed.isEmpty()) {
 				// Update existing slot or append as MRU, evicting index 0 (LRU) if full.
 				int existing = -1;
 				for (int i = 0; i < weightGenCount; i++) {
@@ -990,39 +1013,54 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 				if (existing >= 0) {
 					for (int i = existing; i < weightGenCount - 1; i++) {
 						weightGenKeys[i] = weightGenKeys[i + 1];
+						weightGenModVersions[i] = weightGenModVersions[i + 1];
 						weightGenCaches[i] = weightGenCaches[i + 1];
 					}
 					weightGenKeys[weightGenCount - 1] = currentWeightsMarker;
+					weightGenModVersions[weightGenCount - 1] = currentWeightsModVersion;
 					weightGenCaches[weightGenCount - 1] = shortestPathComputed;
 				} else if (weightGenCount < MAX_WEIGHT_GENERATIONS) {
 					weightGenKeys[weightGenCount] = currentWeightsMarker;
+					weightGenModVersions[weightGenCount] = currentWeightsModVersion;
 					weightGenCaches[weightGenCount] = shortestPathComputed;
 					weightGenCount++;
 				} else {
 					for (int i = 0; i < MAX_WEIGHT_GENERATIONS - 1; i++) {
 						weightGenKeys[i] = weightGenKeys[i + 1];
+						weightGenModVersions[i] = weightGenModVersions[i + 1];
 						weightGenCaches[i] = weightGenCaches[i + 1];
 					}
 					weightGenKeys[MAX_WEIGHT_GENERATIONS - 1] = currentWeightsMarker;
+					weightGenModVersions[MAX_WEIGHT_GENERATIONS - 1] = currentWeightsModVersion;
 					weightGenCaches[MAX_WEIGHT_GENERATIONS - 1] = shortestPathComputed;
 				}
 			}
 			Map<Pair<V, V>, IList<IList<E>>> next = null;
+			boolean evictedStale = mutatedSameMap;
 			for (int i = 0; i < weightGenCount; i++) {
 				if (weightGenKeys[i] == weightsMarker) {
-					next = weightGenCaches[i];
+					if (weightGenModVersions[i] == mapModVersion) {
+						next = weightGenCaches[i];
+					} else {
+						evictedStale = true;
+					}
 					for (int j = i; j < weightGenCount - 1; j++) {
 						weightGenKeys[j] = weightGenKeys[j + 1];
+						weightGenModVersions[j] = weightGenModVersions[j + 1];
 						weightGenCaches[j] = weightGenCaches[j + 1];
 					}
 					weightGenCount--;
 					weightGenKeys[weightGenCount] = null;
+					weightGenModVersions[weightGenCount] = -1;
 					weightGenCaches[weightGenCount] = null;
 					break;
 				}
 			}
+			if (evictedStale && csrRouter != null) { csrRouter.evictWeightProfile(weightsMarker); }
 			shortestPathComputed = next != null ? next : new ConcurrentHashMap<>();
 			currentWeightsMarker = weightsMarker;
+			currentWeightsModVersion = mapModVersion;
+			currentWeightsFullEdgeMap = fullEdgeMap;
 		}
 		// Same external effect on version as incVersion: existing paths record the graph version to detect change.
 		version++;
@@ -1033,7 +1071,10 @@ public class PathComputer<V, E> implements IPathComputer<V, E> {
 		synchronized (this) {
 			if (!shortestPathComputed.isEmpty()) { shortestPathComputed = new ConcurrentHashMap<>(); }
 			currentWeightsMarker = NO_WEIGHTS_MARKER;
+			currentWeightsModVersion = -1;
+			currentWeightsFullEdgeMap = false;
 			java.util.Arrays.fill(weightGenKeys, 0, weightGenCount, null);
+			java.util.Arrays.fill(weightGenModVersions, 0, weightGenCount, -1);
 			java.util.Arrays.fill(weightGenCaches, 0, weightGenCount, null);
 			weightGenCount = 0;
 		}

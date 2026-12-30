@@ -396,6 +396,14 @@ public class GamaMapFactory {
 	}
 
 	/**
+	 * Creates an ordered map with a pre-resolved {@link gama.api.gaml.types.IContainerType} and default initial
+	 * capacity, avoiding repeated {@code Types.MAP.of(key, content)} lookups and intermediate untyped map creation.
+	 */
+	public static <K, V> IMap<K, V> createWithType(final gama.api.gaml.types.IContainerType mapType) {
+		return new GamaMap<>(mapType, DEFAULT_SIZE);
+	}
+
+	/**
 	 * Creates an ordered map with a pre-resolved {@link gama.api.gaml.types.IContainerType} and initial capacity,
 	 * avoiding repeated {@code Types.MAP.of(key, content)} lookups on hot paths such as literal map evaluation.
 	 */

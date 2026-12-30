@@ -11,6 +11,7 @@
 package gama.api.types.list;
 
 import java.util.List;
+import java.util.RandomAccess;
 
 import com.google.common.collect.ForwardingList;
 
@@ -145,6 +146,16 @@ public class GamaListWrapper<E> extends ForwardingList<E> implements IList<E> {
 	@Override
 	protected List<E> delegate() {
 		return wrapped;
+	}
+
+	/**
+	 * {@link RandomAccess}-marked wrapper used when the underlying {@link List} supports O(1) indexed access,
+	 * enabling compiled loops and iterators to avoid per-iteration {@link java.util.Iterator} allocations.
+	 */
+	static final class RandomAccessWrapper<E> extends GamaListWrapper<E> implements RandomAccess {
+		RandomAccessWrapper(final List<E> wrapped, final IType contents) {
+			super(wrapped, contents);
+		}
 	}
 
 }

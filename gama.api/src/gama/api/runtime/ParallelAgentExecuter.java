@@ -12,7 +12,9 @@ package gama.api.runtime;
 
 import java.util.Spliterator;
 
+import gama.api.GAMA;
 import gama.api.exceptions.GamaRuntimeException;
+import gama.api.gaml.statements.IStatement;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.IShape;
@@ -92,6 +94,12 @@ public class ParallelAgentExecuter extends ParallelAgentRunner<Object> {
 	 */
 	static boolean executeSequential(final IScope scope, final IExecutable executable, final IShape[] array,
 			final int begin, final int end) throws GamaRuntimeException {
+		if (executable instanceof IStatement.Remote remote && !GAMA.isBenchmarking()) {
+			// Batch execution reuses a single ExecutionContext frame and runs compiled RemoteSequence bytecode
+			// without allocating a per-agent Invocation.
+			remote.executeBatch(scope, array, begin, end);
+			return !scope.interrupted();
+		}
 		for (int i = begin; i < end; i++) {
 			final IAgent agent = (IAgent) array[i];
 			if (agent == null || agent.dead()) { continue; }

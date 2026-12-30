@@ -99,6 +99,9 @@ public class GamaColorFactory {
 		}
 
 		@Override
+		public int getRGB() { return internal.getRGB(); }
+
+		@Override
 		public Color getAWTColor() { return internal.getAWTColor(); }
 
 	}
@@ -114,6 +117,16 @@ public class GamaColorFactory {
 	 * <li>Initializes common color constants (GRAY, LIGHT_GRAY, etc.) for fast access</li>
 	 * </ol>
 	 */
+	/**
+	 * Lock-free direct-mapped cache in front of {@link #INT_REGISTRY} to avoid {@code Integer} boxing on hot
+	 * {@link #get(int)} lookups (e.g. {@code OpenGL.setCurrentColor} and grid pixel color reads). Declared before the
+	 * static initializer below because {@link #register} calls {@link #get(int)} during class initialization. Safe
+	 * under concurrent publication because {@link GamaColor} is an immutable record and every hit verifies
+	 * {@code getRGB() == rgba}.
+	 */
+	private static final int FAST_COLOR_CACHE_MASK = 1023;
+	private static final IColor[] FAST_COLOR_CACHE = new IColor[FAST_COLOR_CACHE_MASK + 1];
+
 	static {
 		for (int i = 0; i < ColorCSS.array.length; i += 2) {
 			String name = (String) ColorCSS.array[i];
@@ -137,13 +150,17 @@ public class GamaColorFactory {
 	 *            the integer representation of the color (including alpha).
 	 * @return the corresponding {@link IColor} instance.
 	 */
-
 	public static IColor get(final int rgba) {
+		final int slot = (rgba ^ (rgba >>> 16)) & FAST_COLOR_CACHE_MASK;
+		final IColor cached = FAST_COLOR_CACHE[slot];
+		if (cached != null && cached.getRGB() == rgba) return cached;
 		IColor result = INT_REGISTRY.get(rgba);
 		if (result == null) {
 			result = new GamaColor(rgba);
-			INT_REGISTRY.put(rgba, result);
+			final IColor existing = INT_REGISTRY.putIfAbsent(rgba, result);
+			if (existing != null) { result = existing; }
 		}
+		FAST_COLOR_CACHE[slot] = result;
 		return result;
 	}
 

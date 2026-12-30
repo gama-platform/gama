@@ -762,7 +762,6 @@ public class GeometryUtils {
 		builder.setSites(geom);
 		builder.setConstraints(geom);
 		builder.setTolerance(toleranceTriangulation);
-		builder.getTriangles(geom.getFactory());
 		return (GeometryCollection) builder.getTriangles(GEOMETRY_FACTORY);
 	}
 
@@ -801,24 +800,31 @@ public class GeometryUtils {
 
 				tri = (GeometryCollection) dtb.getTriangles(getGeometryFactory());
 			} catch (final LocateFailureException | ConstraintEnforcementException e) {
-				Geometry cleanedGeom = geom.buffer(0);
+				final Geometry cleanedGeom = geom.buffer(0);
 				try {
 					tri = attemptTriangulation(cleanedGeom, dtb, toleranceTriangulation);
 				} catch (final LocateFailureException | ConstraintEnforcementException e2) {
+					// Try snapping microscopic floating-point slivers at the caller's tolerance BEFORE widening
+					// toleranceTriangulation by +0.5 (which collapses thin features such as 0.45m pedestrian walls).
+					final Geometry reducedFine =
+							new GeometryPrecisionReducer(new PrecisionModel(1_000_000.0)).reduce(cleanedGeom);
 					try {
-						tri = attemptTriangulation(cleanedGeom, dtb, toleranceTriangulation + 0.5);
+						tri = attemptTriangulation(reducedFine, dtb, toleranceTriangulation);
 					} catch (final LocateFailureException | ConstraintEnforcementException e3) {
-						PrecisionModel pm = new PrecisionModel(1000.0);
-						GeometryPrecisionReducer reducer = new GeometryPrecisionReducer(pm);
-						Geometry reducedGeom = reducer.reduce(cleanedGeom);
+						final Geometry reducedGeom =
+								new GeometryPrecisionReducer(new PrecisionModel(1000.0)).reduce(cleanedGeom);
 						try {
 							tri = attemptTriangulation(reducedGeom, dtb, toleranceTriangulation);
 						} catch (final LocateFailureException | ConstraintEnforcementException e4) {
-							Geometry simplifiedGeom = TopologyPreservingSimplifier.simplify(reducedGeom, 0.1);
-							tri = attemptTriangulation(simplifiedGeom, dtb, toleranceTriangulation);
+							try {
+								tri = attemptTriangulation(cleanedGeom, dtb, toleranceTriangulation + 0.5);
+							} catch (final LocateFailureException | ConstraintEnforcementException e5) {
+								final Geometry simplifiedGeom =
+										TopologyPreservingSimplifier.simplify(reducedGeom, 0.1);
+								tri = attemptTriangulation(simplifiedGeom, dtb, toleranceTriangulation);
+							}
 						}
 					}
-
 				}
 			}
 			if (tri != null) { geoms.addAll(filterGeoms(tri, geom, toClip, toleranceClip, approxClipping)); }
@@ -1850,19 +1856,38 @@ public class GeometryUtils {
 		// 2) the closing edge [n-2] -> [n-1] runs along the left offset from P0 to P1 (matching JTS BufferOp so
 		//    `draw (line([p0, p1]) + r) end_arrow: ...` places the arrowhead at P1 pointing forward along P0 -> P1).
 		// Semicircle CW around (x1, y1): from left-normal (nx,ny) through front (tx,ty) to right-normal (-nx,-ny)
+		// Exact endpoints (i == 0, i == semiSteps) avoid cos(pi/2) ~= 6.12e-17 drift on axis-aligned segments.
 		for (int i = 0; i <= semiSteps; i++) {
-			final double angle = Math.PI * 0.5 - i * step;
-			final double ca = Math.cos(angle) * radius;
-			final double sa = Math.sin(angle) * radius;
+			final double ca, sa;
+			if (i == 0) {
+				ca = 0.0;
+				sa = radius;
+			} else if (i == semiSteps) {
+				ca = 0.0;
+				sa = -radius;
+			} else {
+				final double angle = Math.PI * 0.5 - i * step;
+				ca = Math.cos(angle) * radius;
+				sa = Math.sin(angle) * radius;
+			}
 			packed[k++] = x1 + ca * tx + sa * nx;
 			packed[k++] = y1 + ca * ty + sa * ny;
 			packed[k++] = 0.0;
 		}
 		// Semicircle CW around (x0, y0): from right-normal (-nx,-ny) through back (-tx,-ty) to left-normal (nx,ny)
 		for (int i = 0; i <= semiSteps; i++) {
-			final double angle = -Math.PI * 0.5 - i * step;
-			final double ca = Math.cos(angle) * radius;
-			final double sa = Math.sin(angle) * radius;
+			final double ca, sa;
+			if (i == 0) {
+				ca = 0.0;
+				sa = -radius;
+			} else if (i == semiSteps) {
+				ca = 0.0;
+				sa = radius;
+			} else {
+				final double angle = -Math.PI * 0.5 - i * step;
+				ca = Math.cos(angle) * radius;
+				sa = Math.sin(angle) * radius;
+			}
 			packed[k++] = x0 + ca * tx + sa * nx;
 			packed[k++] = y0 + ca * ty + sa * ny;
 			packed[k++] = 0.0;
@@ -1991,14 +2016,22 @@ public class GeometryUtils {
 		final int semiSteps = quadrantSegments * 2;
 		final double semiStep = Math.PI / semiSteps;
 		final int last = segs - 1;
-		final double startX = px[segs] + radius * nx[last];
-		final double startY = py[segs] + radius * ny[last];
 
 		// 1. End semicircle CW around P[segs] from left-normal (+N[last]) through +T[last] to right-normal (-N[last])
+		// Exact endpoints (s == 0, s == semiSteps) avoid cos(pi/2) ~= 6.12e-17 drift vs startX/startY.
 		for (int s = 0; s <= semiSteps; s++) {
-			final double angle = Math.PI * 0.5 - s * semiStep;
-			final double ca = Math.cos(angle) * radius;
-			final double sa = Math.sin(angle) * radius;
+			final double ca, sa;
+			if (s == 0) {
+				ca = 0.0;
+				sa = radius;
+			} else if (s == semiSteps) {
+				ca = 0.0;
+				sa = -radius;
+			} else {
+				final double angle = Math.PI * 0.5 - s * semiStep;
+				ca = Math.cos(angle) * radius;
+				sa = Math.sin(angle) * radius;
+			}
 			k = appendDistinct(buf, k, px[segs] + ca * tx[last] + sa * nx[last],
 					py[segs] + ca * ty[last] + sa * ny[last]);
 		}
@@ -2028,9 +2061,18 @@ public class GeometryUtils {
 
 		// 3. Start semicircle CW around P[0] from right-normal (-N[0]) through -T[0] to left-normal (+N[0])
 		for (int s = 0; s <= semiSteps; s++) {
-			final double angle = -Math.PI * 0.5 - s * semiStep;
-			final double ca = Math.cos(angle) * radius;
-			final double sa = Math.sin(angle) * radius;
+			final double ca, sa;
+			if (s == 0) {
+				ca = 0.0;
+				sa = -radius;
+			} else if (s == semiSteps) {
+				ca = 0.0;
+				sa = radius;
+			} else {
+				final double angle = -Math.PI * 0.5 - s * semiStep;
+				ca = Math.cos(angle) * radius;
+				sa = Math.sin(angle) * radius;
+			}
 			k = appendDistinct(buf, k, px[0] + ca * tx[0] + sa * nx[0], py[0] + ca * ty[0] + sa * ny[0]);
 		}
 
@@ -2057,12 +2099,14 @@ public class GeometryUtils {
 			}
 		}
 
-		// 5. Close ring directly onto start point P[segs] + r*(+N[last])
-		if (k >= 3 && Math.abs(buf[k - 3] - startX) < 1e-12 && Math.abs(buf[k - 2] - startY) < 1e-12) {
+		// 5. Close ring bit-identically onto buf[0], buf[1] (required by JTS LinearRing.validateConstruction).
+		if (k < 9) return null;
+		final double firstX = buf[0], firstY = buf[1];
+		if (Math.abs(buf[k - 3] - firstX) < 1e-12 && Math.abs(buf[k - 2] - firstY) < 1e-12) {
 			k -= 3;
 		}
-		buf[k++] = startX;
-		buf[k++] = startY;
+		buf[k++] = firstX;
+		buf[k++] = firstY;
 		buf[k++] = 0.0;
 		if (k < 12) return null;
 

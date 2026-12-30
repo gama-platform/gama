@@ -238,10 +238,12 @@ public class GeometryDrawer extends ObjectDrawer<GeometryObject, OpenGL> {
 		gl.enableAlternateTexture();
 		// Draw faces
 		final boolean isCCW = _vertices.isClockwise();
+		final double nx = _normal.getX(), ny = _normal.getY(), nz = _normal.getZ();
 		_vertices.visit((pj, pk) -> {
-			_quadvertices.setTo(pk.getX(), pk.getY(), pk.getZ(), pk.getX() + _normal.getX(), pk.getY() + _normal.getY(),
-					pk.getZ() + _normal.getZ(), pj.getX() + _normal.getX(), pj.getY() + _normal.getY(),
-					pj.getZ() + _normal.getZ(), pj.getX(), pj.getY(), pj.getZ(), pk.getX(), pk.getY(), pk.getZ());
+			final double pkx = pk.getX(), pky = pk.getY(), pkz = pk.getZ();
+			final double pjx = pj.getX(), pjy = pj.getY(), pjz = pj.getZ();
+			_quadvertices.setToQuad(pkx, pky, pkz, pkx + nx, pky + ny, pkz + nz, pjx + nx, pjy + ny, pjz + nz, pjx,
+					pjy, pjz);
 			if (!isCCW) { _quadvertices.reverse(); }
 			gl.drawSimpleShape(_quadvertices, 4, true, true, border);
 		});

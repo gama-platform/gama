@@ -662,7 +662,14 @@ public class GamaOctTree implements ISpatialIndex {
 		root.findIntersects(r, list);
 		if (list.isEmpty()) return GamaListFactory.create();
 		filter.filter(scope, source, list);
-		if (shuffle) { list.shuffleInPlaceWith(scope.getRandom()); }
+		if (list.isEmpty()) return GamaListFactory.create();
+		if (shuffle && list.size() > 1) {
+			// Shuffle into a flat ArrayList instead of clearing and re-hashing the LinkedHashSet (avoids per-element
+			// LinkedHashMap$Entry re-allocations in RandomUtils.shuffleInPlace(Collection)).
+			final List<IAgent> out = new ArrayList<>(list.items());
+			scope.getRandom().shuffleInPlace(out);
+			return out;
+		}
 		return list.items();
 	}
 
@@ -711,9 +718,14 @@ public class GamaOctTree implements ISpatialIndex {
 	public Collection<IAgent> allAtDistance(final IScope scope, final IShape source, final double dist,
 			final IAgentFilter f) {
 		final IEnvelope env = buildSearchEnvelope(source, dist);
-		final Collection<IAgent> result = findIntersects(scope, source, env, f);
-		if (result.isEmpty()) return GamaListFactory.create();
-		result.removeIf(each -> distance3D(source, each) > dist);
+		// Filter by exact 3D distance before shuffling so agents outside the sphere are never copied or shuffled.
+		final Collection<IAgent> candidates = findIntersects(scope, source, env, f, false);
+		if (candidates.isEmpty()) return GamaListFactory.create();
+		final List<IAgent> result = new ArrayList<>(candidates.size());
+		for (final IAgent each : candidates) {
+			if (distance3D(source, each) <= dist) { result.add(each); }
+		}
+		if (result.size() > 1) { scope.getRandom().shuffleInPlace(result); }
 		return result;
 	}
 

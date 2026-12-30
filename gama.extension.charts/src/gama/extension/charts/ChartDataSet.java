@@ -742,21 +742,32 @@ public class ChartDataSet {
 				final IList<?> xl2 = GamaListFactory.castToList(scope, xlab);
 
 				if (this.useXSource && xv2.size() > 0 && xv2.get(0) instanceof Number) {
+					final int n = xv2.size();
 					XSeriesValues.clear();
 					Xcategories.clear();
-					for (int i = 0; i < xv2.size(); i++) {
-						XSeriesValues.add(Cast.asFloat(scope, xv2.get(i)));
-						Xcategories.add(Cast.asString(scope, xl2.get(i)));
-
+					XSeriesValues.ensureCapacity(n);
+					Xcategories.ensureCapacity(n);
+					if (xv2 instanceof gama.api.types.list.GamaFloatList fl && fl.isPrimitive()) {
+						XSeriesValues.addRange(fl.rawArray(), 0, n);
+					} else {
+						for (int i = 0; i < n; i++) { XSeriesValues.add(Cast.asFloat(scope, xv2.get(i))); }
+					}
+					for (int i = 0; i < n; i++) {
+						final Object lbl = xl2.get(i);
+						Xcategories.add(lbl instanceof String s ? s : Cast.asString(scope, lbl));
 					}
 
 				} else if (xv2.size() > Xcategories.size()) {
+					final int n = xv2.size();
 					Xcategories.clear();
-					for (int i = 0; i < xv2.size(); i++) {
+					Xcategories.ensureCapacity(n);
+					if (n > XSeriesValues.size()) { XSeriesValues.ensureCapacity(n); }
+					for (int i = 0; i < n; i++) {
 						if (i >= XSeriesValues.size()) {
 							XSeriesValues.add(getXCycleOrPlusOneForBatch(scope, chartCycle));
 						}
-						Xcategories.add(Cast.asString(scope, xl2.get(i)));
+						final Object lbl = xl2.get(i);
+						Xcategories.add(lbl instanceof String s ? s : Cast.asString(scope, lbl));
 					}
 
 				}

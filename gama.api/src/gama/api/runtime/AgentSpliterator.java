@@ -83,6 +83,15 @@ public class AgentSpliterator implements Spliterator<IAgent> {
 	}
 
 	/**
+	 * Creates a spliterator covering {@code agents[0..count)} without copying the backing array when {@code count} is
+	 * smaller than {@code agents.length}.
+	 */
+	public static Spliterator<IAgent> of(final IShape[] agents, final int count, final int threshold) {
+		if (agents == null || count <= 0) { return Spliterators.<IAgent> emptySpliterator(); }
+		return new AgentSpliterator(agents, 0, Math.min(count, agents.length), threshold);
+	}
+
+	/**
 	 * Creates a spliterator from a list of agents with a specified splitting threshold.
 	 * 
 	 * <p>

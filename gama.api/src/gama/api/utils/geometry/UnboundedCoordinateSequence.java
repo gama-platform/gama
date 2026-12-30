@@ -367,6 +367,21 @@ public class UnboundedCoordinateSequence implements ICoordinates {
 	}
 
 	@Override
+	public ICoordinates setToQuad(final double x0, final double y0, final double z0, final double x1, final double y1,
+			final double z1, final double x2, final double y2, final double z2, final double x3, final double y3,
+			final double z3) {
+		growTo(5);
+		nbPoints = 5;
+		points[0].setLocation(x0, y0, z0);
+		points[1].setLocation(x1, y1, z1);
+		points[2].setLocation(x2, y2, z2);
+		points[3].setLocation(x3, y3, z3);
+		points[4].setLocation(x0, y0, z0);
+		ensureClockwiseness();
+		return this;
+	}
+
+	@Override
 	public void replaceWith(final int i, final double x, final double y, final double z) {
 		if (i < 0 || i >= nbPoints) return;
 		points[i].setLocation(x, y, z);

@@ -10,6 +10,8 @@
  ********************************************************************************************************/
 package gama.gaml.statements.draw;
 
+import java.lang.ref.SoftReference;
+
 import gama.api.ui.layers.IMeshSmoothProvider;
 
 /**
@@ -18,47 +20,59 @@ import gama.api.ui.layers.IMeshSmoothProvider;
  */
 public class GaussianBlurMeshSmoothProvider implements IMeshSmoothProvider {
 
+	/** Per-thread reusable scratch buffer for intermediate horizontal blur passes (never escapes {@link #smooth}). */
+	private static final ThreadLocal<SoftReference<double[]>> SCRATCH = new ThreadLocal<>();
+
+	private static double[] borrowScratch(final int length) {
+		final SoftReference<double[]> ref = SCRATCH.get();
+		double[] buf = ref == null ? null : ref.get();
+		if (buf == null || buf.length < length) {
+			buf = new double[length];
+			SCRATCH.set(new SoftReference<>(buf));
+		}
+		return buf;
+	}
+
 	@Override
 	public double[] smooth(final int cols, final int rows, final double[] data, final double noData, final int passes) {
-		if (passes <= 0 || data.length == 0) return data.clone();
-		double[] current = data.clone();
-		double[] scratch = new double[current.length];
-		double[] output = new double[current.length];
-		int nbBoxes = 3;
-		var wIdeal = Math.sqrt(12 * passes * passes / nbBoxes + 1); // Ideal averaging filter width
+		final int len = data.length;
+		if (passes <= 0 || len == 0) return data.clone();
+		final int nbBoxes = 3;
+		final double wIdeal = Math.sqrt(12 * passes * passes / nbBoxes + 1); // Ideal averaging filter width
 		double wl = Math.floor(wIdeal);
 		if (wl % 2 == 0) { wl--; }
-		double wu = wl + 2;
-		var mIdeal = (12 * passes * passes - nbBoxes * wl * wl - 4 * nbBoxes * wl - 3 * nbBoxes) / (-4 * wl - 4);
-		var m = Math.round(mIdeal);
-		double[] sizes = new double[nbBoxes];
-		for (var i = 0; i < nbBoxes; i++) { sizes[i] = i < m ? wl : wu; } // number of "boxes"
-		var boxes = sizes;
-		int r = (int) Math.round((boxes[0] - 1) / 2);
-		if (r <= cols / 2 && r <= rows / 2) {
-			boxBlurHorizontal(cols, rows, current, scratch, r);
-			boxBlurVertical(cols, rows, scratch, output, r);
-			final double[] previous = current;
-			current = output;
-			output = previous;
+		final double wu = wl + 2;
+		final double mIdeal = (12 * passes * passes - nbBoxes * wl * wl - 4 * nbBoxes * wl - 3 * nbBoxes) / (-4 * wl - 4);
+		final long m = Math.round(mIdeal);
+		final int r0 = (int) Math.round(((0 < m ? wl : wu) - 1) / 2);
+		final int r1 = (int) Math.round(((1 < m ? wl : wu) - 1) / 2);
+		final int r2 = (int) Math.round(((2 < m ? wl : wu) - 1) / 2);
+		final int halfCols = cols / 2;
+		final int halfRows = rows / 2;
+		final boolean p0 = r0 <= halfCols && r0 <= halfRows;
+		final boolean p1 = r1 <= halfCols && r1 <= halfRows;
+		final boolean p2 = r2 <= halfCols && r2 <= halfRows;
+		if (!p0 && !p1 && !p2) return data.clone();
+		// Read pass 0 directly from data into a reusable thread-local scratch buffer, then write back into the single
+		// returned output array (boxBlurHorizontal and boxBlurVertical operate on disjoint src/dst arrays).
+		final double[] scratch = borrowScratch(len);
+		final double[] output = new double[len];
+		double[] src = data;
+		if (p0) {
+			boxBlurHorizontal(cols, rows, src, scratch, r0);
+			boxBlurVertical(cols, rows, scratch, output, r0);
+			src = output;
 		}
-		r = (int) Math.round((boxes[1] - 1) / 2);
-		if (r <= cols / 2 && r <= rows / 2) {
-			boxBlurHorizontal(cols, rows, current, scratch, r);
-			boxBlurVertical(cols, rows, scratch, output, r);
-			final double[] previous = current;
-			current = output;
-			output = previous;
+		if (p1) {
+			boxBlurHorizontal(cols, rows, src, scratch, r1);
+			boxBlurVertical(cols, rows, scratch, output, r1);
+			src = output;
 		}
-		r = (int) Math.round((boxes[2] - 1) / 2);
-		if (r <= cols / 2 && r <= rows / 2) {
-			boxBlurHorizontal(cols, rows, current, scratch, r);
-			boxBlurVertical(cols, rows, scratch, output, r);
-			final double[] previous = current;
-			current = output;
-			output = previous;
+		if (p2) {
+			boxBlurHorizontal(cols, rows, src, scratch, r2);
+			boxBlurVertical(cols, rows, scratch, output, r2);
 		}
-		return current;
+		return output;
 	}
 
 	/**

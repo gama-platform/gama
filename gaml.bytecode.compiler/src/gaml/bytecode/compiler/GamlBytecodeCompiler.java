@@ -47,6 +47,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -87,6 +88,7 @@ import gama.api.kernel.object.IClass;
 import gama.api.kernel.object.IObject;
 import gama.api.kernel.simulation.ISimulationAgent;
 import gama.api.kernel.skill.IArchitecture;
+import gama.api.kernel.species.IExperimentSpecies;
 import gama.api.kernel.species.IModelSpecies;
 import gama.api.kernel.species.ISpecies;
 import gama.api.kernel.topology.IGrid;
@@ -203,6 +205,8 @@ public final class GamlBytecodeCompiler {
 	private static final ClassDesc CD_ITERABLE = ClassDesc.of(Iterable.class.getName());
 	private static final ClassDesc CD_ITERATOR = ClassDesc.of(Iterator.class.getName());
 	private static final ClassDesc CD_MATH = ClassDesc.of(Math.class.getName());
+	private static final ClassDesc CD_OBJECTS = ClassDesc.of(java.util.Objects.class.getName());
+	private static final MethodTypeDesc MTD_OBJECTS_EQUALS = MethodTypeDesc.of(CD_boolean, CD_Object, CD_Object);
 
 	// Method descriptors
 	private static final MethodTypeDesc MTD_EXEC = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_IOBJECT);
@@ -268,6 +272,20 @@ public final class GamlBytecodeCompiler {
 			MethodTypeDesc.of(CD_boolean, CD_ISCOPE, CD_ISIM_AGENT, CD_ICLASS, CD_int, CD_int, CD_IEXPR);
 	private static final MethodTypeDesc MTD_READ_SIM_OBJ =
 			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_ISIM_AGENT, CD_ICLASS, CD_int, CD_int, CD_IEXPR);
+	private static final MethodTypeDesc MTD_READ_SIM_CLOCK_OBJ =
+			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_ISIM_AGENT, CD_ICLASS, CD_IEXPR);
+	private static final MethodTypeDesc MTD_READ_SIM_CLOCK_INT =
+			MethodTypeDesc.of(CD_int, CD_ISCOPE, CD_ISIM_AGENT, CD_ICLASS, CD_IEXPR);
+	private static final MethodTypeDesc MTD_READ_SIM_CLOCK_DOUBLE =
+			MethodTypeDesc.of(CD_double, CD_ISCOPE, CD_ISIM_AGENT, CD_ICLASS, CD_IEXPR);
+	private static final MethodTypeDesc MTD_READ_SIM_DOUBLE_VAR =
+			MethodTypeDesc.of(CD_double, CD_ISCOPE, CD_ISIM_AGENT, CD_ICLASS, CD_ATTR_DECL, CD_IEXPR);
+	private static final MethodTypeDesc MTD_READ_SIM_INT_VAR =
+			MethodTypeDesc.of(CD_int, CD_ISCOPE, CD_ISIM_AGENT, CD_ICLASS, CD_ATTR_DECL, CD_IEXPR);
+	private static final MethodTypeDesc MTD_READ_SIM_BOOL_VAR =
+			MethodTypeDesc.of(CD_boolean, CD_ISCOPE, CD_ISIM_AGENT, CD_ICLASS, CD_ATTR_DECL, CD_IEXPR);
+	private static final MethodTypeDesc MTD_READ_SIM_VAR =
+			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_ISIM_AGENT, CD_ICLASS, CD_ATTR_DECL, CD_IEXPR);
 
 	private static final MethodTypeDesc MTD_WRITE_GLOBAL_INT =
 			MethodTypeDesc.of(CD_void, CD_ISCOPE, CD_ICLASS, CD_int, CD_int, CD_int, CD_IVAR_EXPR);
@@ -275,6 +293,8 @@ public final class GamlBytecodeCompiler {
 			MethodTypeDesc.of(CD_void, CD_ISCOPE, CD_ICLASS, CD_int, CD_int, CD_double, CD_IVAR_EXPR);
 	private static final MethodTypeDesc MTD_WRITE_GLOBAL_BOOL =
 			MethodTypeDesc.of(CD_void, CD_ISCOPE, CD_ICLASS, CD_int, CD_int, CD_boolean, CD_IVAR_EXPR);
+	private static final MethodTypeDesc MTD_WRITE_GRID_COLOR =
+			MethodTypeDesc.of(CD_void, CD_ISCOPE, CD_IOBJECT, CD_Object, CD_IVAR_EXPR);
 
 	private static final MethodTypeDesc MTD_BUILTIN_OBJ = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_IOBJECT, CD_IEXPR);
 	private static final MethodTypeDesc MTD_BUILTIN_INT = MethodTypeDesc.of(CD_int, CD_ISCOPE, CD_IOBJECT, CD_IEXPR);
@@ -337,6 +357,14 @@ public final class GamlBytecodeCompiler {
 	private static final MethodTypeDesc MTD_MA_GET_DOUBLE_SLOT = MethodTypeDesc.of(CD_double, CD_int);
 	private static final MethodTypeDesc MTD_MA_GET_BOOL_SLOT = MethodTypeDesc.of(CD_boolean, CD_int);
 	private static final MethodTypeDesc MTD_MA_GET_OBJ_SLOT = MethodTypeDesc.of(CD_Object, CD_int);
+	private static final MethodTypeDesc MTD_MA_SET_INT_SLOT = MethodTypeDesc.of(CD_void, CD_int, CD_int, CD_int);
+	private static final MethodTypeDesc MTD_MA_SET_DOUBLE_SLOT = MethodTypeDesc.of(CD_void, CD_int, CD_int, CD_double);
+	private static final MethodTypeDesc MTD_MA_SET_BOOL_SLOT = MethodTypeDesc.of(CD_void, CD_int, CD_int, CD_boolean);
+	private static final MethodTypeDesc MTD_MA_SET_OBJ_SLOT = MethodTypeDesc.of(CD_void, CD_int, CD_int, CD_Object);
+	private static final MethodTypeDesc MTD_MATCH_MA =
+			MethodTypeDesc.of(CD_MINIMAL_AGENT, CD_IOBJECT, CD_ICLASS);
+	private static final MethodTypeDesc MTD_CAN_DIRECT_SELF_FAST =
+			MethodTypeDesc.of(CD_boolean, CD_MINIMAL_AGENT, CD_IOBJECT, CD_ICLASS);
 	private static final MethodTypeDesc MTD_READ_DOT_VAR =
 			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_Object, CD_ICLASS, CD_IVARIABLE, CD_IEXPR);
 	private static final MethodTypeDesc MTD_READ_DOT_DOUBLE_VAR =
@@ -359,8 +387,8 @@ public final class GamlBytecodeCompiler {
 			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_Object, CD_IEXPR);
 
 	// Roadmap #11: SoA Grid stepping & SIMD vector kernel descriptors
-	private static final MethodTypeDesc MTD_RESOLVE_SOA_GRID =
-			MethodTypeDesc.of(CD_IGRID, CD_ISCOPE, CD_ISPECIES, CD_ISHAPE_ARRAY, CD_int, CD_boolean);
+	private static final MethodTypeDesc MTD_RESOLVE_SOA_GRID_RANGE =
+			MethodTypeDesc.of(CD_IGRID, CD_ISCOPE, CD_ISPECIES, CD_ISHAPE_ARRAY, CD_int, CD_int, CD_boolean);
 	private static final MethodTypeDesc MTD_EXEC_VEC_KERNEL =
 			MethodTypeDesc.of(CD_boolean, CD_GRID_VEC_KERNEL, CD_ISCOPE, CD_IGRID, CD_IGRID_SOA, CD_int);
 	private static final MethodTypeDesc MTD_GRID_GET_SOA = MethodTypeDesc.of(CD_IGRID_SOA);
@@ -408,6 +436,8 @@ public final class GamlBytecodeCompiler {
 	// Stage 4B: Fused species step descriptors
 	private static final MethodTypeDesc MTD_STEP_BATCH =
 			MethodTypeDesc.of(CD_boolean, CD_ISCOPE, CD_ISHAPE_ARRAY, CD_int);
+	private static final MethodTypeDesc MTD_STEP_BATCH_RANGE =
+			MethodTypeDesc.of(CD_boolean, CD_ISCOPE, CD_ISHAPE_ARRAY, CD_int, CD_int);
 	private static final MethodTypeDesc MTD_CAN_DIRECT_STEP = MethodTypeDesc.of(CD_boolean, CD_IAGENT, CD_ISPECIES);
 	private static final MethodTypeDesc MTD_STEP_FALLBACK = MethodTypeDesc.of(CD_boolean, CD_ISCOPE, CD_IAGENT);
 	private static final MethodTypeDesc MTD_HANDLE_STEP_EX =
@@ -444,6 +474,13 @@ public final class GamlBytecodeCompiler {
 			MethodTypeDesc.of(CD_double, CD_ISCOPE, CD_Object, CD_int);
 	private static final MethodTypeDesc MTD_EXTRACT_PRIM_INT_ARR = MethodTypeDesc.of(CD_INT_ARRAY, CD_Object);
 	private static final MethodTypeDesc MTD_EXTRACT_PRIM_DBL_ARR = MethodTypeDesc.of(CD_DOUBLE_ARRAY, CD_Object);
+	private static final ClassDesc CD_IPOINT = ClassDesc.of(gama.api.types.geometry.IPoint.class.getName());
+	private static final MethodTypeDesc MTD_CREATE_POINT2 = MethodTypeDesc.of(CD_IPOINT, CD_double, CD_double);
+	private static final MethodTypeDesc MTD_CREATE_POINT3 =
+			MethodTypeDesc.of(CD_IPOINT, CD_double, CD_double, CD_double);
+	private static final MethodTypeDesc MTD_POINT_BIN = MethodTypeDesc.of(CD_IPOINT, CD_ISCOPE, CD_Object, CD_Object);
+	private static final MethodTypeDesc MTD_POINT_OFFSET3 =
+			MethodTypeDesc.of(CD_IPOINT, CD_ISCOPE, CD_Object, CD_double, CD_double, CD_double);
 	private static final MethodTypeDesc MTD_LIST_ADD_INT = MethodTypeDesc.of(CD_void, CD_ILIST, CD_int);
 	private static final MethodTypeDesc MTD_LIST_ADD_DOUBLE = MethodTypeDesc.of(CD_void, CD_ILIST, CD_double);
 	private static final MethodTypeDesc MTD_LIST_COPY_BETWEEN =
@@ -461,7 +498,12 @@ public final class GamlBytecodeCompiler {
 	private static final MethodTypeDesc MTD_MAP_AT = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_Object, CD_Object);
 	private static final MethodTypeDesc MTD_MAP_AT_DOUBLE =
 			MethodTypeDesc.of(CD_double, CD_ISCOPE, CD_Object, CD_Object);
+	private static final MethodTypeDesc MTD_MAP_AT_DOUBLE_HASH =
+			MethodTypeDesc.of(CD_double, CD_ISCOPE, CD_Object, CD_Object, CD_int);
 	private static final MethodTypeDesc MTD_MAP_AT_INT = MethodTypeDesc.of(CD_int, CD_ISCOPE, CD_Object, CD_Object);
+	private static final MethodTypeDesc MTD_MAP_AT_INT_HASH =
+			MethodTypeDesc.of(CD_int, CD_ISCOPE, CD_Object, CD_Object, CD_int);
+	private static final MethodTypeDesc MTD_OBJ_HASHCODE = MethodTypeDesc.of(CD_int);
 	private static final MethodTypeDesc MTD_MATRIX_AT_INT =
 			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_Object, CD_int, CD_int);
 	private static final MethodTypeDesc MTD_CONT_LEN = MethodTypeDesc.of(CD_int, CD_ISCOPE, CD_Object);
@@ -715,12 +757,27 @@ public final class GamlBytecodeCompiler {
 		return expr.findAny(e -> e instanceof IVarExpression<?> ve && ve.isEach() && eachName.equals(ve.getName()));
 	}
 
-	/** Returns true when {@code expr} reads at least one slotted global attribute of {@code modelSpecies}. */
+	private static boolean isBuiltinSimClockName(final String name) {
+		return ISimulationAgent.CURRENT_DATE.equals(name) || IKeyword.CYCLE.equals(name)
+				|| IKeyword.STEP.equals(name) || ISimulationAgent.TIME.equals(name);
+	}
+
+	/**
+	 * Returns true when {@code expr} reads a global variable of {@code modelSpecies} that benefits from a hoisted
+	 * {@link ISimulationAgent} reference (slotted global, built-in clock global, or global {@code function:}).
+	 */
 	private static boolean exprUsesGlobalSlot(final IExpression<?> expr, final IClass modelSpecies) {
 		if (expr == null || modelSpecies == null) return false;
-		return expr.findAny(e -> e instanceof IVarExpression<?> ve && !ve.isEach() && !isDotVarAccess(ve)
-				&& ve.getCategory() == IVarExpression.Category.GLOBAL && modelSpecies.getVar(ve.getName()) != null
-				&& modelSpecies.getVar(ve.getName()).getSlotKind() != AttributeLayout.SLOT_NONE);
+		return expr.findAny(e -> {
+			if (!(e instanceof IVarExpression<?> ve) || ve.isEach() || isDotVarAccess(ve)
+					|| ve.getCategory() != IVarExpression.Category.GLOBAL)
+				return false;
+			final IVariable v = modelSpecies.getVar(ve.getName());
+			if (v == null) return false;
+			if (v.getSlotKind() != AttributeLayout.SLOT_NONE) return true;
+			if (isBuiltinSimClockName(ve.getName())) return true;
+			return v instanceof AttributeDeclaration ad && ad.isFunction() && ad.getFunctionExpression() != null;
+		});
 	}
 
 	/** Returns true when any statement or nested block in {@code stmts} reads a slotted global attribute. */
@@ -1162,7 +1219,7 @@ public final class GamlBytecodeCompiler {
 				if (primRet == JvmKind.DOUBLE) {
 					clb.withMethodBody("evalDouble", MTD_EVAL_DOUBLE, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL,
 							cb -> {
-								emitter.emitExprAs(cb, expr, JvmKind.DOUBLE);
+								emitter.emitRootExprAs(cb, expr, JvmKind.DOUBLE);
 								cb.dreturn();
 							});
 					clb.withMethodBody("eval", MTD_EXEC, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cb -> {
@@ -1175,7 +1232,7 @@ public final class GamlBytecodeCompiler {
 					});
 				} else if (primRet == JvmKind.INT) {
 					clb.withMethodBody("evalInt", MTD_EVAL_INT, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cb -> {
-						emitter.emitExprAs(cb, expr, JvmKind.INT);
+						emitter.emitRootExprAs(cb, expr, JvmKind.INT);
 						cb.ireturn();
 					});
 					clb.withMethodBody("eval", MTD_EXEC, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cb -> {
@@ -1188,7 +1245,7 @@ public final class GamlBytecodeCompiler {
 					});
 				} else if (primRet == JvmKind.BOOL) {
 					clb.withMethodBody("evalBool", MTD_EVAL_BOOL, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cb -> {
-						emitter.emitExprAs(cb, expr, JvmKind.BOOL);
+						emitter.emitRootExprAs(cb, expr, JvmKind.BOOL);
 						cb.ireturn();
 					});
 					clb.withMethodBody("eval", MTD_EXEC, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cb -> {
@@ -1201,7 +1258,7 @@ public final class GamlBytecodeCompiler {
 					});
 				} else {
 					clb.withMethodBody("eval", MTD_EXEC, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cb -> {
-						emitter.emitExprAs(cb, expr, JvmKind.REF);
+						emitter.emitRootExprAs(cb, expr, JvmKind.REF);
 						cb.areturn();
 					});
 				}
@@ -1290,7 +1347,7 @@ public final class GamlBytecodeCompiler {
 
 			final Analysis emptyAnalysis = new Analysis(Map.of(), Set.of(), Set.of(), false, false, true, false,
 					Map.of());
-			final Emitter emitter = new Emitter(emptyAnalysis, species, modelSpecies, 1, 4, 5, 6);
+			final Emitter emitter = new Emitter(emptyAnalysis, species, modelSpecies, 1, 5, 6, 7);
 			final String internalName = PKG_INTERNAL + "GamlSoaGridStep$" + CLASS_COUNTER.incrementAndGet();
 			final ClassDesc classDesc = ClassDesc.ofInternalName(internalName);
 			final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, classDesc, CD_Object);
@@ -1305,9 +1362,17 @@ public final class GamlBytecodeCompiler {
 					cb.return_();
 				});
 				clb.withMethodBody("stepBatch", MTD_STEP_BATCH, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cb -> {
-					emitter.emitSoaGridStepBatch(cb, species, layout, vars, refs, compiledReflexes, scan,
-							fallbackStep);
+					cb.aload(0);
+					cb.aload(1);
+					cb.aload(2);
+					cb.iconst_0();
+					cb.iload(3);
+					cb.invokevirtual(classDesc, "stepBatch", MTD_STEP_BATCH_RANGE);
+					cb.ireturn();
 				});
+				clb.withMethodBody("stepBatch", MTD_STEP_BATCH_RANGE, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL,
+						cb -> emitter.emitSoaGridStepBatch(cb, species, layout, vars, refs, compiledReflexes, scan,
+								fallbackStep));
 			});
 
 			if (BytecodeRuntime.isVerifyEnabled()) {
@@ -1834,13 +1899,13 @@ public final class GamlBytecodeCompiler {
 			final IStatement[] reflexes, final IArchitecture.FsmSpec fsmSpec) {
 		model.getAttributeLayout();
 		final Analysis analysis = new Analysis(Map.of(), Set.of(), Set.of(), false, false, true, false, Map.of());
-		final Emitter emitter = new Emitter(analysis, species, model, 0, 3, 4, 5);
+		final Emitter emitter = new Emitter(analysis, species, model, 0, 4, 5, 6);
 		emitter.inlineAgentClass = agentClass;
 		emitter.inlineAgentBase = agentBase;
 		final ICompiledStatement[] compiledReflexes = compileReflexBodies(species, model, reflexes);
 		final CompiledFsmState[] states = fsmSpec == null ? null : compileStates(species, model, fsmSpec);
 		if (fsmSpec != null && states == null) throw new IllegalArgumentException("Invalid FSM state metadata");
-		builder.withMethodBody("stepBatch", MTD_STEP_BATCH, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+		builder.withMethodBody("stepBatch", MTD_STEP_BATCH_RANGE, ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
 				cb -> emitter.emitSpeciesStepBatch(cb, species, vars, reflexes, compiledReflexes, states,
 						states != null && hasStateListeners(species)));
 		return List.copyOf(emitter.classData);
@@ -1994,7 +2059,7 @@ public final class GamlBytecodeCompiler {
 			final CompiledFsmState[] compiledStates, final boolean notifyStateListeners) throws ReflectiveOperationException {
 		final Analysis emptyAnalysis = new Analysis(Map.of(), java.util.Set.of(), java.util.Set.of(), false, false,
 				true, false, Map.of());
-		final Emitter emitter = new Emitter(emptyAnalysis, species, modelSpecies, 1, 4, 5, 6);
+		final Emitter emitter = new Emitter(emptyAnalysis, species, modelSpecies, 1, 5, 6, 7);
 		final String internalName = PKG_INTERNAL + "GamlStep$" + CLASS_COUNTER.incrementAndGet();
 		final ClassDesc classDesc = ClassDesc.ofInternalName(internalName);
 		final ClassFile classFile = BytecodeRuntime.classFileFor(LOOKUP, classDesc, CD_Object);
@@ -2009,6 +2074,15 @@ public final class GamlBytecodeCompiler {
 				cb.return_();
 			});
 			clb.withMethodBody("stepBatch", MTD_STEP_BATCH, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cb -> {
+				cb.aload(0);
+				cb.aload(1);
+				cb.aload(2);
+				cb.iconst_0();
+				cb.iload(3);
+				cb.invokevirtual(classDesc, "stepBatch", MTD_STEP_BATCH_RANGE);
+				cb.ireturn();
+			});
+			clb.withMethodBody("stepBatch", MTD_STEP_BATCH_RANGE, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cb -> {
 				emitter.emitSpeciesStepBatch(cb, species, vars, refs, compiledReflexes, compiledStates,
 						notifyStateListeners);
 			});
@@ -2436,10 +2510,18 @@ public final class GamlBytecodeCompiler {
 		private static final int MAX_INLINE_DEPTH = 2;
 
 		private Analysis analysis;
-		private final IClass ownerClass;
+		private IClass ownerClass;
 		private final IClass modelSpecies;
 		private final int SCOPE_SLOT;
-		private final int SELF_SLOT;
+		private int SELF_SLOT;
+		/** True while inlining a {@code function:} attribute on a species- and liveness-verified {@link MinimalAgent}. */
+		private boolean selfKnownMinimalAgent;
+		/**
+		 * Hoisted local slot holding {@code BytecodeRuntime.matchMinimalAgent(self, ownerClass)} (nullable
+		 * {@link MinimalAgent}) in {@code GamlSeq}/{@code GamlAct} when {@link #inlineAgentClass} is null, avoiding
+		 * repeated {@code getSpecies()} checks on every self slot read/write and self-action call.
+		 */
+		private int selfMinimalAgentSlot = -1;
 		private int LAST_RESULT_SLOT;
 		private final ActionStatement directAction;
 		private final JvmKind actionReturnKind;
@@ -2452,6 +2534,7 @@ public final class GamlBytecodeCompiler {
 		private final Deque<IStatement> activeBranchFrames = new ArrayDeque<>();
 		private final Deque<EachBinding> eachStack = new ArrayDeque<>();
 		private final Set<ActionStatement> inliningActions = Collections.newSetFromMap(new IdentityHashMap<>());
+		private final Set<AttributeDeclaration> inliningFunctions = Collections.newSetFromMap(new IdentityHashMap<>());
 		private int inlineDepth;
 		private Label inlineReturnLabel;
 		private LocalSlot inlineReturnSlot;
@@ -2464,6 +2547,8 @@ public final class GamlBytecodeCompiler {
 		private boolean exprUsesScopeAgent;
 		/** Hoisted local holding {@code scope.getSimulation()} inside loops/iterators reading globals, or -1. */
 		private int hoistedSimSlot = -1;
+		/** Loop-invariant map-key hashCode slots: maps a JVM REF local slot to a hoisted {@code int} hash slot. */
+		private final Map<Integer, Integer> hoistedKeyHashSlots = new HashMap<>();
 		private ClassDesc inlineAgentClass;
 		private ClassDesc inlineAgentBase;
 		/** Hoisted local holding {@code (inlineAgentClass) self} when inside a generated species class. */
@@ -2487,6 +2572,15 @@ public final class GamlBytecodeCompiler {
 			return (1L << 40) | ((long) (sk & 0xFF) << 32) | (idx & 0xFFFFFFFFL);
 		}
 
+		private static long dotSlotKey(final int objSlot, final byte sk, final int idx) {
+			return (2L << 56) | ((long) (objSlot & 0xFFFF) << 40) | ((long) (sk & 0xFF) << 32) | (idx & 0xFFFFFFFFL);
+		}
+
+		private void invalidateDotSlots() {
+			if (bbSlotCache.isEmpty()) return;
+			bbSlotCache.keySet().removeIf(k -> (k >>> 56) == 2L);
+		}
+
 		private void invalidateSlotCache() {
 			if (!bbSlotCache.isEmpty()) { bbSlotCache.clear(); }
 		}
@@ -2495,12 +2589,15 @@ public final class GamlBytecodeCompiler {
 			if (bbSlotCache.isEmpty()) return;
 			bbSlotCache.remove(selfSlotKey(sk, idx));
 			if (ownerClass == modelSpecies) { bbSlotCache.remove(globalSlotKey(sk, idx)); }
+			// Self may alias an active 'each' element in the same species.
+			invalidateDotSlots();
 		}
 
 		private void invalidateGlobalSlot(final byte sk, final int idx) {
 			if (bbSlotCache.isEmpty()) return;
 			bbSlotCache.remove(globalSlotKey(sk, idx));
 			if (ownerClass == modelSpecies) { bbSlotCache.remove(selfSlotKey(sk, idx)); }
+			invalidateDotSlots();
 		}
 
 		private Map<Long, LocalSlot> snapshotSlotCache() {
@@ -2746,7 +2843,8 @@ public final class GamlBytecodeCompiler {
 				final IVariable[] vars, final IStatement[] reflexes, final ICompiledStatement[] compiledReflexes,
 				final SoaScan scan, final ICompiledSpeciesStep fallbackStep) {
 			final int AGENTS_SLOT = SCOPE_SLOT + 1;
-			final int COUNT_SLOT = SCOPE_SLOT + 2;
+			final int BEGIN_SLOT = SCOPE_SLOT + 2;
+			final int END_SLOT = SCOPE_SLOT + 3;
 			final int gridSlot = allocLocal(JvmKind.REF);
 			final int exSlot = allocLocal(JvmKind.REF);
 			final int idxSlot = allocLocal(JvmKind.INT);
@@ -2762,6 +2860,15 @@ public final class GamlBytecodeCompiler {
 				cb.astore(agentSlot);
 			}
 
+			// Fast return on empty slice [begin, end).
+			final Label nonEmptyRange = cb.newLabel();
+			cb.iload(BEGIN_SLOT);
+			cb.iload(END_SLOT);
+			cb.if_icmplt(nonEmptyRange);
+			cb.iconst_1();
+			cb.ireturn();
+			cb.labelBinding(nonEmptyRange);
+
 			// Stop immediately if scope was already interrupted before stepping this grid.
 			final Label notInterruptedAtEntry = cb.newLabel();
 			cb.aload(SCOPE_SLOT);
@@ -2771,14 +2878,15 @@ public final class GamlBytecodeCompiler {
 			cb.ireturn();
 			cb.labelBinding(notInterruptedAtEntry);
 
-			// Verify dense living SoA grid preconditions; otherwise delegate to standard compiled stepBatch.
+			// Verify dense living SoA grid preconditions for [begin, end); otherwise delegate to fallback stepBatch.
 			final Label useFallback = cb.newLabel();
 			cb.aload(SCOPE_SLOT);
 			emitLoadConst(cb, species, CD_ISPECIES);
 			cb.aload(AGENTS_SLOT);
-			cb.iload(COUNT_SLOT);
+			cb.iload(BEGIN_SLOT);
+			cb.iload(END_SLOT);
 			if (scan.usesColorPixels || scan.usesGridCoords) { cb.iconst_1(); } else { cb.iconst_0(); }
-			cb.invokestatic(CD_RUNTIME, "resolveSoaGrid", MTD_RESOLVE_SOA_GRID);
+			cb.invokestatic(CD_RUNTIME, "resolveSoaGridRange", MTD_RESOLVE_SOA_GRID_RANGE);
 			cb.dup();
 			cb.astore(gridSlot);
 			cb.ifnull(useFallback);
@@ -2906,6 +3014,14 @@ public final class GamlBytecodeCompiler {
 					}
 					if (phase instanceof SoaPhase.SimdPhase sp) {
 						final Label simdDone = cb.newLabel();
+						final Label simdScalarFallback = cb.newLabel();
+						// Full-grid SIMD kernels operate on [0, N); parallel sub-slices run the scalar SoA phase.
+						cb.iload(BEGIN_SLOT);
+						cb.ifne(simdScalarFallback);
+						cb.iload(END_SLOT);
+						cb.aload(AGENTS_SLOT);
+						cb.arraylength();
+						cb.if_icmpne(simdScalarFallback);
 						emitLoadConst(cb, sp.kernel(), CD_GRID_VEC_KERNEL);
 						cb.aload(SCOPE_SLOT);
 						cb.aload(gridSlot);
@@ -2915,13 +3031,13 @@ public final class GamlBytecodeCompiler {
 							cb.aload(gridSlot);
 							cb.invokeinterface(CD_IGRID, "getColumnStorage", MTD_GRID_GET_SOA);
 						}
-						cb.iload(COUNT_SLOT);
+						cb.iload(END_SLOT);
 						cb.invokestatic(CD_RUNTIME, "execVectorKernel", MTD_EXEC_VEC_KERNEL);
 						cb.ifne(simdDone);
-						// Runtime SIMD decline (e.g. zero divisor or uninitialized read column): run exact scalar
-						// zero-push SoA fallback in place for just this phase.
+						cb.labelBinding(simdScalarFallback);
+						// Runtime SIMD decline (or parallel sub-slice): run exact scalar zero-push SoA phase.
 						if (needInitRefresh && soaAllInitSlot >= 0) { emitRefreshSoaAllInit(cb, scan.accessedBits0); }
-						emitZeroPushScalarPhase(cb, idxSlot, COUNT_SLOT, exSlot, List.of(sp.fallback()));
+						emitZeroPushScalarPhase(cb, idxSlot, BEGIN_SLOT, END_SLOT, exSlot, List.of(sp.fallback()));
 						cb.labelBinding(simdDone);
 						needInitRefresh = true;
 					} else if (phase instanceof SoaPhase.ScalarPhase sc) {
@@ -2929,7 +3045,7 @@ public final class GamlBytecodeCompiler {
 							emitRefreshSoaAllInit(cb, scan.accessedBits0);
 							needInitRefresh = false;
 						}
-						emitZeroPushScalarPhase(cb, idxSlot, COUNT_SLOT, exSlot, sc.items());
+						emitZeroPushScalarPhase(cb, idxSlot, BEGIN_SLOT, END_SLOT, exSlot, sc.items());
 					}
 				}
 			} else if (!scan.needsScopePush) {
@@ -2943,17 +3059,17 @@ public final class GamlBytecodeCompiler {
 					all.add(new SoaScalarWork.FullReflex((AbstractStatementSequence) reflexes[ri],
 							scan.reflexAnalyses[ri]));
 				}
-				emitZeroPushScalarPhase(cb, idxSlot, COUNT_SLOT, exSlot, all);
+				emitZeroPushScalarPhase(cb, idxSlot, BEGIN_SLOT, END_SLOT, exSlot, all);
 			} else {
 				final Label loopHead = cb.newLabel();
 				final Label loopCont = cb.newLabel();
 				final Label loopExit = cb.newLabel();
-				cb.iconst_0();
+				cb.iload(BEGIN_SLOT);
 				cb.istore(idxSlot);
 
 				cb.labelBinding(loopHead);
 				cb.iload(idxSlot);
-				cb.iload(COUNT_SLOT);
+				cb.iload(END_SLOT);
 				cb.if_icmpge(loopExit);
 
 				final Label notInt = cb.newLabel();
@@ -3071,8 +3187,9 @@ public final class GamlBytecodeCompiler {
 			emitLoadConst(cb, fallbackStep, CD_COMPILED_STEP);
 			cb.aload(SCOPE_SLOT);
 			cb.aload(AGENTS_SLOT);
-			cb.iload(COUNT_SLOT);
-			cb.invokeinterface(CD_COMPILED_STEP, "stepBatch", MTD_STEP_BATCH_CALL);
+			cb.iload(BEGIN_SLOT);
+			cb.iload(END_SLOT);
+			cb.invokeinterface(CD_COMPILED_STEP, "stepBatch", MTD_STEP_BATCH_RANGE);
 			cb.ireturn();
 		}
 
@@ -3094,16 +3211,16 @@ public final class GamlBytecodeCompiler {
 			cb.istore(soaAllInitSlot);
 		}
 
-		private void emitZeroPushScalarPhase(final CodeBuilder cb, final int idxSlot, final int countSlot,
-				final int exSlot, final List<SoaScalarWork> items) {
+		private void emitZeroPushScalarPhase(final CodeBuilder cb, final int idxSlot, final int beginSlot,
+				final int endSlot, final int exSlot, final List<SoaScalarWork> items) {
 			cb.trying(tryCb -> {
 				final Label loopHead = tryCb.newLabel();
 				final Label loopExit = tryCb.newLabel();
-				tryCb.iconst_0();
+				tryCb.iload(beginSlot);
 				tryCb.istore(idxSlot);
 				tryCb.labelBinding(loopHead);
 				tryCb.iload(idxSlot);
-				tryCb.iload(countSlot);
+				tryCb.iload(endSlot);
 				tryCb.if_icmpge(loopExit);
 
 				// Check scope.interrupted() once every 256 cells so C2 can auto-vectorize inner chunks.
@@ -3225,7 +3342,8 @@ public final class GamlBytecodeCompiler {
 				final IStatement[] reflexes, final ICompiledStatement[] compiledReflexes,
 				final CompiledFsmState[] compiledStates, final boolean notifyStateListeners) {
 			final int AGENTS_SLOT = SCOPE_SLOT + 1;
-			final int COUNT_SLOT = SCOPE_SLOT + 2;
+			final int BEGIN_SLOT = SCOPE_SLOT + 2;
+			final int END_SLOT = SCOPE_SLOT + 3;
 			final int idxSlot = allocLocal(JvmKind.INT);
 			final int agentSlot = allocLocal(JvmKind.REF);
 			final int pushedSlot = allocLocal(JvmKind.BOOL);
@@ -3247,8 +3365,16 @@ public final class GamlBytecodeCompiler {
 				cb.aconst_null();
 				cb.astore(stNameSlot);
 			}
-			cb.iconst_0();
+			cb.iload(BEGIN_SLOT);
 			cb.istore(idxSlot);
+
+			// Hoist scope.getSimulation() once for the entire population batch so every when: guard and update:
+			// expression skips per-agent ExecutionScope.getSimulation() lookups (whose cache misses after each push).
+			final int prevSimSlot = this.hoistedSimSlot;
+			if (prevSimSlot < 0 && modelSpecies != null && !(species instanceof IExperimentSpecies)) {
+				this.hoistedSimSlot = emitHoistSimulation(cb, false);
+			}
+			try {
 
 			final Label loopHead = cb.newLabel();
 			final Label loopCont = cb.newLabel();
@@ -3257,7 +3383,7 @@ public final class GamlBytecodeCompiler {
 
 			cb.labelBinding(loopHead);
 			cb.iload(idxSlot);
-			cb.iload(COUNT_SLOT);
+			cb.iload(END_SLOT);
 			cb.if_icmpge(loopExit);
 
 			// Load agents[i], skip null or dead agents.
@@ -3417,6 +3543,9 @@ public final class GamlBytecodeCompiler {
 			cb.labelBinding(loopExit);
 			cb.iconst_1();
 			cb.ireturn();
+			} finally {
+				this.hoistedSimSlot = prevSimSlot;
+			}
 		}
 
 		private void emitFsmStateDispatch(final CodeBuilder cb, final int agentSlot, final int stNameSlot,
@@ -3865,6 +3994,49 @@ public final class GamlBytecodeCompiler {
 			return true;
 		}
 
+		/**
+		 * Hoists the enclosing {@link ISimulationAgent} into a local slot; when {@code checkSelfIsSim} is true and
+		 * {@code ownerClass == modelSpecies}, checks {@code self instanceof ISimulationAgent} first to avoid walking
+		 * {@code ExecutionScope.agentStack}.
+		 */
+		private int emitHoistSimulation(final CodeBuilder cb, final boolean checkSelfIsSim) {
+			final int simSlot = allocLocal(JvmKind.REF);
+			if (checkSelfIsSim && ownerClass == modelSpecies && SELF_SLOT >= 0) {
+				final Label callScope = cb.newLabel();
+				final Label gotSim = cb.newLabel();
+				cb.aload(SELF_SLOT);
+				cb.instanceOf(CD_ISIM_AGENT);
+				cb.ifeq(callScope);
+				cb.aload(SELF_SLOT);
+				cb.checkcast(CD_ISIM_AGENT);
+				cb.goto_(gotSim);
+				cb.labelBinding(callScope);
+				cb.aload(SCOPE_SLOT);
+				cb.invokeinterface(CD_ISCOPE, "getSimulation", MTD_SCOPE_GET_SIM);
+				cb.labelBinding(gotSim);
+				cb.astore(simSlot);
+			} else {
+				cb.aload(SCOPE_SLOT);
+				cb.invokeinterface(CD_ISCOPE, "getSimulation", MTD_SCOPE_GET_SIM);
+				cb.astore(simSlot);
+			}
+			return simSlot;
+		}
+
+		/** Emits a root compiled expression, hoisting {@code sim} once when global reads occur inside it. */
+		void emitRootExprAs(final CodeBuilder cb, final IExpression<?> expr, final JvmKind targetKind) {
+			final int prevSimSlot = this.hoistedSimSlot;
+			if (prevSimSlot < 0 && modelSpecies != null && !(ownerClass instanceof IExperimentSpecies)
+					&& exprUsesGlobalSlot(expr, modelSpecies)) {
+				this.hoistedSimSlot = emitHoistSimulation(cb, true);
+			}
+			try {
+				emitExprAs(cb, expr, targetKind);
+			} finally {
+				this.hoistedSimSlot = prevSimSlot;
+			}
+		}
+
 		void emitSequenceBody(final CodeBuilder cb, final IStatement[] commands) {
 			cb.aconst_null();
 			cb.astore(LAST_RESULT_SLOT);
@@ -3886,7 +4058,27 @@ public final class GamlBytecodeCompiler {
 					}
 				}
 			}
-			emitStatements(cb, commands, true);
+			final int prevSimSlot = this.hoistedSimSlot;
+			final int prevMaSlot = this.selfMinimalAgentSlot;
+			if (prevSimSlot < 0 && modelSpecies != null && !(ownerClass instanceof IExperimentSpecies)
+					&& stmtsUseGlobalSlot(commands, modelSpecies)) {
+				this.hoistedSimSlot = emitHoistSimulation(cb, true);
+			}
+			if (prevMaSlot < 0 && ownerClass instanceof ISpecies && inlineAgentClass == null
+					&& !selfKnownMinimalAgent) {
+				final int maSlot = allocLocal(JvmKind.REF);
+				cb.aload(SELF_SLOT);
+				emitLoadConst(cb, ownerClass, CD_ICLASS);
+				cb.invokestatic(CD_RUNTIME, "matchMinimalAgent", MTD_MATCH_MA);
+				cb.astore(maSlot);
+				this.selfMinimalAgentSlot = maSlot;
+			}
+			try {
+				emitStatements(cb, commands, true);
+			} finally {
+				this.hoistedSimSlot = prevSimSlot;
+				this.selfMinimalAgentSlot = prevMaSlot;
+			}
 			cb.aload(LAST_RESULT_SLOT);
 			cb.areturn();
 		}
@@ -3914,6 +4106,17 @@ public final class GamlBytecodeCompiler {
 					}
 				}
 			}
+			final int prevMaSlot = this.selfMinimalAgentSlot;
+			if (prevMaSlot < 0 && ownerClass instanceof ISpecies && inlineAgentClass == null
+					&& !selfKnownMinimalAgent) {
+				final int maSlot = allocLocal(JvmKind.REF);
+				cb.aload(SELF_SLOT);
+				emitLoadConst(cb, ownerClass, CD_ICLASS);
+				cb.invokestatic(CD_RUNTIME, "matchMinimalAgent", MTD_MATCH_MA);
+				cb.astore(maSlot);
+				this.selfMinimalAgentSlot = maSlot;
+			}
+			try {
 			if (actionNeedsFrame) {
 				actionExitLabel = cb.newLabel();
 				actionRetSlot = allocLocal(actionReturnKind);
@@ -3989,6 +4192,9 @@ public final class GamlBytecodeCompiler {
 					}
 				}
 			}
+			} finally {
+				this.selfMinimalAgentSlot = prevMaSlot;
+			}
 		}
 
 		private void emitStatements(final CodeBuilder cb, final IStatement[] commands, final boolean needResult) {
@@ -4007,8 +4213,10 @@ public final class GamlBytecodeCompiler {
 			// which would only pay a call to do nothing. Tested by exact class, never by instanceof: the sibling
 			// placeholder subclass UserInputStatement overrides privateExecuteIn and is not a no-op.
 			if (stmt.getClass() == ArgStatement.class) {
-				cb.aconst_null();
-				cb.astore(LAST_RESULT_SLOT);
+				if (needResult) {
+					cb.aconst_null();
+					cb.astore(LAST_RESULT_SLOT);
+				}
 				return;
 			}
 			final String kw = stmt.getKeyword();
@@ -4130,6 +4338,24 @@ public final class GamlBytecodeCompiler {
 						return;
 					}
 				}
+				if (!soaActive && ownerClass instanceof ISpecies sp && sp.isGrid()
+						&& IKeyword.COLOR.equals(varExpr.getName()) && valExpr != null
+						&& ivar instanceof AttributeDeclaration ad && ad.isSimpleSetterWritable()) {
+					final int tmp = allocLocal(JvmKind.REF);
+					emitExprAs(cb, valExpr, JvmKind.REF);
+					cb.astore(tmp);
+					cb.aload(SCOPE_SLOT);
+					cb.aload(SELF_SLOT);
+					cb.aload(tmp);
+					emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
+					cb.invokestatic(CD_RUNTIME, "writeGridColor", MTD_WRITE_GRID_COLOR);
+					invalidateSlotCache();
+					if (needResult) {
+						cb.aload(tmp);
+						cb.astore(LAST_RESULT_SLOT);
+					}
+					return;
+				}
 				if (ivar != null && (ivar.isDirectSlotWritable() || ivar.isInlineClampedSlotWritable())) {
 					final byte sk = ivar.getSlotKind();
 					final int idx = ivar.getSlotIndex();
@@ -4167,6 +4393,28 @@ public final class GamlBytecodeCompiler {
 											|| bbSlotCache.containsKey(selfSlotKey(sk, idx))) {
 										bbSlotCache.put(selfSlotKey(sk, idx), written);
 									}
+								} else if (selfMinimalAgentSlot >= 0) {
+									final Label fallback = cb.newLabel();
+									final Label done = cb.newLabel();
+									cb.aload(selfMinimalAgentSlot);
+									cb.ifnull(fallback);
+									cb.aload(selfMinimalAgentSlot);
+									cb.loadConstant(idx);
+									cb.loadConstant(bit);
+									cb.iload(tmp);
+									cb.invokevirtual(CD_MINIMAL_AGENT, "setIntSlot", MTD_MA_SET_INT_SLOT);
+									cb.goto_(done);
+									cb.labelBinding(fallback);
+									cb.aload(SCOPE_SLOT);
+									cb.aload(SELF_SLOT);
+									emitLoadConst(cb, ownerClass, CD_ICLASS);
+									cb.loadConstant(idx);
+									cb.loadConstant(bit);
+									cb.iload(tmp);
+									emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
+									cb.invokestatic(CD_RUNTIME, "writeIntSlot", MTD_WRITE_INT_SLOT);
+									cb.labelBinding(done);
+									invalidateSlotCache();
 								} else {
 									cb.aload(SCOPE_SLOT);
 									cb.aload(SELF_SLOT);
@@ -4211,6 +4459,28 @@ public final class GamlBytecodeCompiler {
 											|| bbSlotCache.containsKey(selfSlotKey(sk, idx))) {
 										bbSlotCache.put(selfSlotKey(sk, idx), written);
 									}
+								} else if (selfMinimalAgentSlot >= 0) {
+									final Label fallback = cb.newLabel();
+									final Label done = cb.newLabel();
+									cb.aload(selfMinimalAgentSlot);
+									cb.ifnull(fallback);
+									cb.aload(selfMinimalAgentSlot);
+									cb.loadConstant(idx);
+									cb.loadConstant(bit);
+									cb.dload(tmp);
+									cb.invokevirtual(CD_MINIMAL_AGENT, "setDoubleSlot", MTD_MA_SET_DOUBLE_SLOT);
+									cb.goto_(done);
+									cb.labelBinding(fallback);
+									cb.aload(SCOPE_SLOT);
+									cb.aload(SELF_SLOT);
+									emitLoadConst(cb, ownerClass, CD_ICLASS);
+									cb.loadConstant(idx);
+									cb.loadConstant(bit);
+									cb.dload(tmp);
+									emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
+									cb.invokestatic(CD_RUNTIME, "writeDoubleSlot", MTD_WRITE_DOUBLE_SLOT);
+									cb.labelBinding(done);
+									invalidateSlotCache();
 								} else {
 									cb.aload(SCOPE_SLOT);
 									cb.aload(SELF_SLOT);
@@ -4244,6 +4514,28 @@ public final class GamlBytecodeCompiler {
 											|| bbSlotCache.containsKey(selfSlotKey(sk, idx))) {
 										bbSlotCache.put(selfSlotKey(sk, idx), written);
 									}
+								} else if (selfMinimalAgentSlot >= 0) {
+									final Label fallback = cb.newLabel();
+									final Label done = cb.newLabel();
+									cb.aload(selfMinimalAgentSlot);
+									cb.ifnull(fallback);
+									cb.aload(selfMinimalAgentSlot);
+									cb.loadConstant(idx);
+									cb.loadConstant(bit);
+									cb.iload(tmp);
+									cb.invokevirtual(CD_MINIMAL_AGENT, "setBoolSlot", MTD_MA_SET_BOOL_SLOT);
+									cb.goto_(done);
+									cb.labelBinding(fallback);
+									cb.aload(SCOPE_SLOT);
+									cb.aload(SELF_SLOT);
+									emitLoadConst(cb, ownerClass, CD_ICLASS);
+									cb.loadConstant(idx);
+									cb.loadConstant(bit);
+									cb.iload(tmp);
+									emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
+									cb.invokestatic(CD_RUNTIME, "writeBoolSlot", MTD_WRITE_BOOL_SLOT);
+									cb.labelBinding(done);
+									invalidateSlotCache();
 								} else {
 									cb.aload(SCOPE_SLOT);
 									cb.aload(SELF_SLOT);
@@ -4291,15 +4583,45 @@ public final class GamlBytecodeCompiler {
 									}
 									return;
 								}
-								cb.aload(SCOPE_SLOT);
-								cb.aload(SELF_SLOT);
-								emitLoadConst(cb, ownerClass, CD_ICLASS);
-								cb.loadConstant(idx);
-								cb.loadConstant(bit);
-								cb.aload(tmp);
-								emitLoadConst(cb, ivar.getType(), CD_ITYPE);
-								emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
-								cb.invokestatic(CD_RUNTIME, "writeObjSlot", MTD_WRITE_OBJ_SLOT);
+								if (selfMinimalAgentSlot >= 0) {
+									final Label fallback = cb.newLabel();
+									final Label done = cb.newLabel();
+									cb.aload(selfMinimalAgentSlot);
+									cb.ifnull(fallback);
+									cb.aload(SCOPE_SLOT);
+									emitLoadConst(cb, ivar.getType(), CD_ITYPE);
+									cb.aload(tmp);
+									cb.invokestatic(CD_RUNTIME, "castLocal", MTD_CAST_LOCAL);
+									final int castTmp = allocLocal(JvmKind.REF);
+									cb.astore(castTmp);
+									cb.aload(selfMinimalAgentSlot);
+									cb.loadConstant(idx);
+									cb.loadConstant(bit);
+									cb.aload(castTmp);
+									cb.invokevirtual(CD_MINIMAL_AGENT, "setObjSlot", MTD_MA_SET_OBJ_SLOT);
+									cb.goto_(done);
+									cb.labelBinding(fallback);
+									cb.aload(SCOPE_SLOT);
+									cb.aload(SELF_SLOT);
+									emitLoadConst(cb, ownerClass, CD_ICLASS);
+									cb.loadConstant(idx);
+									cb.loadConstant(bit);
+									cb.aload(tmp);
+									emitLoadConst(cb, ivar.getType(), CD_ITYPE);
+									emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
+									cb.invokestatic(CD_RUNTIME, "writeObjSlot", MTD_WRITE_OBJ_SLOT);
+									cb.labelBinding(done);
+								} else {
+									cb.aload(SCOPE_SLOT);
+									cb.aload(SELF_SLOT);
+									emitLoadConst(cb, ownerClass, CD_ICLASS);
+									cb.loadConstant(idx);
+									cb.loadConstant(bit);
+									cb.aload(tmp);
+									emitLoadConst(cb, ivar.getType(), CD_ITYPE);
+									emitLoadConst(cb, varExpr, CD_IVAR_EXPR);
+									cb.invokestatic(CD_RUNTIME, "writeObjSlot", MTD_WRITE_OBJ_SLOT);
+								}
 								invalidateSlotCache();
 								if (needResult) {
 									cb.aload(tmp);
@@ -4733,13 +5055,9 @@ public final class GamlBytecodeCompiler {
 			final IStatement[] body = loopSeq.getCommands();
 
 			final int prevSimSlot = this.hoistedSimSlot;
-			if (prevSimSlot < 0 && modelSpecies != null && (exprUsesGlobalSlot(whileCond, modelSpecies)
-					|| stmtsUseGlobalSlot(body, modelSpecies))) {
-				final int simSlot = allocLocal(JvmKind.REF);
-				cb.aload(SCOPE_SLOT);
-				cb.invokeinterface(CD_ISCOPE, "getSimulation", MTD_SCOPE_GET_SIM);
-				cb.astore(simSlot);
-				this.hoistedSimSlot = simSlot;
+			if (prevSimSlot < 0 && modelSpecies != null && !(ownerClass instanceof IExperimentSpecies)
+					&& (exprUsesGlobalSlot(whileCond, modelSpecies) || stmtsUseGlobalSlot(body, modelSpecies))) {
+				this.hoistedSimSlot = emitHoistSimulation(cb, true);
 			}
 			try {
 				if (times != null) {
@@ -4787,7 +5105,7 @@ public final class GamlBytecodeCompiler {
 		private String firstFallbackReason(final IStatement[] commands, final boolean inIsolatedBranch) {
 			if (commands == null) return null;
 			for (final IStatement s : commands) {
-				if (s == null) { continue; }
+				if (s == null || s.getClass() == ArgStatement.class) { continue; }
 				final String kw = s.getKeyword();
 				if (kw == null) return "anonymous-statement";
 				switch (kw) {
@@ -6469,13 +6787,50 @@ public final class GamlBytecodeCompiler {
 							return emitSlottedAgentRead(cb, ownerClass, sk, ivar.getSlotIndex(), ivar.getSlotBitIndex(),
 									expr);
 						}
+						if (ivar instanceof AttributeDeclaration ad && ad.getter == null && ad.isFunction()
+								&& ad.getFunctionExpression() != null && (selfKnownMinimalAgent || typedSelfSlot >= 0)) {
+							final JvmKind inlined = tryEmitInlinedSelfFunction(cb, ad, preferred);
+							if (inlined != null) return inlined;
+						}
 					}
 				}
 				if (cat == IVarExpression.Category.GLOBAL && modelSpecies != null) {
 					final IVariable ivar = modelSpecies.getVar(ve.getName());
-					if (ivar != null && ivar.getSlotKind() != AttributeLayout.SLOT_NONE) {
-						return emitSlottedGlobalRead(cb, modelSpecies, ivar.getSlotKind(), ivar.getSlotIndex(),
-								ivar.getSlotBitIndex(), expr);
+					if (ivar != null) {
+						if (ivar.getSlotKind() != AttributeLayout.SLOT_NONE) {
+							return emitSlottedGlobalRead(cb, modelSpecies, ivar.getSlotKind(), ivar.getSlotIndex(),
+									ivar.getSlotBitIndex(), expr);
+						}
+						if (!(ownerClass instanceof IExperimentSpecies)) {
+							final byte globalBuiltin = ivar.getDirectBuiltinKind();
+							if (globalBuiltin == AttributeDeclaration.DIRECT_SHAPE
+									|| globalBuiltin == AttributeDeclaration.DIRECT_LOCATION) {
+								exprUsesScopeAgent = true;
+								cb.aload(SCOPE_SLOT);
+								if (hoistedSimSlot >= 0) {
+									cb.aload(hoistedSimSlot);
+								} else {
+									cb.aconst_null();
+								}
+								emitLoadConst(cb, modelSpecies, CD_ICLASS);
+								emitLoadConst(cb, expr, CD_IEXPR);
+								cb.invokestatic(CD_RUNTIME,
+										globalBuiltin == AttributeDeclaration.DIRECT_SHAPE ? "readSimShape"
+												: "readSimLocation",
+										MTD_READ_SIM_CLOCK_OBJ);
+								return JvmKind.REF;
+							}
+							final JvmKind clockKind = tryEmitGlobalClockRead(cb, ve.getName(), ivar, expr);
+							if (clockKind != null) return clockKind;
+							if (ivar instanceof AttributeDeclaration ad && ad.isFunction()
+									&& ad.getFunctionExpression() != null) {
+								if (ad.getter == null && ownerClass == modelSpecies) {
+									final JvmKind inlined = tryEmitInlinedSelfFunction(cb, ad, preferred);
+									if (inlined != null) return inlined;
+								}
+								return emitGlobalFunctionRead(cb, ad, expr, preferred);
+							}
+						}
 					}
 				}
 				// Fallback variable evaluation
@@ -6543,21 +6898,25 @@ public final class GamlBytecodeCompiler {
 			final IExpression<?> ownerExpr = ve.getOwner();
 			final IExpression<?> attrExpr = ve.getVar();
 			final int targetSlot;
+			final boolean ownerIsEach;
 			// Fast path: when owner is a compiled 'each' variable, read elemSlot directly without coerceEach()
 			// since readDot*Slot / readDotFallback already verify the runtime species/interface.
 			if (ownerExpr instanceof IVarExpression<?> ove && ove.isEach()) {
 				final EachBinding binding = findEachBinding(ove.getName());
 				if (binding != null && binding.kind == JvmKind.REF) {
 					targetSlot = binding.elemSlot;
+					ownerIsEach = true;
 				} else {
 					targetSlot = allocLocal(JvmKind.REF);
 					emitExprAs(cb, ownerExpr, JvmKind.REF);
 					cb.astore(targetSlot);
+					ownerIsEach = false;
 				}
 			} else {
 				targetSlot = allocLocal(JvmKind.REF);
 				emitExprAs(cb, ownerExpr, JvmKind.REF);
 				cb.astore(targetSlot);
+				ownerIsEach = false;
 			}
 
 			final IClass targetSpecies = resolveSpeciesForType(ownerExpr.getGamlType(), ownerClass, modelSpecies);
@@ -6599,6 +6958,14 @@ public final class GamlBytecodeCompiler {
 					}
 					final byte sk = ivar.getSlotKind();
 					if (sk != AttributeLayout.SLOT_NONE) {
+						final long dotKey = ownerIsEach ? dotSlotKey(targetSlot, sk, ivar.getSlotIndex()) : 0L;
+						if (ownerIsEach) {
+							final LocalSlot cached = bbSlotCache.get(dotKey);
+							if (cached != null) {
+								loadLocal(cb, cached);
+								return cached.kind;
+							}
+						}
 						// #10: Emit monomorphic MinimalAgent check + get*Slot inline at the call site so HotSpot C2
 						// can build a per-site inline cache (inlining GenAgent$N.get*Slot to a single getfield and
 						// CSE-ing repeated species/dead checks on the same 'each' variable) instead of sharing one
@@ -6661,13 +7028,19 @@ public final class GamlBytecodeCompiler {
 							default -> cb.invokestatic(CD_RUNTIME, "readDotObjSlot", MTD_READ_DOT_OBJ);
 						}
 						cb.labelBinding(done);
-						return resKind;
+						return ownerIsEach ? cacheSlotValue(cb, dotKey, resKind) : resKind;
 					}
-					// Non-slotted attribute (e.g. '->' function variable or getter): bypass TypeAttributeExpression's
-					// per-call GamlSpecies.getVar(name) HashMap lookup by passing the resolved IVariable directly, and
-					// use unboxed readDot*Var for primitive function: attributes.
+					// Non-slotted attribute (e.g. '->' function variable or getter): inline pure function: attributes
+					// directly at the call site behind a monomorphic MinimalAgent check (avoiding readDot*Var ->
+					// AttributeDeclaration -> GamlExpr -> read*Slot indirection), or fall back to direct IVariable read.
 					exprUsesScopeAgent = true;
 					invalidateSlotCache();
+					if (ivar instanceof AttributeDeclaration ad && ad.getter == null && ad.isFunction()
+							&& ad.getFunctionExpression() != null) {
+						final JvmKind inlinedFn =
+								tryEmitInlinedDotFunction(cb, targetSlot, targetSpecies, ad, attrExpr, preferred);
+						if (inlinedFn != null) return inlinedFn;
+					}
 					if (ivar instanceof AttributeDeclaration ad && ad.isFunction()
 							&& ad.getFunctionExpression() != null) {
 						final int retTypeId = ivar.getType() != null ? ivar.getType().id() : IType.NONE;
@@ -6719,6 +7092,263 @@ public final class GamlBytecodeCompiler {
 			return JvmKind.REF;
 		}
 
+		/**
+		 * Checks whether {@code expr} can be safely inlined at a caller's dot-read site without pushing the target
+		 * agent onto {@code scope}: allows only constants, slotted/builtin/pure-function reads on {@code targetSpecies}
+		 * (or globals), and pure operators that never read {@code scope.getAgent()}, caller locals, {@code each}, or
+		 * {@code myself}.
+		 */
+		private boolean isPureInlinableDotFuncExpr(final IExpression<?> expr, final IClass targetSpecies,
+				final int depth) {
+			if (expr == null || depth > 12) return false;
+			if (isSafeCompileTimeConst(expr)) return true;
+			if (expr instanceof IVarExpression<?> ve) {
+				if (isDotVarAccess(ve)) {
+					final IExpression<?> owner = ve.getOwner();
+					if (!isPureInlinableDotFuncExpr(owner, targetSpecies, depth + 1)) return false;
+					final IClass subSpecies = resolveSpeciesForType(owner.getGamlType(), targetSpecies, modelSpecies);
+					if (subSpecies == null) return false;
+					subSpecies.getAttributeLayout();
+					final IVariable subVar = subSpecies.getVar(ve.getVar().literalValue());
+					if (subVar == null) return false;
+					if (subVar.getDirectBuiltinKind() != AttributeDeclaration.DIRECT_NONE
+							|| subVar.getSlotKind() != AttributeLayout.SLOT_NONE)
+						return true;
+					if (subVar instanceof AttributeDeclaration subAd && subAd.getter == null && subAd.isFunction()
+							&& subAd.getFunctionExpression() != null && !inliningFunctions.contains(subAd)
+							&& inlineDepth + 1 < MAX_INLINE_DEPTH) {
+						inliningFunctions.add(subAd);
+						try {
+							return isPureInlinableDotFuncExpr(subAd.getFunctionExpression(), subSpecies, depth + 1);
+						} finally {
+							inliningFunctions.remove(subAd);
+						}
+					}
+					return false;
+				}
+				final IVarExpression.Category cat = ve.getCategory();
+				if (cat == IVarExpression.Category.SELF) return true;
+				if (cat == IVarExpression.Category.AGENT) {
+					final IVariable v = targetSpecies.getVar(ve.getName());
+					if (v == null) return false;
+					if (v.getDirectBuiltinKind() != AttributeDeclaration.DIRECT_NONE
+							|| v.getSlotKind() != AttributeLayout.SLOT_NONE)
+						return true;
+					if (v instanceof AttributeDeclaration subAd && subAd.getter == null && subAd.isFunction()
+							&& subAd.getFunctionExpression() != null && !inliningFunctions.contains(subAd)
+							&& inlineDepth + 1 < MAX_INLINE_DEPTH) {
+						inliningFunctions.add(subAd);
+						try {
+							return isPureInlinableDotFuncExpr(subAd.getFunctionExpression(), targetSpecies, depth + 1);
+						} finally {
+							inliningFunctions.remove(subAd);
+						}
+					}
+					return false;
+				}
+				if (cat == IVarExpression.Category.GLOBAL && modelSpecies != null) {
+					final IVariable v = modelSpecies.getVar(ve.getName());
+					return v != null && v.getSlotKind() != AttributeLayout.SLOT_NONE;
+				}
+				return false;
+			}
+			if (expr instanceof IExpression.ActionCall || expr instanceof IExpression.List
+					|| expr instanceof IExpression.Map)
+				return false;
+			if (expr instanceof IOperator<?> op && op.getPrototype() instanceof IArtefact.Operator proto) {
+				if (proto.isIterator()) return false;
+				final String name = op.getName();
+				if (name == null) return false;
+				final int arity = proto.getSignature() != null ? proto.getSignature().size() : 0;
+				if ("sum".equals(name) || "mean".equals(name)) {
+					if (arity != 1) return false;
+					final IExpression<?> a0 = op.arg(0);
+					if (a0 instanceof IVarExpression<?> ve && isDotVarAccess(ve)
+							&& "values".equals(ve.getVar().literalValue()) && ve.getOwner() != null
+							&& ve.getOwner().getGamlType() != null && ve.getOwner().getGamlType().id() == IType.MAP)
+						return isPureInlinableDotFuncExpr(ve.getOwner(), targetSpecies, depth + 1);
+					if (a0 instanceof IOperator<?> valOp && "values".equals(valOp.getName())
+							&& valOp.getPrototype() instanceof IArtefact.Operator vp && vp.getSignature() != null
+							&& vp.getSignature().size() == 1 && valOp.arg(0) != null
+							&& valOp.arg(0).getGamlType() != null && valOp.arg(0).getGamlType().id() == IType.MAP)
+						return isPureInlinableDotFuncExpr(valOp.arg(0), targetSpecies, depth + 1);
+					return isPureInlinableDotFuncExpr(a0, targetSpecies, depth + 1);
+				}
+				if ("internal_at".equals(name) && arity == 2 && op.arg(1) instanceof IExpression.List idxList) {
+					if (!isPureInlinableDotFuncExpr(op.arg(0), targetSpecies, depth + 1)) return false;
+					final IExpression<?>[] elems = idxList.getElements();
+					if (elems == null || elems.length == 0 || elems.length > 2) return false;
+					for (final IExpression<?> elem : elems) {
+						if (!isPureInlinableDotFuncExpr(elem, targetSpecies, depth + 1)) return false;
+					}
+					return true;
+				}
+				if (!switch (name) {
+					case "+", "-", "*", "/", "^", "div", "mod", "=", "!=", "<", ">", "<=", ">=", "and", "or", "not",
+							"!", "?", ":", "abs", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "exp", "ln",
+							"log", "floor", "ceil", "round", "int", "float", "bool", "string", "min", "max", "length",
+							"empty", "first", "first_of", "last", "last_of", IKeyword.AT, "@", "contains",
+							"contains_key" -> true;
+					default -> false;
+				})
+					return false;
+				if (arity <= 0) return false;
+				for (int i = 0; i < arity; i++) {
+					if (!isPureInlinableDotFuncExpr(op.arg(i), targetSpecies, depth + 1)) return false;
+				}
+				return true;
+			}
+			return false;
+		}
+
+		private JvmKind resolveInlinedFunctionResultKind(final AttributeDeclaration ad, final IExpression<?> fnExpr,
+				final JvmKind preferred) {
+			final int retTypeId = ad.getType() != null ? ad.getType().id() : IType.NONE;
+			final boolean fnNonNull = isGuaranteedNonNull(fnExpr);
+			if (retTypeId == IType.FLOAT && (preferred == JvmKind.DOUBLE || fnNonNull)) return JvmKind.DOUBLE;
+			if (retTypeId == IType.INT && (preferred == JvmKind.INT || fnNonNull)) return JvmKind.INT;
+			if (retTypeId == IType.BOOL && (preferred == JvmKind.BOOL || fnNonNull)) return JvmKind.BOOL;
+			// Boxed REF return requires matching GAML type so no implicit coercion is skipped.
+			if (fnExpr.getGamlType() != null && ad.getType() != null && fnExpr.getGamlType().id() == retTypeId)
+				return JvmKind.REF;
+			return null;
+		}
+
+		/**
+		 * Inlines a pure {@code function:} ({@code ->}) attribute directly into the caller's {@code emitDotRead} site
+		 * behind a monomorphic {@code MinimalAgent} + species + liveness guard, avoiding the
+		 * {@code readDot*Var -> AttributeDeclaration -> GamlExpr -> read*Slot} call chain.
+		 */
+		private JvmKind tryEmitInlinedDotFunction(final CodeBuilder cb, final int targetSlot,
+				final IClass targetSpecies, final AttributeDeclaration ad, final IExpression<?> attrExpr,
+				final JvmKind preferred) {
+			if (inlineDepth >= MAX_INLINE_DEPTH || inliningFunctions.contains(ad)) return null;
+			final IExpression<?> fnExpr = ad.getFunctionExpression();
+			if (fnExpr == null) return null;
+			final IClass prevOwner = ownerClass;
+			final JvmKind resKind;
+			final boolean pure;
+			ownerClass = targetSpecies;
+			inliningFunctions.add(ad);
+			try {
+				resKind = resolveInlinedFunctionResultKind(ad, fnExpr, preferred);
+				pure = resKind != null && isPureInlinableDotFuncExpr(fnExpr, targetSpecies, 0);
+			} finally {
+				inliningFunctions.remove(ad);
+				ownerClass = prevOwner;
+			}
+			if (!pure) return null;
+
+			final Label slow = cb.newLabel();
+			final Label done = cb.newLabel();
+			final int maSlot = allocLocal(JvmKind.REF);
+			cb.aload(targetSlot);
+			cb.instanceOf(CD_MINIMAL_AGENT);
+			cb.ifeq(slow);
+			cb.aload(targetSlot);
+			cb.checkcast(CD_MINIMAL_AGENT);
+			cb.astore(maSlot);
+			cb.aload(maSlot);
+			cb.invokevirtual(CD_MINIMAL_AGENT, "getSpecies", MTD_MA_GET_SPECIES);
+			emitLoadConst(cb, targetSpecies, CD_ICLASS);
+			cb.if_acmpne(slow);
+			cb.aload(maSlot);
+			cb.invokevirtual(CD_MINIMAL_AGENT, "dead", MTD_AGENT_DEAD);
+			cb.ifne(slow);
+
+			// Emit fnExpr directly with SELF_SLOT bound to the verified MinimalAgent (maSlot).
+			final int prevSelf = SELF_SLOT;
+			final boolean prevKnownMA = selfKnownMinimalAgent;
+			final int prevMaSlot = selfMinimalAgentSlot;
+			final ClassDesc prevInlineClass = inlineAgentClass;
+			final ClassDesc prevInlineBase = inlineAgentBase;
+			final int prevTypedSelf = typedSelfSlot;
+			final boolean prevSoa = soaActive;
+			invalidateSlotCache();
+			ownerClass = targetSpecies;
+			SELF_SLOT = maSlot;
+			selfKnownMinimalAgent = true;
+			selfMinimalAgentSlot = -1;
+			inlineAgentClass = null;
+			inlineAgentBase = null;
+			typedSelfSlot = -1;
+			soaActive = false;
+			inlineDepth++;
+			inliningFunctions.add(ad);
+			try {
+				emitExprAs(cb, fnExpr, resKind);
+			} finally {
+				inliningFunctions.remove(ad);
+				inlineDepth--;
+				ownerClass = prevOwner;
+				SELF_SLOT = prevSelf;
+				selfKnownMinimalAgent = prevKnownMA;
+				selfMinimalAgentSlot = prevMaSlot;
+				inlineAgentClass = prevInlineClass;
+				inlineAgentBase = prevInlineBase;
+				typedSelfSlot = prevTypedSelf;
+				soaActive = prevSoa;
+				invalidateSlotCache();
+			}
+			cb.goto_(done);
+
+			cb.labelBinding(slow);
+			cb.aload(SCOPE_SLOT);
+			cb.aload(targetSlot);
+			emitLoadConst(cb, targetSpecies, CD_ICLASS);
+			switch (resKind) {
+				case DOUBLE -> {
+					emitLoadConst(cb, ad, CD_ATTR_DECL);
+					emitLoadConst(cb, attrExpr, CD_IEXPR);
+					cb.invokestatic(CD_RUNTIME, "readDotDoubleVar", MTD_READ_DOT_DOUBLE_VAR);
+				}
+				case INT -> {
+					emitLoadConst(cb, ad, CD_ATTR_DECL);
+					emitLoadConst(cb, attrExpr, CD_IEXPR);
+					cb.invokestatic(CD_RUNTIME, "readDotIntVar", MTD_READ_DOT_INT_VAR);
+				}
+				case BOOL -> {
+					emitLoadConst(cb, ad, CD_ATTR_DECL);
+					emitLoadConst(cb, attrExpr, CD_IEXPR);
+					cb.invokestatic(CD_RUNTIME, "readDotBoolVar", MTD_READ_DOT_BOOL_VAR);
+				}
+				default -> {
+					emitLoadConst(cb, ad, CD_IVARIABLE);
+					emitLoadConst(cb, attrExpr, CD_IEXPR);
+					cb.invokestatic(CD_RUNTIME, "readDotVar", MTD_READ_DOT_VAR);
+				}
+			}
+			cb.labelBinding(done);
+			return resKind;
+		}
+
+		/** Inlines a pure {@code function:} attribute read on {@code self} when exact species is already proven. */
+		private JvmKind tryEmitInlinedSelfFunction(final CodeBuilder cb, final AttributeDeclaration ad,
+				final JvmKind preferred) {
+			if (inlineDepth >= MAX_INLINE_DEPTH || inliningFunctions.contains(ad)) return null;
+			final IExpression<?> fnExpr = ad.getFunctionExpression();
+			if (fnExpr == null) return null;
+			final JvmKind resKind = resolveInlinedFunctionResultKind(ad, fnExpr, preferred);
+			if (resKind == null) return null;
+			inliningFunctions.add(ad);
+			final boolean pure;
+			try {
+				pure = isPureInlinableDotFuncExpr(fnExpr, ownerClass, 0);
+			} finally {
+				inliningFunctions.remove(ad);
+			}
+			if (!pure) return null;
+			inlineDepth++;
+			inliningFunctions.add(ad);
+			try {
+				emitExprAs(cb, fnExpr, resKind);
+			} finally {
+				inliningFunctions.remove(ad);
+				inlineDepth--;
+			}
+			return resKind;
+		}
+
 		private JvmKind emitListLiteral(final CodeBuilder cb, final IExpression.List listExpr,
 				final IExpression<?>[] elems) {
 			final int listSlot = allocLocal(JvmKind.REF);
@@ -6736,7 +7366,9 @@ public final class GamlBytecodeCompiler {
 					cb.aload(listSlot);
 					emitExprAs(cb, e, JvmKind.INT);
 					cb.invokestatic(CD_RUNTIME, "listAddInt", MTD_LIST_ADD_INT);
-				} else if (ctId == IType.FLOAT && eTypeId == IType.FLOAT) {
+				} else if (ctId == IType.FLOAT && (eTypeId == IType.FLOAT || eTypeId == IType.INT)) {
+					// Widen int elements of list<float> literals directly to double so GamaFloatList stays primitive
+					// instead of spilling to Object[] and boxing every subsequent double.
 					cb.aload(listSlot);
 					emitExprAs(cb, e, JvmKind.DOUBLE);
 					cb.invokestatic(CD_RUNTIME, "listAddDouble", MTD_LIST_ADD_DOUBLE);
@@ -6801,14 +7433,12 @@ public final class GamlBytecodeCompiler {
 
 			// Hoist scope.getSimulation() once before the loop when any global slot is read inside the body/filter.
 			final int prevSimSlot = this.hoistedSimSlot;
-			if (prevSimSlot < 0 && modelSpecies != null && (exprUsesGlobalSlot(bodyExpr, modelSpecies)
-					|| exprUsesGlobalSlot(filterExpr, modelSpecies))) {
-				final int simSlot = allocLocal(JvmKind.REF);
-				cb.aload(SCOPE_SLOT);
-				cb.invokeinterface(CD_ISCOPE, "getSimulation", MTD_SCOPE_GET_SIM);
-				cb.astore(simSlot);
-				this.hoistedSimSlot = simSlot;
+			if (prevSimSlot < 0 && modelSpecies != null && !(ownerClass instanceof IExperimentSpecies)
+					&& (exprUsesGlobalSlot(bodyExpr, modelSpecies) || exprUsesGlobalSlot(filterExpr, modelSpecies))) {
+				this.hoistedSimSlot = emitHoistSimulation(cb, true);
 			}
+			// Hoist hashCode() of loop-invariant REF local keys used in map[k] numeric lookups inside the body/filter.
+			final List<Integer> newlyHoistedHashes = hoistLoopMapKeyHashes(cb, bodyExpr, filterExpr);
 			try {
 
 			// Evaluate and null-check source container
@@ -7426,6 +8056,7 @@ public final class GamlBytecodeCompiler {
 			};
 			} finally {
 				this.hoistedSimSlot = prevSimSlot;
+				unhoistLoopMapKeyHashes(newlyHoistedHashes);
 			}
 		}
 
@@ -7503,9 +8134,7 @@ public final class GamlBytecodeCompiler {
 
 			// Monomorphic species guard
 			if (isSelfCall) {
-				cb.aload(SELF_SLOT);
-				emitLoadConst(cb, rac.targetSpecies(), CD_ICLASS);
-				cb.invokestatic(CD_RUNTIME, "canDirectSelfCall", MTD_CAN_DIRECT_SELF);
+				emitCanDirectSelfCall(cb, rac.targetSpecies());
 			} else {
 				cb.aload(SCOPE_SLOT);
 				cb.aload(targetSlot);
@@ -7606,9 +8235,7 @@ public final class GamlBytecodeCompiler {
 			final Label doneLabel = cb.newLabel();
 
 			// Monomorphic species guard: guarantees exact action binding & live agent; sub-species fall back cleanly.
-			cb.aload(SELF_SLOT);
-			emitLoadConst(cb, rac.targetSpecies(), CD_ICLASS);
-			cb.invokestatic(CD_RUNTIME, "canDirectSelfCall", MTD_CAN_DIRECT_SELF);
+			emitCanDirectSelfCall(cb, rac.targetSpecies());
 			cb.ifeq(fallbackLabel);
 
 			final Analysis savedAnalysis = this.analysis;
@@ -7712,7 +8339,7 @@ public final class GamlBytecodeCompiler {
 				final boolean inLoop) {
 			if (commands == null) return false;
 			for (final IStatement s : commands) {
-				if (s == null) { continue; }
+				if (s == null || s.getClass() == ArgStatement.class) { continue; }
 				final String kw = s.getKeyword();
 				if (kw == null) return true;
 				switch (kw) {
@@ -7942,9 +8569,7 @@ public final class GamlBytecodeCompiler {
 
 			// Monomorphic species guard
 			if (isSelfCall) {
-				cb.aload(SELF_SLOT);
-				emitLoadConst(cb, rpc.targetSpecies(), CD_ICLASS);
-				cb.invokestatic(CD_RUNTIME, "canDirectSelfCall", MTD_CAN_DIRECT_SELF);
+				emitCanDirectSelfCall(cb, rpc.targetSpecies());
 			} else {
 				cb.aload(SCOPE_SLOT);
 				cb.aload(targetSlot);
@@ -8199,6 +8824,58 @@ public final class GamlBytecodeCompiler {
 				};
 				return canCache ? cacheSlotValue(cb, cacheKey, kind) : kind;
 			}
+			if ((selfKnownMinimalAgent || selfMinimalAgentSlot >= 0) && cls == ownerClass) {
+				// SELF_SLOT (or hoisted selfMinimalAgentSlot) is verified as a MinimalAgent of exact species
+				// ownerClass: emit direct virtual slot read (devirtualizable per site by C2) without getSpecies().
+				final int maReg = selfKnownMinimalAgent ? SELF_SLOT : selfMinimalAgentSlot;
+				final Label uninit = cb.newLabel();
+				final Label done = cb.newLabel();
+				if (!selfKnownMinimalAgent) {
+					cb.aload(maReg);
+					cb.ifnull(uninit);
+				}
+				cb.aload(maReg);
+				cb.loadConstant(bit);
+				cb.invokevirtual(CD_MINIMAL_AGENT, "isSlotInitialized", MTD_MA_IS_SLOT_INIT);
+				cb.ifeq(uninit);
+				cb.aload(maReg);
+				cb.loadConstant(idx);
+				final JvmKind kind = switch (sk) {
+					case AttributeLayout.SLOT_INT -> {
+						cb.invokevirtual(CD_MINIMAL_AGENT, "getIntSlot", MTD_MA_GET_INT_SLOT);
+						yield JvmKind.INT;
+					}
+					case AttributeLayout.SLOT_DOUBLE -> {
+						cb.invokevirtual(CD_MINIMAL_AGENT, "getDoubleSlot", MTD_MA_GET_DOUBLE_SLOT);
+						yield JvmKind.DOUBLE;
+					}
+					case AttributeLayout.SLOT_BOOL -> {
+						cb.invokevirtual(CD_MINIMAL_AGENT, "getBoolSlot", MTD_MA_GET_BOOL_SLOT);
+						yield JvmKind.BOOL;
+					}
+					default -> {
+						cb.invokevirtual(CD_MINIMAL_AGENT, "getObjSlot", MTD_MA_GET_OBJ_SLOT);
+						yield JvmKind.REF;
+					}
+				};
+				cb.goto_(done);
+				cb.labelBinding(uninit);
+				cb.aload(SCOPE_SLOT);
+				cb.aload(SELF_SLOT);
+				emitLoadConst(cb, cls, CD_ICLASS);
+				cb.loadConstant(idx);
+				cb.loadConstant(bit);
+				emitLoadConst(cb, fallback, CD_IEXPR);
+				switch (sk) {
+					case AttributeLayout.SLOT_INT -> cb.invokestatic(CD_RUNTIME, "readIntSlot", MTD_READ_INT_SLOT);
+					case AttributeLayout.SLOT_DOUBLE -> cb.invokestatic(CD_RUNTIME, "readDoubleSlot",
+							MTD_READ_DOUBLE_SLOT);
+					case AttributeLayout.SLOT_BOOL -> cb.invokestatic(CD_RUNTIME, "readBoolSlot", MTD_READ_BOOL_SLOT);
+					default -> cb.invokestatic(CD_RUNTIME, "readObjSlot", MTD_READ_OBJ_SLOT);
+				}
+				cb.labelBinding(done);
+				return canCache ? cacheSlotValue(cb, cacheKey, kind) : kind;
+			}
 			cb.aload(SCOPE_SLOT);
 			cb.aload(SELF_SLOT);
 			emitLoadConst(cb, cls, CD_ICLASS);
@@ -8224,6 +8901,87 @@ public final class GamlBytecodeCompiler {
 				}
 			};
 			return canCache ? cacheSlotValue(cb, cacheKey, kind) : kind;
+		}
+
+		private void emitCanDirectSelfCall(final CodeBuilder cb, final IClass expectedSpecies) {
+			if (expectedSpecies == ownerClass && typedSelfSlot >= 0) {
+				cb.aload(typedSelfSlot);
+				cb.invokevirtual(inlineAgentBase, "dead", MTD_AGENT_DEAD);
+				cb.iconst_1();
+				cb.ixor();
+			} else if (expectedSpecies == ownerClass && selfMinimalAgentSlot >= 0) {
+				cb.aload(selfMinimalAgentSlot);
+				cb.aload(SELF_SLOT);
+				emitLoadConst(cb, expectedSpecies, CD_ICLASS);
+				cb.invokestatic(CD_RUNTIME, "canDirectSelfCallFast", MTD_CAN_DIRECT_SELF_FAST);
+			} else {
+				cb.aload(SELF_SLOT);
+				emitLoadConst(cb, expectedSpecies, CD_ICLASS);
+				cb.invokestatic(CD_RUNTIME, "canDirectSelfCall", MTD_CAN_DIRECT_SELF);
+			}
+		}
+
+		/** Direct built-in simulation clock readers ({@code current_date}, {@code cycle}, {@code step}, {@code time}). */
+		private JvmKind tryEmitGlobalClockRead(final CodeBuilder cb, final String name, final IVariable ivar,
+				final IExpression<?> fallback) {
+			if (!isBuiltinSimClockName(name) || !(ivar instanceof AttributeDeclaration ad) || ad.isFunction()
+					|| ad.getter == null)
+				return null;
+			exprUsesScopeAgent = true;
+			cb.aload(SCOPE_SLOT);
+			if (hoistedSimSlot >= 0) {
+				cb.aload(hoistedSimSlot);
+			} else {
+				cb.aconst_null();
+			}
+			emitLoadConst(cb, modelSpecies, CD_ICLASS);
+			emitLoadConst(cb, fallback, CD_IEXPR);
+			if (ISimulationAgent.CURRENT_DATE.equals(name)) {
+				cb.invokestatic(CD_RUNTIME, "readSimCurrentDate", MTD_READ_SIM_CLOCK_OBJ);
+				return JvmKind.REF;
+			}
+			if (IKeyword.CYCLE.equals(name)) {
+				cb.invokestatic(CD_RUNTIME, "readSimCycle", MTD_READ_SIM_CLOCK_INT);
+				return JvmKind.INT;
+			}
+			if (IKeyword.STEP.equals(name)) {
+				cb.invokestatic(CD_RUNTIME, "readSimStep", MTD_READ_SIM_CLOCK_DOUBLE);
+				return JvmKind.DOUBLE;
+			}
+			cb.invokestatic(CD_RUNTIME, "readSimTime", MTD_READ_SIM_CLOCK_DOUBLE);
+			return JvmKind.DOUBLE;
+		}
+
+		/** Direct unboxed reader for global {@code function:} ({@code ->}) attributes (e.g. {@code total_co2_emission}). */
+		private JvmKind emitGlobalFunctionRead(final CodeBuilder cb, final AttributeDeclaration ad,
+				final IExpression<?> fallback, final JvmKind preferred) {
+			exprUsesScopeAgent = true;
+			invalidateSlotCache();
+			final int retTypeId = ad.getType() != null ? ad.getType().id() : IType.NONE;
+			final boolean fnNonNull = isGuaranteedNonNull(ad.getFunctionExpression());
+			cb.aload(SCOPE_SLOT);
+			if (hoistedSimSlot >= 0) {
+				cb.aload(hoistedSimSlot);
+			} else {
+				cb.aconst_null();
+			}
+			emitLoadConst(cb, modelSpecies, CD_ICLASS);
+			emitLoadConst(cb, ad, CD_ATTR_DECL);
+			emitLoadConst(cb, fallback, CD_IEXPR);
+			if (retTypeId == IType.FLOAT && (preferred == JvmKind.DOUBLE || fnNonNull)) {
+				cb.invokestatic(CD_RUNTIME, "readSimDoubleVar", MTD_READ_SIM_DOUBLE_VAR);
+				return JvmKind.DOUBLE;
+			}
+			if (retTypeId == IType.INT && (preferred == JvmKind.INT || fnNonNull)) {
+				cb.invokestatic(CD_RUNTIME, "readSimIntVar", MTD_READ_SIM_INT_VAR);
+				return JvmKind.INT;
+			}
+			if (retTypeId == IType.BOOL && (preferred == JvmKind.BOOL || fnNonNull)) {
+				cb.invokestatic(CD_RUNTIME, "readSimBoolVar", MTD_READ_SIM_BOOL_VAR);
+				return JvmKind.BOOL;
+			}
+			cb.invokestatic(CD_RUNTIME, "readSimVar", MTD_READ_SIM_VAR);
+			return JvmKind.REF;
 		}
 
 		private JvmKind emitSlottedGlobalRead(final CodeBuilder cb, final IClass cls, final byte sk, final int idx,
@@ -8298,6 +9056,18 @@ public final class GamlBytecodeCompiler {
 
 			if (arity == 1) return tryEmitUnaryOp(cb, op, name, preferred);
 			if (arity == 2) return tryEmitBinaryOp(cb, op, name, preferred);
+			if (arity == 3 && IKeyword.POINT.equals(name) && op.getGamlType().id() == IType.POINT) {
+				final IExpression<?> a0 = op.arg(0);
+				final IExpression<?> a1 = op.arg(1);
+				final IExpression<?> a2 = op.arg(2);
+				if (a0 != null && a1 != null && a2 != null) {
+					emitExprAs(cb, a0, JvmKind.DOUBLE);
+					emitExprAs(cb, a1, JvmKind.DOUBLE);
+					emitExprAs(cb, a2, JvmKind.DOUBLE);
+					cb.invokestatic(CD_RUNTIME, "createPoint3", MTD_CREATE_POINT3);
+					return JvmKind.REF;
+				}
+			}
 			if (arity == 3 && "copy_between".equals(name)) {
 				final IExpression<?> a0 = op.arg(0);
 				final IExpression<?> a1 = op.arg(1);
@@ -8467,6 +9237,16 @@ public final class GamlBytecodeCompiler {
 						return JvmKind.DOUBLE;
 					}
 				}
+				case IKeyword.WIDTH, IKeyword.HEIGHT -> {
+					if (retId == IType.FLOAT && a0.getGamlType() != null
+							&& (a0.getGamlType().id() == IType.GEOMETRY || a0.getGamlType().isAgentType())) {
+						cb.aload(SCOPE_SLOT);
+						emitExprAs(cb, a0, JvmKind.REF);
+						cb.invokestatic(CD_RUNTIME, IKeyword.WIDTH.equals(name) ? "shapeWidth" : "shapeHeight",
+								MTD_SUM_DOUBLE);
+						return JvmKind.DOUBLE;
+					}
+				}
 				case IKeyword.BOOL -> {
 					if (retId == IType.BOOL) {
 						emitExprAs(cb, a0, JvmKind.BOOL);
@@ -8608,6 +9388,34 @@ public final class GamlBytecodeCompiler {
 			return null;
 		}
 
+		private JvmKind emitPointAddSub(final CodeBuilder cb, final IExpression<?> a0, final IExpression<?> a1,
+				final boolean add) {
+			if (a1 instanceof IOperator<?> ptOp && IKeyword.POINT.equals(ptOp.getName())
+					&& ptOp.getPrototype() instanceof IArtefact.Operator ptProto && ptProto.getSignature() != null) {
+				final int ptArity = ptProto.getSignature().size();
+				if ((ptArity == 2 || ptArity == 3) && ptOp.arg(0) != null && ptOp.arg(1) != null
+						&& (ptArity == 2 || ptOp.arg(2) != null)) {
+					// Fuse p +/- {dx, dy[, dz]} to avoid allocating the temporary offset GamaPoint.
+					cb.aload(SCOPE_SLOT);
+					emitExprAs(cb, a0, JvmKind.REF);
+					emitExprAs(cb, ptOp.arg(0), JvmKind.DOUBLE);
+					emitExprAs(cb, ptOp.arg(1), JvmKind.DOUBLE);
+					if (ptArity == 3) {
+						emitExprAs(cb, ptOp.arg(2), JvmKind.DOUBLE);
+					} else {
+						cb.dconst_0();
+					}
+					cb.invokestatic(CD_RUNTIME, add ? "pointPlus3" : "pointMinus3", MTD_POINT_OFFSET3);
+					return JvmKind.REF;
+				}
+			}
+			cb.aload(SCOPE_SLOT);
+			emitExprAs(cb, a0, JvmKind.REF);
+			emitExprAs(cb, a1, JvmKind.REF);
+			cb.invokestatic(CD_RUNTIME, add ? "pointPlus" : "pointMinus", MTD_POINT_BIN);
+			return JvmKind.REF;
+		}
+
 		private JvmKind tryEmitBinaryOp(final CodeBuilder cb, final IOperator<?> op, final String name,
 				final JvmKind preferred) {
 			final IExpression<?> a0 = op.arg(0);
@@ -8620,6 +9428,14 @@ public final class GamlBytecodeCompiler {
 			final boolean bothInt = k0 == JvmKind.INT && k1 == JvmKind.INT;
 
 			switch (name) {
+				case IKeyword.POINT -> {
+					if (retId == IType.POINT && a0 != null && a1 != null) {
+						emitExprAs(cb, a0, JvmKind.DOUBLE);
+						emitExprAs(cb, a1, JvmKind.DOUBLE);
+						cb.invokestatic(CD_RUNTIME, "createPoint2", MTD_CREATE_POINT2);
+						return JvmKind.REF;
+					}
+				}
 				case IKeyword.PLUS -> {
 					if (bothInt && retId == IType.INT) {
 						emitExprAs(cb, a0, JvmKind.INT);
@@ -8632,6 +9448,11 @@ public final class GamlBytecodeCompiler {
 						emitExprAs(cb, a1, JvmKind.DOUBLE);
 						cb.dadd();
 						return JvmKind.DOUBLE;
+					}
+					if (retId == IType.POINT && a0 != null && a1 != null && a0.getGamlType() != null
+							&& a1.getGamlType() != null && a0.getGamlType().id() == IType.POINT
+							&& a1.getGamlType().id() == IType.POINT) {
+						return emitPointAddSub(cb, a0, a1, true);
 					}
 				}
 				case IKeyword.MINUS -> {
@@ -8646,6 +9467,11 @@ public final class GamlBytecodeCompiler {
 						emitExprAs(cb, a1, JvmKind.DOUBLE);
 						cb.dsub();
 						return JvmKind.DOUBLE;
+					}
+					if (retId == IType.POINT && a0 != null && a1 != null && a0.getGamlType() != null
+							&& a1.getGamlType() != null && a0.getGamlType().id() == IType.POINT
+							&& a1.getGamlType().id() == IType.POINT) {
+						return emitPointAddSub(cb, a0, a1, false);
 					}
 				}
 				case IKeyword.MULTIPLY -> {
@@ -8731,23 +9557,39 @@ public final class GamlBytecodeCompiler {
 					}
 				}
 				case "=", "!=" -> {
-					if (retId == IType.BOOL && isGuaranteedNonNull(a0) && isGuaranteedNonNull(a1)) {
+					if (retId == IType.BOOL) {
 						final boolean invert = "!=".equals(name);
-						if (bothInt) {
-							return emitIntEquality(cb, a0, a1, invert);
+						if (isGuaranteedNonNull(a0) && isGuaranteedNonNull(a1)) {
+							if (bothInt) {
+								return emitIntEquality(cb, a0, a1, invert);
+							}
+							if (bothNum) {
+								emitExprAs(cb, a0, JvmKind.DOUBLE);
+								emitExprAs(cb, a1, JvmKind.DOUBLE);
+								cb.invokestatic(CD_RUNTIME, "eqDouble", MTD_DD_Z);
+								if (invert) {
+									cb.iconst_1();
+									cb.ixor();
+								}
+								return JvmKind.BOOL;
+							}
+							if (k0 == JvmKind.BOOL && k1 == JvmKind.BOOL) {
+								return emitIntEquality(cb, a0, a1, invert);
+							}
 						}
-						if (bothNum) {
-							emitExprAs(cb, a0, JvmKind.DOUBLE);
-							emitExprAs(cb, a1, JvmKind.DOUBLE);
-							cb.invokestatic(CD_RUNTIME, "eqDouble", MTD_DD_Z);
+						// Inline Comparison.equal/different(Object, Object) — avoids guardWithCatch MethodHandle
+						// dispatch, Boolean boxing, and BytecodeRuntime.toBool in hot nil and string checks.
+						if (op.getPrototype() instanceof IArtefact.Operator proto && isGenericObjectSignature(proto)) {
+							if (isNilConst(a1)) return emitNilCheck(cb, a0, invert);
+							if (isNilConst(a0)) return emitNilCheck(cb, a1, invert);
+							emitExprAs(cb, a0, JvmKind.REF);
+							emitExprAs(cb, a1, JvmKind.REF);
+							cb.invokestatic(CD_OBJECTS, "equals", MTD_OBJECTS_EQUALS);
 							if (invert) {
 								cb.iconst_1();
 								cb.ixor();
 							}
 							return JvmKind.BOOL;
-						}
-						if (k0 == JvmKind.BOOL && k1 == JvmKind.BOOL) {
-							return emitIntEquality(cb, a0, a1, invert);
 						}
 					}
 				}
@@ -8843,21 +9685,7 @@ public final class GamlBytecodeCompiler {
 								return JvmKind.REF;
 							}
 							if (contId == IType.MAP) {
-								final int valCtId = a0.getGamlType().getContentType() != null
-										? a0.getGamlType().getContentType().id() : IType.NONE;
-								cb.aload(SCOPE_SLOT);
-								emitExprAs(cb, a0, JvmKind.REF);
-								emitExprAs(cb, elems[0], JvmKind.REF);
-								if (preferred == JvmKind.DOUBLE && valCtId == IType.FLOAT) {
-									cb.invokestatic(CD_RUNTIME, "mapAtDouble", MTD_MAP_AT_DOUBLE);
-									return JvmKind.DOUBLE;
-								}
-								if (preferred == JvmKind.INT && valCtId == IType.INT) {
-									cb.invokestatic(CD_RUNTIME, "mapAtInt", MTD_MAP_AT_INT);
-									return JvmKind.INT;
-								}
-								cb.invokestatic(CD_RUNTIME, "mapAt", MTD_MAP_AT);
-								return JvmKind.REF;
+								return emitMapAt(cb, a0, elems[0], preferred);
 							}
 						} else if (elems != null && elems.length == 2 && elems[0] != null && elems[1] != null
 								&& (contId == IType.MATRIX || contId == IType.FIELD)
@@ -8894,27 +9722,148 @@ public final class GamlBytecodeCompiler {
 							return JvmKind.REF;
 						}
 						if (contId == IType.MAP) {
-							final int valCtId = a0.getGamlType().getContentType() != null
-									? a0.getGamlType().getContentType().id() : IType.NONE;
-							cb.aload(SCOPE_SLOT);
-							emitExprAs(cb, a0, JvmKind.REF);
-							emitExprAs(cb, a1, JvmKind.REF);
-							if (preferred == JvmKind.DOUBLE && valCtId == IType.FLOAT) {
-								cb.invokestatic(CD_RUNTIME, "mapAtDouble", MTD_MAP_AT_DOUBLE);
-								return JvmKind.DOUBLE;
-							}
-							if (preferred == JvmKind.INT && valCtId == IType.INT) {
-								cb.invokestatic(CD_RUNTIME, "mapAtInt", MTD_MAP_AT_INT);
-								return JvmKind.INT;
-							}
-							cb.invokestatic(CD_RUNTIME, "mapAt", MTD_MAP_AT);
-							return JvmKind.REF;
+							return emitMapAt(cb, a0, a1, preferred);
 						}
 					}
 				}
 				default -> {}
 			}
 			return null;
+		}
+
+		/**
+		 * Hoists {@code key == null ? 0 : key.hashCode()} once before an iterator/fold loop for every loop-invariant
+		 * JVM local key used in {@code map[k]} lookups inside {@code expr1}/{@code expr2}.
+		 */
+		private List<Integer> hoistLoopMapKeyHashes(final CodeBuilder cb, final IExpression<?> expr1,
+				final IExpression<?> expr2) {
+			List<Integer> hoisted = null;
+			final Set<Integer> keySlots = new LinkedHashSet<>();
+			collectLoopMapKeySlots(expr1, keySlots);
+			collectLoopMapKeySlots(expr2, keySlots);
+			for (final int refSlot : keySlots) {
+				if (hoistedKeyHashSlots.containsKey(refSlot)) { continue; }
+				final int hashSlot = allocLocal(JvmKind.INT);
+				final Label isNull = cb.newLabel();
+				final Label done = cb.newLabel();
+				cb.aload(refSlot);
+				cb.dup();
+				cb.ifnull(isNull);
+				cb.invokevirtual(CD_Object, "hashCode", MTD_OBJ_HASHCODE);
+				cb.goto_(done);
+				cb.labelBinding(isNull);
+				cb.pop();
+				cb.iconst_0();
+				cb.labelBinding(done);
+				cb.istore(hashSlot);
+				hoistedKeyHashSlots.put(refSlot, hashSlot);
+				if (hoisted == null) { hoisted = new ArrayList<>(2); }
+				hoisted.add(refSlot);
+			}
+			return hoisted;
+		}
+
+		private void unhoistLoopMapKeyHashes(final List<Integer> hoisted) {
+			if (hoisted == null) return;
+			for (final int refSlot : hoisted) { hoistedKeyHashSlots.remove(refSlot); }
+		}
+
+		private void collectLoopMapKeySlots(final IExpression<?> expr, final Set<Integer> out) {
+			if (expr == null || jvmLocals.isEmpty()) return;
+			expr.findAny(e -> {
+				if (e instanceof IOperator<?> op && op.getName() != null) {
+					final String n = op.getName();
+					IExpression<?> keyExpr = null;
+					final IExpression<?> target = op.arg(0);
+					if (target != null && target.getGamlType() != null && target.getGamlType().id() == IType.MAP) {
+						if ("internal_at".equals(n) && op.arg(1) instanceof IExpression.List idxList) {
+							final IExpression<?>[] elems = idxList.getElements();
+							if (elems != null && elems.length == 1) { keyExpr = elems[0]; }
+						} else if (IKeyword.AT.equals(n) || "@".equals(n)) {
+							keyExpr = op.arg(1);
+						}
+					}
+					if (keyExpr instanceof IVarExpression<?> kve && !kve.isEach() && !isDotVarAccess(kve)
+							&& kve.getCategory() == IVarExpression.Category.TEMP) {
+						final LocalSlot ks = jvmLocals.get(kve.getName());
+						if (ks != null && ks.kind == JvmKind.REF) { out.add(ks.index); }
+					}
+				}
+				return false;
+			});
+		}
+
+		/** Emits {@code map[key]} using precomputed constant or loop-hoisted key hash codes for numeric values. */
+		private JvmKind emitMapAt(final CodeBuilder cb, final IExpression<?> mapExpr, final IExpression<?> keyExpr,
+				final JvmKind preferred) {
+			final int valCtId = mapExpr.getGamlType().getContentType() != null
+					? mapExpr.getGamlType().getContentType().id() : IType.NONE;
+			cb.aload(SCOPE_SLOT);
+			emitExprAs(cb, mapExpr, JvmKind.REF);
+			emitExprAs(cb, keyExpr, JvmKind.REF);
+			if ((preferred == JvmKind.DOUBLE && valCtId == IType.FLOAT)
+					|| (preferred == JvmKind.INT && valCtId == IType.INT)) {
+				final boolean isDouble = preferred == JvmKind.DOUBLE;
+				if (isSafeCompileTimeConst(keyExpr)) {
+					final Object cv = keyExpr.getConstValue();
+					cb.loadConstant(cv == null ? 0 : cv.hashCode());
+					if (isDouble) {
+						cb.invokestatic(CD_RUNTIME, "mapAtDoubleHash", MTD_MAP_AT_DOUBLE_HASH);
+						return JvmKind.DOUBLE;
+					}
+					cb.invokestatic(CD_RUNTIME, "mapAtIntHash", MTD_MAP_AT_INT_HASH);
+					return JvmKind.INT;
+				}
+				if (keyExpr instanceof IVarExpression<?> kve && !kve.isEach() && !isDotVarAccess(kve)
+						&& kve.getCategory() == IVarExpression.Category.TEMP) {
+					final LocalSlot ks = jvmLocals.get(kve.getName());
+					final Integer hashSlot = ks != null ? hoistedKeyHashSlots.get(ks.index) : null;
+					if (hashSlot != null) {
+						cb.iload(hashSlot);
+						if (isDouble) {
+							cb.invokestatic(CD_RUNTIME, "mapAtDoubleHash", MTD_MAP_AT_DOUBLE_HASH);
+							return JvmKind.DOUBLE;
+						}
+						cb.invokestatic(CD_RUNTIME, "mapAtIntHash", MTD_MAP_AT_INT_HASH);
+						return JvmKind.INT;
+					}
+				}
+				if (isDouble) {
+					cb.invokestatic(CD_RUNTIME, "mapAtDouble", MTD_MAP_AT_DOUBLE);
+					return JvmKind.DOUBLE;
+				}
+				cb.invokestatic(CD_RUNTIME, "mapAtInt", MTD_MAP_AT_INT);
+				return JvmKind.INT;
+			}
+			cb.invokestatic(CD_RUNTIME, "mapAt", MTD_MAP_AT);
+			return JvmKind.REF;
+		}
+
+		private static boolean isGenericObjectSignature(final IArtefact.Operator proto) {
+			final var sig = proto.getSignature();
+			return sig != null && sig.size() == 2 && sig.get(0) != null && sig.get(1) != null
+					&& sig.get(0).id() == IType.NONE && sig.get(1).id() == IType.NONE;
+		}
+
+		private static boolean isNilConst(final IExpression<?> expr) {
+			return isSafeCompileTimeConst(expr) && expr.getConstValue() == null;
+		}
+
+		private JvmKind emitNilCheck(final CodeBuilder cb, final IExpression<?> operand, final boolean nonNull) {
+			final Label trueLabel = cb.newLabel();
+			final Label done = cb.newLabel();
+			emitExprAs(cb, operand, JvmKind.REF);
+			if (nonNull) {
+				cb.ifnonnull(trueLabel);
+			} else {
+				cb.ifnull(trueLabel);
+			}
+			cb.iconst_0();
+			cb.goto_(done);
+			cb.labelBinding(trueLabel);
+			cb.iconst_1();
+			cb.labelBinding(done);
+			return JvmKind.BOOL;
 		}
 
 		private JvmKind emitNumericComparison(final CodeBuilder cb, final String op, final IExpression<?> a0,
@@ -9166,13 +10115,11 @@ public final class GamlBytecodeCompiler {
 			}
 
 			final int prevSimSlot = this.hoistedSimSlot;
-			if (prevSimSlot < 0 && modelSpecies != null && exprUsesGlobalSlot(bodyExpr, modelSpecies)) {
-				final int simSlot = allocLocal(JvmKind.REF);
-				cb.aload(SCOPE_SLOT);
-				cb.invokeinterface(CD_ISCOPE, "getSimulation", MTD_SCOPE_GET_SIM);
-				cb.astore(simSlot);
-				this.hoistedSimSlot = simSlot;
+			if (prevSimSlot < 0 && modelSpecies != null && !(ownerClass instanceof IExperimentSpecies)
+					&& exprUsesGlobalSlot(bodyExpr, modelSpecies)) {
+				this.hoistedSimSlot = emitHoistSimulation(cb, true);
 			}
+			final List<Integer> newlyHoistedHashes = hoistLoopMapKeyHashes(cb, bodyExpr, null);
 			try {
 				final int objSlot = allocLocal(JvmKind.REF);
 				final int arrSlot = allocLocal(JvmKind.REF);
@@ -9572,6 +10519,7 @@ public final class GamlBytecodeCompiler {
 				return accKind;
 			} finally {
 				this.hoistedSimSlot = prevSimSlot;
+				unhoistLoopMapKeyHashes(newlyHoistedHashes);
 			}
 		}
 

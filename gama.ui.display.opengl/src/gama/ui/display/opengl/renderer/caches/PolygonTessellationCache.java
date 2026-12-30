@@ -27,7 +27,6 @@ import com.jogamp.opengl.glu.GLU;
 import com.jogamp.opengl.glu.GLUtessellator;
 
 import gama.api.utils.geometry.GamaCoordinateSequenceFactory;
-import gama.api.utils.geometry.GeometryUtils;
 import gama.api.utils.geometry.ICoordinates;
 import gama.dev.DEBUG;
 import gama.ui.display.opengl.ITesselator;
@@ -46,34 +45,126 @@ public final class PolygonTessellationCache implements ITesselator {
 
 	private static final class Contours {
 
-		final double[][][] vertices;
-		final int hash;
+		/** Flat packed {@code [x0, y0, z0, ...]} ordinate arrays per ring (avoids per-vertex {@code double[3]} &amp; {@code ArrayList} allocations). */
+		double[][] rings;
+		/** Active element count in {@code rings[0]} (equals {@code rings[0].length} for immutable stored keys; {@code <=} for the reusable probe key). */
+		int extLen;
+		int hash;
 		/** Structural signature (ring count and per-ring point counts) used to match translated copies. */
-		final String signature;
+		String signature;
+
+		private static double sanitizeZ(final double z) {
+			return Double.isNaN(z) ? 0.0d : z;
+		}
+
+		private static int ringVertexCount(final ICoordinates coords) {
+			final int n = coords.size();
+			if (n <= 0) return 0;
+			final boolean isRing = n >= 4 && coords.getX(0) == coords.getX(n - 1)
+					&& coords.getY(0) == coords.getY(n - 1)
+					&& sanitizeZ(coords.getZ(0)) == sanitizeZ(coords.getZ(n - 1));
+			return isRing ? n - 1 : n;
+		}
+
+		private static int fillRing(final ICoordinates coords, final boolean negateY, final double[] out) {
+			final int max = ringVertexCount(coords);
+			if (negateY) {
+				for (int i = 0, k = 0; i < max; i++, k += 3) {
+					out[k] = coords.getX(i);
+					out[k + 1] = -coords.getY(i);
+					out[k + 2] = sanitizeZ(coords.getZ(i));
+				}
+			} else {
+				for (int i = 0, k = 0; i < max; i++, k += 3) {
+					out[k] = coords.getX(i);
+					out[k + 1] = coords.getY(i);
+					out[k + 2] = sanitizeZ(coords.getZ(i));
+				}
+			}
+			return max * 3;
+		}
+
+		private static double[] snapshotRing(final ICoordinates coords, final boolean negateY) {
+			final int max = ringVertexCount(coords);
+			if (max <= 0) return new double[0];
+			final double[] out = new double[max * 3];
+			fillRing(coords, negateY, out);
+			return out;
+		}
+
+		private static int hashSlice(final double[] a, final int len) {
+			int h = 1;
+			for (int i = 0; i < len; i++) { h = 31 * h + Double.hashCode(a[i]); }
+			return h;
+		}
+
+		/** Reusable single-ring probe key constructor (owned only by the render thread). */
+		Contours() {
+			this.rings = new double[][] { new double[64 * 3] };
+			this.extLen = 0;
+			this.hash = 32;
+			this.signature = SINGLE_RING_SIGNATURES[0];
+		}
+
+		/** Immutable single-ring key constructor from an already-owned exact-length ring array. */
+		Contours(final double[] ownedExtRing, final int hash, final String signature) {
+			this.rings = new double[][] { ownedExtRing };
+			this.extLen = ownedExtRing.length;
+			this.hash = hash;
+			this.signature = signature;
+		}
+
+		/** Refreshes this single-ring probe key in-place without allocating a {@code double[]} when capacity suffices. */
+		void resetSingleRing(final ICoordinates exterior) {
+			final int max = ringVertexCount(exterior);
+			final int len = max * 3;
+			double[] buf = rings[0];
+			if (buf.length < len) {
+				buf = new double[Math.max(len, buf.length << 1)];
+				rings[0] = buf;
+			}
+			if (len > 0) {
+				for (int i = 0, k = 0; i < max; i++, k += 3) {
+					buf[k] = exterior.getX(i);
+					buf[k + 1] = exterior.getY(i);
+					buf[k + 2] = sanitizeZ(exterior.getZ(i));
+				}
+			}
+			this.extLen = len;
+			this.hash = hashSlice(buf, len) + 31;
+			this.signature = max < SINGLE_RING_SIGNATURES.length ? SINGLE_RING_SIGNATURES[max] : "1;" + max;
+		}
+
+		/** Creates an immutable deep copy of a single-ring probe key for storage in caches. */
+		Contours copyOwnedSingleRing() {
+			return new Contours(Arrays.copyOf(rings[0], extLen), hash, signature);
+		}
 
 		Contours(final Polygon polygon, final ICoordinates exterior) {
 			final int holeCount = polygon.getNumInteriorRing();
-			final List<double[]> points = new ArrayList<>(Math.max(8, exterior.size()));
-			exterior.visitClockwise(points::add);
-			final double[][] extRing = points.toArray(double[][]::new);
+			final double[] extRing = snapshotRing(exterior, false);
+			this.extLen = extRing.length;
 			if (holeCount == 0) {
-				vertices = new double[][][] { extRing };
-				hash = Arrays.deepHashCode(vertices);
-				signature = extRing.length < SINGLE_RING_SIGNATURES.length
-						? SINGLE_RING_SIGNATURES[extRing.length] : "1;" + extRing.length;
+				rings = new double[][] { extRing };
+				hash = hashSlice(extRing, extRing.length) + 31;
+				final int vCount = extRing.length / 3;
+				signature = vCount < SINGLE_RING_SIGNATURES.length
+						? SINGLE_RING_SIGNATURES[vCount] : "1;" + vCount;
 			} else {
-				final List<double[][]> rings = new ArrayList<>(1 + holeCount);
-				rings.add(extRing);
-				GeometryUtils.applyToInnerGeometries(polygon, ring -> {
-					points.clear();
-					GamaCoordinateSequenceFactory.pointsOf(ring).visitYNegatedCounterClockwise(points::add);
-					rings.add(points.toArray(double[][]::new));
-				});
-				vertices = rings.toArray(double[][][]::new);
-				hash = Arrays.deepHashCode(vertices);
-				final StringBuilder sb = new StringBuilder(16 + 8 * rings.size());
-				sb.append(rings.size());
-				for (final double[][] ring : rings) { sb.append(';').append(ring.length); }
+				final double[][] all = new double[1 + holeCount][];
+				all[0] = extRing;
+				int h = 31 + hashSlice(extRing, extRing.length);
+				final StringBuilder sb = new StringBuilder(16 + 8 * all.length);
+				sb.append(all.length).append(';').append(extRing.length / 3);
+				for (int i = 0; i < holeCount; i++) {
+					final double[] holeRing =
+							snapshotRing(GamaCoordinateSequenceFactory.pointsOf(polygon.getInteriorRingN(i)), true);
+					all[i + 1] = holeRing;
+					h = 31 * h + hashSlice(holeRing, holeRing.length);
+					sb.append(';').append(holeRing.length / 3);
+				}
+				rings = all;
+				hash = h;
 				signature = sb.toString();
 			}
 		}
@@ -84,21 +175,27 @@ public final class PolygonTessellationCache implements ITesselator {
 		@Override
 		public boolean equals(final Object other) {
 			if (this == other) return true;
-			return other instanceof Contours c && hash == c.hash && vertices.length == c.vertices.length
-					&& Arrays.deepEquals(vertices, c.vertices);
+			if (!(other instanceof Contours c) || hash != c.hash || rings.length != c.rings.length
+					|| extLen != c.extLen)
+				return false;
+			if (!Arrays.equals(rings[0], 0, extLen, c.rings[0], 0, c.extLen)) return false;
+			for (int i = 1; i < rings.length; i++) {
+				if (!Arrays.equals(rings[i], c.rings[i])) return false;
+			}
+			return true;
 		}
 	}
 
 	private record Primitive(int type, double[] vertices) {}
 
 	public static final class Tessellation {
-		private final List<Primitive> primitives;
+		private final Primitive[] primitives;
 		private final int weight;
 		private final boolean cacheable;
 		/** Translation applied when replaying the primitives; zero for meshes tessellated at final coordinates. */
 		private final double offsetX, offsetY, offsetZ;
 
-		private Tessellation(final List<Primitive> primitives, final int weight, final boolean cacheable) {
+		private Tessellation(final Primitive[] primitives, final int weight, final boolean cacheable) {
 			this.primitives = primitives;
 			this.weight = weight;
 			this.cacheable = cacheable;
@@ -125,7 +222,9 @@ public final class PolygonTessellationCache implements ITesselator {
 
 		public void draw(final ITesselator target) {
 			final boolean translated = offsetX != 0 || offsetY != 0 || offsetZ != 0;
-			for (final Primitive primitive : primitives) {
+			final Primitive[] prims = this.primitives;
+			for (int p = 0; p < prims.length; p++) {
+				final Primitive primitive = prims[p];
 				target.beginDrawing(primitive.type());
 				final double[] v = primitive.vertices();
 				if (translated) {
@@ -199,35 +298,37 @@ public final class PolygonTessellationCache implements ITesselator {
 	 * it within a tolerance covering double rounding of the translated coordinates (positions are rebuilt as
 	 * base + location each frame, so exact bitwise equality would miss valid translations).
 	 */
-	private static double[] translationOf(final Contours base, final Contours moved) {
-		if (!base.signature.equals(moved.signature)) return null;
-		final double[][][] a = base.vertices;
-		final double[][][] b = moved.vertices;
-		if (a[0].length == 0 || b[0].length == 0) return null;
-		final double[] first = a[0][0];
-		final double[] firstMoved = b[0][0];
-		final double dx = firstMoved[0] - first[0];
-		final double dy = firstMoved.length > 1 ? firstMoved[1] - first[1] : 0;
-		final double dz = firstMoved.length > 2 ? firstMoved[2] - first[2] : 0;
+	private static boolean translationOf(final Contours base, final Contours moved, final double[] outOffset) {
+		if (!base.signature.equals(moved.signature)) return false;
+		final double[][] a = base.rings;
+		final double[][] b = moved.rings;
+		if (base.extLen < 3 || moved.extLen < 3 || base.extLen != moved.extLen) return false;
+		final double dx = b[0][0] - a[0][0];
+		final double dy = b[0][1] - a[0][1];
+		final double dz = b[0][2] - a[0][2];
 		double tolerance = 1e-6;
 		for (int r = 0; r < a.length; r++) {
-			final double[][] ra = a[r];
-			final double[][] rb = b[r];
-			for (int p = 0; p < ra.length; p++) {
-				final double[] pa = ra[p];
-				final double[] pb = rb[p];
-				tolerance = Math.max(tolerance, 1e-9
-						* (Math.abs(pa[0]) + Math.abs(pa.length > 1 ? pa[1] : 0) + Math.abs(pa.length > 2 ? pa[2] : 0)));
-				if (Math.abs(pb[0] - pa[0] - dx) > tolerance) return null;
-				if (Math.abs(pb[1] - pa[1] - dy) > tolerance) return null;
-				if (pa.length > 2 && Math.abs(pb[2] - pa[2] - dz) > tolerance) return null;
+			final double[] ra = a[r];
+			final double[] rb = b[r];
+			final int rLen = r == 0 ? base.extLen : ra.length;
+			for (int p = 0; p < rLen; p += 3) {
+				final double ax = ra[p], ay = ra[p + 1], az = ra[p + 2];
+				tolerance = Math.max(tolerance, 1e-9 * (Math.abs(ax) + Math.abs(ay) + Math.abs(az)));
+				if (Math.abs(rb[p] - ax - dx) > tolerance) return false;
+				if (Math.abs(rb[p + 1] - ay - dy) > tolerance) return false;
+				if (Math.abs(rb[p + 2] - az - dz) > tolerance) return false;
 			}
 		}
-		return new double[] { dx, dy, dz };
+		outOffset[0] = dx;
+		outOffset[1] = dy;
+		outOffset[2] = dz;
+		return true;
 	}
 
 	private final GLUtessellator tessellator = GLU.gluNewTess();
 	private final List<Primitive> primitives = new ArrayList<>();
+	private final Contours singleRingProbe = new Contours();
+	private final double[] translationOffsetScratch = new double[3];
 	private double[] vertices = new double[96];
 	private int size, type;
 	private boolean failed;
@@ -252,49 +353,61 @@ public final class PolygonTessellationCache implements ITesselator {
 			diagnostics.polygonCacheLookup(true);
 			return cached.mesh;
 		}
-		final Contours key = new Contours(polygon, exterior);
+		// Reuse a scratch Contours key for hole-free polygons so translation hits and exact content cache hits
+		// allocate zero double[] ring buffers; only copyOwnedSingleRing() allocates on a cache miss.
+		final boolean useProbe = holes == 0;
+		final Contours probe;
+		if (useProbe) {
+			singleRingProbe.resetSingleRing(exterior);
+			probe = singleRingProbe;
+		} else {
+			probe = new Contours(polygon, exterior);
+		}
 		// Fresh geometry: try to reuse the mesh of the last contours with the same structure when this one is
 		// merely its translation (the moving-agent case), skipping tessellation and the content cache entirely.
-		final TranslationCandidate candidate = translationCandidates.get(key.signature);
-		if (candidate != null) {
-			final double[] offset = translationOf(candidate.base, key);
-			if (offset != null) {
-				final Tessellation translated = candidate.mesh.translatedBy(offset[0], offset[1], offset[2]);
-				storeIdentityEntry(polygon, holes, translated);
-				diagnostics.polygonCacheLookup(true);
-				return translated;
-			}
+		final TranslationCandidate candidate = translationCandidates.get(probe.signature);
+		if (candidate != null && translationOf(candidate.base, probe, translationOffsetScratch)) {
+			final Tessellation translated = candidate.mesh.translatedBy(translationOffsetScratch[0],
+					translationOffsetScratch[1], translationOffsetScratch[2]);
+			storeIdentityEntry(polygon, holes, translated);
+			diagnostics.polygonCacheLookup(true);
+			return translated;
 		}
-		Tessellation mesh = meshes.getIfPresent(key);
+		Tessellation mesh = meshes.getIfPresent(probe);
 		diagnostics.polygonCacheLookup(mesh != null);
+		Contours ownedKey = null;
 		if (mesh == null) {
+			ownedKey = useProbe ? probe.copyOwnedSingleRing() : probe;
 			// Fast CPU triangulation for simple hole-free polygons (convex GL_TRIANGLE_FAN or pure-Java ear-clipping
 			// GL_TRIANGLES), bypassing JOGL GLU.gluTess* callback overhead on 80%+ of GAMA geometries.
-			final Primitive fastPrim = key.vertices.length == 1 ? tryFastTriangulate(key.vertices[0]) : null;
+			final Primitive fastPrim = ownedKey.rings.length == 1 ? tryFastTriangulate(ownedKey.rings[0]) : null;
 			if (fastPrim != null) {
-				final long weight = 256L + 32L + key.vertices[0].length * 48L + 48L
+				final long weight = 256L + 32L + ownedKey.rings[0].length * (long) Double.BYTES + 48L
 						+ fastPrim.vertices().length * (long) Double.BYTES;
-				mesh = new Tessellation(List.of(fastPrim), (int) Math.min(Integer.MAX_VALUE, weight), true);
-				meshes.put(key, mesh);
+				mesh = new Tessellation(new Primitive[] { fastPrim }, (int) Math.min(Integer.MAX_VALUE, weight), true);
+				meshes.put(ownedKey, mesh);
 			} else {
 				primitives.clear();
 				failed = false;
 				try {
 					GLU.gluTessBeginPolygon(tessellator, null);
-					for (final double[][] ring : key.vertices) {
+					for (final double[] ring : ownedKey.rings) {
 						GLU.gluTessBeginContour(tessellator);
-						for (final double[] point : ring) { GLU.gluTessVertex(tessellator, point, 0, point); }
+						for (int k = 0; k < ring.length; k += 3) {
+							final double[] point = { ring[k], ring[k + 1], ring[k + 2] };
+							GLU.gluTessVertex(tessellator, point, 0, point);
+						}
 						GLU.gluTessEndContour(tessellator);
 					}
 					GLU.gluTessEndPolygon(tessellator);
 					long weight = 256;
-					for (final double[][] ring : key.vertices) { weight += 32L + ring.length * 48L; }
+					for (final double[] ring : ownedKey.rings) { weight += 32L + ring.length * (long) Double.BYTES; }
 					for (final Primitive primitive : primitives) {
 						weight += 48L + primitive.vertices().length * (long) Double.BYTES;
 					}
-					mesh = new Tessellation(List.of(primitives.toArray(Primitive[]::new)),
+					mesh = new Tessellation(primitives.toArray(Primitive[]::new),
 							(int) Math.min(Integer.MAX_VALUE, weight), !failed);
-					if (!failed) { meshes.put(key, mesh); }
+					if (!failed) { meshes.put(ownedKey, mesh); }
 				} finally {
 					primitives.clear();
 				}
@@ -302,9 +415,12 @@ public final class PolygonTessellationCache implements ITesselator {
 		}
 		if (mesh.isCacheable()) {
 			storeIdentityEntry(polygon, holes, mesh);
-			// Rebind the translation reference for this structure to the newest tessellated contours.
-			if (translationCandidates.size() >= MAX_TRANSLATION_ENTRIES) translationCandidates.clear();
-			translationCandidates.put(key.signature, new TranslationCandidate(key, mesh));
+			if (ownedKey != null || candidate == null) {
+				final Contours refKey = ownedKey != null ? ownedKey : (useProbe ? probe.copyOwnedSingleRing() : probe);
+				// Rebind the translation reference for this structure to the newest tessellated contours.
+				if (translationCandidates.size() >= MAX_TRANSLATION_ENTRIES) translationCandidates.clear();
+				translationCandidates.put(refKey.signature, new TranslationCandidate(refKey, mesh));
+			}
 		}
 		return mesh;
 	}
@@ -326,22 +442,16 @@ public final class PolygonTessellationCache implements ITesselator {
 	 * for simple concave rings ({@code <= 256} vertices). Returns {@code null} on degenerate/self-intersecting rings
 	 * so the caller falls back seamlessly to {@code GLU.gluTess*}.
 	 */
-	private static Primitive tryFastTriangulate(final double[][] ring) {
-		if (ring == null || ring.length < 3) return null;
-		int m = ring.length;
+	private static Primitive tryFastTriangulate(final double[] ring) {
+		if (ring == null || ring.length < 9) return null;
+		int m = ring.length / 3;
 		if (m > 3) {
-			final double[] first = ring[0], last = ring[m - 1];
-			if (first[0] == last[0] && first[1] == last[1]
-					&& (first.length < 3 || last.length < 3 || first[2] == last[2])) {
-				m--;
-			}
+			final int last = (m - 1) * 3;
+			if (ring[0] == ring[last] && ring[1] == ring[last + 1] && ring[2] == ring[last + 2]) { m--; }
 		}
 		if (m < 3) return null;
 		if (m == 3) {
-			return new Primitive(GL.GL_TRIANGLES, new double[] {
-					ring[0][0], ring[0][1], ring[0].length > 2 ? ring[0][2] : 0.0,
-					ring[1][0], ring[1][1], ring[1].length > 2 ? ring[1][2] : 0.0,
-					ring[2][0], ring[2][1], ring[2].length > 2 ? ring[2][2] : 0.0 });
+			return new Primitive(GL.GL_TRIANGLES, m * 3 == ring.length ? ring : Arrays.copyOf(ring, 9));
 		}
 
 		// Single pass: verify non-degenerate edges, signed area, and strict simple convexity (all turns same sign,
@@ -352,11 +462,14 @@ public final class PolygonTessellationCache implements ITesselator {
 		boolean convex = true;
 		double area2 = 0.0;
 		for (int i = 0; i < m; i++) {
-			final double[] p0 = ring[i];
-			final double[] p1 = ring[(i + 1) % m];
-			final double[] p2 = ring[(i + 2) % m];
-			final double dx1 = p1[0] - p0[0], dy1 = p1[1] - p0[1];
-			final double dx2 = p2[0] - p1[0], dy2 = p2[1] - p1[1];
+			final int i0 = i * 3;
+			final int i1 = ((i + 1) % m) * 3;
+			final int i2 = ((i + 2) % m) * 3;
+			final double p0x = ring[i0], p0y = ring[i0 + 1];
+			final double p1x = ring[i1], p1y = ring[i1 + 1];
+			final double p2x = ring[i2], p2y = ring[i2 + 1];
+			final double dx1 = p1x - p0x, dy1 = p1y - p0y;
+			final double dx2 = p2x - p1x, dy2 = p2y - p1y;
 			if (dx1 == 0.0 && dy1 == 0.0) return null; // duplicate consecutive vertex -> let GLU clean
 			final int dxSign = dx1 > 0.0 ? 1 : (dx1 < 0.0 ? -1 : 0);
 			if (dxSign != 0) {
@@ -364,7 +477,7 @@ public final class PolygonTessellationCache implements ITesselator {
 				else if (prevDxSign != 0 && dxSign != prevDxSign) { dxTransitions++; }
 				prevDxSign = dxSign;
 			}
-			area2 += p0[0] * p1[1] - p1[0] * p0[1];
+			area2 += p0x * p1y - p1x * p0y;
 			final double cross = dx1 * dy2 - dy1 * dx2;
 			if (cross > 0.0) {
 				if (sign < 0) { convex = false; }
@@ -383,14 +496,7 @@ public final class PolygonTessellationCache implements ITesselator {
 		if (Math.abs(area2) < 1e-12) return null;
 
 		if (convex && turns >= 3) {
-			final double[] fan = new double[m * 3];
-			for (int i = 0, k = 0; i < m; i++, k += 3) {
-				final double[] p = ring[i];
-				fan[k] = p[0];
-				fan[k + 1] = p[1];
-				fan[k + 2] = p.length > 2 ? p[2] : 0.0;
-			}
-			return new Primitive(GL.GL_TRIANGLE_FAN, fan);
+			return new Primitive(GL.GL_TRIANGLE_FAN, m * 3 == ring.length ? ring : Arrays.copyOf(ring, m * 3));
 		}
 
 		if (m > 256) return null;
@@ -410,8 +516,10 @@ public final class PolygonTessellationCache implements ITesselator {
 		int stuck = 0;
 		while (remaining > 3) {
 			final int pi = prev[curr], qi = next[curr];
-			final double[] a = ring[pi], b = ring[curr], c = ring[qi];
-			final double ax = a[0], ay = a[1], bx = b[0], by = b[1], cx = c[0], cy = c[1];
+			final int pa = pi * 3, pb = curr * 3, pc = qi * 3;
+			final double ax = ring[pa], ay = ring[pa + 1];
+			final double bx = ring[pb], by = ring[pb + 1];
+			final double cx = ring[pc], cy = ring[pc + 1];
 			final double cross = (bx - ax) * (cy - by) - (by - ay) * (cx - bx);
 			boolean isEar = cross * orient > 0.0;
 			if (isEar) {
@@ -420,8 +528,8 @@ public final class PolygonTessellationCache implements ITesselator {
 				final double minY = Math.min(ay, Math.min(by, cy));
 				final double maxY = Math.max(ay, Math.max(by, cy));
 				for (int vi = next[qi]; vi != pi; vi = next[vi]) {
-					final double[] v = ring[vi];
-					final double vx = v[0], vy = v[1];
+					final int pv = vi * 3;
+					final double vx = ring[pv], vy = ring[pv + 1];
 					if (vx < minX || vx > maxX || vy < minY || vy > maxY) { continue; }
 					final double e1 = ((bx - ax) * (vy - ay) - (by - ay) * (vx - ax)) * orient;
 					if (e1 < 0.0) { continue; }
@@ -435,9 +543,9 @@ public final class PolygonTessellationCache implements ITesselator {
 				}
 			}
 			if (isEar) {
-				tris[out++] = ax; tris[out++] = ay; tris[out++] = a.length > 2 ? a[2] : 0.0;
-				tris[out++] = bx; tris[out++] = by; tris[out++] = b.length > 2 ? b[2] : 0.0;
-				tris[out++] = cx; tris[out++] = cy; tris[out++] = c.length > 2 ? c[2] : 0.0;
+				tris[out++] = ax; tris[out++] = ay; tris[out++] = ring[pa + 2];
+				tris[out++] = bx; tris[out++] = by; tris[out++] = ring[pb + 2];
+				tris[out++] = cx; tris[out++] = cy; tris[out++] = ring[pc + 2];
 				next[pi] = qi;
 				prev[qi] = pi;
 				remaining--;
@@ -449,10 +557,10 @@ public final class PolygonTessellationCache implements ITesselator {
 			}
 		}
 		final int pi = prev[curr], qi = next[curr];
-		final double[] a = ring[pi], b = ring[curr], c = ring[qi];
-		tris[out++] = a[0]; tris[out++] = a[1]; tris[out++] = a.length > 2 ? a[2] : 0.0;
-		tris[out++] = b[0]; tris[out++] = b[1]; tris[out++] = b.length > 2 ? b[2] : 0.0;
-		tris[out++] = c[0]; tris[out++] = c[1]; tris[out++] = c.length > 2 ? c[2] : 0.0;
+		final int pa = pi * 3, pb = curr * 3, pc = qi * 3;
+		tris[out++] = ring[pa]; tris[out++] = ring[pa + 1]; tris[out++] = ring[pa + 2];
+		tris[out++] = ring[pb]; tris[out++] = ring[pb + 1]; tris[out++] = ring[pb + 2];
+		tris[out++] = ring[pc]; tris[out++] = ring[pc + 1]; tris[out++] = ring[pc + 2];
 		return new Primitive(GL.GL_TRIANGLES, tris);
 	}
 

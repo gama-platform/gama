@@ -27,6 +27,7 @@ import gama.api.gaml.expressions.IOperator;
 import gama.api.gaml.expressions.IVarExpression;
 import gama.api.gaml.statements.AbstractContainerStatement;
 import gama.api.gaml.statements.AbstractStatementSequence;
+import gama.api.gaml.statements.ArgStatement;
 import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.symbols.Arguments;
 import gama.api.gaml.types.IType;
@@ -261,7 +262,7 @@ final class BlockAnalyzer {
 			final IClass modelSpecies) {
 		if (commands == null) return false;
 		for (final IStatement s : commands) {
-			if (s == null) { continue; }
+			if (s == null || s.getClass() == ArgStatement.class) { continue; }
 			final String kw = s.getKeyword();
 			if (kw == null) return true;
 			switch (kw) {
@@ -339,7 +340,7 @@ final class BlockAnalyzer {
 	private boolean containsEscapedOrFallback(final IStatement[] commands, final boolean inIsolatedBranch) {
 		if (commands == null) return false;
 		for (final IStatement s : commands) {
-			if (s == null) { continue; }
+			if (s == null || s.getClass() == ArgStatement.class) { continue; }
 			final String kw = s.getKeyword();
 			if (kw == null) return true;
 			switch (kw) {
@@ -444,6 +445,10 @@ final class BlockAnalyzer {
 	}
 
 	private void visitStatement(final IStatement stmt) {
+		// ArgStatement is compile-time parameter metadata only (privateExecuteIn returns null); never treat it
+		// as a fallback statement or escape formal parameter names into ExecutionContext (matches emitStatement).
+		// Tested by exact class so UserInputStatement (a non-no-op subclass) stays a fallback statement.
+		if (stmt.getClass() == ArgStatement.class) return;
 		final String kw = stmt.getKeyword();
 		if (kw == null) {
 			markFallbackStatement(stmt);

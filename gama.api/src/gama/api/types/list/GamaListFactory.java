@@ -720,8 +720,9 @@ public class GamaListFactory {
 	 * @since GAMA 1.0
 	 */
 	public static <E> IList<E> wrap(final IType contentType, final List<E> wrapped) {
-		// return createWithoutCasting(contentType, wrapped);
-		return new GamaListWrapper(wrapped, contentType);
+		if (wrapped instanceof java.util.RandomAccess)
+			return new GamaListWrapper.RandomAccessWrapper<>(wrapped, contentType);
+		return new GamaListWrapper<>(wrapped, contentType);
 	}
 
 	/**

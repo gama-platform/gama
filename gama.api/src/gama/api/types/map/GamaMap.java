@@ -15,12 +15,17 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 
 import com.google.common.base.Objects;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Iterators;
 
 import gama.api.exceptions.GamaRuntimeException;
+import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.GamaType;
 import gama.api.gaml.types.IContainerType;
 import gama.api.gaml.types.IType;
@@ -236,6 +241,501 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 	 * a hot path. Transient because {@link IList} wrappers are not part of the serialized state.
 	 */
 	private transient IList<V> cachedValues;
+
+	/**
+	 * Inline 8-slot shadow cache for small maps ({@code size <= 8}, such as per-agent breakdown maps). Stores cached
+	 * key hash codes ({@code h0..h7}) to reject misses without dereferencing key objects or {@code String.value}
+	 * arrays, and unboxed {@code double} values ({@code d0..d7}, flagged by {@link #doubleMask}) to avoid boxed
+	 * {@link Double} pointer chasing in {@link #getDouble} and {@link #sumDouble}. Unused slots always keep
+	 * {@code d_i = 0.0} so {@code sumDouble} can sum branchlessly. Set {@link #smallSize} to {@code -1} when
+	 * {@code size > 8} or {@link #entrySet()} is exposed for potential {@code Entry.setValue} mutation; always
+	 * cross-checked against {@code super.size()} on reads.
+	 */
+	private static final int SMALL_CACHE_LIMIT = 8;
+	private transient Object k0, v0, k1, v1, k2, v2, k3, v3, k4, v4, k5, v5, k6, v6, k7, v7;
+	private transient int h0, h1, h2, h3, h4, h5, h6, h7;
+	private transient double d0, d1, d2, d3, d4, d5, d6, d7;
+	private transient int doubleMask;
+	private transient byte smallSize;
+	/** Monotonic counter incremented on every map mutation (used by graph weight-profile caching). */
+	private transient int mutationVersion;
+
+	/** Returns a monotonic version counter incremented whenever this map's contents are mutated. */
+	public int getMutationVersion() { return mutationVersion; }
+
+	private static int keyHash(final Object k) {
+		return k == null ? 0 : k.hashCode();
+	}
+
+	private void setSmallSlot(final int idx, final Object key, final Object value) {
+		final int kh = keyHash(key);
+		final double dv;
+		final boolean isNum;
+		if (value instanceof Double d) {
+			dv = d;
+			isNum = true;
+		} else if (value instanceof Integer i) {
+			dv = i;
+			isNum = true;
+		} else if (value == null) {
+			dv = 0.0;
+			isNum = true;
+		} else {
+			dv = 0.0;
+			isNum = false;
+		}
+		switch (idx) {
+			case 0 -> { k0 = key; v0 = value; h0 = kh; d0 = dv; }
+			case 1 -> { k1 = key; v1 = value; h1 = kh; d1 = dv; }
+			case 2 -> { k2 = key; v2 = value; h2 = kh; d2 = dv; }
+			case 3 -> { k3 = key; v3 = value; h3 = kh; d3 = dv; }
+			case 4 -> { k4 = key; v4 = value; h4 = kh; d4 = dv; }
+			case 5 -> { k5 = key; v5 = value; h5 = kh; d5 = dv; }
+			case 6 -> { k6 = key; v6 = value; h6 = kh; d6 = dv; }
+			case 7 -> { k7 = key; v7 = value; h7 = kh; d7 = dv; }
+			default -> {}
+		}
+		final int bit = 1 << idx;
+		doubleMask = isNum ? (doubleMask | bit) : (doubleMask & ~bit);
+	}
+
+	private void setSmallValue(final int idx, final Object value) {
+		final double dv;
+		final boolean isNum;
+		if (value instanceof Double d) {
+			dv = d;
+			isNum = true;
+		} else if (value instanceof Integer i) {
+			dv = i;
+			isNum = true;
+		} else if (value == null) {
+			dv = 0.0;
+			isNum = true;
+		} else {
+			dv = 0.0;
+			isNum = false;
+		}
+		switch (idx) {
+			case 0 -> { v0 = value; d0 = dv; }
+			case 1 -> { v1 = value; d1 = dv; }
+			case 2 -> { v2 = value; d2 = dv; }
+			case 3 -> { v3 = value; d3 = dv; }
+			case 4 -> { v4 = value; d4 = dv; }
+			case 5 -> { v5 = value; d5 = dv; }
+			case 6 -> { v6 = value; d6 = dv; }
+			case 7 -> { v7 = value; d7 = dv; }
+			default -> {}
+		}
+		final int bit = 1 << idx;
+		doubleMask = isNum ? (doubleMask | bit) : (doubleMask & ~bit);
+	}
+
+	private void invalidateSmallCache() {
+		smallSize = -1;
+		doubleMask = 0;
+		k0 = v0 = k1 = v1 = k2 = v2 = k3 = v3 = k4 = v4 = k5 = v5 = k6 = v6 = k7 = v7 = null;
+		h0 = h1 = h2 = h3 = h4 = h5 = h6 = h7 = 0;
+		d0 = d1 = d2 = d3 = d4 = d5 = d6 = d7 = 0.0;
+	}
+
+	private void clearSmallCache() {
+		smallSize = 0;
+		doubleMask = 0;
+		k0 = v0 = k1 = v1 = k2 = v2 = k3 = v3 = k4 = v4 = k5 = v5 = k6 = v6 = k7 = v7 = null;
+		h0 = h1 = h2 = h3 = h4 = h5 = h6 = h7 = 0;
+		d0 = d1 = d2 = d3 = d4 = d5 = d6 = d7 = 0.0;
+	}
+
+	private void syncSmallCacheFromSuper() {
+		final int sz = super.size();
+		if (sz == 0) {
+			clearSmallCache();
+			return;
+		}
+		if (sz > SMALL_CACHE_LIMIT) {
+			invalidateSmallCache();
+			return;
+		}
+		clearSmallCache();
+		int i = 0;
+		for (final Map.Entry<K, V> e : super.entrySet()) { setSmallSlot(i++, e.getKey(), e.getValue()); }
+		smallSize = (byte) sz;
+	}
+
+	private static boolean keyEq(final Object a, final Object b) {
+		return a == b || (a != null && a.equals(b));
+	}
+
+	@Override
+	public V get(final Object key) {
+		final int n = smallSize;
+		if (n >= 0 && n == super.size()) {
+			if (n == 0) return null;
+			final int kh = keyHash(key);
+			if (h0 == kh && keyEq(k0, key)) return (V) v0;
+			if (n == 1) return null;
+			if (h1 == kh && keyEq(k1, key)) return (V) v1;
+			if (n == 2) return null;
+			if (h2 == kh && keyEq(k2, key)) return (V) v2;
+			if (n == 3) return null;
+			if (h3 == kh && keyEq(k3, key)) return (V) v3;
+			if (n == 4) return null;
+			if (h4 == kh && keyEq(k4, key)) return (V) v4;
+			if (n == 5) return null;
+			if (h5 == kh && keyEq(k5, key)) return (V) v5;
+			if (n == 6) return null;
+			if (h6 == kh && keyEq(k6, key)) return (V) v6;
+			if (n == 7) return null;
+			if (h7 == kh && keyEq(k7, key)) return (V) v7;
+			return null;
+		}
+		return getSlow(key);
+	}
+
+	private V getSlow(final Object key) {
+		return super.get(key);
+	}
+
+	/**
+	 * Unboxed {@code double} lookup for {@code map<K, float>[key]} (missing or {@code nil} entry yields {@code 0.0}),
+	 * accepting a caller-provided (optionally loop-hoisted) {@code keyHash == (key == null ? 0 : key.hashCode())}.
+	 */
+	public double getDouble(final IScope scope, final Object key, final int keyHash) {
+		final int n = smallSize;
+		if (n >= 0 && n == super.size()) {
+			if (n == 0) return 0.0;
+			if (h0 == keyHash && keyEq(k0, key)) return (doubleMask & 1) != 0 ? d0 : valToDouble(scope, v0);
+			if (n == 1) return 0.0;
+			if (h1 == keyHash && keyEq(k1, key)) return (doubleMask & 2) != 0 ? d1 : valToDouble(scope, v1);
+			if (n == 2) return 0.0;
+			if (h2 == keyHash && keyEq(k2, key)) return (doubleMask & 4) != 0 ? d2 : valToDouble(scope, v2);
+			if (n == 3) return 0.0;
+			if (h3 == keyHash && keyEq(k3, key)) return (doubleMask & 8) != 0 ? d3 : valToDouble(scope, v3);
+			if (n == 4) return 0.0;
+			if (h4 == keyHash && keyEq(k4, key)) return (doubleMask & 16) != 0 ? d4 : valToDouble(scope, v4);
+			if (n == 5) return 0.0;
+			if (h5 == keyHash && keyEq(k5, key)) return (doubleMask & 32) != 0 ? d5 : valToDouble(scope, v5);
+			if (n == 6) return 0.0;
+			if (h6 == keyHash && keyEq(k6, key)) return (doubleMask & 64) != 0 ? d6 : valToDouble(scope, v6);
+			if (n == 7) return 0.0;
+			if (h7 == keyHash && keyEq(k7, key)) return (doubleMask & 128) != 0 ? d7 : valToDouble(scope, v7);
+			return 0.0;
+		}
+		return getDoubleSlow(scope, key);
+	}
+
+	private double getDoubleSlow(final IScope scope, final Object key) {
+		if (super.isEmpty()) return 0.0;
+		return valToDouble(scope, super.get(key));
+	}
+
+	/**
+	 * Unboxed {@code int} lookup for {@code map<K, int>[key]} (missing or {@code nil} entry yields {@code 0}),
+	 * accepting a caller-provided (optionally loop-hoisted) {@code keyHash}.
+	 */
+	public int getInt(final IScope scope, final Object key, final int keyHash) {
+		final int n = smallSize;
+		if (n >= 0 && n == super.size()) {
+			if (n == 0) return 0;
+			if (h0 == keyHash && keyEq(k0, key)) return valToInt(scope, v0);
+			if (n == 1) return 0;
+			if (h1 == keyHash && keyEq(k1, key)) return valToInt(scope, v1);
+			if (n == 2) return 0;
+			if (h2 == keyHash && keyEq(k2, key)) return valToInt(scope, v2);
+			if (n == 3) return 0;
+			if (h3 == keyHash && keyEq(k3, key)) return valToInt(scope, v3);
+			if (n == 4) return 0;
+			if (h4 == keyHash && keyEq(k4, key)) return valToInt(scope, v4);
+			if (n == 5) return 0;
+			if (h5 == keyHash && keyEq(k5, key)) return valToInt(scope, v5);
+			if (n == 6) return 0;
+			if (h6 == keyHash && keyEq(k6, key)) return valToInt(scope, v6);
+			if (n == 7) return 0;
+			if (h7 == keyHash && keyEq(k7, key)) return valToInt(scope, v7);
+			return 0;
+		}
+		return getIntSlow(scope, key);
+	}
+
+	private int getIntSlow(final IScope scope, final Object key) {
+		if (super.isEmpty()) return 0;
+		return valToInt(scope, super.get(key));
+	}
+
+	@Override
+	public boolean containsKey(final Object key) {
+		final int n = smallSize;
+		if (n >= 0 && n == super.size()) {
+			if (n == 0) return false;
+			final int kh = keyHash(key);
+			if (h0 == kh && keyEq(k0, key)) return true;
+			if (n == 1) return false;
+			if (h1 == kh && keyEq(k1, key)) return true;
+			if (n == 2) return false;
+			if (h2 == kh && keyEq(k2, key)) return true;
+			if (n == 3) return false;
+			if (h3 == kh && keyEq(k3, key)) return true;
+			if (n == 4) return false;
+			if (h4 == kh && keyEq(k4, key)) return true;
+			if (n == 5) return false;
+			if (h5 == kh && keyEq(k5, key)) return true;
+			if (n == 6) return false;
+			if (h6 == kh && keyEq(k6, key)) return true;
+			if (n == 7) return false;
+			return h7 == kh && keyEq(k7, key);
+		}
+		return containsKeySlow(key);
+	}
+
+	private boolean containsKeySlow(final Object key) {
+		return super.containsKey(key);
+	}
+
+	/** Unboxed sum of all numeric values without allocating or traversing {@code sequencedValues()}. */
+	public double sumDouble(final IScope scope) {
+		final int n = smallSize;
+		if (n >= 0 && n == super.size()) {
+			if (n == 0) return 0.0;
+			final int fullMask = (1 << n) - 1;
+			if ((doubleMask & fullMask) == fullMask) return (d0 + d1) + (d2 + d3) + (d4 + d5) + (d6 + d7);
+			double acc = valToDouble(scope, v0);
+			if (n > 1) { acc += valToDouble(scope, v1); }
+			if (n > 2) { acc += valToDouble(scope, v2); }
+			if (n > 3) { acc += valToDouble(scope, v3); }
+			if (n > 4) { acc += valToDouble(scope, v4); }
+			if (n > 5) { acc += valToDouble(scope, v5); }
+			if (n > 6) { acc += valToDouble(scope, v6); }
+			if (n > 7) { acc += valToDouble(scope, v7); }
+			return acc;
+		}
+		return sumDoubleSlow(scope);
+	}
+
+	private double sumDoubleSlow(final IScope scope) {
+		if (super.isEmpty()) return 0.0;
+		double acc = 0.0;
+		for (final Object v : super.values()) { acc += valToDouble(scope, v); }
+		return acc;
+	}
+
+	/** Unboxed integer sum of all numeric values without allocating or traversing {@code sequencedValues()}. */
+	public int sumInt(final IScope scope) {
+		final int n = smallSize;
+		if (n >= 0 && n == super.size()) {
+			if (n == 0) return 0;
+			int acc = valToInt(scope, v0);
+			if (n > 1) { acc += valToInt(scope, v1); }
+			if (n > 2) { acc += valToInt(scope, v2); }
+			if (n > 3) { acc += valToInt(scope, v3); }
+			if (n > 4) { acc += valToInt(scope, v4); }
+			if (n > 5) { acc += valToInt(scope, v5); }
+			if (n > 6) { acc += valToInt(scope, v6); }
+			if (n > 7) { acc += valToInt(scope, v7); }
+			return acc;
+		}
+		return sumIntSlow(scope);
+	}
+
+	private int sumIntSlow(final IScope scope) {
+		if (super.isEmpty()) return 0;
+		int acc = 0;
+		for (final Object v : super.values()) { acc += valToInt(scope, v); }
+		return acc;
+	}
+
+	private static double valToDouble(final IScope scope, final Object v) {
+		if (v instanceof Double d) return d;
+		if (v instanceof Integer i) return i;
+		if (v == null) return 0.0;
+		return Cast.asFloat(scope, v);
+	}
+
+	private static int valToInt(final IScope scope, final Object v) {
+		if (v instanceof Integer i) return i;
+		if (v == null) return 0;
+		return Cast.asInt(scope, v);
+	}
+
+	@Override
+	public V put(final K key, final V value) {
+		mutationVersion++;
+		final V prev = super.put(key, value);
+		final int n = smallSize;
+		if (n >= 0) {
+			final int kh = keyHash(key);
+			if (n > 0 && h0 == kh && keyEq(k0, key)) { setSmallValue(0, value); return prev; }
+			if (n > 1 && h1 == kh && keyEq(k1, key)) { setSmallValue(1, value); return prev; }
+			if (n > 2 && h2 == kh && keyEq(k2, key)) { setSmallValue(2, value); return prev; }
+			if (n > 3 && h3 == kh && keyEq(k3, key)) { setSmallValue(3, value); return prev; }
+			if (n > 4 && h4 == kh && keyEq(k4, key)) { setSmallValue(4, value); return prev; }
+			if (n > 5 && h5 == kh && keyEq(k5, key)) { setSmallValue(5, value); return prev; }
+			if (n > 6 && h6 == kh && keyEq(k6, key)) { setSmallValue(6, value); return prev; }
+			if (n > 7 && h7 == kh && keyEq(k7, key)) { setSmallValue(7, value); return prev; }
+			if (super.size() == n + 1 && n < SMALL_CACHE_LIMIT) {
+				setSmallSlot(n, key, value);
+				smallSize = (byte) (n + 1);
+			} else if (super.size() <= SMALL_CACHE_LIMIT) {
+				syncSmallCacheFromSuper();
+			} else {
+				invalidateSmallCache();
+			}
+		}
+		return prev;
+	}
+
+	@Override
+	public void putAll(final Map<? extends K, ? extends V> m) {
+		mutationVersion++;
+		// Copy from another GamaMap via forEach so we don't trigger m.entrySet() and drop m's small-map shadow cache.
+		if (m instanceof GamaMap<? extends K, ? extends V> gm) {
+			gm.forEach((k, v) -> super.put(k, v));
+		} else {
+			super.putAll(m);
+		}
+		syncSmallCacheFromSuper();
+	}
+
+	@Override
+	public V putIfAbsent(final K key, final V value) {
+		mutationVersion++;
+		final V prev = super.putIfAbsent(key, value);
+		syncSmallCacheFromSuper();
+		return prev;
+	}
+
+	@Override
+	public V putFirst(final K k, final V v) {
+		mutationVersion++;
+		final V prev = super.putFirst(k, v);
+		syncSmallCacheFromSuper();
+		return prev;
+	}
+
+	@Override
+	public V putLast(final K k, final V v) {
+		mutationVersion++;
+		final V prev = super.putLast(k, v);
+		syncSmallCacheFromSuper();
+		return prev;
+	}
+
+	@Override
+	public V remove(final Object key) {
+		mutationVersion++;
+		final V prev = super.remove(key);
+		if (smallSize >= 0 || super.size() <= SMALL_CACHE_LIMIT) { syncSmallCacheFromSuper(); }
+		return prev;
+	}
+
+	@Override
+	public boolean remove(final Object key, final Object value) {
+		mutationVersion++;
+		final boolean removed = super.remove(key, value);
+		if (removed && (smallSize >= 0 || super.size() <= SMALL_CACHE_LIMIT)) { syncSmallCacheFromSuper(); }
+		return removed;
+	}
+
+	@Override
+	public void clear() {
+		mutationVersion++;
+		super.clear();
+		clearSmallCache();
+	}
+
+	@Override
+	public V replace(final K key, final V value) {
+		mutationVersion++;
+		final V prev = super.replace(key, value);
+		if (smallSize > 0) { syncSmallCacheFromSuper(); }
+		return prev;
+	}
+
+	@Override
+	public boolean replace(final K key, final V oldValue, final V newValue) {
+		mutationVersion++;
+		final boolean replaced = super.replace(key, oldValue, newValue);
+		if (replaced && smallSize > 0) { syncSmallCacheFromSuper(); }
+		return replaced;
+	}
+
+	@Override
+	public void replaceAll(final BiFunction<? super K, ? super V, ? extends V> function) {
+		mutationVersion++;
+		super.replaceAll(function);
+		if (smallSize > 0) { syncSmallCacheFromSuper(); }
+	}
+
+	@Override
+	public V computeIfAbsent(final K key, final Function<? super K, ? extends V> mappingFunction) {
+		mutationVersion++;
+		final V res = super.computeIfAbsent(key, mappingFunction);
+		syncSmallCacheFromSuper();
+		return res;
+	}
+
+	@Override
+	public V computeIfPresent(final K key, final BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
+		mutationVersion++;
+		final V res = super.computeIfPresent(key, remappingFunction);
+		syncSmallCacheFromSuper();
+		return res;
+	}
+
+	@Override
+	public V compute(final K key, final BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
+		mutationVersion++;
+		final V res = super.compute(key, remappingFunction);
+		syncSmallCacheFromSuper();
+		return res;
+	}
+
+	@Override
+	public V merge(final K key, final V value, final BiFunction<? super V, ? super V, ? extends V> remappingFunction) {
+		mutationVersion++;
+		final V res = super.merge(key, value, remappingFunction);
+		syncSmallCacheFromSuper();
+		return res;
+	}
+
+	@Override
+	public Entry<K, V> pollFirstEntry() {
+		mutationVersion++;
+		final Entry<K, V> e = super.pollFirstEntry();
+		if (e != null && (smallSize >= 0 || super.size() <= SMALL_CACHE_LIMIT)) { syncSmallCacheFromSuper(); }
+		return e;
+	}
+
+	@Override
+	public Entry<K, V> pollLastEntry() {
+		mutationVersion++;
+		final Entry<K, V> e = super.pollLastEntry();
+		if (e != null && (smallSize >= 0 || super.size() <= SMALL_CACHE_LIMIT)) { syncSmallCacheFromSuper(); }
+		return e;
+	}
+
+	@Override
+	public Set<Entry<K, V>> entrySet() {
+		// Direct entrySet() callers may mutate values via Entry.setValue(); drop the small-map shadow cache.
+		if (smallSize > 0) { invalidateSmallCache(); }
+		return super.entrySet();
+	}
+
+	@Override
+	public void forEach(final BiConsumer<? super K, ? super V> action) {
+		final int n = smallSize;
+		if (n >= 0 && n == super.size()) {
+			if (n > 0) { action.accept((K) k0, (V) v0); }
+			if (n > 1) { action.accept((K) k1, (V) v1); }
+			if (n > 2) { action.accept((K) k2, (V) v2); }
+			if (n > 3) { action.accept((K) k3, (V) v3); }
+			if (n > 4) { action.accept((K) k4, (V) v4); }
+			if (n > 5) { action.accept((K) k5, (V) v5); }
+			if (n > 6) { action.accept((K) k6, (V) v6); }
+			if (n > 7) { action.accept((K) k7, (V) v7); }
+			return;
+		}
+		super.forEach(action);
+	}
 
 	/** Resolves common map parametric types without hitting {@link Types#MAP}'s lookup table. */
 	static IContainerType resolveMapType(final IType key, final IType content) {
@@ -664,21 +1164,39 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 	 */
 	@Override
 	public IMap mapValue(final IScope scope, final IType keyType, final IType contentsType, final boolean copy) {
-		IType myKeyType = getGamlType().getKeyType();
-		IType myContentsType = getGamlType().getContentType();
-		final boolean coerceKey = GamaType.requiresContentTypeCasting(scope, keyType, myKeyType, keySet());
-		final boolean coerceValue = GamaType.requiresContentTypeCasting(scope, contentsType, myContentsType, values());
+		final IType myKeyType = getGamlType().getKeyType();
+		final IType myContentsType = getGamlType().getContentType();
+		final boolean sameKey = keyType == myKeyType || (keyType != null && keyType.equals(myKeyType));
+		final boolean sameVal =
+				contentsType == myContentsType || (contentsType != null && contentsType.equals(myContentsType));
+		// Fast path: non-container matching types (e.g. map<string, float> writeback coercion) never need
+		// keySet()/values() view allocation or element scanning.
+		if (!copy && sameKey && sameVal && (keyType == null || !keyType.isContainer())
+				&& (contentsType == null || !contentsType.isContainer()))
+			return this;
+		final boolean empty = super.isEmpty();
+		if (copy && empty) return GamaMapFactory.create(keyType, contentsType, 0, isOrdered());
+		final boolean coerceKey = GamaType.requiresCasting(keyType, myKeyType)
+				|| (keyType != null && keyType.isContainer()
+						&& (!sameKey || (!empty && GamaType.requiresContentTypeCasting(scope, keyType, myKeyType,
+								keySet()))));
+		final boolean coerceValue = GamaType.requiresCasting(contentsType, myContentsType)
+				|| (contentsType != null && contentsType.isContainer()
+						&& (!sameVal || (!empty && GamaType.requiresContentTypeCasting(scope, contentsType,
+								myContentsType, values()))));
 		if (coerceKey || coerceValue) {
 			final IMap result = GamaMapFactory.create(keyType, contentsType, size(), isOrdered());
-			for (final Map.Entry<K, V> entry : entrySet()) {
-				result.put(coerceKey ? result.buildIndex(scope, entry.getKey()) : entry.getKey(),
-						coerceValue ? result.buildValue(scope, entry.getValue()) : entry.getValue());
+			if (!empty) {
+				// Use super.entrySet() so read-only coercion does not drop this map's small-map shadow cache.
+				for (final Map.Entry<K, V> entry : super.entrySet()) {
+					result.put(coerceKey ? result.buildIndex(scope, entry.getKey()) : entry.getKey(),
+							coerceValue ? result.buildValue(scope, entry.getValue()) : entry.getValue());
+				}
 			}
 			return result;
 		}
 		if (copy) return GamaMapFactory.createWithoutCasting(keyType, contentsType, this, isOrdered());
-		if (!keyType.equals(myKeyType) || !contentsType.equals(myContentsType))
-			return GamaMapFactory.wrap(keyType, contentsType, this);
+		if (!sameKey || !sameVal) return GamaMapFactory.wrap(keyType, contentsType, this);
 		return this;
 
 	}
@@ -730,7 +1248,9 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 	 */
 	@Override
 	public void removeAllOccurrencesOfValue(final IScope scope, final Object value) {
+		mutationVersion++;
 		values().removeIf(v -> Objects.equal(value, v));
+		syncSmallCacheFromSuper();
 	}
 
 	/**
@@ -743,7 +1263,9 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 		final java.util.Iterator<V> it = values().iterator();
 		while (it.hasNext()) {
 			if (Objects.equal(it.next(), value)) {
+				mutationVersion++;
 				it.remove();
+				syncSmallCacheFromSuper();
 				return;
 			}
 		}
@@ -825,7 +1347,21 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 	 */
 	@Override
 	public boolean forEachPair(final BiConsumerWithPruning<K, V> visitor) {
-		for (Entry<K, V> entry : entrySet()) { if (!visitor.process(entry.getKey(), entry.getValue())) return false; }
+		final int n = smallSize;
+		if (n >= 0 && n == super.size()) {
+			if (n > 0 && !visitor.process((K) k0, (V) v0)) return false;
+			if (n > 1 && !visitor.process((K) k1, (V) v1)) return false;
+			if (n > 2 && !visitor.process((K) k2, (V) v2)) return false;
+			if (n > 3 && !visitor.process((K) k3, (V) v3)) return false;
+			if (n > 4 && !visitor.process((K) k4, (V) v4)) return false;
+			if (n > 5 && !visitor.process((K) k5, (V) v5)) return false;
+			if (n > 6 && !visitor.process((K) k6, (V) v6)) return false;
+			if (n > 7 && !visitor.process((K) k7, (V) v7)) return false;
+			return true;
+		}
+		for (Entry<K, V> entry : super.entrySet()) {
+			if (!visitor.process(entry.getKey(), entry.getValue())) return false;
+		}
 		return true;
 	}
 
@@ -838,7 +1374,19 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 	 */
 	@Override
 	public boolean forEachValue(final ConsumerWithPruning<? super V> visitor) {
-		for (Entry<K, V> entry : entrySet()) { if (!visitor.process(entry.getValue())) return false; }
+		final int n = smallSize;
+		if (n >= 0 && n == super.size()) {
+			if (n > 0 && !visitor.process((V) v0)) return false;
+			if (n > 1 && !visitor.process((V) v1)) return false;
+			if (n > 2 && !visitor.process((V) v2)) return false;
+			if (n > 3 && !visitor.process((V) v3)) return false;
+			if (n > 4 && !visitor.process((V) v4)) return false;
+			if (n > 5 && !visitor.process((V) v5)) return false;
+			if (n > 6 && !visitor.process((V) v6)) return false;
+			if (n > 7 && !visitor.process((V) v7)) return false;
+			return true;
+		}
+		for (Entry<K, V> entry : super.entrySet()) { if (!visitor.process(entry.getValue())) return false; }
 		return true;
 	}
 
@@ -851,7 +1399,19 @@ public class GamaMap<K, V> extends LinkedHashMap<K, V> implements IMap<K, V> {
 	 */
 	@Override
 	public boolean forEachKey(final ConsumerWithPruning<K> visitor) {
-		for (Entry<K, V> entry : entrySet()) { if (!visitor.process(entry.getKey())) return false; }
+		final int n = smallSize;
+		if (n >= 0 && n == super.size()) {
+			if (n > 0 && !visitor.process((K) k0)) return false;
+			if (n > 1 && !visitor.process((K) k1)) return false;
+			if (n > 2 && !visitor.process((K) k2)) return false;
+			if (n > 3 && !visitor.process((K) k3)) return false;
+			if (n > 4 && !visitor.process((K) k4)) return false;
+			if (n > 5 && !visitor.process((K) k5)) return false;
+			if (n > 6 && !visitor.process((K) k6)) return false;
+			if (n > 7 && !visitor.process((K) k7)) return false;
+			return true;
+		}
+		for (Entry<K, V> entry : super.entrySet()) { if (!visitor.process(entry.getKey())) return false; }
 		return true;
 	}
 

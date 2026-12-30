@@ -859,6 +859,9 @@ public class GamaPoint extends Coordinate implements IPoint {
 	@Override
 	public Double getWidth() { return 0d; }
 
+	@Override
+	public double getWidthDouble() { return 0d; }
+
 	/**
 	 * Method getHeight()
 	 *
@@ -866,6 +869,9 @@ public class GamaPoint extends Coordinate implements IPoint {
 	 */
 	@Override
 	public Double getHeight() { return 0d; }
+
+	@Override
+	public double getHeightDouble() { return 0d; }
 
 	/**
 	 * Method getDepth()

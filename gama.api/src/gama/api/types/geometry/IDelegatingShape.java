@@ -108,6 +108,12 @@ public interface IDelegatingShape extends IShape {
 	@Override
 	default Double getWidth() { return getGeometry().getWidth(); }
 
+	@Override
+	default double getWidthDouble() {
+		final IShape g = getGeometry();
+		return g == null ? 0.0 : g.getWidthDouble();
+	}
+
 	/**
 	 * Method getHeight()
 	 *
@@ -115,6 +121,12 @@ public interface IDelegatingShape extends IShape {
 	 */
 	@Override
 	default Double getHeight() { return getGeometry().getHeight(); }
+
+	@Override
+	default double getHeightDouble() {
+		final IShape g = getGeometry();
+		return g == null ? 0.0 : g.getHeightDouble();
+	}
 
 	/**
 	 * Method getDepth()

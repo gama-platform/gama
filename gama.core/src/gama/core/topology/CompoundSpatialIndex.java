@@ -14,6 +14,7 @@ package gama.core.topology;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.WeakHashMap;
 
@@ -283,26 +284,66 @@ public class CompoundSpatialIndex implements ISpatialIndex.Compound {
 	public Collection<IAgent> allInEnvelope(final IScope scope, final IShape source, final IEnvelope envelope,
 			final IAgentFilter f, final boolean contained, final boolean shuffle) {
 		if (disposed) return Collections.EMPTY_LIST;
-		Iterable<ISpatialIndex> indices = add(scope, f);
-		final ICollector<IAgent> agents = Collector.getOrderedSet();
-		for (final ISpatialIndex si : indices) {
-			agents.addAll(si.allInEnvelope(scope, source, envelope, f, contained, shuffle));
+		final Iterable<ISpatialIndex> indices = add(scope, f);
+		// Fast path for single-index queries (the common single-species case): delegate directly to avoid copying
+		// into an OrderedSet and re-shuffling an already deduplicated/shuffled result.
+		final Iterator<ISpatialIndex> it = indices.iterator();
+		ISpatialIndex first = null;
+		while (it.hasNext()) {
+			first = it.next();
+			if (first != null) { break; }
 		}
-		if (shuffle) { agents.shuffleInPlaceWith(scope.getRandom()); }
-		return agents.items();
+		if (first == null) return Collections.EMPTY_LIST;
+		ISpatialIndex second = null;
+		while (it.hasNext()) {
+			second = it.next();
+			if (second != null) { break; }
+		}
+		if (second == null) return first.allInEnvelope(scope, source, envelope, f, contained, shuffle);
+		final ICollector<IAgent> agents = Collector.getOrderedSet();
+		agents.addAll(first.allInEnvelope(scope, source, envelope, f, contained, false));
+		agents.addAll(second.allInEnvelope(scope, source, envelope, f, contained, false));
+		while (it.hasNext()) {
+			final ISpatialIndex si = it.next();
+			if (si != null) { agents.addAll(si.allInEnvelope(scope, source, envelope, f, contained, false)); }
+		}
+		if (!shuffle || agents.size() < 2) return agents.items();
+		final List<IAgent> out = new ArrayList<>(agents.items());
+		scope.getRandom().shuffleInPlace(out);
+		return out;
 	}
 
 	@Override
 	public Collection<IAgent> allAtDistance(final IScope scope, final IShape source, final double dist,
 			final IAgentFilter f) {
 		if (disposed) return Collections.EMPTY_LIST;
-		Iterable<ISpatialIndex> indices = add(scope, f);
+		final Iterable<ISpatialIndex> indices = add(scope, f);
+		final Iterator<ISpatialIndex> it = indices.iterator();
+		ISpatialIndex first = null;
+		while (it.hasNext()) {
+			first = it.next();
+			if (first != null) { break; }
+		}
+		if (first == null) return Collections.EMPTY_LIST;
+		ISpatialIndex second = null;
+		while (it.hasNext()) {
+			second = it.next();
+			if (second != null) { break; }
+		}
+		// Single-index fast path: the child index already deduplicates and shuffles, so avoid copying into a
+		// LinkedHashSet and running a redundant second shuffle (which allocated 3+ GB of LinkedHashMap$Entry).
+		if (second == null) return first.allAtDistance(scope, source, dist, f);
 		final ICollector<IAgent> agents = Collector.getOrderedSet();
-		for (final ISpatialIndex si : indices) {
+		agents.addAll(first.allAtDistance(scope, source, dist, f));
+		agents.addAll(second.allAtDistance(scope, source, dist, f));
+		while (it.hasNext()) {
+			final ISpatialIndex si = it.next();
 			if (si != null) { agents.addAll(si.allAtDistance(scope, source, dist, f)); }
 		}
-		agents.shuffleInPlaceWith(scope.getRandom());
-		return agents.items();
+		if (agents.size() < 2) return agents.items();
+		final List<IAgent> out = new ArrayList<>(agents.items());
+		scope.getRandom().shuffleInPlace(out);
+		return out;
 	}
 
 	@Override

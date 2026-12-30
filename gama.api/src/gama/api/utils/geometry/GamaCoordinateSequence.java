@@ -63,8 +63,11 @@ public class GamaCoordinateSequence implements ICoordinates {
 	/** Cached JTS {@link Coordinate} view over {@link #points}; avoids repeated allocations in JTS {@code getCoordinates()}. */
 	private volatile Coordinate[] cachedCoordinateArray;
 
-	/** Package-private zero-copy read access to the packed ordinate array when not yet materialized into {@link IPoint}s. */
-	double[] getPackedOrdinatesOrNull() {
+	/**
+	 * Read-only zero-copy access to the packed {@code [x0, y0, z0, ...]} ordinate array when not yet materialized into
+	 * {@link IPoint}s. Callers must not mutate the returned array.
+	 */
+	public double[] getPackedOrdinatesOrNull() {
 		return points == null ? ordinates : null;
 	}
 
@@ -127,6 +130,15 @@ public class GamaCoordinateSequence implements ICoordinates {
 	 * storage without allocating {@link GamaPoint} objects.
 	 */
 	GamaCoordinateSequence(final int dimension, final boolean copy, final Coordinate... points2) {
+		this(dimension, copy, true, points2);
+	}
+
+	/**
+	 * Creates a sequence from an array of coordinates, optionally skipping clockwise enforcement (e.g. for
+	 * {@code LineString}s whose vertex order is directional).
+	 */
+	GamaCoordinateSequence(final int dimension, final boolean copy, final boolean ensureCW,
+			final Coordinate... points2) {
 		this.dimension = dimension;
 		if (copy) {
 			final int size = points2.length;
@@ -138,7 +150,7 @@ public class GamaCoordinateSequence implements ICoordinates {
 				ord[k + 2] = sanitizeZ(c.getZ());
 			}
 			this.ordinates = ord;
-			ensureClockwiseness();
+			if (ensureCW) { ensureClockwiseness(); }
 		} else {
 			this.points = (IPoint[]) points2;
 		}
@@ -148,6 +160,14 @@ public class GamaCoordinateSequence implements ICoordinates {
 	 * Instantiates a new gama coordinate sequence from {@link IPoint} instances.
 	 */
 	GamaCoordinateSequence(final int dimension, final boolean copy, final IPoint... points2) {
+		this(dimension, copy, true, points2);
+	}
+
+	/**
+	 * Instantiates a new gama coordinate sequence from {@link IPoint} instances, optionally skipping clockwise
+	 * enforcement (e.g. for directional {@code LineString}s).
+	 */
+	GamaCoordinateSequence(final int dimension, final boolean copy, final boolean ensureCW, final IPoint... points2) {
 		this.dimension = dimension;
 		if (copy) {
 			final int size = points2.length;
@@ -159,7 +179,7 @@ public class GamaCoordinateSequence implements ICoordinates {
 				ord[k + 2] = sanitizeZ(p.getZ());
 			}
 			this.ordinates = ord;
-			ensureClockwiseness();
+			if (ensureCW) { ensureClockwiseness(); }
 		} else {
 			this.points = points2;
 		}
@@ -703,6 +723,45 @@ public class GamaCoordinateSequence implements ICoordinates {
 		}
 		ensureClockwiseness();
 		return this;
+	}
+
+	@Override
+	public ICoordinates setToQuad(final double x0, final double y0, final double z0, final double x1, final double y1,
+			final double z1, final double x2, final double y2, final double z2, final double x3, final double y3,
+			final double z3) {
+		final double sz0 = sanitizeZ(z0), sz1 = sanitizeZ(z1), sz2 = sanitizeZ(z2), sz3 = sanitizeZ(z3);
+		final IPoint[] pts = this.points;
+		final double[] ord = this.ordinates;
+		if (pts == null && ord != null && ord.length >= 15) {
+			ord[0] = x0;
+			ord[1] = y0;
+			ord[2] = sz0;
+			ord[3] = x1;
+			ord[4] = y1;
+			ord[5] = sz1;
+			ord[6] = x2;
+			ord[7] = y2;
+			ord[8] = sz2;
+			ord[9] = x3;
+			ord[10] = y3;
+			ord[11] = sz3;
+			ord[12] = x0;
+			ord[13] = y0;
+			ord[14] = sz0;
+			ensureClockwiseness();
+			return this;
+		}
+		final IPoint[] p = pts != null ? pts : materializePoints();
+		if (p.length >= 5) {
+			p[0].setLocation(x0, y0, sz0);
+			p[1].setLocation(x1, y1, sz1);
+			p[2].setLocation(x2, y2, sz2);
+			p[3].setLocation(x3, y3, sz3);
+			p[4].setLocation(x0, y0, sz0);
+			ensureClockwiseness();
+			return this;
+		}
+		return setTo(x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, x0, y0, z0);
 	}
 
 	@Override

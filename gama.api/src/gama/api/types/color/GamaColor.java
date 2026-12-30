@@ -114,6 +114,9 @@ record GamaColor(Color internalColor) implements IColor {
 	 * @return the java.awt.Color instance
 	 */
 	@Override
+	public int getRGB() { return internalColor.getRGB(); }
+
+	@Override
 	public Color getAWTColor() { return internalColor; }
 
 }

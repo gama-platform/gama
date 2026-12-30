@@ -870,7 +870,7 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	 *            the p
 	 * @return the place index at
 	 */
-	private final int getPlaceIndexAt(final IPoint p) {
+	final int getPlaceIndexAt(final IPoint p) {
 		if (isHexagon) {
 			int xx = 0;
 			int yy = 0;

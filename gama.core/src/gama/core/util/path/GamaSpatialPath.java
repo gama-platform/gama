@@ -16,10 +16,13 @@ import static gama.api.utils.geometry.GeometryUtils.getPointsOf;
 import static gama.api.utils.geometry.GeometryUtils.split_at;
 import static java.lang.Math.min;
 
+import java.util.Arrays;
+
 import org.apache.commons.lang3.ArrayUtils;
 import org.jgrapht.Graph;
 import org.locationtech.jts.algorithm.Distance;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateSequence;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Point;
@@ -63,8 +66,11 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 	/** The three D. */
 	boolean threeD = false;
 
-	/** The real objects. */
+	/** Lazily populated map from segment geometry to its originating agent/edge (for non-indexed lookups). */
 	IMap<IShape, IShape> realObjects; // key = part of the geometry
+
+	/** Parallel array indexed by {@link #segments} position for O(1) lookups in {@code PathMovementHelper}. */
+	private IShape[] realObjectsBySegment;
 
 	public record MovementTarget(int segmentIndex, IPoint point) {}
 
@@ -81,23 +87,30 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 		final IShape last = segments.get(segments.size() - 1);
 		final Geometry geometry = last.getInnerGeometry();
 		final IPoint end = target.getLocation();
-		final IPoint[] points = getPointsOf(last);
 		final MovementTargetCache cached = movementTarget;
-		boolean unchanged = cached != null && cached.geometry() == geometry
-				&& cached.threeD() == threeD && cached.x() == end.getX() && cached.y() == end.getY()
-				&& cached.z() == end.getZ() && cached.coordinates().length == points.length * 3;
-		if (unchanged) {
-			for (int i = 0; i < points.length; i++) {
-				final IPoint p = points[i];
-				if (cached.coordinates()[3 * i] != p.getX()
-						|| cached.coordinates()[3 * i + 1] != p.getY()
-						|| cached.coordinates()[3 * i + 2] != p.getZ()) {
-					unchanged = false;
-					break;
+		// Check cached coordinates directly on the LineString's CoordinateSequence before materializing GamaPoint[].
+		if (cached != null && cached.geometry() == geometry && cached.threeD() == threeD
+				&& cached.x() == end.getX() && cached.y() == end.getY() && cached.z() == end.getZ()) {
+			if (geometry instanceof LineString ls) {
+				final CoordinateSequence cs = ls.getCoordinateSequence();
+				final double[] cachedCoords = cached.coordinates();
+				if (cs instanceof gama.api.utils.geometry.GamaCoordinateSequence gcs) {
+					final double[] packed = gcs.getPackedOrdinatesOrNull();
+					if (packed != null) {
+						if (Arrays.equals(cachedCoords, packed)) return cached.target();
+					} else if (cachedCoords.length == cs.size() * 3 && coordsMatch(cachedCoords, cs)) {
+						return cached.target();
+					}
+				} else if (cachedCoords.length == cs.size() * 3 && coordsMatch(cachedCoords, cs)) {
+					return cached.target();
 				}
+			} else {
+				final IPoint[] pts = getPointsOf(last);
+				if (cached.coordinates().length == pts.length * 3 && pointsMatch(cached.coordinates(), pts))
+					return cached.target();
 			}
 		}
-		if (unchanged) return cached.target();
+		final IPoint[] points = getPointsOf(last);
 		IPoint projected = null;
 		int segment = threeD ? 1 : 0;
 		if (threeD) {
@@ -238,8 +251,9 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 		source = start;
 		this.target = target;
 		this.graph = g;
-		this.segments = GamaListFactory.create(Types.GEOMETRY);
-		realObjects = GamaMapFactory.createUnordered();
+		this.segments = GamaListFactory.create(Types.GEOMETRY, _edges == null ? 0 : _edges.size());
+		realObjects = null;
+		realObjectsBySegment = modify_edges && _edges != null && !_edges.isEmpty() ? new IShape[_edges.size()] : null;
 		graphVersion = 0;
 		final Geometry firstLine = _edges == null || _edges.isEmpty() ? null : _edges.get(0).getInnerGeometry();
 		IPoint pt = null, pt0 = null, pt1 = null;
@@ -368,12 +382,11 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 
 					}
 
-					if (ag != null) {
-						realObjects.put(edge2.getGeometry(), ag);
-					} else {
-						realObjects.put(edge2.getGeometry(), edge);
+					final IShape edgeGeom = edge2.getGeometry();
+					if (realObjectsBySegment != null && cpt < realObjectsBySegment.length) {
+						realObjectsBySegment[cpt] = ag != null ? ag : edge;
 					}
-					segments.add(edge2.getGeometry());
+					segments.add(edgeGeom);
 
 				} else {
 					segments.add(edge.getGeometry());
@@ -434,8 +447,9 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 			source = nodes.get(0);
 			target = nodes.get(nodes.size() - 1);
 		}
-		segments = GamaListFactory.<IShape> create(Types.GEOMETRY);
-		realObjects = GamaMapFactory.createUnordered();
+		segments = GamaListFactory.<IShape> create(Types.GEOMETRY, Math.max(0, nodes.size() - 1));
+		realObjects = null;
+		realObjectsBySegment = null;
 		graph = g;
 
 		for (int i = 0, n = nodes.size(); i < n - 1; i++) {
@@ -444,13 +458,13 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 
 			final IAgent ag = nodes.get(i).getAgent();
 			if (ag != null) {
-				// MODIF: put?
+				if (realObjects == null) { realObjects = GamaMapFactory.createUnordered(); }
 				realObjects.put(nodes.get(i).getGeometry(), ag);
 			}
 		}
 		final IAgent ag = nodes.isEmpty() ? null : nodes.get(nodes.size() - 1).getAgent();
 		if (ag != null) {
-			// MODIF: put?
+			if (realObjects == null) { realObjects = GamaMapFactory.createUnordered(); }
 			realObjects.put(nodes.get(nodes.size() - 1).getGeometry(), ag);
 		}
 	}
@@ -653,29 +667,113 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 		return ((GamaSpatialGraph) graph).getTopology(scope);
 	}
 
+	private static boolean coordsMatch(final double[] cachedCoords, final CoordinateSequence cs) {
+		final int n = cs.size();
+		for (int i = 0, k = 0; i < n; i++, k += 3) {
+			final double rawZ = cs.getZ(i);
+			final double cz = Double.isNaN(rawZ) ? 0d : rawZ;
+			if (cachedCoords[k] != cs.getX(i) || cachedCoords[k + 1] != cs.getY(i) || cachedCoords[k + 2] != cz)
+				return false;
+		}
+		return true;
+	}
+
+	private static boolean pointsMatch(final double[] cachedCoords, final IPoint[] pts) {
+		for (int i = 0, k = 0; i < pts.length; i++, k += 3) {
+			final IPoint p = pts[i];
+			if (cachedCoords[k] != p.getX() || cachedCoords[k + 1] != p.getY() || cachedCoords[k + 2] != p.getZ())
+				return false;
+		}
+		return true;
+	}
+
 	@Override
-	public void setRealObjects(final IMap<IShape, IShape> realObjects) { this.realObjects = realObjects; }
+	public void setRealObjects(final IMap<IShape, IShape> realObjects) {
+		this.realObjects = realObjects;
+		this.realObjectsBySegment = null;
+	}
+
+	/**
+	 * Installs segment-aligned real objects directly without allocating a {@code HashMap} or hashing segment
+	 * geometries (which would force {@code Envelope} computation on every segment). The map is materialized lazily only
+	 * if {@link #getRealObject(Object)} is called.
+	 */
+	public void setRealObjectsBySegment(final IShape[] bySegment) {
+		this.realObjectsBySegment = bySegment;
+		this.realObjects = null;
+	}
+
+	/**
+	 * O(1) segment-indexed lookup avoiding {@code ForwardingMap}/{@code HashMap} hashing on {@code moveAlongPath}'s
+	 * hot loop; falls back to {@link #getRealObject(Object)} if the path's real-object map was explicitly replaced.
+	 */
+	public IShape getRealObjectAt(final int index, final IShape segment) {
+		final IShape[] bySeg = this.realObjectsBySegment;
+		if (bySeg != null) {
+			if (index >= 0 && index < bySeg.length && segments != null && index < segments.size()
+					&& segments.get(index) == segment)
+				return bySeg[index];
+		} else if (realObjects == null) return null;
+		return getRealObject(segment);
+	}
 
 	@Override
 	public IShape getRealObject(final Object obj) {
+		if (realObjects == null) {
+			final IShape[] bySeg = this.realObjectsBySegment;
+			if (bySeg == null) return null;
+			final IMap<IShape, IShape> map = GamaMapFactory.createUnordered();
+			final int n = segments == null ? 0 : Math.min(segments.size(), bySeg.length);
+			for (int i = 0; i < n; i++) {
+				final IShape r = bySeg[i];
+				if (r != null) { map.put(segments.get(i), r); }
+			}
+			realObjects = map;
+		}
 		return realObjects.get(obj);
 	}
 
 	@Override
 	public IShape getGeometry() {
-
 		if (shape == null && segments.size() > 0) {
 			if (segments.size() == 1) {
 				shape = GamaShapeFactory.createFrom(segments.get(0));
 			} else {
-				final java.util.Set<IPoint> ptsSet = new java.util.LinkedHashSet<>();
-				for (final IShape ent : segments) {
-					final IPoint[] points = GeometryUtils.getPointsOf(ent);
-					for (final IPoint p : points) { ptsSet.add(p); }
+				// Pack consecutive unique (x, y, z) directly from each segment's CoordinateSequence into a single
+				// double[], avoiding GamaPoint[] materialization, LinkedHashSet/Entry allocation, and clockwise checks.
+				int totalPts = 0;
+				final int segCount = segments.size();
+				for (int i = 0; i < segCount; i++) {
+					final Geometry g = segments.get(i).getInnerGeometry();
+					if (g != null && !g.isEmpty()) { totalPts += GamaCoordinateSequenceFactory.pointsOf(g).size(); }
 				}
-				if (ptsSet.size() > 1) { shape = GamaShapeFactory.buildPolyline(GamaListFactory.createWithoutCasting(Types.POINT, ptsSet)); }
+				if (totalPts > 1) {
+					final double[] ord = new double[totalPts * 3];
+					int out = 0;
+					for (int i = 0; i < segCount; i++) {
+						final Geometry g = segments.get(i).getInnerGeometry();
+						if (g == null || g.isEmpty()) { continue; }
+						final CoordinateSequence cs = g instanceof LineString ls ? ls.getCoordinateSequence()
+								: GamaCoordinateSequenceFactory.pointsOf(g);
+						final int n = cs.size();
+						for (int j = 0; j < n; j++) {
+							final double x = cs.getX(j);
+							final double y = cs.getY(j);
+							final double rawZ = cs.getZ(j);
+							final double z = Double.isNaN(rawZ) ? 0.0d : rawZ;
+							if (out > 0 && x == ord[out - 3] && y == ord[out - 2] && z == ord[out - 1]) { continue; }
+							ord[out++] = x;
+							ord[out++] = y;
+							ord[out++] = z;
+						}
+					}
+					if (out >= 6) {
+						final double[] finalOrd = out == ord.length ? ord : Arrays.copyOf(ord, out);
+						shape = GamaShapeFactory.createFrom(getGeometryFactory()
+								.createLineString(GamaCoordinateSequenceFactory.createPacked(3, finalOrd, false)));
+					}
+				}
 			}
-
 		}
 		return shape;
 	}
@@ -684,7 +782,8 @@ public class GamaSpatialPath extends GamaPath<IShape, IShape, IGraph<IShape, ISh
 	public void setGraph(final IGraph<IShape, IShape> graph) {
 		this.graph = graph;
 		graphVersion = graph.getPathComputer().getVersion();
-
+		this.realObjectsBySegment = null;
+		if (realObjects == null && !edges.isEmpty()) { realObjects = GamaMapFactory.createUnordered(); }
 		for (final IShape edge : edges) {
 			final IAgent ag = edge.getAgent();
 			if (ag != null) {

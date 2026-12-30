@@ -504,6 +504,28 @@ public class GamaShape implements IShape {
 	}
 
 	@Override
+	public double getWidthDouble() {
+		// Read JTS's cached 2D Envelope directly: avoids allocating a GamaEnvelope and (when depth > 0) a center
+		// GamaPoint whose Z extent getWidth() discards.
+		return geometry == null ? 0.0 : geometry.getEnvelopeInternal().getWidth();
+	}
+
+	@Override
+	public double getHeightDouble() {
+		return geometry == null ? 0.0 : geometry.getEnvelopeInternal().getHeight();
+	}
+
+	@Override
+	public Double getWidth() {
+		return geometry == null ? 0.0 : geometry.getEnvelopeInternal().getWidth();
+	}
+
+	@Override
+	public Double getHeight() {
+		return geometry == null ? 0.0 : geometry.getEnvelopeInternal().getHeight();
+	}
+
+	@Override
 	public IEnvelope getEnvelope() {
 		if (geometry == null) return null;
 		final IEnvelope env = GamaEnvelopeFactory.of(this);

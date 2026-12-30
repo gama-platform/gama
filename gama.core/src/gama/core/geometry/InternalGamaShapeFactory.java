@@ -307,14 +307,18 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 	 */
 	@Override
 	public IShape buildLine(final IShape location1, final IShape location2) {
-		final IPoint coordinates[] =
-				{ location1 == null ? GamaPointFactory.create(0, 0) : (IPoint) location1.getLocation(),
-						location2 == null ? GamaPointFactory.create(0, 0) : (IPoint) location2.getLocation() };
+		final IPoint p1 = location1 == null ? GamaPointFactory.create(0, 0) : location1.getLocation();
+		final IPoint p2 = location2 == null ? GamaPointFactory.create(0, 0) : location2.getLocation();
 		// WARNING Circumvents a bug in JTS 1.13, where a line built between two
 		// identical points would return a null
 		// centroid
-		if (coordinates[0].equals(coordinates[1])) return GamaShapeFactory.buildPoint(coordinates[0]);
-		return createFrom(GeometryUtils.getGeometryFactory().createLineString(coordinates, true));
+		if (p1.equals(p2)) return GamaShapeFactory.buildPoint(p1);
+		final double z1 = p1.getZ();
+		final double z2 = p2.getZ();
+		final double[] ord = { p1.getX(), p1.getY(), Double.isNaN(z1) ? 0.0d : z1,
+				p2.getX(), p2.getY(), Double.isNaN(z2) ? 0.0d : z2 };
+		return createFrom(GeometryUtils.getGeometryFactory()
+				.createLineString(GamaCoordinateSequenceFactory.createPacked(3, ord, false)));
 	}
 
 	/**
@@ -364,10 +368,18 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 	 */
 	@Override
 	public IShape buildPolyline(final List<? extends IShape> points) {
-		final List<Coordinate> coordinates = new ArrayList<>();
-		for (final IShape p : points) { coordinates.add(p.getLocation().toCoordinate()); }
+		final int n = points.size();
+		final double[] ord = new double[n * 3];
+		int k = 0;
+		for (int i = 0; i < n; i++) {
+			final IPoint loc = points.get(i).getLocation();
+			ord[k++] = loc.getX();
+			ord[k++] = loc.getY();
+			final double z = loc.getZ();
+			ord[k++] = Double.isNaN(z) ? 0.0d : z;
+		}
 		return createFrom(GeometryUtils.getGeometryFactory()
-				.createLineString(coordinates.toArray(new Coordinate[coordinates.size()])));
+				.createLineString(GamaCoordinateSequenceFactory.createPacked(3, ord, false)));
 	}
 
 	/**

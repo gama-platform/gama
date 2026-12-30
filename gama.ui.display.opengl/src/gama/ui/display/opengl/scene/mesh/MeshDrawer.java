@@ -517,14 +517,32 @@ public class MeshDrawer extends ObjectDrawer<MeshObject, OpenGL> {
 	 * @param y
 	 *            the y
 	 */
+	private static double sanitizeZ(final double z) {
+		return Double.isNaN(z) ? 0d : z;
+	}
+
 	private void setNormal(final double[] data, final int i, final int j) {
-		final double x = i * cx;
-		final double y = j * cy;
-		surface.setTo(x - cx, y - cy, get(data, i - 1, j - 1), x, y - cy, get(data, i, j - 1), x + cx, y - cy,
-				get(data, i + 1, j - 1), x + cx, y, get(data, i + 1, j), x + cx, y + cy, get(data, i + 1, j + 1), x,
-				y + cy, get(data, i, j + 1), x - cx, y + cy, get(data, i - 1, j + 1), x - cx, y, get(data, i - 1, j),
-				x - cx, y - cy, get(data, i - 1, j - 1)).getNormal(true, 1, normal);
-		normalBuffer.put((float) normal.getX()).put((float) normal.getY()).put((float) normal.getZ());
+		// Exact closed-form Newell normal for the 8-point regular grid ring around (i, j), algebraically equivalent to
+		// surface.setTo(...).getNormal(true, 1, normal) (including ensureClockwiseness() orientation and NaN handling)
+		// without allocating the 27-double varargs array per vertex.
+		final double z0 = sanitizeZ(get(data, i - 1, j - 1));
+		final double z1 = sanitizeZ(get(data, i, j - 1));
+		final double z2 = sanitizeZ(get(data, i + 1, j - 1));
+		final double z3 = sanitizeZ(get(data, i + 1, j));
+		final double z4 = sanitizeZ(get(data, i + 1, j + 1));
+		final double z5 = sanitizeZ(get(data, i, j + 1));
+		final double z6 = sanitizeZ(get(data, i - 1, j + 1));
+		final double z7 = sanitizeZ(get(data, i - 1, j));
+		final double nx = cy * (z0 + 2d * z7 + z6 - z2 - 2d * z3 - z4);
+		final double ny = cx * (z0 + 2d * z1 + z2 - z4 - 2d * z5 - z6);
+		final double nz = 8d * cx * cy;
+		final double norm = Math.sqrt(nx * nx + ny * ny + nz * nz);
+		if (norm == 0d || Double.isNaN(norm)) {
+			normalBuffer.put(0f).put(0f).put(-1f);
+		} else {
+			final double inv = (cx * cy >= 0d ? 1d : -1d) / norm;
+			normalBuffer.put((float) (nx * inv)).put((float) (ny * inv)).put((float) (nz * inv));
+		}
 	}
 
 	/**

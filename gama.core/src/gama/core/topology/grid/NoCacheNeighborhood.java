@@ -16,9 +16,12 @@ import java.util.Set;
 import java.util.function.IntConsumer;
 
 import gama.api.exceptions.GamaRuntimeException;
+import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.topology.INeighborhood;
 import gama.api.runtime.scope.IScope;
+import gama.api.types.list.GamaListFactory;
+import gama.api.types.list.IList;
 import gama.api.utils.collections.Collector;
 
 /**
@@ -51,6 +54,25 @@ public class NoCacheNeighborhood implements INeighborhood {
 	@Override
 	public Set<IAgent> getNeighborsIn(final IScope scope, final int placeIndex, final int radius) {
 		return computeNeighborsFrom(scope, placeIndex, 1, radius);
+	}
+
+	@Override
+	public IList<IAgent> getNeighborsListIn(final IScope scope, final int placeIndex, final int radius) {
+		if (radius <= 0) return GamaListFactory.create(Types.AGENT, 0);
+		// For radius 1 on grids >= 3x3, all 4 (VN) or 8 (Moore) neighbors are guaranteed distinct even on a torus,
+		// so build the RandomAccess IList directly without an intermediate LinkedHashSet.
+		if (radius == 1 && matrix.numCols >= 3 && matrix.numRows >= 3) {
+			final IList<IAgent> result = GamaListFactory.create(Types.AGENT, matrix.usesVN ? 4 : 8);
+			final IntConsumer addNeighbor = index -> result.add(matrix.matrix[index].getAgent());
+			if (matrix.usesVN) {
+				forEach4NeighborAtRadius(placeIndex, 1, addNeighbor);
+			} else {
+				forEach8NeighborAtRadius(placeIndex, 1, addNeighbor);
+			}
+			scope.getRandom().shuffleInPlace(result);
+			return result;
+		}
+		return GamaListFactory.create(scope, Types.AGENT, computeNeighborsFrom(scope, placeIndex, 1, radius));
 	}
 
 	/**

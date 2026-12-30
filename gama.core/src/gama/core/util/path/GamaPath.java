@@ -119,7 +119,7 @@ public class GamaPath<V, E, G extends IGraph<V, E>> implements Comparable, Graph
 	 *            the nodes
 	 */
 	public GamaPath(final IList<? extends V> nodes) {
-		final IList<E> _edges = GamaListFactory.create();
+		final IList<E> _edges = GamaListFactory.create(Types.NO_TYPE, Math.max(0, nodes.size() - 1));
 		for (int i = 0; i < nodes.size() - 1; i++) {
 			final E edge = createEdge(nodes.get(i), nodes.get(i + 1));
 			if (edge != null) { _edges.add(edge); }
@@ -160,7 +160,7 @@ public class GamaPath<V, E, G extends IGraph<V, E>> implements Comparable, Graph
 			final boolean modify_edges) {
 		this.source = start;
 		this.target = target;
-		this.edges = GamaListFactory.create();
+		this.edges = GamaListFactory.create(Types.NO_TYPE, _edges == null ? 0 : _edges.size());
 		graphVersion = 0;
 
 		if (_edges != null && _edges.size() > 0) { edges.addAll(_edges); }

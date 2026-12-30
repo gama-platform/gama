@@ -11,6 +11,7 @@ package gama.core.util.graph;
 
 import java.util.AbstractSet;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -64,6 +65,7 @@ import gama.api.types.graph._Edge;
 import gama.api.types.graph._Vertex;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
+import gama.api.types.map.GamaMap;
 import gama.api.types.map.GamaMapFactory;
 import gama.api.types.map.IMap;
 import gama.api.types.matrix.GamaMatrixFactory;
@@ -124,16 +126,51 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 	protected int vertexVersion;
 
 	/**
+	 * Compiled flat view of a weight map previously applied by {@link #setWeights(Map)} on the current graph
+	 * topology. Avoids repeated {@code entrySet()} iteration, {@code HashMap} edge/vertex lookups, and
+	 * {@code Cast.asFloat} conversions when a model alternates between several static weight maps on one graph.
+	 */
+	private static final class CompiledWeightProfile {
+		final Map<?, ?> mapRef;
+		final int mapModVersion;
+		final GraphObject<?, ?, ?>[] targets;
+		final double[] weights;
+		final boolean fullEdgeMap;
+
+		CompiledWeightProfile(final Map<?, ?> mapRef, final int mapModVersion, final GraphObject<?, ?, ?>[] targets,
+				final double[] weights, final boolean fullEdgeMap) {
+			this.mapRef = mapRef;
+			this.mapModVersion = mapModVersion;
+			this.targets = targets;
+			this.weights = weights;
+			this.fullEdgeMap = fullEdgeMap;
+		}
+	}
+
+	private static final int MAX_WEIGHT_PROFILES = 8;
+	private transient final CompiledWeightProfile[] weightProfiles = new CompiledWeightProfile[MAX_WEIGHT_PROFILES];
+	private transient int weightProfileCount;
+
+	/**
 	 * The map instance last fully applied by {@link #setWeights(Map)}, for identity memoization: re-applying the
-	 * very same instance cannot change any weight, so it is skipped, avoiding a repeated O(edges) application and
-	 * the routing-cache busting it triggers (models that re-apply a shared strategy weight map per trip or per
-	 * agent on a shared graph). Dropped by any out-of-band weight change; NOT detectable for in-place mutation of
-	 * the map's own values, so models that mutate a map in place must apply a fresh instance to force application.
+	 * very same unmodified instance cannot change any weight, so it is skipped. For {@link GamaMap} instances,
+	 * {@link #weightsMemoModVersion} also tracks in-place mutations via {@link GamaMap#getMutationVersion()}.
 	 */
 	private transient Map<?, ?> weightsMemo;
+	private transient int weightsMemoModVersion = -1;
 
 	/** True while {@link #setWeights(Map)} is applying its map, so setWeightIfChanged does not drop {@link #weightsMemo}. */
 	private transient boolean applyingWeightsMemo;
+
+	/** Drops cached compiled weight profiles whenever vertices, edges, or graph direction change. */
+	private void invalidateWeightProfiles() {
+		weightsMemo = null;
+		weightsMemoModVersion = -1;
+		if (weightProfileCount > 0) {
+			Arrays.fill(weightProfiles, 0, weightProfileCount, null);
+			weightProfileCount = 0;
+		}
+	}
 
 	private final class VertexSet extends AbstractSet<V> {
 		@Override
@@ -168,6 +205,7 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 					for (final Object edge : edgesOf(current)) { removeEdge(edge); }
 					vertices.remove();
 					vertexVersion++;
+					invalidateWeightProfiles();
 					canRemove = false;
 					getPathComputer().incVersion();
 					dispatchEvent(graphScope,
@@ -882,6 +920,7 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 		// if ( edge == null ) { return false; }
 		edgeMap.put((E) e, edge);
 		indexedEdges = null;
+		invalidateWeightProfiles();
 		getPathComputer().incVersion();
 		dispatchEvent(graphScope, new GraphEvent(graphScope, this, e, null, GraphEventType.EDGE_ADDED));
 		return true;
@@ -947,6 +986,7 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 		vertex.setKey(v);
 		vertexMap.put((V) v, vertex);
 		vertexVersion++;
+		invalidateWeightProfiles();
 		if (pathComputer != null) { pathComputer.incVersion(); }
 		if (hasListeners) { dispatchEvent(graphScope, new GraphEvent(graphScope, this, null, v, GraphEventType.VERTEX_ADDED)); }
 		return true;
@@ -1136,6 +1176,7 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 		edge.removeFromVerticesAs(e);
 		edgeMap.remove(e);
 		indexedEdges = null;
+		invalidateWeightProfiles();
 		if (generatedEdges.contains(e)) { ((IAgent) e).dispose(); }
 		dispatchEvent(graphScope, new GraphEvent(graphScope, this, e, null, GraphEventType.EDGE_REMOVED));
 		return true;
@@ -1161,6 +1202,7 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 
 		vertexMap.remove(v);
 		vertexVersion++;
+		invalidateWeightProfiles();
 		dispatchEvent(graphScope, new GraphEvent(graphScope, this, null, v, GraphEventType.VERTEX_REMOVED));
 		return true;
 	}
@@ -1186,7 +1228,10 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 		if (object == null || Double.compare(object.getWeight(), weight) == 0) return false;
 		// An out-of-band weight change (set_weight, setEdgeWeights, ...) makes the weightsMemo below no longer
 		// representative of the graph state: drop it so the next setWeights(Map) runs in full.
-		if (!applyingWeightsMemo) weightsMemo = null;
+		if (!applyingWeightsMemo) {
+			weightsMemo = null;
+			weightsMemoModVersion = -1;
+		}
 		object.setWeight(weight);
 		return true;
 	}
@@ -1373,6 +1418,7 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 	public void setDirected(final boolean b) {
 		if (directed == b) return;
 		directed = b;
+		invalidateWeightProfiles();
 		getPathComputer().incVersion();
 	}
 
@@ -1395,43 +1441,111 @@ public class GamaGraph<V, E> implements IGraph<V, E> {
 
 	@Override
 	public void setWeights(final Map w) {
-		// Identity memoization: the same map instance was already fully applied, so weights are unchanged.
-		if (w == weightsMemo) return;
-		final Map<Object, Double> weights = w;
+		if (w == null) return;
+		final int mapModVer = w instanceof GamaMap<?, ?> gm ? gm.getMutationVersion() : -1;
+		// Identity + mutation-version memoization: the same unmodified map instance was already fully applied.
+		if (w == weightsMemo && mapModVer == weightsMemoModVersion) return;
+
+		// Check 8-slot LRU cache of compiled weight profiles for fast flat-array weight switching.
+		CompiledWeightProfile cached = null;
+		for (int i = 0; i < weightProfileCount; i++) {
+			final CompiledWeightProfile p = weightProfiles[i];
+			if (p.mapRef == w) {
+				if (p.mapModVersion == mapModVer) {
+					cached = p;
+					if (i < weightProfileCount - 1) {
+						System.arraycopy(weightProfiles, i + 1, weightProfiles, i, weightProfileCount - 1 - i);
+						weightProfiles[weightProfileCount - 1] = p;
+					}
+				} else {
+					// In-place GamaMap mutation invalidated this cached profile; remove stale entry.
+					System.arraycopy(weightProfiles, i + 1, weightProfiles, i, weightProfileCount - 1 - i);
+					weightProfiles[--weightProfileCount] = null;
+				}
+				break;
+			}
+		}
+
 		boolean changed = false;
 		boolean applied = false;
+		boolean fullEdgeMap = false;
 		applyingWeightsMemo = true;
 		try {
-			for (final Map.Entry<Object, Double> entry : weights.entrySet()) {
-				final Object target = entry.getKey();
-				final GraphObject<?, ?, ?> object;
-				if (target instanceof IPair pair) {
-					final Object edge = getEdge(pair.key(), pair.value());
-					object = edge == null ? null : getEdge(edge);
-				} else {
-					// Single lookup avoids redundant containsEdge() + getEdge() HashMap probes.
-					final GraphObject<?, ?, ?> edge = getEdge(target);
-					object = edge != null ? edge : getVertex(target);
+			if (cached != null) {
+				final GraphObject<?, ?, ?>[] targets = cached.targets;
+				final double[] vals = cached.weights;
+				for (int i = 0, n = targets.length; i < n; i++) {
+					final GraphObject<?, ?, ?> obj = targets[i];
+					final double val = vals[i];
+					if (Double.compare(obj.getWeight(), val) != 0) {
+						obj.setWeight(val);
+						changed = true;
+					}
 				}
-				if (object == null) { continue; }
-				final Object rawWeight = entry.getValue();
-				final double weight = rawWeight instanceof Double d ? d : Cast.asFloat(graphScope, rawWeight);
-				changed |= setWeightIfChanged(object, weight);
+				fullEdgeMap = cached.fullEdgeMap;
+				applied = true;
+			} else {
+				final Map<Object, Double> weights = w;
+				final int cap = weights.size();
+				final GraphObject<?, ?, ?>[] targets = new GraphObject<?, ?, ?>[cap];
+				final double[] vals = new double[cap];
+				int count = 0;
+				int edgeTargetCount = 0;
+				boolean hasPairKey = false;
+				for (final Map.Entry<Object, Double> entry : weights.entrySet()) {
+					final Object target = entry.getKey();
+					final GraphObject<?, ?, ?> object;
+					if (target instanceof IPair pair) {
+						hasPairKey = true;
+						final Object edge = getEdge(pair.key(), pair.value());
+						object = edge == null ? null : getEdge(edge);
+					} else {
+						// Single lookup avoids redundant containsEdge() + getEdge() HashMap probes.
+						final GraphObject<?, ?, ?> edge = getEdge(target);
+						object = edge != null ? edge : getVertex(target);
+					}
+					if (object == null) { continue; }
+					final Object rawWeight = entry.getValue();
+					final double weight = rawWeight instanceof Double d ? d : Cast.asFloat(graphScope, rawWeight);
+					if (count < cap) {
+						targets[count] = object;
+						vals[count] = weight;
+					}
+					count++;
+					if (object instanceof _Edge<?, ?>) { edgeTargetCount++; }
+					changed |= setWeightIfChanged(object, weight);
+				}
+				applied = true;
+				fullEdgeMap = !hasPairKey && edgeTargetCount == edgeMap.size();
+				if (count <= cap) {
+					final GraphObject<?, ?, ?>[] finalTargets = count == cap ? targets : Arrays.copyOf(targets, count);
+					final double[] finalVals = count == cap ? vals : Arrays.copyOf(vals, count);
+					final CompiledWeightProfile profile =
+							new CompiledWeightProfile(w, mapModVer, finalTargets, finalVals, fullEdgeMap);
+					if (weightProfileCount < MAX_WEIGHT_PROFILES) {
+						weightProfiles[weightProfileCount++] = profile;
+					} else {
+						System.arraycopy(weightProfiles, 1, weightProfiles, 0, MAX_WEIGHT_PROFILES - 1);
+						weightProfiles[MAX_WEIGHT_PROFILES - 1] = profile;
+					}
+				}
 			}
-			applied = true;
 		} finally {
 			applyingWeightsMemo = false;
 			// A conversion failure can leave earlier assignments applied: memoize only a fully applied map, and
 			// drop any memo otherwise so the next application runs in full.
 			weightsMemo = applied ? w : null;
+			weightsMemoModVersion = applied ? mapModVer : -1;
 			if (changed) {
 				// Switch the routing cache to this map's generation instead of discarding every previously computed
 				// route: routes stay valid under the weights they were computed with, and models alternating a few
 				// weight maps on one shared graph (e.g. one per travel strategy) no longer recompute everything at
 				// each switch. The version still bumps so path-validity checks observe the change.
 				final IPathComputer pc = getPathComputer();
-				if (pc instanceof PathComputer pathComputerImpl) {
-					pathComputerImpl.switchWeightsGeneration(w);
+				if (applied && pc instanceof PathComputer pathComputerImpl) {
+					pathComputerImpl.switchWeightsGeneration(w, mapModVer, fullEdgeMap);
+				} else if (pc instanceof PathComputer pathComputerImpl) {
+					pathComputerImpl.incWeightsVersion();
 				} else {
 					pc.incVersion();
 				}

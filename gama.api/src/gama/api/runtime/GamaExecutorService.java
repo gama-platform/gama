@@ -389,8 +389,13 @@ public abstract class GamaExecutorService {
 					return true;
 				}
 				default: {
-					final IShape[] slice = count == array.length ? array : java.util.Arrays.copyOf(array, count);
-					return Boolean.TRUE.equals(ParallelAgentRunner.step(scope, slice, threshold));
+					// Resolve the compiled species stepper once on the caller thread before parallel fan-out so every
+					// worker partition runs compiled bytecode directly instead of falling back to scope.step(agent).
+					final ICompiledSpeciesStep compiledStep =
+							species != null && ExecutionAcceleration.isActive(scope, species)
+									? ExecutionAcceleration.get().speciesStep(scope, species) : null;
+					return Boolean.TRUE
+							.equals(ParallelAgentRunner.step(scope, array, count, threshold, compiledStep));
 				}
 			}
 		} finally {

@@ -278,6 +278,16 @@ public interface ICoordinates extends CoordinateSequence, Iterable<IPoint>, IJso
 	ICoordinates setTo(int begin, double... ordinates);
 
 	/**
+	 * Sets this sequence to the 5-vertex closed quad {@code (x0,y0,z0) -> (x1,y1,z1) -> (x2,y2,z2) -> (x3,y3,z3) ->
+	 * (x0,y0,z0)} without varargs {@code double[]} allocation, matching {@link #setTo(double...)}.
+	 */
+	default ICoordinates setToQuad(final double x0, final double y0, final double z0, final double x1, final double y1,
+			final double z1, final double x2, final double y2, final double z2, final double x3, final double y3,
+			final double z3) {
+		return setTo(x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, x0, y0, z0);
+	}
+
+	/**
 	 * Equivalent to the setOrdinate(i, d) method but sets all the ordinates at once. No measure is taken for ensuring
 	 * that the sequence is still valid after this (i.e. clockwise and/or ring)
 	 *

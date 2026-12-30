@@ -73,6 +73,15 @@ public class GamaCoordinateSequenceFactory {
 	}
 
 	/**
+	 * Creates an {@link ICoordinates} sequence from an array of JTS {@link Coordinate}, optionally skipping clockwise
+	 * enforcement (for {@code LineString}s whose vertex order is directional).
+	 */
+	public static ICoordinates create(final Coordinate[] coordinates, final boolean copy, final boolean ensureCW) {
+		if (coordinates.length == 1) return new UniqueCoordinateSequence(3, coordinates[0]);
+		return new GamaCoordinateSequence(3, copy, ensureCW, coordinates);
+	}
+
+	/**
 	 * Creates an {@link ICoordinates} sequence from an existing JTS {@link CoordinateSequence}.
 	 *
 	 * @param coordSeq
@@ -130,6 +139,15 @@ public class GamaCoordinateSequenceFactory {
 	public static ICoordinates create(final IPoint[] coordinates, final boolean copy) {
 		if (coordinates.length == 1) return new UniqueCoordinateSequence(3, coordinates[0]);
 		return new GamaCoordinateSequence(3, copy, coordinates);
+	}
+
+	/**
+	 * Creates an {@link ICoordinates} sequence from an array of {@link IPoint}, optionally skipping clockwise
+	 * enforcement (for {@code LineString}s).
+	 */
+	public static ICoordinates create(final IPoint[] coordinates, final boolean copy, final boolean ensureCW) {
+		if (coordinates.length == 1) return new UniqueCoordinateSequence(3, coordinates[0]);
+		return new GamaCoordinateSequence(3, copy, ensureCW, coordinates);
 	}
 
 	/**

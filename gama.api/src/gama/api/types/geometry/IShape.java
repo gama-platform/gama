@@ -627,12 +627,28 @@ public interface IShape extends ILocated, IValue, IAttributed, IEnvelopeProvider
 	default Double getWidth() { return getEnvelope().getWidth(); }
 
 	/**
+	 * Unboxed width accessor avoiding {@link Double} boxing and {@link IEnvelope} allocation in hot paths.
+	 */
+	default double getWidthDouble() {
+		final Double w = getWidth();
+		return w == null ? 0.0 : w.doubleValue();
+	}
+
+	/**
 	 * Gets the height.
 	 *
 	 * @return the height
 	 */
 	@getter ("height")
 	default Double getHeight() { return getEnvelope().getHeight(); }
+
+	/**
+	 * Unboxed height accessor avoiding {@link Double} boxing and {@link IEnvelope} allocation in hot paths.
+	 */
+	default double getHeightDouble() {
+		final Double h = getHeight();
+		return h == null ? 0.0 : h.doubleValue();
+	}
 
 	/**
 	 * Gets the depth.

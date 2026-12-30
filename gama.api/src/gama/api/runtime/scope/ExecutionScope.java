@@ -369,6 +369,9 @@ public class ExecutionScope implements IScope {
 	private int agentStackVersion = 0;
 	private int cachedSimVersion = -1;
 	private ISimulationAgent cachedSimulation;
+	/** Population-keyed 1-entry cache for {@link #getSimulation()} across sequential agent push/pop batches. */
+	private IPopulation<?> cachedSimPop;
+	private ISimulationAgent cachedSimByPop;
 
 	/**
 	 * Small pool of disposed symbol frames (variable-argument frames pushed for action/primitive calls, statement
@@ -567,6 +570,8 @@ public class ExecutionScope implements IScope {
 		agentStackVersion++;
 		cachedSimVersion = -1;
 		cachedSimulation = null;
+		cachedSimPop = null;
+		cachedSimByPop = null;
 		symbolFramePool = null;
 		cachedServiceOwnerVersion = -1;
 		cachedServiceOwner = null;
@@ -1530,7 +1535,18 @@ public class ExecutionScope implements IScope {
 			if (top instanceof ISimulationAgent s) {
 				sim = s;
 			} else if (top instanceof IAgent a) {
-				sim = a.getSimulation();
+				// All agents in a population share the same simulation; avoid walking pop -> host -> simulation
+				// on every agent push/pop inside RemoteSequence.executeBatch and parallel steppers.
+				final IPopulation<?> pop = a.getPopulation();
+				if (pop != null && pop == cachedSimPop) {
+					sim = cachedSimByPop;
+				} else {
+					sim = a.getSimulation();
+					if (pop != null) {
+						cachedSimPop = pop;
+						cachedSimByPop = sim;
+					}
+				}
 			} else {
 				final IAgent first = firstAgentFrom(agentDepth - 2);
 				sim = first == null ? null : first.getSimulation();

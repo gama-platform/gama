@@ -12,6 +12,7 @@ package gama.api.runtime;
 
 import java.util.Spliterator;
 
+import gama.api.compilation.acceleration.ICompiledSpeciesStep;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.scope.IScope;
@@ -59,6 +60,9 @@ import gama.api.types.geometry.IShape;
  */
 public class ParallelAgentStepper extends ParallelAgentRunner<Boolean> {
 
+	/** Optional compiled batch stepper resolved once before fork-join fan-out. */
+	final ICompiledSpeciesStep compiledStep;
+
 	/**
 	 * Constructs a new ParallelAgentStepper to step agents through a simulation cycle.
 	 * 
@@ -68,7 +72,17 @@ public class ParallelAgentStepper extends ParallelAgentRunner<Boolean> {
 	 *            the spliterator managing the agents to step
 	 */
 	public ParallelAgentStepper(final IScope scope, final Spliterator<IAgent> agents) {
+		this(scope, agents, null);
+	}
+
+	/**
+	 * Constructs a new ParallelAgentStepper with an optional compiled species batch stepper so each parallel leaf
+	 * partition runs compiled bytecode directly instead of falling back to per-agent {@code scope.step(agent)}.
+	 */
+	public ParallelAgentStepper(final IScope scope, final Spliterator<IAgent> agents,
+			final ICompiledSpeciesStep compiledStep) {
 		super(scope, agents);
+		this.compiledStep = compiledStep;
 	}
 
 	/**
@@ -92,6 +106,15 @@ public class ParallelAgentStepper extends ParallelAgentRunner<Boolean> {
 	 */
 	static boolean stepSequential(final IScope scope, final IShape[] array, final int begin, final int end)
 			throws GamaRuntimeException {
+		return stepSequential(scope, array, begin, end, null);
+	}
+
+	/**
+	 * Steps a contiguous slice of agents sequentially, using the compiled species batch stepper when available.
+	 */
+	static boolean stepSequential(final IScope scope, final IShape[] array, final int begin, final int end,
+			final ICompiledSpeciesStep compiledStep) throws GamaRuntimeException {
+		if (compiledStep != null) return compiledStep.stepBatch(scope, array, begin, end);
 		for (int i = begin; i < end; i++) {
 			final IAgent agent = (IAgent) array[i];
 			if (agent == null || agent.dead()) { continue; }
@@ -105,7 +128,7 @@ public class ParallelAgentStepper extends ParallelAgentRunner<Boolean> {
 		if (agents instanceof AgentSpliterator as) {
 			final int start = as.begin;
 			as.begin = as.end;
-			return stepSequential(scope, as.agents, start, as.end);
+			return stepSequential(scope, as.agents, start, as.end, compiledStep);
 		}
 		final boolean[] ok = { true };
 		agents.forEachRemaining(agent -> {
@@ -142,7 +165,7 @@ public class ParallelAgentStepper extends ParallelAgentRunner<Boolean> {
 	 */
 	@Override
 	ParallelAgentRunner<Boolean> subTask(final Spliterator<IAgent> sub) {
-		return new ParallelAgentStepper(originalScope, sub);
+		return new ParallelAgentStepper(originalScope, sub, compiledStep);
 	}
 
 }

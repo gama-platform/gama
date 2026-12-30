@@ -195,7 +195,16 @@ public class GamaGeometryFactory extends GeometryFactory {
 	}
 
 	/**
-	 * Creates a {@link LineString} from an array of {@link IPoint}.
+	 * Creates a {@link LineString} from an array of {@link Coordinate} without ring clockwise enforcement.
+	 */
+	@Override
+	public LineString createLineString(final Coordinate[] coordinates) {
+		return createLineString(coordinates != null ? GamaCoordinateSequenceFactory.create(coordinates, true, false)
+				: null);
+	}
+
+	/**
+	 * Creates a {@link LineString} from an array of {@link IPoint} without ring clockwise enforcement.
 	 *
 	 * @param coordinates
 	 *            the points forming the line.
@@ -204,7 +213,7 @@ public class GamaGeometryFactory extends GeometryFactory {
 	 * @return the created {@link LineString}.
 	 */
 	public LineString createLineString(final IPoint[] coordinates, final boolean copyPoints) {
-		return createLineString(GamaCoordinateSequenceFactory.create(coordinates, copyPoints));
+		return createLineString(GamaCoordinateSequenceFactory.create(coordinates, copyPoints, false));
 	}
 
 	/**

@@ -54,6 +54,7 @@ import gama.api.runtime.scope.Invocation;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.color.GamaColorFactory;
 import gama.api.types.color.IColor;
+import gama.api.types.geometry.GamaPointFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
 import gama.core.topology.grid.GridVectorKernel;
@@ -446,6 +447,124 @@ public final class BytecodeRuntime {
 		return readGlobalObj(scope, modelSpecies, typedIndex, bitIndex, fallback);
 	}
 
+	/** Direct simulation geometry/location readers skipping {@code GlobalVariableExpression -> GamaHelper}. */
+	public static Object readSimShape(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final IExpression<?> fallback) {
+		final ISimulationAgent s = sim != null ? sim : scope.getSimulation();
+		if (s != null && s.getSpecies() == modelSpecies) return s.getGeometry();
+		return fallback.evaluateInterpreted(scope);
+	}
+
+	public static Object readSimLocation(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final IExpression<?> fallback) {
+		final ISimulationAgent s = sim != null ? sim : scope.getSimulation();
+		if (s != null && s.getSpecies() == modelSpecies) return s.getLocation();
+		return fallback.evaluateInterpreted(scope);
+	}
+
+	/** Unboxed {@code shape.width} / {@code shape.height} skipping {@code MethodHandle}, {@code GamaEnvelope}, and boxing. */
+	public static double shapeWidth(final IScope scope, final Object obj) {
+		if (obj instanceof IShape s) return s.getWidthDouble();
+		if (obj == null) return 0.0;
+		final IShape g = Types.GEOMETRY.cast(scope, obj, null, false);
+		return g == null ? 0.0 : g.getWidthDouble();
+	}
+
+	public static double shapeHeight(final IScope scope, final Object obj) {
+		if (obj instanceof IShape s) return s.getHeightDouble();
+		if (obj == null) return 0.0;
+		final IShape g = Types.GEOMETRY.cast(scope, obj, null, false);
+		return g == null ? 0.0 : g.getHeightDouble();
+	}
+
+	/**
+	 * Direct grid-cell {@code color <- c} fast path for non-SoA grid contexts (such as parallel {@code ask cell}),
+	 * matching {@code GridSkill.setColor} without {@code TypeAttributeExpression -> AttributeDeclaration -> GamaHelper}.
+	 */
+	public static void writeGridColor(final IScope scope, final IObject self, final Object val,
+			final IVarExpression<?> fallback) {
+		if (self instanceof IAgent a && val instanceof gama.api.types.color.IColor c) {
+			final var pop = a.getPopulation();
+			if (pop != null && pop.getTopology().getPlaces() instanceof gama.api.kernel.topology.IGrid grid
+					&& !grid.isHexagon()) {
+				grid.supportImagePixels()[a.getIndex()] = c.getRGB();
+				return;
+			}
+		}
+		fallback.setVal(scope, val, false);
+	}
+
+	/** Direct simulation clock readers skipping {@code GlobalVariableExpression -> AttributeDeclaration -> GamaHelper}. */
+	public static Object readSimCurrentDate(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final IExpression<?> fallback) {
+		final ISimulationAgent s = sim != null ? sim : scope.getSimulation();
+		if (s != null && s.getSpecies() == modelSpecies) return s.getCurrentDate();
+		return fallback.evaluateInterpreted(scope);
+	}
+
+	public static int readSimCycle(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final IExpression<?> fallback) {
+		final ISimulationAgent s = sim != null ? sim : scope.getSimulation();
+		if (s != null && s.getSpecies() == modelSpecies) {
+			final var clock = s.getClock();
+			return clock != null ? clock.getCycle() : 0;
+		}
+		return toInt(scope, fallback.evaluateInterpreted(scope));
+	}
+
+	public static double readSimStep(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final IExpression<?> fallback) {
+		final ISimulationAgent s = sim != null ? sim : scope.getSimulation();
+		if (s != null && s.getSpecies() == modelSpecies) {
+			final var clock = s.getClock();
+			return clock != null ? clock.getStepInSeconds() : 1.0d;
+		}
+		return toDouble(scope, fallback.evaluateInterpreted(scope));
+	}
+
+	public static double readSimTime(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final IExpression<?> fallback) {
+		final ISimulationAgent s = sim != null ? sim : scope.getSimulation();
+		if (s != null && s.getSpecies() == modelSpecies) {
+			final var clock = s.getClock();
+			return clock != null ? clock.getTimeElapsedInSeconds() : 0.0d;
+		}
+		return toDouble(scope, fallback.evaluateInterpreted(scope));
+	}
+
+	/** Unboxed global {@code function:} ({@code ->}) readers skipping {@code GlobalVariableExpression} &amp; boxing. */
+	public static double readSimDoubleVar(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final gama.api.gaml.variables.AttributeDeclaration ad, final IExpression<?> fallback) {
+		final ISimulationAgent s = sim != null ? sim : scope.getSimulation();
+		if (s != null && s.getSpecies() == modelSpecies && !s.dead())
+			return ad.doubleValueForKnownSpecies(scope, s, modelSpecies);
+		return toDouble(scope, fallback.evaluateInterpreted(scope));
+	}
+
+	public static int readSimIntVar(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final gama.api.gaml.variables.AttributeDeclaration ad, final IExpression<?> fallback) {
+		final ISimulationAgent s = sim != null ? sim : scope.getSimulation();
+		if (s != null && s.getSpecies() == modelSpecies && !s.dead())
+			return ad.intValueForKnownSpecies(scope, s, modelSpecies);
+		return toInt(scope, fallback.evaluateInterpreted(scope));
+	}
+
+	public static boolean readSimBoolVar(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final gama.api.gaml.variables.AttributeDeclaration ad, final IExpression<?> fallback) {
+		final ISimulationAgent s = sim != null ? sim : scope.getSimulation();
+		if (s != null && s.getSpecies() == modelSpecies && !s.dead())
+			return ad.boolValueForKnownSpecies(scope, s, modelSpecies);
+		return toBool(scope, fallback.evaluateInterpreted(scope));
+	}
+
+	public static Object readSimVar(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final gama.api.gaml.variables.AttributeDeclaration ad, final IExpression<?> fallback) {
+		final ISimulationAgent s = sim != null ? sim : scope.getSimulation();
+		if (s != null && s.getSpecies() == modelSpecies && !s.dead())
+			return ad.valueForKnownSpecies(scope, s, modelSpecies);
+		return fallback.evaluateInterpreted(scope);
+	}
+
 	public static void writeGlobalInt(final IScope scope, final IClass modelSpecies, final int typedIndex,
 			final int bitIndex, final int value, final IVarExpression<?> fallback) {
 		final ISimulationAgent sim = scope.getSimulation();
@@ -773,6 +892,25 @@ public final class BytecodeRuntime {
 	 */
 	public static boolean canDirectSelfCall(final IObject self, final IClass expectedSpecies) {
 		return self != null && self.getSpecies() == expectedSpecies && !(self instanceof IAgent a && a.dead());
+	}
+
+	/**
+	 * Hoisted once at entry of a compiled sequence or direct action: returns {@code (MinimalAgent) self} when
+	 * {@code self} is a {@link gama.core.agent.MinimalAgent} of exact species {@code expectedSpecies}, or {@code null}
+	 * otherwise. Avoids repeating {@code getSpecies()} across every self slot read/write and self-action call.
+	 */
+	public static gama.core.agent.MinimalAgent matchMinimalAgent(final IObject self, final IClass expectedSpecies) {
+		return self instanceof gama.core.agent.MinimalAgent ma && ma.getSpecies() == expectedSpecies ? ma : null;
+	}
+
+	/**
+	 * Fast self-call liveness guard when {@code ma} was already verified by {@link #matchMinimalAgent} at sequence
+	 * entry: skips {@code getSpecies()} and {@code instanceof} on the hot path.
+	 */
+	public static boolean canDirectSelfCallFast(final gama.core.agent.MinimalAgent ma, final IObject self,
+			final IClass expectedSpecies) {
+		if (ma != null) return !ma.dead();
+		return canDirectSelfCall(self, expectedSpecies);
 	}
 
 	/**
@@ -1147,11 +1285,7 @@ public final class BytecodeRuntime {
 			}
 			return acc;
 		}
-		if (obj instanceof gama.api.types.map.GamaMap<?, ?> gm) {
-			if (gm.isEmpty()) return 0;
-			for (final Object v : gm.values()) { acc += v instanceof Integer iv ? iv : toInt(scope, v); }
-			return acc;
-		}
+		if (obj instanceof gama.api.types.map.GamaMap<?, ?> gm) return gm.sumInt(scope);
 		if (obj instanceof Map<?, ?> map) {
 			if (map.isEmpty()) return 0;
 			for (final Object v : map.values()) { acc += v instanceof Integer iv ? iv : toInt(scope, v); }
@@ -1179,13 +1313,7 @@ public final class BytecodeRuntime {
 			}
 			return acc;
 		}
-		if (obj instanceof gama.api.types.map.GamaMap<?, ?> gm) {
-			if (gm.isEmpty()) return 0.0;
-			for (final Object v : gm.values()) {
-				acc += v instanceof Double d ? d : v instanceof Integer iv ? iv : toDouble(scope, v);
-			}
-			return acc;
-		}
+		if (obj instanceof gama.api.types.map.GamaMap<?, ?> gm) return gm.sumDouble(scope);
 		if (obj instanceof Map<?, ?> map) {
 			if (map.isEmpty()) return 0.0;
 			for (final Object v : map.values()) {
@@ -1227,11 +1355,7 @@ public final class BytecodeRuntime {
 		}
 		if (obj instanceof gama.api.types.map.GamaMap<?, ?> gm) {
 			final int n = gm.size();
-			if (n == 0) return 0.0;
-			for (final Object v : gm.values()) {
-				acc += v instanceof Double d ? d : v instanceof Integer iv ? iv : toDouble(scope, v);
-			}
-			return acc / n;
+			return n == 0 ? 0.0 : gm.sumDouble(scope) / n;
 		}
 		if (obj instanceof Map<?, ?> map) {
 			final int n = map.size();
@@ -1556,8 +1680,14 @@ public final class BytecodeRuntime {
 	/** Direct {@code list[idx]} avoiding temporary {@code [idx]} list allocation and Integer boxing. */
 	@SuppressWarnings ({ "unchecked", "rawtypes" })
 	public static Object listAtInt(final IScope scope, final Object obj, final int idx) {
+		// Concrete GamaList fast path first: avoids secondary-supertype IList interface check and megamorphic
+		// dispatch inside tight SoA grid stepBatch loops; compareUnsigned folds with ArrayList.get's checkIndex.
+		if (obj instanceof gama.api.types.list.GamaList<?> gl) {
+			if (Integer.compareUnsigned(idx, gl.size()) < 0) return gl.get(idx);
+			return gl.get(scope, idx);
+		}
 		if (obj instanceof IList<?> list) {
-			if (idx >= 0 && idx < list.size()) return list.get(idx);
+			if (Integer.compareUnsigned(idx, list.size()) < 0) return list.get(idx);
 			return list.get(scope, idx);
 		}
 		if (obj instanceof IContainer.ToGet tg)
@@ -1782,11 +1912,25 @@ public final class BytecodeRuntime {
 	/** Unboxed {@code map<K, float>[key]} fast path for numeric expressions (missing/nil key yields 0.0). */
 	@SuppressWarnings ({ "unchecked", "rawtypes" })
 	public static double mapAtDouble(final IScope scope, final Object obj, final Object key) {
+		if (obj instanceof gama.api.types.map.GamaMap gm)
+			return gm.getDouble(scope, key, key == null ? 0 : key.hashCode());
+		return mapAtDoubleFallback(scope, obj, key);
+	}
+
+	/**
+	 * Unboxed {@code map<K, float>[key]} fast path taking a precomputed (compile-time constant or loop-hoisted) key
+	 * hash code so hot loops skip repeated {@code Object.hashCode()} and miss-path key dereferences.
+	 */
+	@SuppressWarnings ({ "unchecked", "rawtypes" })
+	public static double mapAtDoubleHash(final IScope scope, final Object obj, final Object key, final int keyHash) {
+		if (obj instanceof gama.api.types.map.GamaMap gm) return gm.getDouble(scope, key, keyHash);
+		return mapAtDoubleFallback(scope, obj, key);
+	}
+
+	@SuppressWarnings ({ "unchecked", "rawtypes" })
+	private static double mapAtDoubleFallback(final IScope scope, final Object obj, final Object key) {
 		final Object v;
-		if (obj instanceof gama.api.types.map.GamaMap gm) {
-			if (gm.isEmpty()) return 0.0;
-			v = gm.get(key);
-		} else if (obj instanceof IMap map) {
+		if (obj instanceof IMap map) {
 			if (map.isEmpty()) return 0.0;
 			v = map.get(scope, key);
 		} else {
@@ -1799,11 +1943,22 @@ public final class BytecodeRuntime {
 	/** Unboxed {@code map<K, int>[key]} fast path for numeric expressions (missing/nil key yields 0). */
 	@SuppressWarnings ({ "unchecked", "rawtypes" })
 	public static int mapAtInt(final IScope scope, final Object obj, final Object key) {
+		if (obj instanceof gama.api.types.map.GamaMap gm)
+			return gm.getInt(scope, key, key == null ? 0 : key.hashCode());
+		return mapAtIntFallback(scope, obj, key);
+	}
+
+	/** Unboxed {@code map<K, int>[key]} fast path taking a precomputed (constant or loop-hoisted) key hash code. */
+	@SuppressWarnings ({ "unchecked", "rawtypes" })
+	public static int mapAtIntHash(final IScope scope, final Object obj, final Object key, final int keyHash) {
+		if (obj instanceof gama.api.types.map.GamaMap gm) return gm.getInt(scope, key, keyHash);
+		return mapAtIntFallback(scope, obj, key);
+	}
+
+	@SuppressWarnings ({ "unchecked", "rawtypes" })
+	private static int mapAtIntFallback(final IScope scope, final Object obj, final Object key) {
 		final Object v;
-		if (obj instanceof gama.api.types.map.GamaMap gm) {
-			if (gm.isEmpty()) return 0;
-			v = gm.get(key);
-		} else if (obj instanceof IMap map) {
+		if (obj instanceof IMap map) {
 			if (map.isEmpty()) return 0;
 			v = map.get(scope, key);
 		} else {
@@ -2032,6 +2187,64 @@ public final class BytecodeRuntime {
 			return null;
 		}
 		return grid;
+	}
+
+	/** Creates a 2D point directly from unboxed doubles without boxing or {@code IExpression.value} dispatch. */
+	public static IPoint createPoint2(final double x, final double y) {
+		return GamaPointFactory.create(x, y);
+	}
+
+	/** Creates a 3D point directly from unboxed doubles without boxing or {@code IExpression.value} dispatch. */
+	public static IPoint createPoint3(final double x, final double y, final double z) {
+		return GamaPointFactory.create(x, y, z);
+	}
+
+	/** Adds two points directly without {@code guardWithCatch} / {@code MethodHandle} dispatch. */
+	public static IPoint pointPlus(final IScope scope, final Object a, final Object b) {
+		if (a instanceof IPoint p1 && b instanceof IPoint p2)
+			return GamaPointFactory.create(p1.getX() + p2.getX(), p1.getY() + p2.getY(), p1.getZ() + p2.getZ());
+		final IPoint p1 = GamaPointFactory.castToPoint(scope, a);
+		final IPoint p2 = GamaPointFactory.castToPoint(scope, b);
+		if (p1 == null || p2 == null) throw GamaRuntimeException.error("nil value detected", scope);
+		return GamaPointFactory.create(p1.getX() + p2.getX(), p1.getY() + p2.getY(), p1.getZ() + p2.getZ());
+	}
+
+	/** Subtracts two points directly without {@code guardWithCatch} / {@code MethodHandle} dispatch. */
+	public static IPoint pointMinus(final IScope scope, final Object a, final Object b) {
+		if (a instanceof IPoint p1 && b instanceof IPoint p2)
+			return GamaPointFactory.create(p1.getX() - p2.getX(), p1.getY() - p2.getY(), p1.getZ() - p2.getZ());
+		final IPoint p1 = GamaPointFactory.castToPoint(scope, a);
+		final IPoint p2 = GamaPointFactory.castToPoint(scope, b);
+		if (p1 == null || p2 == null) throw GamaRuntimeException.error("nil value detected", scope);
+		return GamaPointFactory.create(p1.getX() - p2.getX(), p1.getY() - p2.getY(), p1.getZ() - p2.getZ());
+	}
+
+	/** Adds an inline {@code {dx, dy, dz}} offset to a point without allocating the intermediate offset point. */
+	public static IPoint pointPlus3(final IScope scope, final Object a, final double dx, final double dy,
+			final double dz) {
+		if (a instanceof IPoint p1) return GamaPointFactory.create(p1.getX() + dx, p1.getY() + dy, p1.getZ() + dz);
+		final IPoint p1 = GamaPointFactory.castToPoint(scope, a);
+		if (p1 == null) throw GamaRuntimeException.error("nil value detected", scope);
+		return GamaPointFactory.create(p1.getX() + dx, p1.getY() + dy, p1.getZ() + dz);
+	}
+
+	/** Subtracts an inline {@code {dx, dy, dz}} offset from a point without allocating the intermediate offset point. */
+	public static IPoint pointMinus3(final IScope scope, final Object a, final double dx, final double dy,
+			final double dz) {
+		if (a instanceof IPoint p1) return GamaPointFactory.create(p1.getX() - dx, p1.getY() - dy, p1.getZ() - dz);
+		final IPoint p1 = GamaPointFactory.castToPoint(scope, a);
+		if (p1 == null) throw GamaRuntimeException.error("nil value detected", scope);
+		return GamaPointFactory.create(p1.getX() - dx, p1.getY() - dy, p1.getZ() - dz);
+	}
+
+	/**
+	 * Resolves the SoA {@link IGrid} for a contiguous slice {@code [begin, end)} of the full living-agents array so
+	 * parallel grid stepping can execute zero-push SoA scalar loops on disjoint index ranges.
+	 */
+	public static IGrid resolveSoaGridRange(final IScope scope, final ISpecies species, final IShape[] agents,
+			final int begin, final int end, final boolean requireNonHex) {
+		if (agents == null || begin < 0 || end <= begin || end > agents.length) return null;
+		return resolveSoaGrid(scope, species, agents, agents.length, requireNonHex);
 	}
 
 	/** Executes a SIMD {@link GridVectorKernel} over {@code grid}/{@code soa}; returns false to fall back to scalar. */

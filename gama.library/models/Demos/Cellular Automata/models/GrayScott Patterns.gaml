@@ -34,12 +34,16 @@ global torus: false {
 			}
 		}
 	}
+	
+	rgb pal(float x) {
+		return palette1[max(0, min(nb_colors - 1, int(floor(x * nb_colors))))];
+	}
 
 	reflex update {
 		ask env {
 			old_u <- u;
 			old_v <- v;
-			color <- pal(u);
+			color <-myself.pal(u);
 		}
 	}
 }
@@ -47,7 +51,7 @@ global torus: false {
 grid env width: grid_size height: grid_size use_individual_shapes: false use_neighbors_cache: false use_regular_agents: false neighbors: 8 parallel: true {
 	float u <- 1.0;
 	float v <- 0.0;
-	rgb color <- pal(u);
+	rgb color <- world.pal(u);
 	float old_u;
 	float old_v;
 	float laplacian_u;
@@ -69,9 +73,7 @@ grid env width: grid_size height: grid_size use_individual_shapes: false use_nei
 		v <- old_v + (rv * laplacian_v + old_u * old_v ^ 2 - (k + f) * old_v);
 	}
 
-	rgb pal(float x) {
-		return palette1[max(0, min(nb_colors - 1, int(floor(x * nb_colors))))];
-	}
+
 }
 
 experiment Gray_Scott mode: gui autorun: true {

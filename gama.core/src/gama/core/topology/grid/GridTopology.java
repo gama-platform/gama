@@ -301,19 +301,37 @@ public class GridTopology extends AbstractTopology {
 	@Override
 	public Collection<IAgent> getNeighborsOf(final IScope scope, final IShape source, final Double distance,
 			final IAgentFilter filter) throws GamaRuntimeException {
+		// Fast path for cell/point queries restricted to cells of this grid: return a RandomAccess IList directly from
+		// INeighborhood.getNeighborsListIn instead of building a LinkedHashSet wrapped in a non-RandomAccess collection.
+		final IGrid grid = getPlaces();
+		if (filter.getSpecies() == grid.getCellSpecies() && grid instanceof GamaSpatialMatrix gsm
+				&& (source.isPoint() || source.getAgent() != null && source.getAgent().getSpecies() == grid.getCellSpecies())) {
+			final int placeIdx = source.getAgent() != null && source.getAgent().getSpecies() == grid.getCellSpecies()
+					? source.getAgent().getIndex() : gsm.getPlaceIndexAt(source.getLocation());
+			final IList<IAgent> placesList =
+					gsm.getNeighborhood().getNeighborsListIn(scope, placeIdx, distance.intValue());
+			if (filter instanceof IPopulationSet) return placesList;
+			final IList<IAgent> filtered = GamaListFactory.create(Types.AGENT, placesList.size());
+			for (int i = 0, n = placesList.size(); i < n; i++) {
+				final IAgent ag = placesList.get(i);
+				if (filter.accept(scope, null, ag)) { filtered.add(ag); }
+			}
+			return filtered;
+		}
+
 		// We compute the neighboring cells of the "source" shape
 
 		final Set<IAgent> placesConcerned =
-				getPlaces().getNeighborsOf(scope, source, distance, getPlaces().getCellSpecies());
+				grid.getNeighborsOf(scope, source, distance, grid.getCellSpecies());
 		// If we only accept cells from this topology, no need to look for other
 		// agents
-		if (filter.getSpecies() == getPlaces().getCellSpecies()) {
+		if (filter.getSpecies() == grid.getCellSpecies()) {
 			// case where the filter is the complete population set
-			if (filter instanceof IPopulationSet) return placesConcerned;
+			if (filter instanceof IPopulationSet) return GamaListFactory.create(scope, Types.AGENT, placesConcerned);
 			// otherwise, we return only the accepted cells
-			ICollector<IAgent> agents = Collector.getOrderedSet();
+			final IList<IAgent> agents = GamaListFactory.create(Types.AGENT, placesConcerned.size());
 			for (final IAgent ag : placesConcerned) { if (filter.accept(scope, null, ag)) { agents.add(ag); } }
-			return agents.items();
+			return agents;
 
 		}
 		// Otherwise, we return all the agents that intersect the geometry
