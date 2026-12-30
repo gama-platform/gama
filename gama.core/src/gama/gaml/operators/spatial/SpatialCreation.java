@@ -122,9 +122,9 @@ public class SpatialCreation {
 	@no_test // (comment="See Creation.experiment in test models : {Circle tests with tolerance}")
 	@tests ({
 			@test ("circle(0).area = 0.0"),
-			// circles are polygons approximating the disc from the inside
-			@test ("circle(10).area > 310.0 and circle(10).area < #pi * 100"),
-			@test ("circle(10).perimeter > 62.0 and circle(10).perimeter < 2 * #pi * 10"),
+			// circles use exact Euclidean metrics (area = pi * r^2, perimeter = 2 * pi * r)
+			@test ("circle(10).area with_precision 6 = (#pi * 100) with_precision 6"),
+			@test ("circle(10).perimeter with_precision 6 = (2 * #pi * 10) with_precision 6"),
 			@test ("circle(10).width = 20.0")
 	})
 	public static IShape circle(final IScope scope, final Double radius) {

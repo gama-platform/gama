@@ -433,6 +433,24 @@ public class SpatialTransformations {
 	public static IShape enlarged_by(final IScope scope, final IShape g, final Double size) {
 		if (g == null) return null;
 		SpatialCommon.requireFinite(scope, size, "The buffer distance");
+		// Exact O(1) parametric buffer fast paths avoiding JTS BufferOp and polygon allocation.
+		if (g instanceof gama.core.geometry.GamaCircleShape c && c.isExactCircle()) {
+			final double newR = c.getRadius() + size;
+			if (newR <= 0.0) return null;
+			return new gama.core.geometry.GamaCircleShape(c.getCx(), c.getCy(), c.getCz(), newR).withAttributesOf(g);
+		}
+		if (size > 0.0
+				&& (g instanceof IPoint || g instanceof gama.core.geometry.GamaPointShape ps && ps.isExactPoint())) {
+			final IPoint loc = g.getLocation();
+			return GamaShapeFactory.buildCircle(size, loc).withAttributesOf(g);
+		}
+		if (size < 0.0 && g instanceof gama.core.geometry.GamaRectangleShape r && r.isExactRectangle()) {
+			final double newHalfW = r.getHalfWidth() + size;
+			final double newHalfH = r.getHalfHeight() + size;
+			if (newHalfW <= 0.0 || newHalfH <= 0.0) return null;
+			return new gama.core.geometry.GamaRectangleShape(r.getCenterX(), r.getCenterY(), r.getCenterZ(), newHalfW,
+					newHalfH).withAttributesOf(g);
+		}
 		final Geometry inner = g.getInnerGeometry();
 		final Geometry gg = size > 0.0
 				? GeometryUtils.fastRoundBuffer(inner, size, BufferParameters.DEFAULT_QUADRANT_SEGMENTS)
@@ -509,9 +527,8 @@ public class SpatialTransformations {
 	private static IShape applyMatrix(final IScope scope, final IShape g, final double[][] m) {
 		if (g == null) return null;
 		final IShape result = GamaShapeFactory.createFrom(g);
-		final Geometry geom = result.getInnerGeometry();
-		// the copy of a geometry shares its user data (depth, type) with the original
-		geom.setUserData(null);
+		final Geometry geom = result.getInnerGeometry().copy();
+		result.setInnerGeometry(geom);
 		result.copyShapeAttributesFrom(g);
 		final IEnvelope env = g.getEnvelope();
 		final double px = (env.getMinX() + env.getMaxX()) / 2, py = (env.getMinY() + env.getMaxY()) / 2;

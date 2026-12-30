@@ -400,6 +400,9 @@ public class GamaPoint extends Coordinate implements IPoint {
 	@Override
 	public Geometry getInnerGeometry() { return GeometryUtils.getGeometryFactory().createPoint(this); }
 
+	@Override
+	public boolean hasGeometry() { return true; }
+
 	/**
 	 * @see gama.interfaces.IGeometry#getEnvelope()
 	 */

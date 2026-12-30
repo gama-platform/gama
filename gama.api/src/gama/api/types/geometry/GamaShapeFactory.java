@@ -587,8 +587,7 @@ public class GamaShapeFactory {
 	 * @return the gama shape
 	 */
 	public static IShape buildPoint(final IShape location) {
-		return createFrom(GeometryUtils.getGeometryFactory().createPoint(location == null
-				? GamaPointFactory.create(0, 0).toCoordinate() : location.getLocation().toCoordinate()));
+		return InternalFactory.buildPoint(location);
 	}
 
 	/**

@@ -14,7 +14,6 @@ import java.lang.reflect.Method;
 
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
-import org.locationtech.jts.geom.Lineal;
 import org.locationtech.jts.geom.util.AffineTransformation;
 import org.locationtech.jts.operation.buffer.BufferParameters;
 
@@ -131,17 +130,18 @@ public class ShapeDrawer implements IDrawDelegate {
 	public Rectangle2D executeOn(final IGraphicsScope scope, final DrawingData data, final IExpression<?>... items)
 			throws GamaRuntimeException {
 		final IShape shape = GamaShapeFactory.castToShape(scope, items[0].value(scope), false);
-		if (shape == null) return null;
+		if (shape == null || !shape.hasGeometry()) return null;
+
+		// Early visibility culling: skip JTS materialization and transform work for shapes outside the visible region
+		if (GamaPreferences.Displays.DISPLAY_ONLY_VISIBLE.getValue() && !scope.getExperiment().isHeadless()) {
+			final IEnvelope e = shape.getEnvelope();
+			final IEnvelope visible = scope.getGraphics().getVisibleRegion();
+			if (visible != null && !visible.intersects(e)) return null;
+		}
+
 		final IDrawingAttributes attributes = computeAttributes(scope, data, shape);
 		Geometry gg = shape.getInnerGeometry();
 		if (gg == null) return null;
-
-		// Early visibility culling: skip all transform work for shapes outside the visible region
-		if (GamaPreferences.Displays.DISPLAY_ONLY_VISIBLE.getValue() && !scope.getExperiment().isHeadless()) {
-			final IEnvelope e = shape.getEnvelope();
-				final IEnvelope visible = scope.getGraphics().getVisibleRegion();
-				if (visible != null && !visible.intersects(e)) return null;
-		}
 
 		if (scope.getGraphics().supportsGeometryCommands()) {
 			double begin = 0, end = 0;
@@ -242,7 +242,7 @@ public class ShapeDrawer implements IDrawDelegate {
 		Double depth = data.depth.get();
 		if (depth == null) { depth = shape.getDepth(); }
 		// Flat lines have no surface normal; their arrowheads must share the same unlit color.
-		final boolean flatLine = shape.getInnerGeometry() instanceof Lineal && (depth == null || depth == 0d);
+		final boolean flatLine = shape.isLine() && (depth == null || depth == 0d);
 		return new ShapeDrawingAttributes(Scaling3D.of(data.getSize()), depth, data.rotation.get(), data.getLocation(),
 				data.empty.get(), data.color.get(), /* data.getColors(), */
 				data.border.get(), data.texture.get(), /* data.material.get(), */ scope.getAgent(),

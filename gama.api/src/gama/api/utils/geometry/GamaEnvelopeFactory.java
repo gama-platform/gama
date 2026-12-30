@@ -356,14 +356,17 @@ public class GamaEnvelopeFactory {
 	}
 
 	/**
-	 * Creates an envelope from a GAMA {@link IShape}.
+	 * Creates an envelope from a GAMA {@link IShape}. Delegates to {@link IShape#getEnvelope()} so lazy/parametric
+	 * shapes compute their bounding box directly without materializing a JTS {@link Geometry}.
 	 *
 	 * @param s
 	 *            the shape.
 	 * @return the shape's envelope.
 	 */
 	public static IEnvelope of(final IShape s) {
-		return of(s.getInnerGeometry());
+		if (s == null) return EMPTY;
+		final IEnvelope env = s.getEnvelope();
+		return env == null ? EMPTY : env;
 	}
 
 	/**

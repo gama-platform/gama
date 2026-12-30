@@ -108,6 +108,15 @@ public interface IShapeFactory {
 	IShape createFrom(IShape source);
 
 	/**
+	 * Creates a new {@link IShape} representing a single point at {@code location} (or the origin if {@code null}).
+	 *
+	 * @param location
+	 *            the location (or {@code null}).
+	 * @return the point shape.
+	 */
+	IShape buildPoint(IShape location);
+
+	/**
 	 * Builds a polygon from a list of points. Ensures the ring is closed and valid.
 	 *
 	 * @param points

@@ -472,6 +472,13 @@ public interface IShape extends ILocated, IValue, IAttributed, IEnvelopeProvider
 	Geometry getInnerGeometry();
 
 	/**
+	 * Returns {@code true} if this shape has a geometric definition (i.e. is not an empty/uninitialized shell).
+	 * Implementations backed by lazy parametric state override this to avoid materializing a JTS {@link Geometry}
+	 * purely for a presence check.
+	 */
+	default boolean hasGeometry() { return getInnerGeometry() != null; }
+
+	/**
 	 * Intersects.
 	 *
 	 * @param g

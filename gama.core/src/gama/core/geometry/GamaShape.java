@@ -69,18 +69,6 @@ import gama.gaml.operators.Maths;
 @SuppressWarnings ({ "unchecked", "rawtypes" })
 public class GamaShape implements IShape {
 
-	/**
-	 * The Class ShapeData.
-	 */
-	public static class ShapeData {
-
-		/** The depth. */
-		private Double depth;
-
-		/** The type. */
-		private Type type;
-	}
-
 	/** The geometry. */
 	protected Geometry geometry;
 
@@ -106,8 +94,19 @@ public class GamaShape implements IShape {
 	 * {@link #invalidateGeometryCaches()} runs), avoiding repeated STRtree/MonotoneChain reconstruction across
 	 * spatial queries.
 	 */
+	/** The extrusion/3D depth of this shape, stored directly on GamaShape so lazy subclasses do not materialize JTS. */
+	protected Double depth;
+
+	/** The explicit or cached geometrical type of this shape. */
+	protected Type geometricalType;
+
+	/**
+	 * Returns a lazily built, cached {@link PreparedGeometry} for this shape's inner geometry (invalidated whenever
+	 * {@link #invalidateGeometryCaches()} runs), avoiding repeated STRtree/MonotoneChain reconstruction across
+	 * spatial queries.
+	 */
 	public PreparedGeometry getPreparedGeometry() {
-		final Geometry g = geometry;
+		final Geometry g = getInnerGeometry();
 		if (g == null) return null;
 		PreparedGeometry prepared = cachedPrepared;
 		if (prepared == null || prepared.getGeometry() != g) {
@@ -124,10 +123,31 @@ public class GamaShape implements IShape {
 	 * replaces or mutates the geometry in place, so that no derived value outlives the geometry it was
 	 * computed from.
 	 */
-	private void invalidateGeometryCaches() {
+	protected void invalidateGeometryCaches() {
 		cachedPerimeter = -1;
 		cachedPrepared = null;
 	}
+
+	/** Normalizes NaN Z values to 0.0, matching {@link gama.api.types.geometry.GamaPoint}. */
+	protected static double sanitizeZ(final double z) {
+		return Double.isNaN(z) ? 0.0d : z;
+	}
+
+	/**
+	 * Computes the exact JTS {@link org.locationtech.jts.geom.Envelope#hashCode()} (which is what JTS
+	 * {@link Geometry#hashCode()} returns) directly from bounding coordinates without allocating an Envelope or Geometry.
+	 */
+	protected static int envelopeHashCode(final double minX, final double maxX, final double minY, final double maxY) {
+		int result = 17;
+		result = 37 * result + Coordinate.hashCode(minX);
+		result = 37 * result + Coordinate.hashCode(maxX);
+		result = 37 * result + Coordinate.hashCode(minY);
+		result = 37 * result + Coordinate.hashCode(maxY);
+		return result;
+	}
+
+	/** Returns {@code true} on parametric subclasses that are currently backed by primitive fields rather than JTS. */
+	protected boolean isParametric() { return false; }
 
 	/** The agent. */
 	private IAgent agent;
@@ -136,7 +156,12 @@ public class GamaShape implements IShape {
 	protected IMap<String, Object> attributes;
 
 	/** The envelope of the data source this shape was built from, if any. */
-	private IEnvelope sourceEnvelope;
+	protected IEnvelope sourceEnvelope;
+
+	/**
+	 * Protected no-arg constructor for parametric subclasses that defer JTS geometry creation.
+	 */
+	protected GamaShape() {}
 
 	/**
 	 * Instantiates a new gama shape.
@@ -293,9 +318,13 @@ public class GamaShape implements IShape {
 	}
 
 	@Override
+	public boolean hasGeometry() { return geometry != null; }
+
+	@Override
 	public boolean isPoint() {
-		if (geometry == null) return false;
-		return geometry.getNumPoints() == 1;
+		final Geometry g = getInnerGeometry();
+		if (g == null) return false;
+		return g.getNumPoints() == 1;
 	}
 
 	@Override
@@ -305,8 +334,9 @@ public class GamaShape implements IShape {
 
 	@Override
 	public String stringValue(final IScope scope) {
-		if (geometry == null) return "";
-		return SHAPE_WRITER.write(geometry);
+		final Geometry g = getInnerGeometry();
+		if (g == null) return "";
+		return SHAPE_WRITER.write(g);
 	}
 
 	@Override
@@ -342,8 +372,9 @@ public class GamaShape implements IShape {
 
 	@Override
 	public IPoint getLocation() {
-		if (isPoint()) return (IPoint) geometry.getCoordinate();
-		return GamaCoordinateSequenceFactory.pointsOf(geometry).getCenter();
+		final Geometry g = getInnerGeometry();
+		if (isPoint()) return (IPoint) g.getCoordinate();
+		return GamaCoordinateSequenceFactory.pointsOf(g).getCenter();
 	}
 
 	@Override
@@ -408,15 +439,16 @@ public class GamaShape implements IShape {
 		// A NaN result (NaN coordinates) is never cached, so such shapes keep the uncached recompute behavior.
 		if (cachedPerimeter >= 0) { return cachedPerimeter; }
 		final double result;
-		if (geometry instanceof GeometryCollection) {
+		final Geometry g = getInnerGeometry();
+		if (g instanceof GeometryCollection gc) {
 			// NOTE: the accumulator is an int, truncating sub-unit perimeters of the collection members.
 			// This preserves the historical (buggy) behavior exactly; the cached value keeps the same truncation.
 			final int[] sum = new int[1];
-			GeometryUtils.applyToInnerGeometries((GeometryCollection) geometry,
-					g -> sum[0] += GamaCoordinateSequenceFactory.pointsOf(g).getLength());
+			GeometryUtils.applyToInnerGeometries(gc,
+					sub -> sum[0] += GamaCoordinateSequenceFactory.pointsOf(sub).getLength());
 			result = sum[0];
 		} else {
-			final ICoordinates seq = GamaCoordinateSequenceFactory.pointsOf(geometry);
+			final ICoordinates seq = GamaCoordinateSequenceFactory.pointsOf(g);
 			result = seq.getLength();
 		}
 		if (Double.isNaN(result) == false) { cachedPerimeter = result; }
@@ -439,9 +471,10 @@ public class GamaShape implements IShape {
 
 	@Override
 	public IPoint getCentroid() {
-		if (geometry == null) return null;
+		final Geometry g = getInnerGeometry();
+		if (g == null) return null;
 		if (isPoint()) return getLocation();
-		final Coordinate c = geometry.getCentroid().getCoordinate();
+		final Coordinate c = g.getCentroid().getCoordinate();
 		c.z = computeAverageZOrdinate();
 		return (IPoint) c;
 	}
@@ -466,35 +499,14 @@ public class GamaShape implements IShape {
 		return GamaShapeFactory.createFrom(result);
 	}
 
-	/**
-	 * Gets the data.
-	 *
-	 * @param createIt
-	 *            the create it
-	 * @return the data
-	 */
-	private ShapeData getData(final boolean createIt) {
-		final Geometry g = getInnerGeometry();
-		if (g == null) return null;
-		Object o = g.getUserData();
-		if (o == null) {
-			if (!createIt) return null;
-			o = new ShapeData();
-			g.setUserData(o);
-		}
-		return (ShapeData) o;
-	}
-
 	@Override
 	public Double getDepth() {
-		final ShapeData data = getData(false);
-		return data == null ? null : data.depth;
+		return depth;
 	}
 
 	@Override
 	public void setDepth(final double depth) {
-		final ShapeData data = getData(true);
-		if (data != null) { data.depth = depth; }
+		this.depth = depth;
 	}
 
 	@Override
@@ -507,28 +519,33 @@ public class GamaShape implements IShape {
 	public double getWidthDouble() {
 		// Read JTS's cached 2D Envelope directly: avoids allocating a GamaEnvelope and (when depth > 0) a center
 		// GamaPoint whose Z extent getWidth() discards.
-		return geometry == null ? 0.0 : geometry.getEnvelopeInternal().getWidth();
+		final Geometry g = getInnerGeometry();
+		return g == null ? 0.0 : g.getEnvelopeInternal().getWidth();
 	}
 
 	@Override
 	public double getHeightDouble() {
-		return geometry == null ? 0.0 : geometry.getEnvelopeInternal().getHeight();
+		final Geometry g = getInnerGeometry();
+		return g == null ? 0.0 : g.getEnvelopeInternal().getHeight();
 	}
 
 	@Override
 	public Double getWidth() {
-		return geometry == null ? 0.0 : geometry.getEnvelopeInternal().getWidth();
+		final Geometry g = getInnerGeometry();
+		return g == null ? 0.0 : g.getEnvelopeInternal().getWidth();
 	}
 
 	@Override
 	public Double getHeight() {
-		return geometry == null ? 0.0 : geometry.getEnvelopeInternal().getHeight();
+		final Geometry g = getInnerGeometry();
+		return g == null ? 0.0 : g.getEnvelopeInternal().getHeight();
 	}
 
 	@Override
 	public IEnvelope getEnvelope() {
-		if (geometry == null) return null;
-		final IEnvelope env = GamaEnvelopeFactory.of(this);
+		final Geometry g = getInnerGeometry();
+		if (g == null) return null;
+		final IEnvelope env = GamaEnvelopeFactory.of(g);
 		// If the shape has a depth attribute but the inner geometry is flat (all Z = 0),
 		// extend the envelope Z range to correctly represent the 3D extent of shapes such
 		// as BOX or CUBE that store their depth as an attribute rather than in the JTS
@@ -553,12 +570,16 @@ public class GamaShape implements IShape {
 	public void setInnerGeometry(final Geometry geom) {
 		if (geom == null) {
 			geometry = null;
+			depth = null;
+			geometricalType = null;
 			invalidateGeometryCaches();
 			return;
 		}
 		if (geom.isEmpty()) // See Issue 725
 			return;
 		invalidateGeometryCaches();
+		depth = null;
+		geometricalType = null;
 		if (geom instanceof GeometryCollection && geom.getNumGeometries() == 1) {
 			geometry = geom.getGeometryN(0);
 		} else {
@@ -601,20 +622,23 @@ public class GamaShape implements IShape {
 
 	@Override
 	public boolean equals(final Object o) {
+		if (this == o) return true;
 		if (o instanceof GamaShape gs) {
-			final Geometry shape = gs.geometry;
+			final Geometry g1 = getInnerGeometry();
+			final Geometry g2 = gs.getInnerGeometry();
 			// Fix a possible NPE when calling equalsExact with a null shape
-			if (shape == null) return geometry == null;
-			if (geometry == null) return false;
-			return geometry.equalsExact(shape);
+			if (g2 == null) return g1 == null;
+			if (g1 == null) return false;
+			return g1.equalsExact(g2);
 		}
 		return false;
 	}
 
 	@Override
 	public int hashCode() {
-		if (geometry == null) return 0;
-		return geometry.hashCode();
+		final Geometry g = getInnerGeometry();
+		if (g == null) return 0;
+		return g.hashCode();
 	}
 
 	@Override
@@ -622,8 +646,13 @@ public class GamaShape implements IShape {
 
 	@Override
 	public IShape copy(final IScope scope) {
-		final IShape result = GamaShapeFactory.createFrom(geometry.copy());
-		if (result instanceof GamaShape gs) { gs.sourceEnvelope = sourceEnvelope; }
+		final Geometry g = getInnerGeometry();
+		final IShape result = GamaShapeFactory.createFrom(g == null ? null : g.copy());
+		if (result instanceof GamaShape gs) {
+			gs.sourceEnvelope = sourceEnvelope;
+			gs.depth = depth;
+			gs.geometricalType = geometricalType;
+		}
 		return result;
 	}
 
@@ -645,10 +674,15 @@ public class GamaShape implements IShape {
 
 	@Override
 	public boolean covers(final IShape g) {
-		if (g == null) return false;
+		if (g == null || !g.hasGeometry()) return false;
 		final Geometry myself = getInnerGeometry();
+		if (myself == null || myself.isEmpty()) return false;
+		if (g instanceof GamaPointShape ps && ps.isParametric() && (myself instanceof Polygon || myself instanceof MultiPolygon))
+			return GeometryUtils.pointInPolygonCovers(ps.getX(), ps.getY(), myself);
+		if (g instanceof IPoint pt && (myself instanceof Polygon || myself instanceof MultiPolygon))
+			return GeometryUtils.pointInPolygonCovers(pt.getX(), pt.getY(), myself);
 		final Geometry other = g.getInnerGeometry();
-		if (myself == null || other == null || myself.isEmpty() || other.isEmpty()) return false;
+		if (other == null || other.isEmpty()) return false;
 		if (!myself.getEnvelopeInternal().covers(other.getEnvelopeInternal())) return false;
 		if (other instanceof org.locationtech.jts.geom.Point pt && (myself instanceof Polygon || myself instanceof MultiPolygon))
 			return GeometryUtils.pointInPolygonCovers(pt.getX(), pt.getY(), myself);
@@ -666,6 +700,8 @@ public class GamaShape implements IShape {
 	public double euclidianDistanceTo(final IShape g) {
 		// WARNING Only 2D now
 		if (g instanceof IPoint pt) return euclidianDistanceTo(pt);
+		if (g instanceof GamaPointShape ps && ps.isParametric()) return ps.euclidianDistanceTo(this);
+		if (g instanceof GamaCircleShape cs && cs.isParametric()) return cs.euclidianDistanceTo(this);
 		if (isPoint() && g.isPoint()) return g.getLocation().euclidianDistanceTo(getLocation());
 		final Geometry g1 = getInnerGeometry();
 		final Geometry g2 = g.getInnerGeometry();
@@ -698,10 +734,17 @@ public class GamaShape implements IShape {
 
 	@Override
 	public boolean intersects(final IShape g) {
-		if (g == null) return false;
+		if (g == null || !g.hasGeometry()) return false;
+		if (g instanceof GamaCircleShape cs && cs.isParametric()) return cs.intersects(this);
+		if (g instanceof GamaRectangleShape rs && rs.isParametric()) return rs.intersects(this);
 		final Geometry myself = getInnerGeometry();
+		if (myself == null || myself.isEmpty()) return false;
+		if (g instanceof GamaPointShape ps && ps.isParametric() && (myself instanceof Polygon || myself instanceof MultiPolygon))
+			return GeometryUtils.pointInPolygonCovers(ps.getX(), ps.getY(), myself);
+		if (g instanceof IPoint pt && (myself instanceof Polygon || myself instanceof MultiPolygon))
+			return GeometryUtils.pointInPolygonCovers(pt.getX(), pt.getY(), myself);
 		final Geometry other = g.getInnerGeometry();
-		if (myself == null || other == null || myself.isEmpty() || other.isEmpty()) return false;
+		if (other == null || other.isEmpty()) return false;
 		if (!myself.getEnvelopeInternal().intersects(other.getEnvelopeInternal())) return false;
 		if (other instanceof org.locationtech.jts.geom.Point pt && (myself instanceof Polygon || myself instanceof MultiPolygon))
 			return GeometryUtils.pointInPolygonCovers(pt.getX(), pt.getY(), myself);
@@ -754,13 +797,12 @@ public class GamaShape implements IShape {
 	 */
 	@Override
 	public Type getGeometricalType() {
-		final ShapeData data = getData(false);
-		if (data != null && data.type != null) return data.type;
-		final String tt = getInnerGeometry().getGeometryType();
-		Type type = JTS_TYPES.get(tt);
-		if (type == null) { type = Type.NULL; }
-		if (data != null) { data.type = type; }
-		return type;
+		if (geometricalType != null) return geometricalType;
+		final Geometry g = getInnerGeometry();
+		if (g == null) return Type.NULL;
+		final Type type = JTS_TYPES.get(g.getGeometryType());
+		geometricalType = type == null ? Type.NULL : type;
+		return geometricalType;
 	}
 
 	/**
@@ -773,8 +815,7 @@ public class GamaShape implements IShape {
 
 	@Override
 	public void setGeometricalType(final Type t) {
-		final ShapeData data = getData(true);
-		if (data != null) { data.type = t; }
+		geometricalType = t;
 	}
 
 	@Override

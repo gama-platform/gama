@@ -2146,7 +2146,10 @@ public class GeometryUtils {
 		return ex * ex + ey * ey;
 	}
 
-	private static double segmentToSegmentDistSq(final double ax0, final double ay0, final double ax1, final double ay1,
+	/**
+	 * Squared 2D Euclidean distance between two line segments {@code A0-A1} and {@code B0-B1} with zero allocations.
+	 */
+	public static double segmentToSegmentDistSq(final double ax0, final double ay0, final double ax1, final double ay1,
 			final double bx0, final double by0, final double bx1, final double by1) {
 		// Proper intersection test via cross-product straddling
 		final double dax = ax1 - ax0, day = ay1 - ay0;
@@ -2272,6 +2275,13 @@ public class GeometryUtils {
 	}
 
 	/**
+	 * Analytical 2D Euclidean squared distance from point {@code (px, py)} to a {@link LineString} (zero allocations).
+	 */
+	public static double fastPointToLineStringDistSq(final double px, final double py, final LineString ls) {
+		return fastPointToSequenceDistSq(px, py, ls.getCoordinateSequence());
+	}
+
+	/**
 	 * Analytical 2D Euclidean distance from point {@code (px, py)} to a {@link LineString}, computing squared distances
 	 * over packed coordinates with a single {@link Math#sqrt} at the end (zero allocations, zero {@code StrictMath.hypot}).
 	 */
@@ -2321,13 +2331,12 @@ public class GeometryUtils {
 	}
 
 	/**
-	 * Zero-allocation 2D Euclidean distance from point {@code (px, py)} to a {@link Polygon} or {@link MultiPolygon},
-	 * bypassing JTS's brute-force {@code DistanceOp} (which materializes {@code Coordinate[]} and allocates per-segment
-	 * envelopes).
+	 * Zero-allocation squared 2D Euclidean distance from point {@code (px, py)} to a {@link Polygon} or
+	 * {@link MultiPolygon}.
 	 */
-	public static double fastPointToPolygonDistance(final double px, final double py, final Geometry geom) {
+	public static double fastPointToPolygonDistSq(final double px, final double py, final Geometry geom) {
 		if (geom == null || geom.isEmpty()) return 0.0;
-		if (geom instanceof Polygon poly) return Math.sqrt(fastPointToPolygonDistSq(px, py, poly));
+		if (geom instanceof Polygon poly) return fastPointToPolygonDistSq(px, py, poly);
 		if (geom instanceof MultiPolygon mp) {
 			final int n = mp.getNumGeometries();
 			double minSq = Double.POSITIVE_INFINITY;
@@ -2342,9 +2351,19 @@ public class GeometryUtils {
 				if (dSq == 0.0) return 0.0;
 				if (dSq < minSq) { minSq = dSq; }
 			}
-			return minSq == Double.POSITIVE_INFINITY ? 0.0 : Math.sqrt(minSq);
+			return minSq == Double.POSITIVE_INFINITY ? 0.0 : minSq;
 		}
-		return geom.distance(getGeometryFactory().createPoint(new Coordinate(px, py)));
+		final double d = geom.distance(getGeometryFactory().createPoint(new Coordinate(px, py)));
+		return d * d;
+	}
+
+	/**
+	 * Zero-allocation 2D Euclidean distance from point {@code (px, py)} to a {@link Polygon} or {@link MultiPolygon},
+	 * bypassing JTS's brute-force {@code DistanceOp} (which materializes {@code Coordinate[]} and allocates per-segment
+	 * envelopes).
+	 */
+	public static double fastPointToPolygonDistance(final double px, final double py, final Geometry geom) {
+		return Math.sqrt(fastPointToPolygonDistSq(px, py, geom));
 	}
 
 	public static boolean robustTouches(final Geometry g1, final Geometry g2) {

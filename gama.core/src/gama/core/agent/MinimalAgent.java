@@ -242,7 +242,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 	public void setGeometry(final IScope scope, final IShape newGeometry) {
 		// Addition to address Issue 817: if the new geometry is exactly the one
 		// possessed by the agent, no need to change anything.
-		if (newGeometry == geometry || newGeometry == null || newGeometry.getInnerGeometry() == null || dead()
+		if (newGeometry == geometry || newGeometry == null || !newGeometry.hasGeometry() || dead()
 				|| this.getSpecies().isGrid() && ((GamlSpecies) this.getSpecies()).belongsToAMicroModel())
 			return;
 
@@ -251,15 +251,17 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		final IPoint newGeomLocation = newGeometry.getLocation().copy(scope);
 
 		// if the old geometry is "shared" with another agent, we create a new
-		// one. otherwise, we copy it directly.
+		// one. otherwise, we use it directly (wrapping bare IPoint so agent ownership is preserved).
 		final IAgent other = newGeometry.getAgent();
 		IShape newLocalGeom;
-		if (other == null) {
+		if (newGeometry instanceof IPoint pt) {
+			newLocalGeom = GamaShapeFactory.buildPoint(pt);
+		} else if (other == null) {
 			newLocalGeom = newGeometry;
 		} else {
 			// If the agent is different, we do not copy the attributes present in the shape passed as argument (see
 			// Issue #2053).
-			newLocalGeom = GamaShapeFactory.createFrom(newGeometry.getInnerGeometry().copy());
+			newLocalGeom = newGeometry.copy(scope);
 			newLocalGeom.copyShapeAttributesFrom(newGeometry);
 		}
 		// topology.normalizeLocation(newGeomLocation, false);
@@ -268,8 +270,19 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 
 		newLocalGeom.setAgent(this);
 		final IShape currentGeom = getGeometry(scope);
-		final IEnvelope previous = GamaEnvelopeFactory.of(currentGeom);
-		currentGeom.setGeometry(newLocalGeom);
+		final IEnvelope previous = currentGeom == null || !currentGeom.hasGeometry() ? GamaEnvelopeFactory.EMPTY
+				: currentGeom.getEnvelope();
+		if (currentGeom != null && currentGeom != newLocalGeom) {
+			// Preserve any existing custom attributes carried by the previous shape when replacing this.geometry
+			// directly (avoids forcing lazy subclasses through currentGeom.setGeometry(newLocalGeom)).
+			final var oldAttrs = currentGeom.getAttributes(false);
+			if (oldAttrs != null && !oldAttrs.isEmpty()) {
+				final var newAttrs = newLocalGeom.getAttributes(true);
+				oldAttrs.forEach((k, v) -> newAttrs.putIfAbsent(k, v));
+			}
+			currentGeom.setAgent(null);
+		}
+		this.geometry = newLocalGeom;
 
 		topology.updateAgent(previous, this);
 
@@ -308,7 +321,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		if (topology == null) return getLocation();
 		newLocation = topology.normalizeLocation(scope, newLocation, false);
 
-		if (geometry == null || geometry.getInnerGeometry() == null) {
+		if (geometry == null || !geometry.hasGeometry()) {
 			setGeometry(GamaShapeFactory.buildPoint(newLocation));
 		} else {
 			final IPoint previousPoint = geometry.getLocation();
@@ -345,7 +358,7 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 
 	@Override
 	public IPoint getLocation(final IScope scope) {
-		if (geometry == null || geometry.getInnerGeometry() == null) {
+		if (geometry == null || !geometry.hasGeometry()) {
 			final ITopology t = getTopology();
 			final IPoint randomLocation = t == null ? null : t.getRandomLocation(scope);
 			if (randomLocation == null) return null;

@@ -89,7 +89,7 @@ public class SpatialProperties {
 	@test ("polygon([{0,0},{0,5},{5,5},{5,0}]) disjoint_from polygon([{10,10},{10,15},{15,15},{15,10}])")
 	@test ("!(polygon([{0,0},{0,5},{5,5},{5,0}]) disjoint_from polygon([{3,3},{3,8},{8,8},{8,3}]))")
 	public static Boolean disjoint_from(final IScope scope, final IShape g1, final IShape g2) {
-		if (g1 == null || g2 == null || g1.getInnerGeometry() == null || g2.getInnerGeometry() == null) return true;
+		if (g1 == null || g2 == null || !g1.hasGeometry() || !g2.hasGeometry()) return true;
 		return !g1.intersects(g2);
 	}
 
@@ -313,7 +313,8 @@ public class SpatialProperties {
 			see = { "disjoint_from", "crosses", "overlaps", "partially_overlaps", "touches", "covers" })
 	@test ("rectangle(5,10) equals rectangle(5,10)")
 	public static Boolean equalsGeometry(final IShape g1, final IShape g2) {
-		if (g1 == null || g2 == null || g1.getInnerGeometry() == null || g2.getInnerGeometry() == null) return false;
+		if (g1 == null || g2 == null || !g1.hasGeometry() || !g2.hasGeometry()) return false;
+		if (g1 == g2) return true;
 		return g1.getInnerGeometry().equals(g2.getInnerGeometry());
 	}
 

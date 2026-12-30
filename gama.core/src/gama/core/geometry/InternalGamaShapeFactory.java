@@ -32,13 +32,11 @@ import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LinearRing;
 import org.locationtech.jts.geom.MultiPolygon;
 import org.locationtech.jts.geom.Polygon;
-import org.locationtech.jts.operation.buffer.BufferParameters;
 import org.locationtech.jts.util.GeometricShapeFactory;
 
 import gama.api.gaml.types.Types;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.GamaPointFactory;
-import gama.api.types.geometry.GamaShapeFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
 import gama.api.types.geometry.IShapeFactory;
@@ -98,12 +96,22 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 	 */
 	@Override
 	public GamaShape createFrom(final IEnvelope env) {
-		return createFrom(env == null ? GamaEnvelopeFactory.EMPTY.toGeometry() : env.toGeometry());
+		if (env == null || env.isNull()) return createFrom(GamaEnvelopeFactory.EMPTY.toGeometry());
+		final double w = env.getWidth();
+		final double h = env.getHeight();
+		if (w > 0.0 && h > 0.0) {
+			final IPoint c = env.center();
+			final GamaRectangleShape rect = new GamaRectangleShape(c.getX(), c.getY(), c.getZ(), w * 0.5, h * 0.5);
+			final double d = env.getDepth();
+			if (d > 0.0) { rect.setDepth(d); }
+			return rect;
+		}
+		return createFrom(env.toGeometry());
 	}
 
 	/**
-	 * Creates a new {@link GamaShape} as a copy of another {@link IShape}. The inner geometry is copied, and attributes
-	 * are typically preserved.
+	 * Creates a new {@link GamaShape} as a copy of another {@link IShape}. Preserves lazy/parametric subclasses
+	 * without eagerly materializing a JTS geometry.
 	 *
 	 * @param source
 	 *            the source shape.
@@ -112,7 +120,14 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 	@Override
 	public IShape createFrom(final IShape source) {
 		if (source == null) return create();
+		if (source instanceof IPoint pt) return buildPoint(pt);
+		if (source instanceof GamaShape gs) return gs.copy(null).withAttributesOf(source);
 		return createFrom(source.getInnerGeometry().copy()).withAttributesOf(source);
+	}
+
+	@Override
+	public IShape buildPoint(final IShape location) {
+		return new GamaPointShape(location == null ? null : location.getLocation());
 	}
 
 	/**
@@ -255,13 +270,14 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 	public IShape buildRectangle(final double width, final double height, final IPoint location) {
 		final double x = location == null ? 0.0 : location.getX();
 		final double y = location == null ? 0.0 : location.getY();
-		final double rawZ = location == null ? 0.0 : location.getZ();
-		final double z = Double.isNaN(rawZ) ? 0.0d : rawZ;
+		final double z = location == null ? 0.0 : location.getZ();
+		if (width != 0.0 && height != 0.0) return new GamaRectangleShape(x, y, z, width * 0.5, height * 0.5);
+		// Degenerate zero-width or zero-height rectangle: fall back to packed JTS ring.
+		final double safeZ = Double.isNaN(z) ? 0.0d : z;
 		final double hw = width / 2.0;
 		final double hh = height / 2.0;
-		// Pack vertices directly in clockwise order to avoid allocating 5 temporary GamaPoint objects + array.
-		final double[] packed = { x - hw, y + hh, z, x - hw, y - hh, z, x + hw, y - hh, z, x + hw, y + hh, z, x - hw,
-				y + hh, z };
+		final double[] packed = { x - hw, y + hh, safeZ, x - hw, y - hh, safeZ, x + hw, y - hh, safeZ, x + hw, y + hh,
+				safeZ, x - hw, y + hh, safeZ };
 		final var gf = GeometryUtils.getGeometryFactory();
 		return createFrom(gf.createPolygon(gf.createLinearRing(GamaCoordinateSequenceFactory.createPacked(3, packed, true)),
 				null));
@@ -315,13 +331,8 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 		// WARNING Circumvents a bug in JTS 1.13, where a line built between two
 		// identical points would return a null
 		// centroid
-		if (p1.equals(p2)) return GamaShapeFactory.buildPoint(p1);
-		final double z1 = p1.getZ();
-		final double z2 = p2.getZ();
-		final double[] ord = { p1.getX(), p1.getY(), Double.isNaN(z1) ? 0.0d : z1,
-				p2.getX(), p2.getY(), Double.isNaN(z2) ? 0.0d : z2 };
-		return createFrom(GeometryUtils.getGeometryFactory()
-				.createLineString(GamaCoordinateSequenceFactory.createPacked(3, ord, false)));
+		if (p1.equals(p2)) return buildPoint(p1);
+		return new GamaLineShape(p1.getX(), p1.getY(), p1.getZ(), p2.getX(), p2.getY(), p2.getZ());
 	}
 
 	/**
@@ -545,17 +556,11 @@ public class InternalGamaShapeFactory implements IShapeFactory {
 		final double cx = location == null ? 0.0 : location.getX();
 		final double cy = location == null ? 0.0 : location.getY();
 		final double cz = location == null ? 0.0 : location.getZ();
-		// Positive radii use the analytical packed-double buffer directly, avoiding a temporary JTS Point,
-		// full JTS BufferOp, and Coordinate[] materialization for Z assignment.
-		final Geometry g;
-		if (radius > 0.0) {
-			g = GeometryUtils.fastPointBuffer(cx, cy, cz, radius, BufferParameters.DEFAULT_QUADRANT_SEGMENTS);
-		} else {
-			final Geometry geom = GeometryUtils.getGeometryFactory().createPoint(
-					location == null ? GamaPointFactory.create(0, 0).toCoordinate() : location.toCoordinate());
-			g = geom.buffer(radius);
-			if (location != null) { GamaCoordinateSequenceFactory.pointsOf(g).setAllZ(cz); }
-		}
+		if (radius > 0.0) return new GamaCircleShape(cx, cy, cz, radius);
+		final Geometry geom = GeometryUtils.getGeometryFactory().createPoint(
+				location == null ? GamaPointFactory.create(0, 0).toCoordinate() : location.toCoordinate());
+		final Geometry g = geom.buffer(radius);
+		if (location != null) { GamaCoordinateSequenceFactory.pointsOf(g).setAllZ(cz); }
 		IShape shape = createFrom(g);
 		shape.setGeometricalType(Type.CIRCLE);
 		return shape;

@@ -546,7 +546,7 @@ public class SimulationAgent extends GamlAgent implements ISimulationAgent {
 
 	@Override
 	public IPoint getLocation(final IScope scope) {
-		if (geometry == null || geometry.getInnerGeometry() == null) return GamaPointFactory.create(0, 0);
+		if (geometry == null || !geometry.hasGeometry()) return GamaPointFactory.create(0, 0);
 		return super.getLocation(scope);
 	}
 
@@ -560,12 +560,12 @@ public class SimulationAgent extends GamlAgent implements ISimulationAgent {
 			geom = GamaShapeFactory.buildSquare(100, GamaPointFactory.create(50, 50));
 			// geom = GamaShapeFactory.buildBox(100, 100, 100, GamaPointFactory.create(50, 50, 50));
 		} else {
-			// See Issue #2787, #2795
-			final Geometry gg = geom.getInnerGeometry();
-			Object savedData = null;
-			if (gg != null) { savedData = gg.getUserData(); }
-			geom.setInnerGeometry(geom.getEnvelope().toGeometry());
-			geom.getInnerGeometry().setUserData(savedData);
+			// See Issue #2787, #2795: world shape is always the bounding envelope, preserving depth & type.
+			final Double savedDepth = geom.getDepth();
+			final IShape.Type savedType = geom.getGeometricalType();
+			geom = GamaShapeFactory.createFrom(geom.getEnvelope()).withAttributesOf(geom);
+			if (savedDepth != null) { geom.setDepth(savedDepth); }
+			if (savedType != null && savedType != IShape.Type.NULL) { geom.setGeometricalType(savedType); }
 		}
 
 		final IEnvelope env = geom.getEnvelope();
@@ -574,10 +574,11 @@ public class SimulationAgent extends GamlAgent implements ISimulationAgent {
 		((WorldProjection) projectionFactory.getWorld()).updateTranslations(env);
 		((WorldProjection) projectionFactory.getWorld()).updateUnit(projectionFactory.getUnitConverter());
 		final IPoint p = GamaPointFactory.create(-env.getMinX(), -env.getMinY(), -env.getMinZ());
-		geometry.setGeometry(SpatialTransformations.translated_by(scope, geom, p));
+		final IShape translated = SpatialTransformations.translated_by(scope, geom, p);
+		translated.setAgent(this);
+		this.geometry = translated;
 		if (projectionFactory.getUnitConverter() != null) {
 			((WorldProjection) projectionFactory.getWorld()).convertUnit(geometry.getInnerGeometry());
-
 		}
 		setTopology(scope, geometry);
 
