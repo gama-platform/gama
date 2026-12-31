@@ -36,6 +36,9 @@ public class FixedValueEditorControl extends EditorControl<CLabel> {
 	public void setText(final String s) {
 		if (control.isDisposed()) return;
 		control.setText(s);
+		final int maxLength = 500;
+		control.setToolTipText(s == null || s.isEmpty() ? null
+				: s.length() > maxLength ? s.substring(0, maxLength) + "..." : s);
 	}
 
 	@Override

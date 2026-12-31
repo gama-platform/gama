@@ -19,6 +19,7 @@ import org.eclipse.swt.events.ModifyEvent;
 import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
@@ -350,13 +351,23 @@ public abstract class AbstractEditor<T> implements Selector, ModifyListener, IPa
 		internalModification = false;
 	}
 
+	/** Upper bound on a value composite's unconstrained preferred width so long values do not crush labels. */
+	private static final int MAX_VALUE_PREFERRED_WIDTH = 200;
+
 	/**
 	 * Creates the value composite.
 	 *
 	 * @return the composite
 	 */
 	Composite createValueComposite() {
-		composite = new Composite(parent, SWT.NONE);
+		composite = new Composite(parent, SWT.NONE) {
+			@Override
+			public Point computeSize(final int wHint, final int hHint, final boolean changed) {
+				final Point size = super.computeSize(wHint, hHint, changed);
+				if (wHint == SWT.DEFAULT && size.x > MAX_VALUE_PREFERRED_WIDTH) { size.x = MAX_VALUE_PREFERRED_WIDTH; }
+				return size;
+			}
+		};
 		GamaColors.setBackground(parent.getBackground(), composite);
 		final var data = new GridData(SWT.FILL, SWT.CENTER, true, false);
 		data.minimumWidth = 100;
