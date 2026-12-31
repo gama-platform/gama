@@ -331,28 +331,34 @@ public class GamlIdiomsProvider<T extends IGamlDescription> {
 	 * @return The resulting multi-line string.
 	 */
 	public static String breakStringToLines(final String s, final int maxLength, final String newLineString) {
-		String str = s;
-		final StringBuilder result = new StringBuilder();
-		while (str.length() > maxLength) {
-			// Attempt to break on whitespace first,
-			int breakingIndex = lastIndexOfRegex(str, "\\s", maxLength);
+		if (s == null || s.isEmpty() || maxLength <= 0) return s == null ? "" : s;
+		// Wrap each existing line independently so prior line breaks reset the column counter.
+		final String[] existingLines = s.split("\\R", -1);
+		final StringBuilder result = new StringBuilder(s.length() + 16);
+		for (int i = 0; i < existingLines.length; i++) {
+			if (i > 0) { result.append(newLineString); }
+			String str = existingLines[i];
+			while (str.length() > maxLength) {
+				// Attempt to break on whitespace first,
+				int breakingIndex = lastIndexOfRegex(str, "\\s", maxLength);
 
-			// Then on other non-alphanumeric characters,
-			if (breakingIndex == NOT_FOUND) { breakingIndex = lastIndexOfRegex(str, "[^a-zA-Z0-9]", maxLength); }
+				// Then on other non-alphanumeric characters,
+				if (breakingIndex == NOT_FOUND) { breakingIndex = lastIndexOfRegex(str, "[^a-zA-Z0-9]", maxLength); }
 
-			// And if all else fails, break in the middle of the word
-			if (breakingIndex == NOT_FOUND) { breakingIndex = maxLength; }
+				// And if all else fails, break in the middle of the word
+				if (breakingIndex == NOT_FOUND) { breakingIndex = maxLength; }
 
-			// Append each prepared line to the builder
-			result.append(str.substring(0, breakingIndex + 1));
-			result.append(newLineString);
+				// Append each prepared line to the builder
+				result.append(str.substring(0, breakingIndex + 1));
+				result.append(newLineString);
 
-			// And start the next line
-			str = str.substring(breakingIndex + 1);
+				// And start the next line
+				str = str.substring(breakingIndex + 1);
+			}
+
+			// Check if there are any residual characters left
+			if (str.length() > 0) { result.append(str); }
 		}
-
-		// Check if there are any residual characters left
-		if (str.length() > 0) { result.append(str); }
 
 		// Return the resulting string
 		return result.toString();

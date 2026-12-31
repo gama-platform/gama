@@ -12,16 +12,20 @@ package gama.ui.experiment.controls;
 
 import static gama.ui.shared.resources.GamaColors.get;
 
+import java.util.Locale;
+
 import org.eclipse.jface.layout.GridDataFactory;
 import org.eclipse.jface.layout.GridLayoutFactory;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.MouseAdapter;
 import org.eclipse.swt.events.MouseEvent;
 import org.eclipse.swt.graphics.Point;
+import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
-import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Shell;
+import org.eclipse.swt.widgets.ToolBar;
+import org.eclipse.swt.widgets.ToolItem;
 import org.eclipse.ui.menus.WorkbenchWindowControlContribution;
 
 import gama.api.GAMA;
@@ -35,7 +39,6 @@ import gama.api.kernel.species.IExperimentSpecies;
 import gama.api.ui.IStatusControl;
 import gama.api.ui.IStatusDisplayer;
 import gama.api.ui.IStatusMessage;
-import gama.api.utils.StringUtils;
 import gama.ui.shared.controls.FlatButton;
 import gama.ui.shared.resources.GamaIcon;
 import gama.ui.shared.resources.IGamaColors;
@@ -50,14 +53,44 @@ public class ExperimentControlContribution extends WorkbenchWindowControlContrib
 	/** The is updating. */
 	private volatile boolean isUpdating;
 
+	/** The host toolbar when contributed to a SWT ToolBar. */
+	private ToolBar hostToolBar;
+
+	/** The outer composite owned by the ToolItem. */
+	private Composite container;
+
 	/** The label. */
 	private FlatButton label;
 
 	/** The popup. */
 	private SimulationPopupMenu popup;
 
-	/** The Constant WIDTH. */
-	private final static int WIDTH = 300;
+	/** Horizontal outer margin around the status button inside its toolbar slot. */
+	private static final int HORIZONTAL_MARGIN = 6;
+
+	/** Fixed height of the status button. */
+	private static final int BUTTON_HEIGHT = 25;
+
+	/** Width of the status button when no experiment is running. */
+	private static final int IDLE_WIDTH = 220;
+
+	/** Minimum width of the status button while an experiment is active. */
+	private static final int MIN_RUNNING_WIDTH = 340;
+
+	/** Maximum width of the status button while an experiment is active. */
+	private static final int MAX_RUNNING_WIDTH = 520;
+
+	/** Width growth quantization step to avoid frequent toolbar relayouts. */
+	private static final int WIDTH_STEP = 24;
+
+	/** Extra headroom added when growing the button width. */
+	private static final int WIDTH_HEADROOM = 12;
+
+	/** Current width assigned to the status button (excluding outer horizontal margins). */
+	private int currentWidth = IDLE_WIDTH;
+
+	/** Last experiment observed, used to reset grow-only width between experiment sessions. */
+	private IExperimentSpecies currentExperiment;
 
 	/** The text. */
 	private final StringBuilder text = new StringBuilder(2000);
@@ -83,22 +116,20 @@ public class ExperimentControlContribution extends WorkbenchWindowControlContrib
 
 	@Override
 	protected int computeWidth(final Control control) {
-		return WIDTH;
+		return currentWidth + HORIZONTAL_MARGIN * 2;
 	}
 
 	@Override
 	protected Control createControl(final Composite parent) {
-		final Composite compo = new Composite(parent, SWT.DOUBLE_BUFFERED);
-		GridLayoutFactory.fillDefaults().numColumns(3).equalWidth(false).applyTo(compo);
-		Label l = new Label(compo, SWT.NONE);
-		l.setText("");
-		GridDataFactory.fillDefaults().align(SWT.FILL, SWT.FILL).grab(true, true).hint(8, 25).applyTo(l);
-		label = FlatButton.label(compo, IGamaColors.NEUTRAL, "No experiment running", WIDTH).withHeight(25)
+		hostToolBar = parent instanceof ToolBar tb ? tb : null;
+		container = new Composite(parent, SWT.DOUBLE_BUFFERED);
+		GridLayoutFactory.fillDefaults().numColumns(1)
+				.extendedMargins(HORIZONTAL_MARGIN, HORIZONTAL_MARGIN, 0, 0).spacing(0, 0).applyTo(container);
+		label = FlatButton.label(container, IGamaColors.NEUTRAL, "No experiment running", currentWidth)
+				.withHeight(BUTTON_HEIGHT).withHorizontalPadding(8)
 				.setImage(GamaIcon.named(IGamaIcons.STATUS_CLOCK).image());
-		GridDataFactory.fillDefaults().align(SWT.FILL, SWT.FILL).grab(true, true).hint(WIDTH, 25).applyTo(label);
-		l = new Label(compo, SWT.NONE);
-		l.setText("");
-		GridDataFactory.fillDefaults().align(SWT.FILL, SWT.FILL).grab(true, true).hint(8, 25).applyTo(l);
+		GridDataFactory.fillDefaults().align(SWT.FILL, SWT.CENTER).grab(true, true)
+				.hint(currentWidth, BUTTON_HEIGHT).applyTo(label);
 		popup = new SimulationPopupMenu(this);
 		label.addMouseListener(new MouseAdapter() {
 
@@ -117,11 +148,11 @@ public class ExperimentControlContribution extends WorkbenchWindowControlContrib
 			}
 
 		});
-		return compo;
+		return container;
 	}
 
 	@Override
-	public boolean isDisposed() { return label.isDisposed(); }
+	public boolean isDisposed() { return label == null || label.isDisposed(); }
 
 	/**
 	 * Sets the selection.
@@ -140,24 +171,48 @@ public class ExperimentControlContribution extends WorkbenchWindowControlContrib
 	}
 
 	/**
-	 * Popup text for.
+	 * Returns the primary title line displayed for an agent in {@link SimulationPopupMenu}.
 	 *
-	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
-	 * @param exp
-	 *            the exp
-	 * @return the string
-	 * @date 26 août 2023
+	 * @param agent
+	 *            the experiment or simulation agent
+	 * @param includeContext
+	 *            whether to prefix the model/experiment context name (shown on experiment rows, omitted on indented
+	 *            child simulations to avoid repetition)
+	 * @return the formatted title line
 	 */
-	String popupTextFor(final ITopLevelAgent exp) {
-		if (exp == null) return "";
+	String popupTitleFor(final ITopLevelAgent agent, final boolean includeContext) {
+		if (agent == null) return "";
 		text.setLength(0);
-		appendContextName(exp);
-		final IClock clock = exp.getClock();
-		clock.getInfo(text).append(StringUtils.LN);
-		text.append("Durations: cycle ").append(clock.getDuration()).append("ms; average ")
-				.append((int) clock.getAverageDuration()).append("ms; total ").append(clock.getTotalDuration())
-				.append("ms");
+		if (includeContext) { appendContextName(agent); }
+		agent.getClock().getInfo(text);
 		return text.toString();
+	}
+
+	/**
+	 * Returns the secondary timing metrics line displayed for an agent in {@link SimulationPopupMenu}.
+	 */
+	String popupMetricsFor(final ITopLevelAgent agent) {
+		if (agent == null) return "";
+		final IClock clock = agent.getClock();
+		text.setLength(0);
+		text.append("Cycle: ").append(formatDuration(clock.getDuration())).append("  \u00B7  Avg: ")
+				.append(formatDuration((long) clock.getAverageDuration())).append("  \u00B7  Total: ")
+				.append(formatDuration(clock.getTotalDuration()));
+		return text.toString();
+	}
+
+	/**
+	 * Formats a duration in milliseconds into a compact human-readable form.
+	 */
+	private static String formatDuration(final long millis) {
+		if (millis < 1_000) return millis + " ms";
+		if (millis < 60_000) return String.format(Locale.ROOT, "%.2f s", millis / 1000.0);
+		final long totalSeconds = millis / 1_000;
+		final long hours = totalSeconds / 3_600;
+		final long minutes = (totalSeconds % 3_600) / 60;
+		final long seconds = totalSeconds % 60;
+		if (hours > 0) return String.format(Locale.ROOT, "%dh %02dm %02ds", hours, minutes, seconds);
+		return String.format(Locale.ROOT, "%dm %02ds", minutes, seconds);
 	}
 
 	/**
@@ -177,27 +232,24 @@ public class ExperimentControlContribution extends WorkbenchWindowControlContrib
 	}
 
 	/**
-	 * Gets the absolute origin.
+	 * Gets the absolute origin just below the left edge of the status button.
 	 *
 	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
 	 * @return the absolute origin
 	 * @date 26 août 2023
 	 */
 	public Point getLocation() {
-		Point p = label.toDisplay(label.getLocation());
-		p.x -= 14;
-		p.y += getHeight() - 4;
-		return p;
+		return label.toDisplay(0, label.getSize().y + 2);
 	}
 
 	/**
-	 * Gets the popup width.
+	 * Gets the popup minimum width.
 	 *
 	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
 	 * @return the popup width
 	 * @date 26 août 2023
 	 */
-	public int getWidth() { return label.getSize().x; }
+	public int getWidth() { return Math.max(label.getSize().x, currentWidth); }
 
 	/**
 	 * Gets the height.
@@ -218,8 +270,6 @@ public class ExperimentControlContribution extends WorkbenchWindowControlContrib
 		if (isUpdating) return;
 		try {
 			isUpdating = true;
-			// DEBUG.OUT("Updating with current experiment " +
-			// GAMA.getExperiment());
 			if (GAMA.getExperiment() == null) {
 				label.removeMenuSign();
 				popup.wipe();
@@ -228,16 +278,83 @@ public class ExperimentControlContribution extends WorkbenchWindowControlContrib
 				label.addMenuSign();
 			}
 			ITopLevelAgent agent = GAMA.getCurrentTopLevelAgent();
-			// label.setImageWithoutRecomputingSize(m.icon() == null ? null :
-			// GamaIcon.named(m.icon()).image());
+			final String message = getClockMessage(agent);
 			label.setColor(get(agent.getColor()));
-			label.setTextWithoutRecomputingSize(getClockMessage(agent));
+			label.setTextWithoutRecomputingSize(message);
+			label.setToolTipText(GAMA.getExperiment() == null ? null : message);
+			updateButtonWidth();
 			if (popup.isVisible()) { popup.refresh(); }
 		} catch (Exception e) {
 			e.printStackTrace();
 		} finally {
 			isUpdating = false;
 		}
+	}
+
+	/**
+	 * Adapts the toolbar button width to the current status text using a grow-only policy per experiment session so
+	 * adjacent toolbar buttons do not jitter on every cycle.
+	 */
+	private void updateButtonWidth() {
+		if (label == null || label.isDisposed()) return;
+		final IExperimentSpecies exp = GAMA.getExperiment();
+		if (exp == null) {
+			currentExperiment = null;
+			applyWidth(IDLE_WIDTH);
+			return;
+		}
+		final boolean newExperiment = exp != currentExperiment;
+		currentExperiment = exp;
+		final int maxAllowed = computeMaxAllowedWidth();
+		final int needed = label.computeNaturalWidth();
+		final int target;
+		if (newExperiment) {
+			target = Math.min(maxAllowed, Math.max(MIN_RUNNING_WIDTH, roundUpToStep(needed + WIDTH_HEADROOM)));
+		} else if (needed > currentWidth && currentWidth < maxAllowed) {
+			target = Math.min(maxAllowed, Math.max(MIN_RUNNING_WIDTH, roundUpToStep(needed + WIDTH_HEADROOM)));
+		} else {
+			return;
+		}
+		if (newExperiment || target > currentWidth) { applyWidth(target); }
+	}
+
+	private int computeMaxAllowedWidth() {
+		final Shell shell = label.getShell();
+		if (shell != null && !shell.isDisposed()) {
+			final int shellWidth = shell.getClientArea().width;
+			if (shellWidth > 0) {
+				return Math.min(MAX_RUNNING_WIDTH, Math.max(MIN_RUNNING_WIDTH, (int) (shellWidth * 0.38)));
+			}
+		}
+		return MAX_RUNNING_WIDTH;
+	}
+
+	private static int roundUpToStep(final int px) {
+		return ((px + WIDTH_STEP - 1) / WIDTH_STEP) * WIDTH_STEP;
+	}
+
+	private ToolItem findToolItem() {
+		if (hostToolBar == null || hostToolBar.isDisposed() || container == null || container.isDisposed()) return null;
+		for (final ToolItem item : hostToolBar.getItems()) {
+			if (item.getControl() == container) return item;
+		}
+		return null;
+	}
+
+	private void applyWidth(final int newWidth) {
+		if (newWidth == currentWidth || label == null || label.isDisposed()) return;
+		currentWidth = newWidth;
+		label.withFixedWidth(newWidth);
+		if (label.getLayoutData() instanceof GridData gd) { gd.widthHint = newWidth; }
+		final ToolItem item = findToolItem();
+		if (item != null && !item.isDisposed()) { item.setWidth(newWidth + HORIZONTAL_MARGIN * 2); }
+		if (container != null && !container.isDisposed()) { container.layout(true, true); }
+		if (hostToolBar != null && !hostToolBar.isDisposed()) {
+			hostToolBar.requestLayout();
+			final Composite grandParent = hostToolBar.getParent();
+			if (grandParent != null && !grandParent.isDisposed()) { grandParent.requestLayout(); }
+		}
+		label.redraw();
 	}
 
 	/**
