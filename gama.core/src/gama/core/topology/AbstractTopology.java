@@ -34,6 +34,7 @@ import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.topology.ISpatialIndex;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.geometry.GamaPointFactory;
+import gama.api.types.geometry.GamaShapeFactory;
 import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
 import gama.api.types.graph.GamaPathFactory;
@@ -75,7 +76,7 @@ public abstract class AbstractTopology implements ITopology {
 
 	/** The adjusted XY vector. */
 	// VARIABLES USED IN TORUS ENVIRONMENT
-	private double[][] adjustedXYVector = null;
+	private volatile double[][] adjustedXYVector = null;
 
 	/**
 	 * Instantiates a new abstract topology.
@@ -107,9 +108,10 @@ public abstract class AbstractTopology implements ITopology {
 		final Geometry copy = geom.copy();
 		final List<Geometry> geoms = new ArrayList<>();
 		final AffineTransformation at = new AffineTransformation();
+		final double[][] shifts = getAdjustedXYVector();
 		geoms.add(copy);
 		for (int cnt = 0; cnt < 8; cnt++) {
-			at.setToTranslation(getAdjustedXYVector()[cnt][0], getAdjustedXYVector()[cnt][1]);
+			at.setToTranslation(shifts[cnt][0], shifts[cnt][1]);
 			geoms.add(at.transform(copy));
 		}
 		return geoms;
@@ -126,9 +128,10 @@ public abstract class AbstractTopology implements ITopology {
 		final List<Geometry> geoms = new ArrayList<>();
 		final Point pt = GeometryUtils.getGeometryFactory().createPoint(loc.toCoordinate());
 		final AffineTransformation at = new AffineTransformation();
+		final double[][] shifts = getAdjustedXYVector();
 		geoms.add(pt);
 		for (int cnt = 0; cnt < 8; cnt++) {
-			at.setToTranslation(getAdjustedXYVector()[cnt][0], getAdjustedXYVector()[cnt][1]);
+			at.setToTranslation(shifts[cnt][0], shifts[cnt][1]);
 			geoms.add(at.transform(pt));
 		}
 		return GeometryUtils.getGeometryFactory().buildGeometry(geoms);
@@ -171,44 +174,46 @@ public abstract class AbstractTopology implements ITopology {
 	 * Creates the virtual environments.
 	 */
 	protected void createVirtualEnvironments() {
-		adjustedXYVector = new double[8][2];
+		final double[][] vec = new double[8][2];
 		final IEnvelope environmentEnvelope = environment.getEnvelope();
 
 		final double environmentWidth = environmentEnvelope.getWidth();
 		final double environmentHeight = environmentEnvelope.getHeight();
 
 		// NORTH virtual environment
-		adjustedXYVector[0][0] = 0.0;
-		adjustedXYVector[0][1] = environmentHeight;
+		vec[0][0] = 0.0;
+		vec[0][1] = environmentHeight;
 
 		// NORTH-WEST virtual environment
-		adjustedXYVector[1][0] = environmentWidth;
-		adjustedXYVector[1][1] = environmentHeight;
+		vec[1][0] = environmentWidth;
+		vec[1][1] = environmentHeight;
 
 		// WEST virtual environment
-		adjustedXYVector[2][0] = environmentWidth;
-		adjustedXYVector[2][1] = 0.0;
+		vec[2][0] = environmentWidth;
+		vec[2][1] = 0.0;
 
 		// SOUTH-WEST virtual environment
-		adjustedXYVector[3][0] = environmentWidth;
-		adjustedXYVector[3][1] = -environmentHeight;
+		vec[3][0] = environmentWidth;
+		vec[3][1] = -environmentHeight;
 
 		// SOUTH virtual environment
-		adjustedXYVector[4][0] = 0.0;
-		adjustedXYVector[4][1] = -environmentHeight;
+		vec[4][0] = 0.0;
+		vec[4][1] = -environmentHeight;
 
 		// SOUTH-EAST virtual environment
-		adjustedXYVector[5][0] = -environmentWidth;
-		adjustedXYVector[5][1] = -environmentHeight;
+		vec[5][0] = -environmentWidth;
+		vec[5][1] = -environmentHeight;
 
 		// EAST virtual environment
-		adjustedXYVector[6][0] = -environmentWidth;
-		adjustedXYVector[6][1] = 0.0;
+		vec[6][0] = -environmentWidth;
+		vec[6][1] = 0.0;
 
 		// NORTH-EAST virtual environment
-		adjustedXYVector[7][0] = -environmentWidth;
-		adjustedXYVector[7][1] = environmentHeight;
+		vec[7][0] = -environmentWidth;
+		vec[7][1] = environmentHeight;
 
+		// Publish only after all entries are initialized so parallel readers cannot observe zeroes.
+		adjustedXYVector = vec;
 	}
 
 	/**
@@ -308,10 +313,11 @@ public abstract class AbstractTopology implements ITopology {
 		// final Point pt = GeometryUtils.GEOMETRY_FACTORY.createPoint(point);
 		// final AffineTransformation at = new AffineTransformation();
 		IPoint p = GamaPointFactory.create();
+		final double[][] shifts = getAdjustedXYVector();
 		for (int cnt = 0; cnt < 8; cnt++) {
-			// at.setToTranslation(getAdjustedXYVector()[cnt][0], getAdjustedXYVector()[cnt][1]);
+			// at.setToTranslation(shifts[cnt][0], shifts[cnt][1]);
 			// final IPoint newPt = GamaPointFactory.create(at.transform(pt).getCoordinate());
-			p.setLocation(point).add(getAdjustedXYVector()[cnt][0], getAdjustedXYVector()[cnt][1], 0);
+			p.setLocation(point).add(shifts[cnt][0], shifts[cnt][1], 0);
 			if (environment.getGeometry().covers(p)) return p;
 		}
 
@@ -564,19 +570,69 @@ public abstract class AbstractTopology implements ITopology {
 		if (!isTorus()) return getSpatialIndex().allAtDistance(scope, source, distance, filter);
 
 		// FOR TORUS ENVIRONMENTS ONLY
+		// Query the spatial index at the source and only those wrapped ghost positions whose search box overlaps
+		// the canonical environment, avoiding O(N) JTS toroidal geometry construction per call.
+		if (source == null || distance == null || !(distance >= 0)) return Collections.emptyList();
+		final IEnvelope env = environment.getEnvelope();
+		if (env == null || env.isNull()) return Collections.emptyList();
+		final double w = env.getWidth();
+		final double h = env.getHeight();
+		final double d = distance;
+		if (!(w > 0 && h > 0)) return getSpatialIndex().allAtDistance(scope, source, d, filter);
 
-		final Geometry g0 = returnToroidalGeom(source.getGeometry());
-		ICollector<IAgent> agents = Collector.getOrderedSet();
-		final Map<Geometry, IAgent> agentsMap = getTororoidalAgents(source, scope, filter);
-		final IAgent sourceAgent = source.getAgent();
-		for (final Geometry g1 : agentsMap.keySet()) {
-			final IAgent ag = agentsMap.get(g1);
-			if (sourceAgent != null && ag == sourceAgent) { continue; }
-			final double dist = g0.distance(g1);
-			if (dist <= distance) { agents.add(ag); }
+		final IEnvelope srcEnv = source.getEnvelope();
+		if (srcEnv == null || srcEnv.isNull()) return Collections.emptyList();
+		final double sMinX = srcEnv.getMinX(), sMaxX = srcEnv.getMaxX();
+		final double sMinY = srcEnv.getMinY(), sMaxY = srcEnv.getMaxY();
+		final double envMinX = env.getMinX(), envMaxX = env.getMaxX();
+		final double envMinY = env.getMinY(), envMaxY = env.getMaxY();
+		final double[][] shifts = getAdjustedXYVector();
+
+		int shiftMask = 0;
+		for (int i = 0; i < 8; i++) {
+			final double dx = shifts[i][0];
+			final double dy = shifts[i][1];
+			if (sMaxX + dx + d >= envMinX && sMinX + dx - d <= envMaxX
+					&& sMaxY + dy + d >= envMinY && sMinY + dy - d <= envMaxY) {
+				shiftMask |= 1 << i;
+			}
 		}
-		return agents.items();
 
+		if (shiftMask == 0) return getSpatialIndex().allAtDistance(scope, source, d, filter);
+
+		final ISpatialIndex index = getSpatialIndex();
+		final ICollector<IAgent> agents = Collector.getOrderedSet();
+		agents.addAll(index.allAtDistance(scope, source, d, filter));
+
+		final IAgent sourceAgent = source.getAgent();
+		final boolean isPoint = source.isPoint();
+		final IPoint srcLoc = isPoint ? source.getLocation() : null;
+		final Geometry srcGeom = isPoint ? null : source.getInnerGeometry();
+
+		for (int i = 0; i < 8; i++) {
+			if ((shiftMask & (1 << i)) == 0) { continue; }
+			final double dx = shifts[i][0];
+			final double dy = shifts[i][1];
+			final IShape shifted;
+			if (isPoint) {
+				shifted = GamaPointFactory.create(srcLoc.getX() + dx, srcLoc.getY() + dy, srcLoc.getZ());
+			} else {
+				if (srcGeom == null) { continue; }
+				shifted = GamaShapeFactory
+						.createFrom(AffineTransformation.translationInstance(dx, dy).transform(srcGeom));
+			}
+			agents.addAll(index.allAtDistance(scope, shifted, d, filter));
+		}
+
+		// Shifted ghost shapes do not carry sourceAgent, so filters cannot exclude self when d >= w or d >= h.
+		if (sourceAgent != null) { agents.remove(sourceAgent); }
+		final Collection<IAgent> items = agents.items();
+		if (items.size() > 1) {
+			final List<IAgent> out = new ArrayList<>(items);
+			scope.getRandom().shuffleInPlace(out);
+			return out;
+		}
+		return items;
 	}
 
 	@Override
@@ -739,8 +795,12 @@ public abstract class AbstractTopology implements ITopology {
 	 * @return the adjusted XY vector
 	 */
 	protected double[][] getAdjustedXYVector() {
-		if (adjustedXYVector == null) { createVirtualEnvironments(); }
-		return adjustedXYVector;
+		double[][] vec = adjustedXYVector;
+		if (vec == null) {
+			createVirtualEnvironments();
+			vec = adjustedXYVector;
+		}
+		return vec;
 	}
 
 	@Override

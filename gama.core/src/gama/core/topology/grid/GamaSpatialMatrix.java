@@ -857,7 +857,8 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 	 */
 	final int getPlaceIndexAt(final int xx, final int yy) {
 		if (isHexagon) return yy * numCols + xx;
-		if (isTorus) return (yy < 0 ? yy + numCols : yy) % numRows * numCols + (xx < 0 ? xx + numCols : xx) % numCols;
+		// Use floorMod with numRows for yy and numCols for xx so non-square grids and multi-cell offsets wrap cleanly.
+		if (isTorus) return Math.floorMod(yy, numRows) * numCols + Math.floorMod(xx, numCols);
 		if (xx < 0 || xx >= numCols || yy < 0 || yy >= numRows) return -1;
 
 		return yy * numCols + xx;
@@ -1105,8 +1106,12 @@ public class GamaSpatialMatrix extends GamaMatrix<IShape> implements IGrid {
 			}
 		}
 
-		final int dx = Math.abs(getX(s1) - getX(s2));
-		final int dy = Math.abs(getY(s1) - getY(s2));
+		int dx = Math.abs(getX(s1) - getX(s2));
+		int dy = Math.abs(getY(s1) - getY(s2));
+		if (Boolean.TRUE.equals(isTorus)) {
+			dx = Math.min(dx, numCols - dx);
+			dy = Math.min(dy, numRows - dy);
+		}
 		if (usesVN) return dx + dy;
 		return Math.max(dx, dy);
 	}
