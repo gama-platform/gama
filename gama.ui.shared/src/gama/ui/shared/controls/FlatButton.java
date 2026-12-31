@@ -251,13 +251,16 @@ public class FlatButton extends Canvas implements PaintListener, Listener {
 		if (computeSize) { computePreferredSize(gc); }
 		// DEBUG.OUT("Painting. Preferred size of '" + getText() + "' is " + preferredWidth + " x " + preferredHeight);
 
+		final Rectangle bounds = getBounds();
+		// Never paint wider than the actual control bounds so rounded borders and the menu arrow are not clipped.
+		final int drawWidth = bounds.width > 0 ? Math.min(preferredWidth, bounds.width) : preferredWidth;
 		float v_inset;
-		if (preferredHeight < getBounds().height) {
-			v_inset = (getBounds().height - preferredHeight) / 2f;
+		if (preferredHeight < bounds.height) {
+			v_inset = (bounds.height - preferredHeight) / 2f;
 		} else {
 			v_inset = 0;
 		}
-		final Rectangle rect = new Rectangle(0, Math.round(v_inset), preferredWidth, preferredHeight);
+		final Rectangle rect = new Rectangle(0, Math.round(v_inset), drawWidth, preferredHeight);
 		setBackground(getParent().getBackground());
 		GamaUIColor color = GamaColors.get(colorCode);
 		Color background = color == null ? getParent().getBackground() : hovered ? color.lighter() : color.color();
@@ -287,16 +290,16 @@ public class FlatButton extends Canvas implements PaintListener, Listener {
 		float x = horizontalPadding;
 		final Image im = getImage();
 		float y_text = -1;
-		final String contents = newText(gc);
-		if (contents != null) { y_text += (getBounds().height - gc.textExtent(contents).y) / 2f; }
+		final String contents = newText(gc, rect.width);
+		if (contents != null) { y_text += (bounds.height - gc.textExtent(contents).y) / 2f; }
 
 		if (im != null) {
-			float y_image = (getBounds().height - im.getBounds().height) / 2f;
+			float y_image = (bounds.height - im.getBounds().height) / 2f;
 			x = drawImage(im, gc, Math.round(x), Math.round(y_image));
 		}
-		gc.drawString(contents, Math.round(x), Math.round(y_text));
+		if (contents != null) { gc.drawString(contents, Math.round(x), Math.round(y_text)); }
 		if (menu) {
-			float y_image = (getBounds().height - MENU_BOUNDS.height) / 2f;
+			float y_image = (bounds.height - MENU_BOUNDS.height) / 2f;
 			x = horizontalPadding;
 			x = rect.width - x - MENU_BOUNDS.width;
 			drawImage(MENU_IMAGE, gc, Math.round(x), Math.round(y_image));
@@ -338,17 +341,33 @@ public class FlatButton extends Canvas implements PaintListener, Listener {
 	 * @return the string
 	 */
 	public String newText(final GC gc) {
+		return newText(gc, preferredWidth);
+	}
+
+	/**
+	 * Returns the text truncated with an ellipsis to fit inside {@code totalWidth} without mutating {@link #text}.
+	 */
+	private String newText(final GC gc, final int totalWidth) {
 		if (text == null) { return null; }
-		final float width = computeWidthAvailableForText();
-		final float textWidth = computeExtentOfText(gc, text).x;
-		// DEBUG.OUT("Text size. Size of '" + text + "' is " + textWidth + " ; available size is " + width);
-		if (textWidth > width) {
-			for (int i = text.length() - 1; i > 0; i--) {
-				text = text.substring(0, i) + ELLIPSIS;
-				if (computeExtentOfText(gc, text).x < width) { break; }
+		final int available = computeWidthAvailableForText(totalWidth);
+		if (available <= 0) { return ""; }
+		if (computeExtentOfText(gc, text).x <= available) { return text; }
+		// Binary search on a local string so resizing the button later can restore the full text.
+		int low = 0;
+		int high = text.length() - 1;
+		String best = String.valueOf(ELLIPSIS);
+		if (computeExtentOfText(gc, best).x > available) { return ""; }
+		while (low <= high) {
+			final int mid = (low + high) >>> 1;
+			final String candidate = text.substring(0, mid) + ELLIPSIS;
+			if (computeExtentOfText(gc, candidate).x <= available) {
+				best = candidate;
+				low = mid + 1;
+			} else {
+				high = mid - 1;
 			}
 		}
-		return text;
+		return best;
 	}
 
 	/**
@@ -356,14 +375,30 @@ public class FlatButton extends Canvas implements PaintListener, Listener {
 	 *
 	 * @return the int
 	 */
-	private int computeWidthAvailableForText() {
+	private int computeWidthAvailableForText(final int totalWidth) {
 		final Image im = getImage();
-		int r = 0;
-		if (im != null || menu) {
-			if (im != null) { r += im.getBounds().width + IMAGE_PADDING * 2; }
-			if (menu) { r += MENU_BOUNDS.x + IMAGE_PADDING * 2; }
+		int reserved = horizontalPadding * 2;
+		if (im != null) { reserved += im.getBounds().width + IMAGE_PADDING; }
+		if (menu) { reserved += MENU_BOUNDS.width + IMAGE_PADDING; }
+		return Math.max(0, totalWidth - reserved);
+	}
+
+	/**
+	 * Computes the unconstrained width required to display the current image, text, and menu arrow without truncation.
+	 */
+	public int computeNaturalWidth() {
+		final GC gc = new GC(this);
+		try {
+			gc.setFont(getFont());
+			int width = horizontalPadding * 2;
+			final Image im = getImage();
+			if (im != null) { width += im.getBounds().width + IMAGE_PADDING; }
+			if (menu) { width += MENU_BOUNDS.width + IMAGE_PADDING; }
+			if (text != null) { width += computeExtentOfText(gc, text).x; }
+			return width;
+		} finally {
+			gc.dispose();
 		}
-		return preferredWidth - r;
 	}
 
 	/**
@@ -574,7 +609,10 @@ public class FlatButton extends Canvas implements PaintListener, Listener {
 	 * @return the flat button
 	 */
 	public FlatButton withFixedWidth(final int width) {
-		forcedWidth = width;
+		if (forcedWidth != width) {
+			forcedWidth = width;
+			computeSize = true;
+		}
 		return this;
 	}
 

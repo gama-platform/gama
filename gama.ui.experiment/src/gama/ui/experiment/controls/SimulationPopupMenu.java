@@ -20,15 +20,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.eclipse.jface.dialogs.PopupDialog;
 import org.eclipse.jface.layout.GridDataFactory;
 import org.eclipse.jface.layout.GridLayoutFactory;
-import org.eclipse.jface.layout.RowDataFactory;
-import org.eclipse.jface.layout.RowLayoutFactory;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.MouseAdapter;
 import org.eclipse.swt.events.MouseEvent;
-import org.eclipse.swt.events.MouseTrackListener;
+import org.eclipse.swt.events.MouseTrackAdapter;
 import org.eclipse.swt.events.PaintEvent;
 import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.graphics.Cursor;
+import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Point;
+import org.eclipse.swt.graphics.RGB;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.widgets.Composite;
@@ -41,7 +42,6 @@ import org.eclipse.swt.widgets.ToolBar;
 import org.eclipse.swt.widgets.ToolItem;
 
 import gama.api.GAMA;
-import gama.api.compilation.documentation.GamlIdiomsProvider;
 import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.simulation.IExperimentAgent;
 import gama.api.kernel.simulation.ISimulationAgent;
@@ -51,6 +51,7 @@ import gama.api.types.color.IColor;
 import gama.dev.DEBUG;
 import gama.ui.experiment.menus.SimulationsMenu;
 import gama.ui.shared.resources.GamaColors;
+import gama.ui.shared.resources.GamaFonts;
 import gama.ui.shared.resources.GamaIcon;
 import gama.ui.shared.utils.WorkbenchHelper;
 
@@ -69,11 +70,20 @@ public class SimulationPopupMenu extends PopupDialog {
 	/** The contents. */
 	Composite parent, contents, toolbarComposite;
 
+	/** The separator below the action toolbar. */
+	Label toolbarSeparator;
+
 	/** The toolbar. */
 	ToolBar toolbar;
 
-	/** The labels. */
-	List<Composite> labels = new CopyOnWriteArrayList<>();
+	/** The rows representing experiments and simulations. */
+	List<RowWidgets> rows = new CopyOnWriteArrayList<>();
+
+	/** The row currently hovered by the mouse pointer, if any. */
+	private RowWidgets hoveredRow;
+
+	/** Cached theme fonts derived from {@link #contents}'s default font (managed by {@link GamaFonts}). */
+	private Font baseFont, boldFont, metricsFont;
 
 	/** The save. */
 	ToolItem add, kill, loadNew, loadAndReplace, duplicate, save, saveHistory;
@@ -86,6 +96,12 @@ public class SimulationPopupMenu extends PopupDialog {
 
 	/** Hides the popup when a click occurs outside it. */
 	private final Listener dismissOnOutsideClick;
+
+	/** Reapplies theme-derived row colors after Eclipse CSS skins {@link #contents}. */
+	private final Listener skinListener;
+
+	/** Whether {@link #contents} has already been skinned with the active theme's colors. */
+	private boolean contentsSkinned;
 
 	private Shell observedPopupShell;
 
@@ -100,7 +116,34 @@ public class SimulationPopupMenu extends PopupDialog {
 
 	private static final int SIMULATION_INDENT = 24;
 
+	private static final String ACTIVE_MARK = "\u2713";
+
 	private record ContextEntry(ITopLevelAgent agent, int depth, int parentIndex) {}
+
+	private static final class RowWidgets {
+		final Composite row;
+		final Label colorDot;
+		final Composite textBox;
+		final Label titleLabel;
+		final Label metricsLabel;
+		final Label activeMarker;
+
+		RowWidgets(final Composite row, final Label colorDot, final Composite textBox, final Label titleLabel,
+				final Label metricsLabel, final Label activeMarker) {
+			this.row = row;
+			this.colorDot = colorDot;
+			this.textBox = textBox;
+			this.titleLabel = titleLabel;
+			this.metricsLabel = metricsLabel;
+			this.activeMarker = activeMarker;
+		}
+
+		boolean isDisposed() { return row == null || row.isDisposed(); }
+
+		Control[] allControls() {
+			return new Control[] { row, colorDot, textBox, titleLabel, metricsLabel, activeMarker };
+		}
+	}
 
 	/**
 	 * Sets the text of a label and records whether the popup needs to be enlarged to show it.
@@ -133,6 +176,12 @@ public class SimulationPopupMenu extends PopupDialog {
 			if (popupShell != null && !popupShell.isDisposed() && control.getShell() != popupShell
 					&& !this.status.isStatusControl(control)) { hide(); }
 		};
+		skinListener = event -> {
+			if (event.widget == contents && contents != null && !contents.isDisposed()) {
+				contentsSkinned = true;
+				reapplyRowColors();
+			}
+		};
 		final Shell shell = status.getControllingShell();
 		shell.addListener(SWT.Move, hide);
 		shell.addListener(SWT.Resize, hide);
@@ -141,9 +190,11 @@ public class SimulationPopupMenu extends PopupDialog {
 		final Display display = shell.getDisplay();
 		display.addFilter(SWT.Deactivate, hide);
 		display.addFilter(SWT.MouseDown, dismissOnOutsideClick);
+		display.addListener(SWT.Skin, skinListener);
 		shell.addListener(SWT.Dispose, event -> {
 			display.removeFilter(SWT.Deactivate, hide);
 			display.removeFilter(SWT.MouseDown, dismissOnOutsideClick);
+			display.removeListener(SWT.Skin, skinListener);
 			close();
 		});
 	}
@@ -194,9 +245,13 @@ public class SimulationPopupMenu extends PopupDialog {
 		}
 		createToolbar();
 		if (contents == null || contents.isDisposed()) {
+			contentsSkinned = false;
 			this.contents = (Composite) super.createDialogArea(parent);
-			GridDataFactory.swtDefaults().grab(true, true).align(SWT.FILL, SWT.CENTER).applyTo(contents);
-			GridLayoutFactory.swtDefaults().numColumns(1).margins(5, 5).spacing(0, 5).applyTo(contents);
+			GridDataFactory.fillDefaults().grab(true, true).applyTo(contents);
+			GridLayoutFactory.swtDefaults().numColumns(1).margins(8, 8).spacing(0, 4).applyTo(contents);
+			baseFont = contents.getFont();
+			boldFont = GamaFonts.inBold(baseFont);
+			metricsFont = GamaFonts.withMagnification(baseFont, -1);
 			contents.addPaintListener(this::paintHierarchy);
 		}
 		fillLabels(getAgentsToDisplay());
@@ -204,20 +259,23 @@ public class SimulationPopupMenu extends PopupDialog {
 	}
 
 	private void paintHierarchy(final PaintEvent event) {
-		if (labels.size() < 2) return;
-		event.gc.setForeground(contents.getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW));
-		for (int i = 1; i < labels.size(); i++) {
-			final Composite row = labels.get(i);
-			if (row.isDisposed() || !(row.getData() instanceof ContextEntry entry) || entry.parentIndex() < 0) continue;
-			final Composite parentRow = labels.get(entry.parentIndex());
-			if (parentRow.isDisposed()) continue;
-			final Rectangle parentBounds = parentRow.getBounds();
-			final Rectangle iconBounds = parentRow.getChildren()[0].getBounds();
-			final int x = parentBounds.x + iconBounds.x + iconBounds.width / 2;
-			final Rectangle bounds = row.getBounds();
-			final int y = bounds.y + bounds.height / 2;
+		if (rows.size() < 2) return;
+		event.gc.setAntialias(SWT.ON);
+		event.gc.setForeground(mutedForeground());
+		for (int i = 1; i < rows.size(); i++) {
+			final RowWidgets child = rows.get(i);
+			if (child.isDisposed() || !(child.row.getData() instanceof ContextEntry entry) || entry.parentIndex() < 0)
+				continue;
+			final RowWidgets parentWidgets = rows.get(entry.parentIndex());
+			if (parentWidgets.isDisposed()) continue;
+			final Rectangle parentBounds = parentWidgets.row.getBounds();
+			final Rectangle parentIconBounds = parentWidgets.colorDot.getBounds();
+			final int x = parentBounds.x + parentIconBounds.x + parentIconBounds.width / 2;
+			final Rectangle bounds = child.row.getBounds();
+			final Rectangle childIconBounds = child.colorDot.getBounds();
+			final int y = bounds.y + childIconBounds.y + childIconBounds.height / 2;
 			event.gc.drawLine(x, parentBounds.y + parentBounds.height, x, y);
-			event.gc.drawLine(x, y, bounds.x - 1, y);
+			event.gc.drawLine(x, y, bounds.x - 2, y);
 		}
 	}
 
@@ -230,105 +288,183 @@ public class SimulationPopupMenu extends PopupDialog {
 	 * @date 26 août 2023
 	 */
 	private void fillLabels(final List<ContextEntry> agents) {
-		int size = agents.size();
-		// createLabels(size);
+		final ITopLevelAgent activeAgent = GAMA.getCurrentTopLevelAgent();
+		final int size = agents.size();
 		for (int i = 0; i < size; i++) {
 			try {
 				final ContextEntry entry = agents.get(i);
-				ITopLevelAgent agent = entry.agent();
-				Composite labelComposite = getOrCreateLabel(i);
-				final Label b = (Label) labelComposite.getChildren()[0];
-				final Label label = (Label) labelComposite.getChildren()[1];
-				b.setImage(GamaIcon.ofColor(agent.getColor()).image());
-				labelComposite.setData(entry);
-				final var layout = (GridData) labelComposite.getLayoutData();
+				final ITopLevelAgent agent = entry.agent();
+				final RowWidgets widgets = getOrCreateRow(i);
+				final boolean active = agent == activeAgent;
+				final boolean includeContext = entry.parentIndex() < 0 || agent instanceof IExperimentAgent;
+				widgets.colorDot.setImage(GamaIcon.ofColor(agent.getColor()).image());
+				widgets.row.setData(entry);
+				final var layout = (GridData) widgets.row.getLayoutData();
 				final int indent = entry.depth() * SIMULATION_INDENT;
 				if (layout.horizontalIndent != indent) {
 					layout.horizontalIndent = indent;
 					needsResize = true;
 				}
-				setText(label, GamlIdiomsProvider.toText(status.popupTextFor(agent)));
+				final Font expectedFont = active ? boldFont : baseFont;
+				if (widgets.titleLabel.getFont() != expectedFont) {
+					widgets.titleLabel.setFont(expectedFont);
+					needsResize = true;
+				}
+				setText(widgets.titleLabel, status.popupTitleFor(agent, includeContext));
+				setText(widgets.metricsLabel, status.popupMetricsFor(agent));
+				final String mark = active ? ACTIVE_MARK : "";
+				if (!mark.equals(widgets.activeMarker.getText())) { widgets.activeMarker.setText(mark); }
+				applyRowColors(widgets, widgets == hoveredRow);
 			} catch (Exception e) {
 				e.printStackTrace();
 			}
 		}
-		if (size < labels.size()) {
+		if (size < rows.size()) {
 			needsResize = true;
-			while (labels.size() > size) { labels.remove(labels.size() - 1).dispose(); }
+			while (rows.size() > size) {
+				final RowWidgets removed = rows.remove(rows.size() - 1);
+				if (removed == hoveredRow) { hoveredRow = null; }
+				if (!removed.isDisposed()) { removed.row.dispose(); }
+			}
 		}
 		contents.redraw();
 	}
 
 	/**
-	 * Gets the or create label.
-	 *
-	 * @param i
-	 *            the i
-	 * @return the or create label
+	 * Gets or creates the row at index {@code i}.
 	 */
-	Composite getOrCreateLabel(final int i) {
-		if (i > labels.size() - 1) { labels.add(createLabel()); }
-		Composite c = labels.get(i);
-		if (c == null || c.isDisposed()) {
-			labels.remove(i);
-			c = createLabel();
-			labels.add(i, c);
+	private RowWidgets getOrCreateRow(final int i) {
+		if (i > rows.size() - 1) { rows.add(createRow()); }
+		RowWidgets r = rows.get(i);
+		if (r == null || r.isDisposed()) {
+			rows.remove(i);
+			r = createRow();
+			rows.add(i, r);
 		}
-		return c;
+		return r;
 	}
 
 	/**
-	 * Creates the label.
-	 *
-	 * @author Alexis Drogoul (alexis.drogoul@ird.fr)
-	 * @date 26 août 2023
+	 * Creates a clickable, two-line row with color indicator, primary title, muted metrics, and active checkmark.
 	 */
-	private Composite createLabel() {
+	private RowWidgets createRow() {
 		try {
-			final Composite labelComposite = new Composite(contents, SWT.NONE);
-			GridLayoutFactory.swtDefaults().numColumns(2).margins(0, 0).spacing(5, 0).applyTo(labelComposite);
-			GridDataFactory.fillDefaults().align(SWT.FILL, SWT.CENTER).grab(true, false).applyTo(labelComposite);
-			Label labelButton = new Label(labelComposite, SWT.NONE);
-			final Label labelText = new Label(labelComposite, SWT.NONE);
-			GridDataFactory.fillDefaults().align(SWT.FILL, SWT.CENTER).grab(false, true).applyTo(labelButton);
-			GridDataFactory.fillDefaults().align(SWT.FILL, SWT.CENTER).grab(true, false).applyTo(labelText);
+			final Composite row = new Composite(contents, SWT.NONE);
+			GridLayoutFactory.fillDefaults().numColumns(3).margins(6, 5).spacing(8, 0).applyTo(row);
+			GridDataFactory.fillDefaults().align(SWT.FILL, SWT.CENTER).grab(true, false).applyTo(row);
 
-			labelText.addMouseTrackListener(new MouseTrackListener() {
+			final Label colorDot = new Label(row, SWT.NONE);
+			GridDataFactory.fillDefaults().align(SWT.CENTER, SWT.CENTER).grab(false, false).applyTo(colorDot);
 
-				Color background, foreground;
+			final Composite textBox = new Composite(row, SWT.NONE);
+			GridLayoutFactory.fillDefaults().numColumns(1).margins(0, 0).spacing(0, 2).applyTo(textBox);
+			GridDataFactory.fillDefaults().align(SWT.FILL, SWT.CENTER).grab(true, false).applyTo(textBox);
 
-				@Override
-				public void mouseHover(final MouseEvent e) {}
+			final Label titleLabel = new Label(textBox, SWT.NONE);
+			GridDataFactory.fillDefaults().align(SWT.FILL, SWT.CENTER).grab(true, false).applyTo(titleLabel);
+
+			final Label metricsLabel = new Label(textBox, SWT.NONE);
+			metricsLabel.setFont(metricsFont);
+			GridDataFactory.fillDefaults().align(SWT.FILL, SWT.CENTER).grab(true, false).applyTo(metricsLabel);
+
+			final Label activeMarker = new Label(row, SWT.RIGHT);
+			activeMarker.setFont(boldFont);
+			GridDataFactory.fillDefaults().align(SWT.END, SWT.CENTER).hint(16, SWT.DEFAULT).grab(false, false)
+					.applyTo(activeMarker);
+
+			final RowWidgets widgets = new RowWidgets(row, colorDot, textBox, titleLabel, metricsLabel, activeMarker);
+			final Cursor hand = row.getDisplay().getSystemCursor(SWT.CURSOR_HAND);
+
+			final MouseTrackAdapter hoverTracker = new MouseTrackAdapter() {
 
 				@Override
 				public void mouseEnter(final MouseEvent e) {
-					background = labelText.getBackground();
-					foreground = labelText.getForeground();
-					IColor c = ((ContextEntry) labelComposite.getData()).agent().getColor();
-					Color b = GamaColors.toSwtColor(c);
-					GamaColors.setBackAndForeground(b, GamaColors.getTextColorForBackground(b).color(), labelText);
+					if (hoveredRow != widgets) {
+						final RowWidgets previous = hoveredRow;
+						hoveredRow = widgets;
+						if (previous != null && !previous.isDisposed()) { applyRowColors(previous, false); }
+						applyRowColors(widgets, true);
+					}
 				}
 
 				@Override
 				public void mouseExit(final MouseEvent e) {
-					GamaColors.setBackAndForeground(background, foreground, labelText);
+					if (widgets.isDisposed()) return;
+					// Ignore internal child-to-child transitions inside the same row to prevent hover flicker.
+					final Point cursor = contents.toControl(row.getDisplay().getCursorLocation());
+					if (!row.getBounds().contains(cursor)) {
+						if (hoveredRow == widgets) { hoveredRow = null; }
+						applyRowColors(widgets, false);
+					}
 				}
-			});
-			labelText.addMouseListener(new MouseAdapter() {
+			};
+
+			final MouseAdapter clickSelector = new MouseAdapter() {
 
 				@Override
 				public void mouseDown(final MouseEvent e) {
-					hide();
-					status.setSelection(((ContextEntry) labelComposite.getData()).agent());
+					if (e.button != 1) return;
+					if (row.getData() instanceof ContextEntry entry) {
+						hide();
+						status.setSelection(entry.agent());
+					}
 				}
+			};
 
-			});
+			for (final Control control : widgets.allControls()) {
+				control.setCursor(hand);
+				control.addMouseTrackListener(hoverTracker);
+				control.addMouseListener(clickSelector);
+			}
+
 			needsResize = true;
-			return labelComposite;
+			return widgets;
 		} catch (Exception e) {
 			e.printStackTrace();
 		}
 		return null;
+	}
+
+	private void applyRowColors(final RowWidgets widgets, final boolean hovered) {
+		// Wait until Eclipse CSS has skinned contents; otherwise inline styles would pin pre-theme light colors.
+		if (!contentsSkinned || widgets == null || widgets.isDisposed() || contents == null || contents.isDisposed())
+			return;
+		final ContextEntry entry = widgets.row.getData() instanceof ContextEntry ce ? ce : null;
+		final boolean active = entry != null && entry.agent() == GAMA.getCurrentTopLevelAgent();
+		if (hovered && entry != null) {
+			final IColor c = entry.agent().getColor();
+			final Color bg = GamaColors.toSwtColor(c);
+			final Color fg = GamaColors.getTextColorForBackground(bg).color();
+			GamaColors.setBackground(bg, widgets.row, widgets.colorDot, widgets.textBox);
+			GamaColors.setBackAndForeground(bg, fg, widgets.titleLabel, widgets.metricsLabel, widgets.activeMarker);
+		} else {
+			final Color bg = active ? activeRowBackground() : contents.getBackground();
+			GamaColors.setBackground(bg, widgets.row, widgets.colorDot, widgets.textBox);
+			GamaColors.setBackAndForeground(bg, contents.getForeground(), widgets.titleLabel, widgets.activeMarker);
+			GamaColors.setBackAndForeground(bg, mutedForeground(), widgets.metricsLabel);
+		}
+	}
+
+	private void reapplyRowColors() {
+		for (final RowWidgets widgets : rows) { applyRowColors(widgets, widgets == hoveredRow); }
+	}
+
+	private Color mutedForeground() {
+		return blend(contents.getForeground(), contents.getBackground(), 0.65f);
+	}
+
+	private Color activeRowBackground() {
+		return blend(contents.getBackground(), contents.getForeground(), 0.92f);
+	}
+
+	private static Color blend(final Color first, final Color second, final float firstWeight) {
+		final RGB a = first.getRGB();
+		final RGB b = second.getRGB();
+		final float secondWeight = 1f - firstWeight;
+		final int r = Math.round(a.red * firstWeight + b.red * secondWeight);
+		final int g = Math.round(a.green * firstWeight + b.green * secondWeight);
+		final int bl = Math.round(a.blue * firstWeight + b.blue * secondWeight);
+		return GamaColors.get(r, g, bl).color();
 	}
 
 	/**
@@ -341,11 +477,11 @@ public class SimulationPopupMenu extends PopupDialog {
 	private void createToolbar() {
 		if (toolbarComposite == null || toolbarComposite.isDisposed()) {
 			try {
-				toolbarComposite = new Composite(parent, SWT.BORDER);
-				RowLayoutFactory.swtDefaults().center(true).fill(true).applyTo(toolbarComposite);
-				GridDataFactory.swtDefaults().grab(true, true).align(SWT.FILL, SWT.CENTER).applyTo(toolbarComposite);
+				toolbarComposite = new Composite(parent, SWT.NONE);
+				GridLayoutFactory.fillDefaults().margins(8, 6).spacing(0, 0).applyTo(toolbarComposite);
+				GridDataFactory.fillDefaults().grab(true, false).applyTo(toolbarComposite);
 				toolbar = new ToolBar(toolbarComposite, SWT.FLAT | SWT.HORIZONTAL);
-				RowDataFactory.swtDefaults().exclude(false).applyTo(toolbar);
+				GridDataFactory.fillDefaults().align(SWT.BEGINNING, SWT.CENTER).grab(true, false).applyTo(toolbar);
 				add = SimulationsMenu.addNewSimulation.toItem(toolbar);
 				kill = SimulationsMenu.killCurrentSimulation.toItem(toolbar);
 				duplicate = SimulationsMenu.duplicateCurrentSimulation.toItem(toolbar);
@@ -354,13 +490,16 @@ public class SimulationPopupMenu extends PopupDialog {
 				saveHistory = SimulationsMenu.saveCurrentSimulationAndHistory.toItem(toolbar);
 				loadAndReplace = SimulationsMenu.replaceCurrentSimulation.toItem(toolbar);
 				loadNew = SimulationsMenu.loadNewSimulation.toItem(toolbar);
+
+				toolbarSeparator = new Label(parent, SWT.SEPARATOR | SWT.HORIZONTAL);
+				GridDataFactory.fillDefaults().grab(true, false).applyTo(toolbarSeparator);
 			} catch (Exception e) {
 				toolbarComposite = null;
 				toolbar = null;
+				toolbarSeparator = null;
 				return; // will be initialised next time
 			}
 		}
-		// GamaColors.setBackground(provider.getColor(), toolbar, toolbarComposite);
 		final ITopLevelAgent selected = GAMA.getCurrentTopLevelAgent();
 		boolean isExperiment = selected instanceof IExperimentAgent;
 		boolean isSimulation = selected instanceof ISimulationAgent;
@@ -420,7 +559,8 @@ public class SimulationPopupMenu extends PopupDialog {
 	protected Point getDefaultSize() {
 		final Point size = getShell().computeSize(SWT.DEFAULT, SWT.DEFAULT, true);
 		final Rectangle area = status.getControllingShell().getMonitor().getClientArea();
-		size.x = Math.min(Math.max(size.x, status.getWidth()), area.width);
+		size.x = Math.min(Math.max(size.x, status.getWidth()), Math.max(status.getWidth(), area.width - 16));
+		size.y = Math.min(size.y, Math.max(100, area.height - 16));
 		return size;
 	}
 
@@ -442,6 +582,7 @@ public class SimulationPopupMenu extends PopupDialog {
 			needsResize = false;
 			final Point size = getDefaultSize();
 			shell.setSize(size);
+			shell.layout(true, true);
 			shell.setLocation(getDefaultLocation(size));
 			shell.setVisible(true);
 		} else {
@@ -471,9 +612,8 @@ public class SimulationPopupMenu extends PopupDialog {
 		size.x = Math.max(size.x, shell.getSize().x);
 		if (!size.equals(shell.getSize())) {
 			shell.setSize(size);
-		} else {
-			shell.layout(true, true);
 		}
+		shell.layout(true, true);
 		final Point location = getDefaultLocation(size);
 		if (!location.equals(shell.getLocation())) { shell.setLocation(location); }
 	}
@@ -482,6 +622,13 @@ public class SimulationPopupMenu extends PopupDialog {
 	 * Hide.
 	 */
 	public void hide() {
+		if (hoveredRow != null && !hoveredRow.isDisposed()) {
+			final RowWidgets previous = hoveredRow;
+			hoveredRow = null;
+			applyRowColors(previous, false);
+		} else {
+			hoveredRow = null;
+		}
 		final Shell shell = getShell();
 		if (shell != null && !shell.isDisposed() && shell.isVisible()) {
 			shell.setVisible(false);
@@ -504,6 +651,7 @@ public class SimulationPopupMenu extends PopupDialog {
 	 * @date 31 août 2023
 	 */
 	public void wipe() {
-		for (Control c : labels) { if (!c.isDisposed()) { c.setData(null); } }
+		hoveredRow = null;
+		for (final RowWidgets r : rows) { if (!r.isDisposed()) { r.row.setData(null); } }
 	}
 }
