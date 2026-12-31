@@ -491,6 +491,7 @@ species particle {
     }
 
     aspect default {
+    	draw circle(0.5) color: color with_alpha 0.1;
         draw circle(0.1) color: color border: false;
     }
 }
@@ -540,7 +541,7 @@ experiment Base autorun: true virtual: true {
     parameter "Purple <- Purple"  var: A_4_4 min: -1.0 max: 1.0 category: "Attractions";
     
     output {
-        display "Particles Life" renderer: 3d antialias: true background: #black virtual: true axes: false toolbar: false {
+        display "Particles Life" renderer: 3d map_order: true antialias: true background: #black virtual: true axes: false toolbar: false {
             species particle aspect: default;
         }
     }
@@ -656,7 +657,7 @@ experiment "Matrix controls" parent: Base autorun: true{
     init { simulation.preset_chains(); }
     
     output {
-        display PP parent: "Particles Life" {}
+        display PP parent: "Particles Life"  {}
     }
 
 }
