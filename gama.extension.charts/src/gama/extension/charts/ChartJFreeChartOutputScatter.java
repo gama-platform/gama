@@ -12,9 +12,12 @@ package gama.extension.charts;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.GeneralPath;
+import java.awt.geom.Rectangle2D;
 import java.text.FieldPosition;
 import java.text.NumberFormat;
 import java.text.ParsePosition;
@@ -34,8 +37,10 @@ import org.jfree.chart.axis.NumberTickUnit;
 import org.jfree.chart.axis.ValueAxis;
 import org.jfree.chart.entity.CategoryItemEntity;
 import org.jfree.chart.entity.ChartEntity;
+import org.jfree.chart.entity.EntityCollection;
 import org.jfree.chart.entity.PieSectionEntity;
 import org.jfree.chart.entity.XYItemEntity;
+import org.jfree.chart.plot.CrosshairState;
 import org.jfree.chart.plot.PlotOrientation;
 import org.jfree.chart.plot.XYPlot;
 import org.jfree.chart.renderer.AbstractRenderer;
@@ -45,6 +50,7 @@ import org.jfree.chart.renderer.xy.XYBarRenderer;
 import org.jfree.chart.renderer.xy.XYBoxAndWhiskerRenderer;
 import org.jfree.chart.renderer.xy.XYErrorRenderer;
 import org.jfree.chart.renderer.xy.XYItemRenderer;
+import org.jfree.chart.renderer.xy.XYItemRendererState;
 import org.jfree.chart.renderer.xy.XYLineAndShapeRenderer;
 import org.jfree.chart.renderer.xy.XYShapeRenderer;
 import org.jfree.chart.renderer.xy.XYSplineRenderer;
@@ -55,6 +61,7 @@ import org.jfree.data.category.CategoryDataset;
 import org.jfree.data.general.PieDataset;
 import org.jfree.data.statistics.BoxAndWhiskerCategoryDataset;
 import org.jfree.data.xy.AbstractIntervalXYDataset;
+import org.jfree.data.xy.XYDataset;
 
 import gama.annotations.constants.IKeyword;
 import gama.api.gaml.expressions.IExpression;
@@ -244,11 +251,230 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 		boolean useSize;
 		AffineTransform transform = new AffineTransform();
 		private DoubleList snapshotScale;
+		// Per-pass pixel deduplication for dense non-entity time-series markers (>512 points)
+		// and M4 per-pixel-column envelope + flat-run decimation for polyline paths (>128 points).
+		private transient int lastMarkerSeries = -1;
+		private transient int lastMarkerPx = Integer.MIN_VALUE;
+		private transient int lastMarkerPy = Integer.MIN_VALUE;
+		private transient int lastPathSeries = -1;
+		private transient boolean pathStarted;
+		private transient boolean hasBucket;
+		private transient int bucketP;
+		private transient int bCount;
+		private transient float bFirstX, bFirstY;
+		private transient float bMinX, bMinY;
+		private transient float bMaxX, bMaxY;
+		private transient float bLastX, bLastY;
+		private transient int bMinOrder, bMaxOrder;
+		private transient boolean hasPendingFlat;
+		private transient float flatEndX, flatEndY;
+		private transient float lastEmittedX, lastEmittedY;
+		private transient int lastEmittedS = Integer.MIN_VALUE;
 
 		public boolean isUseSize() { return useSize; }
 		public void setUseSize(final IScope scope, final boolean useSize) { this.useSize = useSize; }
 		public void setMyid(final String myid) { this.myid = myid; }
 		public void setOutput(final ChartJFreeChartOutput output) { myoutput = (ChartJFreeChartOutputScatter) output; }
+
+		private void resetPathDecimation(final int series) {
+			lastPathSeries = series;
+			pathStarted = false;
+			hasBucket = false;
+			hasPendingFlat = false;
+			lastEmittedS = Integer.MIN_VALUE;
+		}
+
+		private void emitPathVertex(final GeneralPath path, final float x, final float y) {
+			if (!pathStarted) {
+				path.moveTo(x, y);
+				pathStarted = true;
+			} else {
+				path.lineTo(x, y);
+			}
+			lastEmittedX = x;
+			lastEmittedY = y;
+		}
+
+		private void flushPathBucket(final GeneralPath path, final boolean horizontal, final boolean isFinal) {
+			if (!hasBucket) {
+				if (isFinal && hasPendingFlat) {
+					emitPathVertex(path, flatEndX, flatEndY);
+					hasPendingFlat = false;
+				}
+				return;
+			}
+			final int minS = Math.round(horizontal ? bMinX : bMinY);
+			final int maxS = Math.round(horizontal ? bMaxX : bMaxY);
+			final int lastS = Math.round(horizontal ? bLastX : bLastY);
+			if (bCount == 1 || minS == maxS) {
+				if (pathStarted && lastS == lastEmittedS) {
+					hasPendingFlat = true;
+					flatEndX = bLastX;
+					flatEndY = bLastY;
+					if (isFinal) {
+						emitPathVertex(path, flatEndX, flatEndY);
+						hasPendingFlat = false;
+					}
+				} else {
+					if (hasPendingFlat) {
+						emitPathVertex(path, flatEndX, flatEndY);
+						hasPendingFlat = false;
+					}
+					emitPathVertex(path, bLastX, bLastY);
+					lastEmittedS = lastS;
+				}
+			} else {
+				if (hasPendingFlat) {
+					emitPathVertex(path, flatEndX, flatEndY);
+					hasPendingFlat = false;
+				}
+				emitPathVertex(path, bFirstX, bFirstY);
+				if (bMinOrder <= bMaxOrder) {
+					if (bMinX != lastEmittedX || bMinY != lastEmittedY) { emitPathVertex(path, bMinX, bMinY); }
+					if (bMaxX != lastEmittedX || bMaxY != lastEmittedY) { emitPathVertex(path, bMaxX, bMaxY); }
+				} else {
+					if (bMaxX != lastEmittedX || bMaxY != lastEmittedY) { emitPathVertex(path, bMaxX, bMaxY); }
+					if (bMinX != lastEmittedX || bMinY != lastEmittedY) { emitPathVertex(path, bMinX, bMinY); }
+				}
+				if (bLastX != lastEmittedX || bLastY != lastEmittedY) { emitPathVertex(path, bLastX, bLastY); }
+				lastEmittedS = lastS;
+			}
+			hasBucket = false;
+		}
+
+		@Override
+		protected void drawPrimaryLineAsPath(final XYItemRendererState state, final Graphics2D g2, final XYPlot plot,
+				final XYDataset dataset, final int pass, final int series, final int item, final ValueAxis domainAxis,
+				final ValueAxis rangeAxis, final Rectangle2D dataArea) {
+			if (dataset.getItemCount(series) <= 128) {
+				super.drawPrimaryLineAsPath(state, g2, plot, dataset, pass, series, item, domainAxis, rangeAxis,
+						dataArea);
+				return;
+			}
+			final State s = (State) state;
+			final boolean horizontal = plot.getOrientation() == PlotOrientation.HORIZONTAL;
+			if (item == 0 || series != lastPathSeries) { resetPathDecimation(series); }
+			final double x1 = dataset.getXValue(series, item);
+			final double y1 = dataset.getYValue(series, item);
+			final double transX1 = domainAxis.valueToJava2D(x1, dataArea, plot.getDomainAxisEdge());
+			final double transY1 = rangeAxis.valueToJava2D(y1, dataArea, plot.getRangeAxisEdge());
+			if (!Double.isNaN(transX1) && !Double.isNaN(transY1)) {
+				final float x = horizontal ? (float) transY1 : (float) transX1;
+				final float y = horizontal ? (float) transX1 : (float) transY1;
+				final int p = Math.round(horizontal ? y : x);
+				final float sec = horizontal ? x : y;
+				if (!hasBucket) {
+					hasBucket = true;
+					bucketP = p;
+					bCount = 1;
+					bFirstX = bMinX = bMaxX = bLastX = x;
+					bFirstY = bMinY = bMaxY = bLastY = y;
+					bMinOrder = bMaxOrder = 0;
+				} else if (p == bucketP) {
+					final float curMin = horizontal ? bMinX : bMinY;
+					final float curMax = horizontal ? bMaxX : bMaxY;
+					if (sec < curMin) {
+						bMinX = x;
+						bMinY = y;
+						bMinOrder = bCount;
+					}
+					if (sec > curMax) {
+						bMaxX = x;
+						bMaxY = y;
+						bMaxOrder = bCount;
+					}
+					bLastX = x;
+					bLastY = y;
+					bCount++;
+				} else {
+					flushPathBucket(s.seriesPath, horizontal, false);
+					hasBucket = true;
+					bucketP = p;
+					bCount = 1;
+					bFirstX = bMinX = bMaxX = bLastX = x;
+					bFirstY = bMinY = bMaxY = bLastY = y;
+					bMinOrder = bMaxOrder = 0;
+				}
+				s.setLastPointGood(true);
+			} else {
+				flushPathBucket(s.seriesPath, horizontal, true);
+				s.setLastPointGood(false);
+				pathStarted = false;
+				hasPendingFlat = false;
+				lastEmittedS = Integer.MIN_VALUE;
+			}
+			if (item == s.getLastItemIndex()) {
+				flushPathBucket(s.seriesPath, horizontal, true);
+				drawFirstPassShape(g2, pass, series, item, s.seriesPath);
+			}
+		}
+
+		@Override
+		protected void drawSecondaryPass(final Graphics2D g2, final XYPlot plot, final XYDataset dataset,
+				final int pass, final int series, final int item, final ValueAxis domainAxis,
+				final Rectangle2D dataArea, final ValueAxis rangeAxis, final CrosshairState crosshairState,
+				final EntityCollection entities) {
+			if (entities != null) {
+				super.drawSecondaryPass(g2, plot, dataset, pass, series, item, domainAxis, dataArea, rangeAxis,
+						crosshairState, entities);
+				return;
+			}
+			final double x1 = dataset.getXValue(series, item);
+			final double y1 = dataset.getYValue(series, item);
+			if (Double.isNaN(x1) || Double.isNaN(y1)) return;
+			final PlotOrientation orientation = plot.getOrientation();
+			final double transX1 = domainAxis.valueToJava2D(x1, dataArea, plot.getDomainAxisEdge());
+			final double transY1 = rangeAxis.valueToJava2D(y1, dataArea, plot.getRangeAxisEdge());
+			final double sx = orientation == PlotOrientation.HORIZONTAL ? transY1 : transX1;
+			final double sy = orientation == PlotOrientation.HORIZONTAL ? transX1 : transY1;
+
+			if (!isUseSize() && dataset.getItemCount(series) > 512) {
+				if (item == 0 || series != lastMarkerSeries) {
+					lastMarkerSeries = series;
+					lastMarkerPx = Integer.MIN_VALUE;
+					lastMarkerPy = Integer.MIN_VALUE;
+				}
+				final int px = (int) Math.round(sx);
+				final int py = (int) Math.round(sy);
+				if (px == lastMarkerPx && py == lastMarkerPy) return;
+				lastMarkerPx = px;
+				lastMarkerPy = py;
+			}
+
+			// Draw via Graphics2D.translate instead of ShapeUtils.createTranslatedShape to avoid Path2D allocations.
+			if (getItemShapeVisible(series, item)) {
+				final Shape shape = getItemShape(series, item);
+				final Rectangle2D b = shape.getBounds2D();
+				final boolean inArea = b.getWidth() > 0 && b.getHeight() > 0
+						? dataArea.intersects(b.getX() + sx, b.getY() + sy, b.getWidth(), b.getHeight())
+						: dataArea.contains(sx, sy);
+				if (inArea) {
+					g2.translate(sx, sy);
+					try {
+						if (getItemShapeFilled(series, item)) {
+							g2.setPaint(getUseFillPaint() ? getItemFillPaint(series, item)
+									: getItemPaint(series, item));
+							g2.fill(shape);
+						}
+						if (getDrawOutlines()) {
+							g2.setPaint(getUseOutlinePaint() ? getItemOutlinePaint(series, item)
+									: getItemPaint(series, item));
+							g2.setStroke(getItemOutlineStroke(series, item));
+							g2.draw(shape);
+						}
+					} finally {
+						g2.translate(-sx, -sy);
+					}
+				}
+			}
+
+			if (isItemLabelVisible(series, item)) {
+				drawItemLabel(g2, orientation, dataset, series, item, sx, sy, y1 < 0.0);
+			}
+			if (crosshairState != null) {
+				updateCrosshairValues(crosshairState, x1, y1, plot.indexOf(dataset), transX1, transY1, orientation);
+			}
+		}
 
 		@Override
 		public Shape getItemShape(final int row, final int col) {
@@ -268,6 +494,10 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 			final DoubleList scales = myoutput == null ? snapshotScale : myoutput.markerScale.get(myid);
 			copy.snapshotScale = scales == null ? new DoubleList(0) : scales.clone();
 			copy.myoutput = null;
+			copy.lastMarkerSeries = -1;
+			copy.lastMarkerPx = Integer.MIN_VALUE;
+			copy.lastMarkerPy = Integer.MIN_VALUE;
+			copy.resetPathDecimation(-1);
 			return copy;
 		}
 	}
@@ -480,6 +710,8 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 		newr.setSeriesStroke(0, getStroke(thickness));
 
 		if (newr instanceof CustomXYErrorRenderer xy) {
+			// Stroke the entire series as one GeneralPath instead of per-segment Marlin AA rasterizations.
+			xy.setDrawSeriesLineAsPath(true);
 			configureErrorRenderer(xy, myserie, scope);
 		}
 
