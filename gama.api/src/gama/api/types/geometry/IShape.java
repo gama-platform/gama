@@ -794,6 +794,12 @@ public interface IShape extends ILocated, IValue, IAttributed, IEnvelopeProvider
 	}
 
 	/**
+	 * Returns a read-only view of this shape's location without allocating a defensive copy when backed by a cached
+	 * centroid. Callers must not mutate the returned point.
+	 */
+	default IPoint getLocationReadOnly() { return getLocation(); }
+
+	/**
 	 *
 	 */
 	default void losePredefinedProperty() {}

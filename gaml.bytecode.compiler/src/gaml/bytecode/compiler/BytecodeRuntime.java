@@ -301,22 +301,29 @@ public final class BytecodeRuntime {
 			final int id = type.id();
 			if (id == IType.STRING && v instanceof String) return v;
 			if (id == IType.POINT && v instanceof IPoint) return v;
-			if (v instanceof IAgent a && isAgentOfType(a, type)) return v;
+			if (v instanceof IAgent a && type.isAgentType()) {
+				final int m = matchAgentType(a, type);
+				if (m > 0) return v;
+				if (m < 0) return null;
+			}
 		}
 		return type.cast(scope, v, null, false);
 	}
 
-	/** Identity walk over {@link ISpeciesDescription} parents to avoid {@code scope.getModel().getSpecies(name)}. */
-	private static boolean isAgentOfType(final IAgent agent, final IType<?> type) {
-		if (!type.isAgentType()) return false;
-		if (type.id() == IType.AGENT) return true;
-		if (!(type.getSpecies() instanceof ISpeciesDescription targetDesc)) return false;
+	/**
+	 * Three-way identity walk over {@link ISpeciesDescription} parents: returns {@code 1} on match, {@code -1} on a
+	 * definite same-model mismatch (avoiding {@code scope.getModel().getSpecies(name)}), or {@code 0} to fall back.
+	 */
+	private static int matchAgentType(final IAgent agent, final IType<?> type) {
+		if (type.id() == IType.AGENT) return 1;
+		if (!(type.getSpecies() instanceof ISpeciesDescription targetDesc)) return 0;
 		final ISpecies sp = agent.getSpecies();
-		if (sp == null) return false;
-		for (ISpeciesDescription d = sp.getDescription(); d != null; d = d.getParent()) {
-			if (d == targetDesc) return true;
+		if (sp == null) return 0;
+		final ISpeciesDescription spDesc = sp.getDescription();
+		for (ISpeciesDescription d = spDesc; d != null; d = d.getParent()) {
+			if (d == targetDesc) return 1;
 		}
-		return false;
+		return spDesc != null && spDesc.getModelDescription() == targetDesc.getModelDescription() ? -1 : 0;
 	}
 
 	// -------------------------------------------------------------------------
@@ -553,6 +560,54 @@ public final class BytecodeRuntime {
 		final ISimulationAgent s = sim != null ? sim : scope.getSimulation();
 		if (s != null && s.getSpecies() == modelSpecies) return s.getLocation();
 		return fallback.evaluateInterpreted(scope);
+	}
+
+	/**
+	 * Reads a non-slotted global variable (e.g. synthetic micro-species population or built-in {@code @getter} global)
+	 * directly via the hoisted {@link ISimulationAgent} and compiled {@link IVariable}, bypassing
+	 * {@code GlobalVariableExpression._value} and {@code GamlSpecies.getVar(name)}.
+	 */
+	public static Object readGlobalVar(final IScope scope, final ISimulationAgent sim, final IClass modelSpecies,
+			final IVariable var, final IExpression<?> fallback) {
+		final ISimulationAgent s = sim != null ? sim : scope.getSimulation();
+		if (s != null && s.getSpecies() == modelSpecies) return var.value(scope, s);
+		return fallback.evaluateInterpreted(scope);
+	}
+
+	/** Returns a read-only location point for an agent or shape without cloning a defensive {@code GamaPoint}. */
+	private static IPoint locationReadOnly(final IScope scope, final Object obj) {
+		if (obj instanceof IPoint p) return p;
+		if (obj instanceof IAgent a && !a.dead()) {
+			final IShape geom = a.getGeometry();
+			if (geom != null && geom.hasGeometry()) return geom.getLocationReadOnly();
+			return a.getLocation(scope);
+		}
+		if (obj instanceof IShape s) return s.getLocationReadOnly();
+		return null;
+	}
+
+	/** Zero-copy {@code a.location distance_to b.location} preserving exact topology semantics. */
+	public static double distanceBetweenLocations(final IScope scope, final Object o1, final Object o2) {
+		final IPoint p1 = locationReadOnly(scope, o1);
+		final IPoint p2 = locationReadOnly(scope, o2);
+		if (p1 == null || p2 == null)
+			throw GamaRuntimeException.error("Cannot compute distance_to: the source and target must not be nil", scope);
+		if (p1 == p2) return 0.0;
+		final var topo = scope.getTopology();
+		if (topo != null && !topo.isTorus() && topo.isContinuous()) return p1.euclidianDistanceTo(p2);
+		final Double d = topo != null ? topo.distanceBetween(scope, p1, p2) : p1.euclidianDistanceTo(p2);
+		return d == null ? 0.0 : d.doubleValue();
+	}
+
+	/** Zero-copy read of {@code target.location.x / .y / .z} (axis: 0=x, 1=y, 2=z). */
+	public static double readLocationCoord(final IScope scope, final Object target, final int axis) {
+		final IPoint p = locationReadOnly(scope, target);
+		if (p == null) return 0.0;
+		return switch (axis) {
+			case 0 -> p.getX();
+			case 1 -> p.getY();
+			default -> p.getZ();
+		};
 	}
 
 	/** Unboxed {@code shape.width} / {@code shape.height} skipping {@code MethodHandle}, {@code GamaEnvelope}, and boxing. */
@@ -1672,6 +1727,28 @@ public final class BytecodeRuntime {
 		return fallback != null ? fallback : Types.NO_TYPE;
 	}
 
+	private static final FrameCache INT_SORT_CACHE = new FrameCache();
+	private static final FrameCache DBL_SORT_CACHE = new FrameCache();
+	private static final FrameCache OBJ_SORT_CACHE = new FrameCache();
+
+	public static IntSortBuffer borrowIntSortBuffer(final int initialCap) {
+		final Object cached = INT_SORT_CACHE.borrow();
+		if (cached instanceof IntSortBuffer buf) return buf;
+		return new IntSortBuffer(initialCap);
+	}
+
+	public static DoubleSortBuffer borrowDoubleSortBuffer(final int initialCap) {
+		final Object cached = DBL_SORT_CACHE.borrow();
+		if (cached instanceof DoubleSortBuffer buf) return buf;
+		return new DoubleSortBuffer(initialCap);
+	}
+
+	public static ObjSortBuffer borrowObjSortBuffer(final int initialCap) {
+		final Object cached = OBJ_SORT_CACHE.borrow();
+		if (cached instanceof ObjSortBuffer buf) return buf;
+		return new ObjSortBuffer(initialCap);
+	}
+
 	/** Unboxed int-keyed buffer for compiled {@code sort_by}, preserving TimSort stability. */
 	public static final class IntSortBuffer {
 		private Object[] vals;
@@ -1700,33 +1777,39 @@ public final class BytecodeRuntime {
 			final int n = size;
 			final IType<?> ct = containerContentType(src, fallbackCt);
 			final IList result = GamaListFactory.create(ct, n);
-			if (n == 0) return result;
-			if (n == 1) {
-				result.add(vals[0]);
-				return result;
-			}
-			if (n <= 32) {
-				for (int i = 1; i < n; i++) {
-					final int k = keys[i];
-					final Object v = vals[i];
-					int j = i - 1;
-					while (j >= 0 && keys[j] > k) {
-						keys[j + 1] = keys[j];
-						vals[j + 1] = vals[j];
-						j--;
-					}
-					keys[j + 1] = k;
-					vals[j + 1] = v;
+			try {
+				if (n == 0) return result;
+				if (n == 1) {
+					result.add(vals[0]);
+					return result;
 				}
-				for (int i = 0; i < n; i++) { result.add(vals[i]); }
+				if (n <= 32) {
+					for (int i = 1; i < n; i++) {
+						final int k = keys[i];
+						final Object v = vals[i];
+						int j = i - 1;
+						while (j >= 0 && keys[j] > k) {
+							keys[j + 1] = keys[j];
+							vals[j + 1] = vals[j];
+							j--;
+						}
+						keys[j + 1] = k;
+						vals[j + 1] = v;
+					}
+					for (int i = 0; i < n; i++) { result.add(vals[i]); }
+					return result;
+				}
+				final Integer[] order = new Integer[n];
+				for (int i = 0; i < n; i++) { order[i] = i; }
+				final int[] k = keys;
+				Arrays.sort(order, (a, b) -> Integer.compare(k[a], k[b]));
+				for (int i = 0; i < n; i++) { result.add(vals[order[i]]); }
 				return result;
+			} finally {
+				Arrays.fill(vals, 0, n, null);
+				size = 0;
+				if (vals.length <= 2048) { INT_SORT_CACHE.release(this); }
 			}
-			final Integer[] order = new Integer[n];
-			for (int i = 0; i < n; i++) { order[i] = i; }
-			final int[] k = keys;
-			Arrays.sort(order, (a, b) -> Integer.compare(k[a], k[b]));
-			for (int i = 0; i < n; i++) { result.add(vals[order[i]]); }
-			return result;
 		}
 	}
 
@@ -1758,33 +1841,39 @@ public final class BytecodeRuntime {
 			final int n = size;
 			final IType<?> ct = containerContentType(src, fallbackCt);
 			final IList result = GamaListFactory.create(ct, n);
-			if (n == 0) return result;
-			if (n == 1) {
-				result.add(vals[0]);
-				return result;
-			}
-			if (n <= 32) {
-				for (int i = 1; i < n; i++) {
-					final double k = keys[i];
-					final Object v = vals[i];
-					int j = i - 1;
-					while (j >= 0 && Double.compare(keys[j], k) > 0) {
-						keys[j + 1] = keys[j];
-						vals[j + 1] = vals[j];
-						j--;
-					}
-					keys[j + 1] = k;
-					vals[j + 1] = v;
+			try {
+				if (n == 0) return result;
+				if (n == 1) {
+					result.add(vals[0]);
+					return result;
 				}
-				for (int i = 0; i < n; i++) { result.add(vals[i]); }
+				if (n <= 32) {
+					for (int i = 1; i < n; i++) {
+						final double k = keys[i];
+						final Object v = vals[i];
+						int j = i - 1;
+						while (j >= 0 && Double.compare(keys[j], k) > 0) {
+							keys[j + 1] = keys[j];
+							vals[j + 1] = vals[j];
+							j--;
+						}
+						keys[j + 1] = k;
+						vals[j + 1] = v;
+					}
+					for (int i = 0; i < n; i++) { result.add(vals[i]); }
+					return result;
+				}
+				final Integer[] order = new Integer[n];
+				for (int i = 0; i < n; i++) { order[i] = i; }
+				final double[] k = keys;
+				Arrays.sort(order, (a, b) -> Double.compare(k[a], k[b]));
+				for (int i = 0; i < n; i++) { result.add(vals[order[i]]); }
 				return result;
+			} finally {
+				Arrays.fill(vals, 0, n, null);
+				size = 0;
+				if (vals.length <= 2048) { DBL_SORT_CACHE.release(this); }
 			}
-			final Integer[] order = new Integer[n];
-			for (int i = 0; i < n; i++) { order[i] = i; }
-			final double[] k = keys;
-			Arrays.sort(order, (a, b) -> Double.compare(k[a], k[b]));
-			for (int i = 0; i < n; i++) { result.add(vals[order[i]]); }
-			return result;
 		}
 	}
 
@@ -1816,33 +1905,40 @@ public final class BytecodeRuntime {
 			final int n = size;
 			final IType<?> ct = containerContentType(src, fallbackCt);
 			final IList result = GamaListFactory.create(ct, n);
-			if (n == 0) return result;
-			if (n == 1) {
-				result.add(vals[0]);
-				return result;
-			}
-			if (n <= 32) {
-				for (int i = 1; i < n; i++) {
-					final Object k = keys[i];
-					final Object v = vals[i];
-					int j = i - 1;
-					while (j >= 0 && ((Comparable) keys[j]).compareTo(k) > 0) {
-						keys[j + 1] = keys[j];
-						vals[j + 1] = vals[j];
-						j--;
-					}
-					keys[j + 1] = k;
-					vals[j + 1] = v;
+			try {
+				if (n == 0) return result;
+				if (n == 1) {
+					result.add(vals[0]);
+					return result;
 				}
-				for (int i = 0; i < n; i++) { result.add(vals[i]); }
+				if (n <= 32) {
+					for (int i = 1; i < n; i++) {
+						final Object k = keys[i];
+						final Object v = vals[i];
+						int j = i - 1;
+						while (j >= 0 && ((Comparable) keys[j]).compareTo(k) > 0) {
+							keys[j + 1] = keys[j];
+							vals[j + 1] = vals[j];
+							j--;
+						}
+						keys[j + 1] = k;
+						vals[j + 1] = v;
+					}
+					for (int i = 0; i < n; i++) { result.add(vals[i]); }
+					return result;
+				}
+				final Integer[] order = new Integer[n];
+				for (int i = 0; i < n; i++) { order[i] = i; }
+				final Object[] k = keys;
+				Arrays.sort(order, (a, b) -> ((Comparable) k[a]).compareTo(k[b]));
+				for (int i = 0; i < n; i++) { result.add(vals[order[i]]); }
 				return result;
+			} finally {
+				Arrays.fill(vals, 0, n, null);
+				Arrays.fill(keys, 0, n, null);
+				size = 0;
+				if (vals.length <= 2048) { OBJ_SORT_CACHE.release(this); }
 			}
-			final Integer[] order = new Integer[n];
-			for (int i = 0; i < n; i++) { order[i] = i; }
-			final Object[] k = keys;
-			Arrays.sort(order, (a, b) -> ((Comparable) k[a]).compareTo(k[b]));
-			for (int i = 0; i < n; i++) { result.add(vals[order[i]]); }
-			return result;
 		}
 	}
 
@@ -1873,7 +1969,11 @@ public final class BytecodeRuntime {
 				|| typeId == IType.STRING && val instanceof String || typeId == IType.BOOL && val instanceof Boolean
 				|| typeId == IType.POINT && val instanceof IPoint || typeId == IType.AGENT && val instanceof IAgent)
 			return val;
-		if (val instanceof IAgent a && isAgentOfType(a, type)) return val;
+		if (val instanceof IAgent a && type.isAgentType()) {
+			final int m = matchAgentType(a, type);
+			if (m > 0) return val;
+			if (m < 0) return null;
+		}
 		return type.cast(scope, val, null, false);
 	}
 

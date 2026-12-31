@@ -200,13 +200,13 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 		final gama.api.compilation.acceleration.ICompiledStatement cs =
 				getOrCompileForOwner(firstLiving.getSpecies(), scope.getModel());
 		if (cs == null) return false;
-		final boolean needsFrameOrMyself = isCompiledNeedsFrame() || isCompiledUsesMyself();
-		if (!needsFrameOrMyself) {
+		final boolean needsFrame = isCompiledNeedsFrame();
+		final boolean usesMyself = isCompiledUsesMyself();
+		if (!needsFrame && !usesMyself) {
 			scope.setCurrentSymbol(this);
 			try {
 				if (randomAccess) {
 					for (int i = 0; i < len; i++) {
-						if (scope.interrupted()) { break; }
 						final Object o = targets.get(i);
 						final IAgent target = o instanceof IAgent a ? a : gama.api.gaml.types.Cast.asAgent(scope, o);
 						if (target == null || target.dead()) { continue; }
@@ -223,11 +223,11 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 						if (scope.interrupted()) {
 							if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
 							scope.getAndClearContinueStatus();
+							if (scope.interrupted()) { break; }
 						}
 					}
 				} else {
 					for (final Object o : targets) {
-						if (scope.interrupted()) { break; }
 						final IAgent target = o instanceof IAgent a ? a : gama.api.gaml.types.Cast.asAgent(scope, o);
 						if (target == null || target.dead()) { continue; }
 						final boolean pushed = scope.push(target);
@@ -243,6 +243,7 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 						if (scope.interrupted()) {
 							if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
 							scope.getAndClearContinueStatus();
+							if (scope.interrupted()) { break; }
 						}
 					}
 				}
@@ -255,14 +256,15 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 		scope.push(this);
 		try {
 			scope.setCurrentSymbol(this);
+			// When the body uses 'myself' without declaring escaped frame locals, bind 'myself' once outside the loop.
+			if (!needsFrame) { scope.resetLoopContext(this, IKeyword.MYSELF, callerAgent); }
 			try {
 				if (randomAccess) {
 					for (int i = 0; i < len; i++) {
-						if (scope.interrupted()) { break; }
 						final Object o = targets.get(i);
 						final IAgent target = o instanceof IAgent a ? a : gama.api.gaml.types.Cast.asAgent(scope, o);
 						if (target == null || target.dead()) { continue; }
-						scope.resetLoopContext(this, IKeyword.MYSELF, callerAgent);
+						if (needsFrame) { scope.resetLoopContext(this, IKeyword.MYSELF, callerAgent); }
 						final boolean pushed = scope.push(target);
 						try {
 							cs.execute(scope, target);
@@ -276,14 +278,14 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 						if (scope.interrupted()) {
 							if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
 							scope.getAndClearContinueStatus();
+							if (scope.interrupted()) { break; }
 						}
 					}
 				} else {
 					for (final Object o : targets) {
-						if (scope.interrupted()) { break; }
 						final IAgent target = o instanceof IAgent a ? a : gama.api.gaml.types.Cast.asAgent(scope, o);
 						if (target == null || target.dead()) { continue; }
-						scope.resetLoopContext(this, IKeyword.MYSELF, callerAgent);
+						if (needsFrame) { scope.resetLoopContext(this, IKeyword.MYSELF, callerAgent); }
 						final boolean pushed = scope.push(target);
 						try {
 							cs.execute(scope, target);
@@ -297,6 +299,7 @@ public class RemoteSequence extends AbstractStatementSequence implements IStatem
 						if (scope.interrupted()) {
 							if (scope.getAndClearBreakStatus() == FlowStatus.BREAK) { break; }
 							scope.getAndClearContinueStatus();
+							if (scope.interrupted()) { break; }
 						}
 					}
 				}

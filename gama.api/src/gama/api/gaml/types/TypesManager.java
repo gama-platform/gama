@@ -209,12 +209,28 @@ public class TypesManager implements ITypesManager {
 	 * Lock-free bounded maps replacing Guava's expireAfterAccess Caches to avoid per-lookup LRU segment locks and
 	 * capturing-lambda allocations during Xtext validation and compilation.
 	 */
+	/**
+	 * Non-Comparable pair key with Murmur3 hash mixing. Unlike boxed {@code Long} (whose {@code hashCode()} is
+	 * {@code id1 ^ id2}, causing heavy collisions on consecutive species IDs and treeifying {@code ConcurrentHashMap}
+	 * buckets into {@code comparableClassFor} reflection), this record spreads hashes uniformly and never triggers
+	 * generic-interface reflection.
+	 */
+	private record TypePair(int t1, int t2) {
+		@Override
+		public int hashCode() {
+			int h = t1 * 0x9E3779B9 ^ t2;
+			h ^= h >>> 16;
+			h *= 0x85EBCA6B;
+			return h ^ h >>> 13;
+		}
+	}
+
 	private static final int MAX_TYPE_RELATION_ENTRIES = 16384;
 
-	private final ConcurrentHashMap<Long, Boolean> assignabilityCache = new ConcurrentHashMap<>();
-	private final ConcurrentHashMap<Long, IType<?>> commonSupertypeCache = new ConcurrentHashMap<>();
-	private final ConcurrentHashMap<Long, Integer> distanceCache = new ConcurrentHashMap<>();
-	private final ConcurrentHashMap<Long, Boolean> translatabilityCache = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<TypePair, Boolean> assignabilityCache = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<TypePair, IType<?>> commonSupertypeCache = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<TypePair, Integer> distanceCache = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<TypePair, Boolean> translatabilityCache = new ConcurrentHashMap<>();
 
 	/**
 	 * Constructs a new TypesManager with an optional parent for delegation.
@@ -719,7 +735,7 @@ public class TypesManager implements ITypesManager {
 	public boolean checkAssignability(final IType<?> from, final IType<?> to) {
 		if (from == null || to == null) return false;
 		if (from == to) return true;
-		final Long key = createPairKey(from, to);
+		final TypePair key = new TypePair(from.hashCode(), to.hashCode());
 		final Boolean cached = assignabilityCache.get(key);
 		if (cached != null) return cached.booleanValue();
 		final boolean result = from.computeIsAssignableFrom(to);
@@ -743,7 +759,7 @@ public class TypesManager implements ITypesManager {
 	public IType<?> computeCommonSupertype(final IType<?> type1, final IType<?> type2) {
 		if (type1 == null || type2 == null) return Types.NO_TYPE;
 		if (type1 == type2) return type1;
-		final Long key = createPairKey(type1, type2);
+		final TypePair key = new TypePair(type1.hashCode(), type2.hashCode());
 		final IType<?> cached = commonSupertypeCache.get(key);
 		if (cached != null) return cached;
 		final IType<?> result = type1.computeFindCommonSupertypeWith(type2);
@@ -767,7 +783,7 @@ public class TypesManager implements ITypesManager {
 	public int computeDistance(final IType<?> from, final IType<?> to) {
 		if (from == null || to == null) return Integer.MAX_VALUE;
 		if (from == to) return 0;
-		final Long key = createPairKey(from, to);
+		final TypePair key = new TypePair(from.hashCode(), to.hashCode());
 		final Integer cached = distanceCache.get(key);
 		if (cached != null) return cached.intValue();
 		final int result = from.computeDistanceTo(to);
@@ -791,7 +807,7 @@ public class TypesManager implements ITypesManager {
 	public boolean checkTranslatability(final IType<?> from, final IType<?> to) {
 		if (from == null || to == null) return false;
 		if (from == to) return true;
-		final Long key = createPairKey(from, to);
+		final TypePair key = new TypePair(from.hashCode(), to.hashCode());
 		final Boolean cached = translatabilityCache.get(key);
 		if (cached != null) return cached.booleanValue();
 		final boolean result = from.computeIsTranslatableInto(to);

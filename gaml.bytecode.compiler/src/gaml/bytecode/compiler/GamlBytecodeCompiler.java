@@ -230,6 +230,8 @@ public final class GamlBytecodeCompiler {
 	private static final MethodTypeDesc MTD_SB_APPEND_INT = MethodTypeDesc.of(CD_STRING_BUILDER, CD_int);
 	private static final MethodTypeDesc MTD_SB_APPEND_DOUBLE = MethodTypeDesc.of(CD_STRING_BUILDER, CD_double);
 	private static final MethodTypeDesc MTD_SB_APPEND_BOOL = MethodTypeDesc.of(CD_STRING_BUILDER, CD_boolean);
+	private static final MethodTypeDesc MTD_SB_SET_LENGTH = MethodTypeDesc.of(CD_void, CD_int);
+	private static final MethodTypeDesc MTD_SB_IS_EMPTY = MethodTypeDesc.of(CD_boolean);
 	private static final MethodTypeDesc MTD_SB_TO_STRING = MethodTypeDesc.of(CD_String);
 	private static final MethodTypeDesc MTD_CHUNK_VOID = MethodTypeDesc.of(CD_void, CD_ISCOPE, CD_IOBJECT);
 	private static final MethodTypeDesc MTD_CHUNK_INT = MethodTypeDesc.of(CD_int, CD_ISCOPE, CD_IOBJECT);
@@ -384,6 +386,13 @@ public final class GamlBytecodeCompiler {
 	private static final MethodTypeDesc MTD_MAP_KEYS_ITER = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_Object);
 	private static final MethodTypeDesc MTD_MAP_CONTAINS_KEY =
 			MethodTypeDesc.of(CD_boolean, CD_ISCOPE, CD_Object, CD_Object);
+	private static final MethodTypeDesc MTD_READ_GLOBAL_VAR =
+			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_ISIM_AGENT, CD_ICLASS, CD_IVARIABLE, CD_IEXPR);
+	private static final MethodTypeDesc MTD_DIST_LOC =
+			MethodTypeDesc.of(CD_double, CD_ISCOPE, CD_Object, CD_Object);
+	private static final MethodTypeDesc MTD_BORROW_INT_SORT = MethodTypeDesc.of(CD_INT_SORT_BUF, CD_int);
+	private static final MethodTypeDesc MTD_BORROW_DBL_SORT = MethodTypeDesc.of(CD_DBL_SORT_BUF, CD_int);
+	private static final MethodTypeDesc MTD_BORROW_OBJ_SORT = MethodTypeDesc.of(CD_OBJ_SORT_BUF, CD_int);
 	private static final MethodTypeDesc MTD_EXEC_ASK =
 			MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_Object, CD_ISTMT_REMOTE, CD_ISTMT);
 	private static final MethodTypeDesc MTD_EXEC_ASK_PAR = MethodTypeDesc.of(CD_Object, CD_ISCOPE, CD_Object,
@@ -818,12 +827,17 @@ public final class GamlBytecodeCompiler {
 			if (!(e instanceof IVarExpression<?> ve) || ve.isEach() || isDotVarAccess(ve)
 					|| ve.getCategory() != IVarExpression.Category.GLOBAL)
 				return false;
-			final IVariable v = modelSpecies.getVar(ve.getName());
-			if (v == null) return false;
-			if (v.getSlotKind() != AttributeLayout.SLOT_NONE) return true;
-			if (isBuiltinSimClockName(ve.getName())) return true;
-			return v instanceof AttributeDeclaration ad && ad.isFunction() && ad.getFunctionExpression() != null;
+			return modelSpecies.getVar(ve.getName()) != null;
 		});
+	}
+
+	/** Returns true when {@code target} has at least one direct subspecies in {@code modelSpecies}. */
+	private static boolean hasSubSpecies(final IClass target, final IClass modelSpecies) {
+		if (target == null || !(modelSpecies instanceof gama.api.kernel.species.IModelSpecies ms)) return false;
+		for (final ISpecies s : ms.getAllSpecies().values()) {
+			if (s.getParent() == target) return true;
+		}
+		return false;
 	}
 
 	/** Returns true when any statement or nested block in {@code stmts} reads a slotted global attribute. */
@@ -2644,6 +2658,8 @@ public final class GamlBytecodeCompiler {
 		private final Set<String> paramLocalNames = new HashSet<>();
 		private final List<Object> classData;
 		private final Map<String, LocalSlot> jvmLocals = new HashMap<>();
+		/** Local string variables promoted to a StringBuilder across an enclosing loop (varName -> sbSlot). */
+		private final Map<String, Integer> activeStringBuilders = new HashMap<>();
 		private final Deque<LoopContext> loopStack = new ArrayDeque<>();
 		/** Active {@code if}/{@code else} branch frames pushed for {@code isolatedLocals}, popped in LIFO order. */
 		private final Deque<IStatement> activeBranchFrames = new ArrayDeque<>();
@@ -4825,6 +4841,7 @@ public final class GamlBytecodeCompiler {
 			this.loopStack.clear();
 			this.activeBranchFrames.clear();
 			this.eachStack.clear();
+			this.activeStringBuilders.clear();
 			this.bbSlotCache.clear();
 			this.hoistedKeyHashSlots.clear();
 			this.inlineDepth = 0;
@@ -5093,6 +5110,31 @@ public final class GamlBytecodeCompiler {
 
 			final IVarExpression.Category cat = varExpr.getCategory();
 			if (cat == IVarExpression.Category.TEMP) {
+				if (!isLet && activeStringBuilders.containsKey(varExpr.getName())) {
+					final int sbSlot = activeStringBuilders.get(varExpr.getName());
+					final List<IExpression<?>> appendParts = extractStringAppendParts(varExpr.getName(), valExpr);
+					if (appendParts != null) {
+						for (final IExpression<?> part : appendParts) { emitAppendToSb(cb, sbSlot, part); }
+					} else {
+						cb.aload(sbSlot);
+						cb.iconst_0();
+						cb.invokevirtual(CD_STRING_BUILDER, "setLength", MTD_SB_SET_LENGTH);
+						if (valExpr != null && !isEmptyStringLiteral(valExpr)) {
+							if (isStringPlusOp(valExpr)) {
+								for (final IExpression<?> part : flattenStringPlusChain((IOperator<?>) valExpr)) {
+									emitAppendToSb(cb, sbSlot, part);
+								}
+							} else {
+								emitAppendToSb(cb, sbSlot, valExpr);
+							}
+						}
+					}
+					if (needResult) {
+						cb.aconst_null();
+						cb.astore(LAST_RESULT_SLOT);
+					}
+					return;
+				}
 				final LocalSlot slot = jvmLocals.get(varExpr.getName());
 				if (slot != null) {
 					if (valExpr == null) {
@@ -5911,6 +5953,26 @@ public final class GamlBytecodeCompiler {
 					&& (exprUsesGlobalSlot(whileCond, modelSpecies) || stmtsUseGlobalSlot(body, modelSpecies))) {
 				this.hoistedSimSlot = emitHoistSimulation(cb, true);
 			}
+			// Promote local String accumulators (s <- s + ...) to a single StringBuilder across the loop to avoid
+			// O(N^2) StringBuilder/String copies. Skip if the loop returns a value or its body may outline into a chunk.
+			final List<String> promotedStrs = (!needResult && !(inOutlinedMethod && estimateStmtBytes(stmt) > OUTLINE_TARGET_BYTES))
+					? findPromotableStringLocals(body, whileCond, times, over, from, to, step)
+					: Collections.emptyList();
+			final int[] promotedSbSlots = promotedStrs.isEmpty() ? null : new int[promotedStrs.size()];
+			if (promotedSbSlots != null) {
+				for (int i = 0; i < promotedStrs.size(); i++) {
+					final String vName = promotedStrs.get(i);
+					final LocalSlot vSlot = jvmLocals.get(vName);
+					final int sbSlot = allocLocal(JvmKind.REF);
+					cb.aload(SCOPE_SLOT);
+					loadLocal(cb, vSlot);
+					cb.loadConstant(64);
+					cb.invokestatic(CD_RUNTIME, "newStringBuilder", MTD_NEW_SB);
+					cb.astore(sbSlot);
+					promotedSbSlots[i] = sbSlot;
+					activeStringBuilders.put(vName, sbSlot);
+				}
+			}
 			try {
 				if (times != null) {
 					emitLoopTimes(cb, times, varName, varSlot, body, needResult);
@@ -5930,7 +5992,20 @@ public final class GamlBytecodeCompiler {
 					emitFallbackStatement(cb, stmt, "no-loop-facet");
 				}
 			} finally {
+				if (promotedSbSlots != null) {
+					for (int i = 0; i < promotedStrs.size(); i++) {
+						activeStringBuilders.remove(promotedStrs.get(i));
+					}
+				}
 				this.hoistedSimSlot = prevSimSlot;
+			}
+			if (promotedSbSlots != null) {
+				for (int i = 0; i < promotedStrs.size(); i++) {
+					final LocalSlot vSlot = jvmLocals.get(promotedStrs.get(i));
+					cb.aload(promotedSbSlots[i]);
+					cb.invokevirtual(CD_STRING_BUILDER, "toString", MTD_SB_TO_STRING);
+					storeLocal(cb, vSlot);
+				}
 			}
 		}
 
@@ -7758,6 +7833,20 @@ public final class GamlBytecodeCompiler {
 								}
 								return emitGlobalFunctionRead(cb, ad, expr, preferred);
 							}
+							// Non-slotted global (e.g. synthetic micro-species population or @getter global): read
+							// directly via the hoisted simulation and compiled IVariable without GlobalVariableExpression.
+							exprUsesScopeAgent = true;
+							cb.aload(SCOPE_SLOT);
+							if (hoistedSimSlot >= 0) {
+								cb.aload(hoistedSimSlot);
+							} else {
+								cb.aconst_null();
+							}
+							emitLoadConst(cb, modelSpecies, CD_ICLASS);
+							emitLoadConst(cb, ivar, CD_IVARIABLE);
+							emitLoadConst(cb, expr, CD_IEXPR);
+							cb.invokestatic(CD_RUNTIME, "readGlobalVar", MTD_READ_GLOBAL_VAR);
+							return JvmKind.REF;
 						}
 					}
 				}
@@ -8498,10 +8587,12 @@ public final class GamlBytecodeCompiler {
 					resObjSlot = -1;
 					hasBestSlot = -1;
 					bestKeySlot = -1;
-					cb.new_(sortBufDesc);
-					cb.dup();
 					cb.iload(lenSlot);
-					cb.invokespecial(sortBufDesc, INIT_NAME, MTD_SORT_INIT);
+					cb.invokestatic(CD_RUNTIME,
+							sortKeyKind == JvmKind.INT ? "borrowIntSortBuffer"
+									: sortKeyKind == JvmKind.DOUBLE ? "borrowDoubleSortBuffer" : "borrowObjSortBuffer",
+							sortKeyKind == JvmKind.INT ? MTD_BORROW_INT_SORT
+									: sortKeyKind == JvmKind.DOUBLE ? MTD_BORROW_DBL_SORT : MTD_BORROW_OBJ_SORT);
 					cb.astore(resListSlot);
 				}
 				case COLLECT -> {
@@ -9093,6 +9184,11 @@ public final class GamlBytecodeCompiler {
 			if (isSelfCall) {
 				final JvmKind inlined = tryInlineSelfActionCall(cb, ac, rac, argSlots);
 				if (inlined != null) return inlined;
+			} else if (hasSubSpecies(rac.targetSpecies(), modelSpecies)) {
+				// Polymorphic remote call target: skip the dead monomorphic canDirectRemoteCall guard and dispatch
+				// directly through PolyCache, which caches concrete subspecies in volatile inline-cache slots.
+				emitInvokeActionFallback(cb, targetSlot, ac.getActionName(), rac.formalNames(), argSlots);
+				return JvmKind.REF;
 			}
 
 			final CompiledAction ca = getOrCompileDirectAction(rac.action(), rac.targetSpecies(), modelSpecies);
@@ -10390,6 +10486,20 @@ public final class GamlBytecodeCompiler {
 				}
 				case "empty" -> {
 					if (retId == IType.BOOL && a0.getGamlType() != null) {
+						// Fuse empty(c where p) -> none_matches(c, p), short-circuiting with zero list allocation.
+						if (a0 instanceof IOperator<?> inner
+								&& inner.getPrototype() instanceof IArtefact.Operator ip
+								&& resolveIteratorKind(inner, ip) == IteratorKind.WHERE) {
+							return emitIteratorCore(cb, IteratorKind.NONE_MATCHES, extractIteratorEachName(inner),
+									inner.arg(1), null, inner.arg(2), IType.BOOL);
+						}
+						if (a0 instanceof IVarExpression<?> ve && !isDotVarAccess(ve)
+								&& ve.getCategory() == IVarExpression.Category.TEMP
+								&& activeStringBuilders.containsKey(ve.getName())) {
+							cb.aload(activeStringBuilders.get(ve.getName()));
+							cb.invokevirtual(CD_STRING_BUILDER, "isEmpty", MTD_SB_IS_EMPTY);
+							return JvmKind.BOOL;
+						}
 						if (a0.getGamlType().id() == IType.STRING) {
 							emitExprAs(cb, a0, JvmKind.REF);
 							cb.invokestatic(CD_RUNTIME, "stringEmpty", MTD_STR_EMPTY);
@@ -10405,10 +10515,17 @@ public final class GamlBytecodeCompiler {
 					}
 				}
 				case "first", "first_of", "last", "last_of" -> {
+					final boolean isFirst = "first".equals(name) || "first_of".equals(name);
+					// Fuse first(c where p) / last(c where p) -> first_with / last_with with zero list allocation.
+					if (a0 instanceof IOperator<?> inner
+							&& inner.getPrototype() instanceof IArtefact.Operator ip
+							&& resolveIteratorKind(inner, ip) == IteratorKind.WHERE) {
+						return emitIteratorCore(cb, isFirst ? IteratorKind.FIRST_WITH : IteratorKind.LAST_WITH,
+								extractIteratorEachName(inner), inner.arg(1), null, inner.arg(2), IType.NONE);
+					}
 					if (a0.getGamlType() != null && a0.getGamlType().id() == IType.LIST) {
 						final int elemCt = a0.getGamlType().getContentType() != null
 								? a0.getGamlType().getContentType().id() : IType.NONE;
-						final boolean isFirst = "first".equals(name) || "first_of".equals(name);
 						if (preferred == JvmKind.DOUBLE && elemCt == IType.FLOAT && retId == IType.FLOAT) {
 							cb.aload(SCOPE_SLOT);
 							emitExprAs(cb, a0, JvmKind.REF);
@@ -10653,63 +10770,256 @@ public final class GamlBytecodeCompiler {
 			cb.loadConstant(extraHint);
 			cb.invokestatic(CD_RUNTIME, "newStringBuilder", MTD_NEW_SB);
 			cb.astore(sbSlot);
-			for (int i = 1; i < parts.size(); i++) {
-				final IExpression<?> part = parts.get(i);
-				if (isSafeCompileTimeConst(part) && part.getConstValue() instanceof String lit) {
-					if (!lit.isEmpty()) {
-						cb.aload(sbSlot);
-						cb.loadConstant(lit);
-						cb.invokevirtual(CD_STRING_BUILDER, "append", MTD_SB_APPEND_STR);
-						cb.pop();
-					}
-					continue;
-				}
-				final int iterMark = nextLocalSlot;
-				final JvmKind pk = inferExprKind(part);
-				switch (pk) {
-					case INT -> {
-						final int tmp = allocLocal(JvmKind.INT);
-						emitExprAs(cb, part, JvmKind.INT);
-						cb.istore(tmp);
-						cb.aload(sbSlot);
-						cb.iload(tmp);
-						cb.invokevirtual(CD_STRING_BUILDER, "append", MTD_SB_APPEND_INT);
-						cb.pop();
-					}
-					case DOUBLE -> {
-						final int tmp = allocLocal(JvmKind.DOUBLE);
-						emitExprAs(cb, part, JvmKind.DOUBLE);
-						cb.dstore(tmp);
-						cb.aload(sbSlot);
-						cb.dload(tmp);
-						cb.invokevirtual(CD_STRING_BUILDER, "append", MTD_SB_APPEND_DOUBLE);
-						cb.pop();
-					}
-					case BOOL -> {
-						final int tmp = allocLocal(JvmKind.BOOL);
-						emitExprAs(cb, part, JvmKind.BOOL);
-						cb.istore(tmp);
-						cb.aload(sbSlot);
-						cb.iload(tmp);
-						cb.invokevirtual(CD_STRING_BUILDER, "append", MTD_SB_APPEND_BOOL);
-						cb.pop();
-					}
-					case REF -> {
-						final int tmp = allocLocal(JvmKind.REF);
-						emitExprAs(cb, part, JvmKind.REF);
-						cb.astore(tmp);
-						cb.aload(sbSlot);
-						cb.aload(SCOPE_SLOT);
-						cb.aload(tmp);
-						cb.invokestatic(CD_RUNTIME, "appendGamlString", MTD_APPEND_GAML_STR);
-						cb.pop();
-					}
-				}
-				nextLocalSlot = minLiveSlotAfter(iterMark);
-			}
+			for (int i = 1; i < parts.size(); i++) { emitAppendToSb(cb, sbSlot, parts.get(i)); }
 			cb.aload(sbSlot);
 			cb.invokevirtual(CD_STRING_BUILDER, "toString", MTD_SB_TO_STRING);
 			return JvmKind.REF;
+		}
+
+		private void emitAppendToSb(final CodeBuilder cb, final int sbSlot, final IExpression<?> part) {
+			if (isSafeCompileTimeConst(part) && part.getConstValue() instanceof String lit) {
+				if (!lit.isEmpty()) {
+					cb.aload(sbSlot);
+					cb.loadConstant(lit);
+					cb.invokevirtual(CD_STRING_BUILDER, "append", MTD_SB_APPEND_STR);
+					cb.pop();
+				}
+				return;
+			}
+			final int iterMark = nextLocalSlot;
+			final JvmKind pk = inferExprKind(part);
+			switch (pk) {
+				case INT -> {
+					final int tmp = allocLocal(JvmKind.INT);
+					emitExprAs(cb, part, JvmKind.INT);
+					cb.istore(tmp);
+					cb.aload(sbSlot);
+					cb.iload(tmp);
+					cb.invokevirtual(CD_STRING_BUILDER, "append", MTD_SB_APPEND_INT);
+					cb.pop();
+				}
+				case DOUBLE -> {
+					final int tmp = allocLocal(JvmKind.DOUBLE);
+					emitExprAs(cb, part, JvmKind.DOUBLE);
+					cb.dstore(tmp);
+					cb.aload(sbSlot);
+					cb.dload(tmp);
+					cb.invokevirtual(CD_STRING_BUILDER, "append", MTD_SB_APPEND_DOUBLE);
+					cb.pop();
+				}
+				case BOOL -> {
+					final int tmp = allocLocal(JvmKind.BOOL);
+					emitExprAs(cb, part, JvmKind.BOOL);
+					cb.istore(tmp);
+					cb.aload(sbSlot);
+					cb.iload(tmp);
+					cb.invokevirtual(CD_STRING_BUILDER, "append", MTD_SB_APPEND_BOOL);
+					cb.pop();
+				}
+				case REF -> {
+					final int tmp = allocLocal(JvmKind.REF);
+					emitExprAs(cb, part, JvmKind.REF);
+					cb.astore(tmp);
+					cb.aload(sbSlot);
+					cb.aload(SCOPE_SLOT);
+					cb.aload(tmp);
+					cb.invokestatic(CD_RUNTIME, "appendGamlString", MTD_APPEND_GAML_STR);
+					cb.pop();
+				}
+			}
+			nextLocalSlot = minLiveSlotAfter(iterMark);
+		}
+
+		private static boolean isTempVarNamed(final IExpression<?> expr, final String name) {
+			return expr instanceof IVarExpression<?> ve && !isDotVarAccess(ve)
+					&& ve.getCategory() == IVarExpression.Category.TEMP && name.equals(ve.getName());
+		}
+
+		private static boolean isEmptyStringLiteral(final IExpression<?> expr) {
+			return isSafeCompileTimeConst(expr) && expr.getConstValue() instanceof String s && s.isEmpty();
+		}
+
+		private static boolean exprReferencesTemp(final IExpression<?> expr, final String name) {
+			if (expr == null) return false;
+			return expr.findAny(e -> isTempVarNamed(e, name));
+		}
+
+		/**
+		 * Returns the suffix expressions appended to {@code varName} in {@code varName + e1 + ...} or
+		 * {@code "" + varName + e1 + ...}, or {@code null} if {@code rhs} is not a pure self-append.
+		 */
+		private static List<IExpression<?>> extractStringAppendParts(final String varName, final IExpression<?> rhs) {
+			if (!isStringPlusOp(rhs)) return null;
+			final List<IExpression<?>> parts = flattenStringPlusChain((IOperator<?>) rhs);
+			final int startIdx;
+			if (parts.size() >= 2 && isTempVarNamed(parts.get(0), varName)) {
+				startIdx = 1;
+			} else if (parts.size() >= 3 && isEmptyStringLiteral(parts.get(0))
+					&& isTempVarNamed(parts.get(1), varName)) {
+				startIdx = 2;
+			} else {
+				return null;
+			}
+			for (int i = startIdx; i < parts.size(); i++) {
+				if (exprReferencesTemp(parts.get(i), varName)) return null;
+			}
+			return parts.subList(startIdx, parts.size());
+		}
+
+		private List<String> findPromotableStringLocals(final IStatement[] body, final IExpression<?>... headerExprs) {
+			if (body == null || body.length == 0 || jvmLocals.isEmpty()) return Collections.emptyList();
+			final Set<String> candidates = new LinkedHashSet<>();
+			collectStringAppendCandidates(body, candidates);
+			if (candidates.isEmpty()) return Collections.emptyList();
+			final List<String> valid = new ArrayList<>(candidates.size());
+			for (final String v : candidates) {
+				boolean ok = true;
+				for (final IExpression<?> h : headerExprs) {
+					if (exprReferencesTemp(h, v)) {
+						ok = false;
+						break;
+					}
+				}
+				if (ok && isStringBuilderPromotableInStmts(body, v)) { valid.add(v); }
+			}
+			return valid;
+		}
+
+		private void collectStringAppendCandidates(final IStatement[] stmts, final Set<String> out) {
+			if (stmts == null) return;
+			for (final IStatement s : stmts) {
+				if (s == null) { continue; }
+				final String kw = s.getKeyword();
+				if (IKeyword.SET.equals(kw)) {
+					final IExpression<?> n = s.getFacet(IKeyword.NAME);
+					final IExpression<?> v = s.getFacet(IKeyword.VALUE);
+					if (n instanceof IVarExpression<?> ve && !isDotVarAccess(ve)
+							&& ve.getCategory() == IVarExpression.Category.TEMP
+							&& ve.getGamlType() != null && ve.getGamlType().id() == IType.STRING
+							&& jvmLocals.containsKey(ve.getName())
+							&& !activeStringBuilders.containsKey(ve.getName())
+							&& extractStringAppendParts(ve.getName(), v) != null) {
+						out.add(ve.getName());
+					}
+				} else if (IKeyword.IF.equals(kw) && s instanceof gama.gaml.statements.IfStatement ifs) {
+					collectStringAppendCandidates(ifs.getCommands(), out);
+					if (ifs.alt != null) { collectStringAppendCandidates(new IStatement[] { ifs.alt }, out); }
+				} else if (IKeyword.ELSE.equals(kw) && s instanceof AbstractStatementSequence seq) {
+					collectStringAppendCandidates(seq.getCommands(), out);
+				} else if (IKeyword.LOOP.equals(kw) && s instanceof AbstractStatementSequence seq) {
+					collectStringAppendCandidates(seq.getCommands(), out);
+				}
+			}
+		}
+
+		private static boolean exprOnlyUsesTempInEmpty(final IExpression<?> expr, final String varName) {
+			if (expr == null || !exprReferencesTemp(expr, varName)) return true;
+			if (expr instanceof IOperator<?> op && "empty".equals(op.getName())
+					&& op.getPrototype() instanceof IArtefact.Operator proto
+					&& proto.getSignature() != null && proto.getSignature().size() == 1
+					&& isTempVarNamed(op.arg(0), varName))
+				return true;
+			if (expr instanceof IOperator<?> op && op.getPrototype() instanceof IArtefact.Operator proto
+					&& proto.getSignature() != null) {
+				final int arity = proto.getSignature().size();
+				for (int i = 0; i < arity; i++) {
+					if (!exprOnlyUsesTempInEmpty(op.arg(i), varName)) return false;
+				}
+				return true;
+			}
+			return false;
+		}
+
+		private static boolean isStringBuilderPromotableInStmts(final IStatement[] stmts, final String varName) {
+			if (stmts == null) return true;
+			for (final IStatement s : stmts) {
+				if (s == null || s.getClass() == ArgStatement.class) { continue; }
+				final String kw = s.getKeyword();
+				if (kw == null || IKeyword.RETURN.equals(kw)) return false;
+				switch (kw) {
+					case IKeyword.SET -> {
+						final IExpression<?> n = s.getFacet(IKeyword.NAME);
+						final IExpression<?> v = s.getFacet(IKeyword.VALUE);
+						if (isTempVarNamed(n, varName)) {
+							if (extractStringAppendParts(varName, v) == null && exprReferencesTemp(v, varName))
+								return false;
+						} else {
+							if (exprReferencesTemp(n, varName) || !exprOnlyUsesTempInEmpty(v, varName)) return false;
+						}
+					}
+					case IKeyword.LET -> {
+						final IExpression<?> n = s.getFacet(IKeyword.NAME);
+						final IExpression<?> v = s.getFacet(IKeyword.VALUE);
+						if (isTempVarNamed(n, varName) || !exprOnlyUsesTempInEmpty(v, varName)) return false;
+					}
+					case IKeyword.IF -> {
+						if (!exprOnlyUsesTempInEmpty(s.getFacet(IKeyword.CONDITION), varName)) return false;
+						if (s instanceof gama.gaml.statements.IfStatement ifs) {
+							if (!isStringBuilderPromotableInStmts(ifs.getCommands(), varName)) return false;
+							if (ifs.alt != null && !isStringBuilderPromotableInStmts(new IStatement[] { ifs.alt }, varName))
+								return false;
+						} else {
+							return false;
+						}
+					}
+					case IKeyword.ELSE -> {
+						if (s instanceof AbstractStatementSequence seq) {
+							if (!isStringBuilderPromotableInStmts(seq.getCommands(), varName)) return false;
+						} else {
+							return false;
+						}
+					}
+					case IKeyword.LOOP -> {
+						if (exprReferencesTemp(s.getFacet(IKeyword.FROM), varName)
+								|| exprReferencesTemp(s.getFacet(IKeyword.TO), varName)
+								|| exprReferencesTemp(s.getFacet(IKeyword.STEP), varName)
+								|| exprReferencesTemp(s.getFacet(IKeyword.OVER), varName)
+								|| exprReferencesTemp(s.getFacet(IKeyword.TIMES), varName)
+								|| !exprOnlyUsesTempInEmpty(s.getFacet(IKeyword.WHILE), varName))
+							return false;
+						if (s instanceof AbstractStatementSequence seq) {
+							if (!isStringBuilderPromotableInStmts(seq.getCommands(), varName)) return false;
+						} else {
+							return false;
+						}
+					}
+					case IKeyword.BREAK, IKeyword.CONTINUE -> {}
+					default -> {
+						// Any other statement (do, ask, write, add, put, remove, etc.) is safe as long as none of its
+						// facets read or write varName (varName is a non-escaping JVM local, invisible to callees).
+						final var desc = s.getDescription();
+						if (desc == null) return false;
+						final boolean[] bad = { false };
+						desc.visitFacets((k, f) -> {
+							if (f != null && exprReferencesTemp(f.getExpression(), varName)) {
+								bad[0] = true;
+								return false;
+							}
+							return true;
+						});
+						if (bad[0]) return false;
+						if (s instanceof AbstractStatementSequence seq
+								&& !isStringBuilderPromotableInStmts(seq.getCommands(), varName))
+							return false;
+					}
+				}
+			}
+			return true;
+		}
+
+		private static IExpression<?> resolveLocationOwner(final IExpression<?> expr) {
+			if (expr instanceof IVarExpression<?> ve && isDotVarAccess(ve)
+					&& IKeyword.LOCATION.equals(ve.getVar().literalValue())
+					&& ve.getOwner() != null && ve.getOwner().getGamlType() != null
+					&& (ve.getOwner().getGamlType().isAgentType() || ve.getOwner().getGamlType().id() == IType.GEOMETRY))
+				return ve.getOwner();
+			if (expr instanceof IOperator<?> op && IKeyword.LOCATION.equals(op.getName())
+					&& op.getPrototype() instanceof IArtefact.Operator ap
+					&& ap.getSignature() != null && ap.getSignature().size() == 1
+					&& op.arg(0) != null && op.arg(0).getGamlType() != null
+					&& (op.arg(0).getGamlType().isAgentType() || op.arg(0).getGamlType().id() == IType.GEOMETRY))
+				return op.arg(0);
+			return null;
 		}
 
 		/**
@@ -11086,6 +11396,21 @@ public final class GamlBytecodeCompiler {
 							emitExprAs(cb, a1, JvmKind.REF);
 							cb.invokestatic(CD_RUNTIME, "mapContainsKey", MTD_MAP_CONTAINS_KEY);
 							return JvmKind.BOOL;
+						}
+					}
+				}
+				case "distance_to" -> {
+					if (retId == IType.FLOAT && a0.getGamlType() != null && a1.getGamlType() != null
+							&& a0.getGamlType().id() == IType.POINT && a1.getGamlType().id() == IType.POINT) {
+						final IExpression<?> loc0 = resolveLocationOwner(a0);
+						final IExpression<?> loc1 = resolveLocationOwner(a1);
+						if (loc0 != null || loc1 != null) {
+							// Read cached centroids without cloning defensive GamaPoint copies.
+							cb.aload(SCOPE_SLOT);
+							emitExprAs(cb, loc0 != null ? loc0 : a0, JvmKind.REF);
+							emitExprAs(cb, loc1 != null ? loc1 : a1, JvmKind.REF);
+							cb.invokestatic(CD_RUNTIME, "distanceBetweenLocations", MTD_DIST_LOC);
+							return JvmKind.DOUBLE;
 						}
 					}
 				}

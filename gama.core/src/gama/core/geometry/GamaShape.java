@@ -420,6 +420,18 @@ public class GamaShape implements IShape {
 	}
 
 	@Override
+	public IPoint getLocationReadOnly() {
+		final Geometry g = getInnerGeometry();
+		if (isPoint()) return (IPoint) g.getCoordinate();
+		IPoint center = cachedCenter;
+		if (center == null) {
+			center = GamaCoordinateSequenceFactory.pointsOf(g).getCenter();
+			cachedCenter = center;
+		}
+		return center;
+	}
+
+	@Override
 	public IPoint setLocation(final IPoint l) {
 		// setLocation replaces or moves the coordinates in place: derived caches must not survive it.
 		invalidateGeometryCaches();

@@ -145,13 +145,16 @@ public class GamaAgentType<T extends IAgent> extends GamaType<T> {
 			throws GamaRuntimeException {
 		if (obj == null || scope == null || scope.getModel() == null) return null;
 		// Fast path: match an IAgent against this type's ISpeciesDescription parent chain without looking up the
-		// species by name in scope.getModel().
+		// species by name in scope.getModel(). If both descriptions belong to the same model and the walk misses,
+		// return null immediately without falling through to the map lookup.
 		if (param == null && obj instanceof IAgent ia && this.species != null) {
 			final ISpecies iaSpecies = ia.getSpecies();
 			if (iaSpecies != null) {
-				for (ISpeciesDescription d = iaSpecies.getDescription(); d != null; d = d.getParent()) {
+				final ISpeciesDescription iaDesc = iaSpecies.getDescription();
+				for (ISpeciesDescription d = iaDesc; d != null; d = d.getParent()) {
 					if (d == this.species) return (T) ia;
 				}
+				if (iaDesc != null && iaDesc.getModelDescription() == this.species.getModelDescription()) return null;
 			}
 		}
 		final ISpecies species = param instanceof ISpecies sp ? sp : scope.getModel().getSpecies(getName());
