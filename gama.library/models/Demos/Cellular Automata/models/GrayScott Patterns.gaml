@@ -90,7 +90,7 @@ experiment Gray_Scott mode: gui autorun: true {
 	};
 
 	output {
-		display Patterns renderer: 3d axes: false background: #black toolbar: false fullscreen: false refresh: every(2) {
+		display Patterns renderer: opengl4 axes: false background: #black toolbar: false fullscreen: false refresh: every(2) {
 			grid env;
 		}
 	}

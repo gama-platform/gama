@@ -111,7 +111,17 @@ import gama.core.outputs.layers.properties.LightStatement.LightStatementValidato
 						name = IKeyword.DYNAMIC,
 						type = { IType.BOOL },
 						optional = true,
-						doc = @doc ("specify if the parameters of the light need to be updated every cycle or treated as constants. (default value : true).")) })
+						doc = @doc ("specify if the parameters of the light need to be updated every cycle or treated as constants. (default value : true).")),
+				@facet (
+						name = IKeyword.SHADOW,
+						type = IType.BOOL,
+						optional = true,
+						doc = @doc ("Whether this directional or spot light casts shadows on OpenGL4 displays. When omitted, only `#default` casts shadows when display `shadows: true`. Ignored safely on other renderers.")),
+				@facet (
+						name = IKeyword.SHADOW_BIAS,
+						type = IType.FLOAT,
+						optional = true,
+						doc = @doc ("Depth bias used when sampling this light's shadow map on OpenGL4 displays (default: 0.001). Ignored safely on other renderers.")) })
 @doc (
 		value = """
 				`light` allows to define diffusion lights in your 3D display. They must be given a name, which will help track them in the UI. Two names have however special meanings: #ambient, \

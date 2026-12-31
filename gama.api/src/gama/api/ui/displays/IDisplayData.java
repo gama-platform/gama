@@ -640,4 +640,28 @@ public interface IDisplayData {
 	 */
 	void addLightDefinition(ILightDefinition definition);
 
+	/** Whether real-time shadow mapping is enabled on OpenGL4 displays. */
+	default boolean isShadows() { return false; }
+
+	/** Enables or disables real-time shadow mapping on OpenGL4 displays. */
+	default void setShadows(final boolean shadows) {}
+
+	/** Ambient occlusion intensity (0 disables AO) on OpenGL4 displays. */
+	default double getAoIntensity() { return 0d; }
+
+	/** Sets ambient occlusion intensity (0 disables AO) on OpenGL4 displays. */
+	default void setAoIntensity(final double ao) {}
+
+	/** Bloom post-processing intensity (0 disables bloom) on OpenGL4 displays. */
+	default double getBloomIntensity() { return 0d; }
+
+	/** Sets bloom post-processing intensity (0 disables bloom) on OpenGL4 displays. */
+	default void setBloomIntensity(final double bloom) {}
+
+	/** Whether order-independent transparency is enabled on OpenGL4 displays. */
+	default boolean isOit() { return false; }
+
+	/** Enables or disables order-independent transparency on OpenGL4 displays. */
+	default void setOit(final boolean oit) {}
+
 }

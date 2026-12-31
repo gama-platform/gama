@@ -158,6 +158,26 @@ import gama.dev.DEBUG;
 						optional = true,
 						doc = @doc ("Allows to enable/disable the light at once. Default is true")),
 				@facet (
+						name = IKeyword.SHADOWS,
+						type = IType.BOOL,
+						optional = true,
+						doc = @doc ("Enables real-time shadow mapping on OpenGL4 displays. Ignored safely on Java2D and legacy OpenGL renderers. Default is false.")),
+				@facet (
+						name = IKeyword.AO,
+						type = { IType.BOOL, IType.FLOAT },
+						optional = true,
+						doc = @doc ("Enables screen-space ambient occlusion on OpenGL4 displays. `true` uses intensity 0.65; a float sets intensity in [0.0, 1.0]. Ignored safely on other renderers. Default is false (0.0).")),
+				@facet (
+						name = IKeyword.BLOOM,
+						type = { IType.BOOL, IType.FLOAT },
+						optional = true,
+						doc = @doc ("Enables bloom post-processing on OpenGL4 displays. `true` uses intensity 0.5; a float sets intensity in [0.0, 4.0]. Ignored safely on other renderers. Default is false (0.0).")),
+				@facet (
+						name = IKeyword.OIT,
+						type = IType.BOOL,
+						optional = true,
+						doc = @doc ("Enables weighted blended order-independent transparency on OpenGL4 displays. Ignored safely on other renderers. Default is false.")),
+				@facet (
 						name = "locked",
 						type = IType.BOOL,
 						optional = true,

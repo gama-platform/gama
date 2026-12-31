@@ -81,7 +81,7 @@ experiment "Four different scales" mode: gui {
 	
 	output {
 		layout #split;
-		display "Flow" renderer: 3d background: #white   antialias: false {
+		display "Flow" renderer: opengl4 background: #white   antialias: false {
 			camera #default location: experiment.camera_loc distance: experiment.distance dynamic: true;
 			graphics world {
 				draw "Scale: " + z_scale color: #cadetblue font: font("Helvetica", 18, #bold) at: {world.location.x, -10, 25} anchor: #center depth: 2 rotate: -90::{1,0,0};
@@ -112,7 +112,7 @@ experiment "Largest scale" mode: gui {
 	
 	output {
 		layout #split;
-		display "Flow" renderer: 3d background: #white   antialias: false camera: #from_up_front{
+		display "Flow" renderer: opengl4 background: #white   antialias: false camera: #from_up_front{
 			mesh terrain grayscale: true triangulation: true refresh: false scale: z_scale;
 			species water;
 		}

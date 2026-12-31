@@ -7,25 +7,30 @@ Require-Bundle: gama.dependencies,
  gama.core,
  org.eclipse.ui,
  gama.ui.shared,
- gama.ui.experiment,
- gama.ui.display.opengl
+ gama.ui.experiment
 Bundle-ActivationPolicy: lazy
 Bundle-Activator: gama.ui.display.opengl4.OpenGLActivator
 Bundle-ClassPath: .,
  libs/joml-1.10.5.jar
-Import-Package: gama.extension.image,
+Import-Package: com.jogamp.common.util,
+ com.jogamp.common.util.locks,
+ com.jogamp.nativewindow,
+ com.jogamp.nativewindow.swt,
+ com.jogamp.newt,
+ com.jogamp.newt.event,
+ com.jogamp.newt.opengl,
+ com.jogamp.newt.swt,
+ com.jogamp.opengl,
+ gama.extension.image,
  org.locationtech.jts.geom
 Export-Package: org.joml,
  org.joml.sampling,
  gama.ui.display.opengl4,
- gama.ui.display.opengl4.files,
+ gama.ui.display.opengl4.gpu,
+ gama.ui.display.opengl4.producer,
+ gama.ui.display.opengl4.protocol,
  gama.ui.display.opengl4.renderer,
- gama.ui.display.opengl4.renderer.caches,
- gama.ui.display.opengl4.renderer.helpers,
- gama.ui.display.opengl4.renderer.shaders,
- gama.ui.display.opengl4.scene.geometry,
- gama.ui.display.opengl4.scene.mesh,
- gama.ui.display.opengl4.scene.text,
+ gama.ui.display.opengl4.renderer.passes,
  gama.ui.display.opengl4.view
 Bundle-Vendor: UMMISCO
 Bundle-RequiredExecutionEnvironment: JavaSE-25

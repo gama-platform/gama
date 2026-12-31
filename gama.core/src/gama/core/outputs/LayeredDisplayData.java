@@ -157,6 +157,18 @@ public class LayeredDisplayData implements IDisplayData {
 
 	private volatile Boolean mapOrder;
 
+	/** Whether shadow mapping is enabled on OpenGL4 displays. */
+	private boolean shadows = GamaPreferences.Displays.OPENGL4_SHADOWS.getValue();
+
+	/** Screen-space ambient occlusion intensity on OpenGL4 displays. */
+	private double aoIntensity = GamaPreferences.Displays.OPENGL4_AO.getValue() ? 0.65d : 0d;
+
+	/** Bloom post-processing intensity on OpenGL4 displays. */
+	private double bloomIntensity = GamaPreferences.Displays.OPENGL4_BLOOM.getValue() ? 0.5d : 0d;
+
+	/** Whether order-independent transparency is enabled on OpenGL4 displays. */
+	private boolean oit = GamaPreferences.Displays.OPENGL4_OIT.getValue();
+
 	/** The ortho. */
 	private boolean ortho = false;
 
@@ -580,6 +592,15 @@ public class LayeredDisplayData implements IDisplayData {
 		final IExpression<?> mapOrderExpression = facets.getExpr("map_order");
 		mapOrder = mapOrderExpression == null ? null : Cast.asBool(scope, mapOrderExpression.value(scope));
 
+		final IExpression<?> shadowsExpr = facets.getExpr(IKeyword.SHADOWS);
+		if (shadowsExpr != null) { setShadows(Cast.asBool(scope, shadowsExpr.value(scope))); }
+		final IExpression<?> aoExpr = facets.getExpr(IKeyword.AO);
+		if (aoExpr != null) { setAoIntensity(castIntensity(scope, aoExpr, 0.65d, 1d)); }
+		final IExpression<?> bloomExpr = facets.getExpr(IKeyword.BLOOM);
+		if (bloomExpr != null) { setBloomIntensity(castIntensity(scope, bloomExpr, 0.5d, 4d)); }
+		final IExpression<?> oitExpr = facets.getExpr(IKeyword.OIT);
+		if (oitExpr != null) { setOit(Cast.asBool(scope, oitExpr.value(scope))); }
+
 		final IExpression<?> keystone_exp = facets.getExpr(IKeyword.KEYSTONE);
 		if (keystone_exp != null) {
 			@SuppressWarnings ("unchecked") final List<IPoint> val = GamaListFactory.create(scope, Types.POINT,
@@ -703,6 +724,14 @@ public class LayeredDisplayData implements IDisplayData {
 		if (facets == null) return false;
 		final IExpression<?> mapOrderExpression = facets.getExpr("map_order");
 		if (mapOrderExpression != null && !mapOrderExpression.isConst()) return true;
+		final IExpression<?> shadowsExpr = facets.getExpr(IKeyword.SHADOWS);
+		if (shadowsExpr != null && !shadowsExpr.isConst()) return true;
+		final IExpression<?> aoExpr = facets.getExpr(IKeyword.AO);
+		if (aoExpr != null && !aoExpr.isConst()) return true;
+		final IExpression<?> bloomExpr = facets.getExpr(IKeyword.BLOOM);
+		if (bloomExpr != null && !bloomExpr.isConst()) return true;
+		final IExpression<?> oitExpr = facets.getExpr(IKeyword.OIT);
+		if (oitExpr != null && !oitExpr.isConst()) return true;
 		return facets.getExpr(IKeyword.AUTOSAVE) != null;
 	}
 
@@ -712,6 +741,22 @@ public class LayeredDisplayData implements IDisplayData {
 		final IExpression<?> mapOrderExpression = facets.getExpr("map_order");
 		if (mapOrderExpression != null && !mapOrderExpression.isConst()) {
 			mapOrder = Cast.asBool(scope, mapOrderExpression.value(scope));
+		}
+		final IExpression<?> shadowsExpr = facets.getExpr(IKeyword.SHADOWS);
+		if (shadowsExpr != null && !shadowsExpr.isConst()) {
+			setShadows(Cast.asBool(scope, shadowsExpr.value(scope)));
+		}
+		final IExpression<?> aoExpr = facets.getExpr(IKeyword.AO);
+		if (aoExpr != null && !aoExpr.isConst()) {
+			setAoIntensity(castIntensity(scope, aoExpr, 0.65d, 1d));
+		}
+		final IExpression<?> bloomExpr = facets.getExpr(IKeyword.BLOOM);
+		if (bloomExpr != null && !bloomExpr.isConst()) {
+			setBloomIntensity(castIntensity(scope, bloomExpr, 0.5d, 4d));
+		}
+		final IExpression<?> oitExpr = facets.getExpr(IKeyword.OIT);
+		if (oitExpr != null && !oitExpr.isConst()) {
+			setOit(Cast.asBool(scope, oitExpr.value(scope)));
 		}
 
 		if (cameraNameExpression != null) {
@@ -1120,5 +1165,41 @@ public class LayeredDisplayData implements IDisplayData {
 
 	@Override
 	public Set<DisplayDataListener> getListeners() { return listeners; }
+
+	@Override
+	public boolean isShadows() { return shadows; }
+
+	@Override
+	public void setShadows(final boolean shadows) { this.shadows = shadows; }
+
+	@Override
+	public double getAoIntensity() { return aoIntensity; }
+
+	@Override
+	public void setAoIntensity(final double ao) {
+		this.aoIntensity = Double.isFinite(ao) ? Math.clamp(ao, 0d, 1d) : 0d;
+	}
+
+	@Override
+	public double getBloomIntensity() { return bloomIntensity; }
+
+	@Override
+	public void setBloomIntensity(final double bloom) {
+		this.bloomIntensity = Double.isFinite(bloom) ? Math.clamp(bloom, 0d, 4d) : 0d;
+	}
+
+	@Override
+	public boolean isOit() { return oit; }
+
+	@Override
+	public void setOit(final boolean oit) { this.oit = oit; }
+
+	private static double castIntensity(final IScope scope, final IExpression<?> expr, final double trueDefault,
+			final double max) {
+		final Object value = expr.value(scope);
+		if (value instanceof Boolean b) return b ? trueDefault : 0d;
+		final double raw = Cast.asFloat(scope, value);
+		return Double.isFinite(raw) ? Math.clamp(raw, 0d, max) : 0d;
+	}
 
 }

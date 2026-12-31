@@ -74,6 +74,7 @@ public class TextDrawer implements IDrawDelegate {
 		attributes.setLineWidth(data.lineWidth.get());
 		attributes.setPrecision(data.precision.get());
 		if (data.color.get() == AdaptiveColor.INSTANCE) { attributes.setAdaptiveDraw(); }
+		data.applyVisualEffects(attributes);
 		return attributes;
 	}
 

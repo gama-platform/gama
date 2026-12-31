@@ -581,6 +581,7 @@ public class LayeredDisplayDecorator implements DisplayDataListener, IExperiment
 		} else {
 			fs = tb.button(toggleFullScreen, SWT.RIGHT);
 		}
+		view.contributeRendererToolbar(tb);
 		tb.sep(GamaToolbarFactory.TOOLBAR_SEP, SWT.RIGHT);
 		tb.menuItem(IGamaIcons.LAYERS_MENU, "Browse displayed agents by layers", "Properties and contents of layers",
 				trigger -> menuManager.buildToolbarMenu(trigger, (ToolItem) trigger.widget), SWT.RIGHT);

@@ -457,6 +457,15 @@ public abstract class LayeredDisplayView extends GamaViewPart
 		decorator.createToolItems(tb);
 	}
 
+	/**
+	 * Hook for renderer-specific display views to contribute optional toolbar items without introducing renderer
+	 * conditionals into {@link LayeredDisplayDecorator}.
+	 *
+	 * @param toolbar
+	 *            the display view toolbar
+	 */
+	protected void contributeRendererToolbar(final GamaToolbar2 toolbar) {}
+
 	@Override
 	public void showOverlay(final boolean show) {
 		decorator.overlay.setVisible(show);

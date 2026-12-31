@@ -12,7 +12,7 @@
        <view
              allowMultiple="true"
              category="gama.ui.category.gama"
-             class="gama.ui.display.opengl4.view.OpenGLDisplayView"
+             class="gama.ui.display.opengl4.view.GL4DisplayView"
              icon="platform:/plugin/gama.ui.shared/icons_svg/light/views/tabs/view.display.svg"
              id="gama.ui.application.view.OpenGLDisplayView2"
              name="3D"
@@ -22,7 +22,7 @@
     <extension
           point="gama.display">
        <implementation
-             class="gama.ui.display.opengl4.view.SWTOpenGLDisplaySurface"
+             class="gama.ui.display.opengl4.view.GL4DisplaySurface"
              keyword="opengl4">
        </implementation>
     </extension>

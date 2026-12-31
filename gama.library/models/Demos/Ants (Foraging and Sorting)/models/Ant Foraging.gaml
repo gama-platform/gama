@@ -226,7 +226,7 @@ experiment "Classic" mode: gui parent:base {
 	
 	output {
 		layout #split parameters: false consoles: false;
-		display Ants antialias: false renderer: 3d axes: false map_order: true{
+		display Ants antialias: false renderer: opengl4 axes: false map_order: true{
 			light #ambient intensity: 127;
 			light #default intensity: 127;
 			picture terrain refresh: false;

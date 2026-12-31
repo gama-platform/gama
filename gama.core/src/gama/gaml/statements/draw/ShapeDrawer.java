@@ -112,6 +112,7 @@ public class ShapeDrawer implements IDrawDelegate {
 			final IDrawingAttributes attributes = new ShapeDrawingAttributes(Scaling3D.of(data.getSize()), depth,
 					data.rotation.get(), data.getLocation(), data.empty.get(), data.color.get(), data.border.get(),
 					null, scope.getAgent(), type, data.lineWidth.get(), data.getLighting(true));
+			data.applyVisualEffects(attributes);
 			return graphics.drawPrimitive(type, scale, center, attributes);
 		}
 	}
@@ -279,10 +280,12 @@ public class ShapeDrawer implements IDrawDelegate {
 		if (depth == null) { depth = shape.getDepth(); }
 		// Flat lines have no surface normal; their arrowheads must share the same unlit color.
 		final boolean flatLine = shape.isLine() && (depth == null || depth == 0d);
-		return new ShapeDrawingAttributes(Scaling3D.of(data.getSize()), depth, data.rotation.get(), data.getLocation(),
-				data.empty.get(), data.color.get(), /* data.getColors(), */
+		final IDrawingAttributes attributes = new ShapeDrawingAttributes(Scaling3D.of(data.getSize()), depth,
+				data.rotation.get(), data.getLocation(), data.empty.get(), data.color.get(), /* data.getColors(), */
 				data.border.get(), data.texture.get(), /* data.material.get(), */ scope.getAgent(),
 				shape.getGeometricalType(), data.lineWidth.get(), data.getLighting(!flatLine));
+		data.applyVisualEffects(attributes);
+		return attributes;
 	}
 
 	/**

@@ -153,6 +153,11 @@ import gama.api.annotations.validator;
 						optional = true,
 						doc = @doc ("specify whether the value that represents the elevation is displayed on each cell (false by default)")),
 				@facet (
+						name = IKeyword.ISOLINES,
+						type = { IType.FLOAT, IType.BOOL },
+						optional = true,
+						doc = @doc ("Draws contour isolines on OpenGL4 field layers. `true` computes approximately 10 automatic intervals from the field min/max; a positive float specifies the contour interval. Ignored safely on other renderers. Default is false (0.0).")),
+				@facet (
 						name = IKeyword.REFRESH,
 						type = IType.BOOL,
 						optional = true,

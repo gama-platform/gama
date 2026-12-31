@@ -388,6 +388,12 @@ public interface IGraphics {
 	}
 
 	/**
+	 * Whether this graphics backend retains previously drawn static layers while they are hidden so re-showing them
+	 * does not require re-executing {@code privateDraw}.
+	 */
+	default boolean retainsHiddenStaticLayers() { return false; }
+
+	/**
 	 * Gets the view width.
 	 *
 	 * @return the view width

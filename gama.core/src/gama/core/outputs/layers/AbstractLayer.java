@@ -114,7 +114,11 @@ public abstract class AbstractLayer implements ILayer {
 		// }
 		final PreparationDiagnostics diagnostics = g.getPreparationDiagnostics();
 		final long dataStart = diagnostics == null ? 0 : diagnostics.startTimer();
-		if (data.compute(scope, g)) { forceRedrawingOnce(); }
+		// Backends that retain GPU buffers for hidden static layers skip rebuilding an already-drawn static layer on
+		// re-show, unless its layer data structurally changed or it has never been drawn once.
+		if (data.compute(scope, g) && (!g.retainsHiddenStaticLayers() || !hasBeenDrawnOnce || data.hasStructurallyChanged())) {
+			forceRedrawingOnce();
+		}
 		if (diagnostics != null) { diagnostics.layerDataFinished(dataStart); }
 		if (!data.isVisible() || !g.is2D() && !data.isDynamic() && hasBeenDrawnOnce) // DEBUG.OUT("Does not draw" +
 																						// this.getName() + "

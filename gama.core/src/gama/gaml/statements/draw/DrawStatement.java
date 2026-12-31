@@ -171,7 +171,39 @@ import gama.gaml.statements.draw.DrawStatement.DrawValidator;
 								value = """
 										The width in screen pixels (not world units) for line-based geometries and for the borders or wireframes of arbitrary shapes in Java2D and OpenGL displays. It does not change with world zoom. In OpenGL, this value is passed directly to the underlying line width setting, \
 										so the effective rendering depends on the capabilities of the current GPU and driver. \
-										The default value is set by the preference found in Displays>OpenGL Rendering Properties""")), },
+										The default value is set by the preference found in Displays>OpenGL Rendering Properties""")),
+				@facet (
+						name = IKeyword.HALO,
+						type = { IType.COLOR, IType.PAIR },
+						index = IType.COLOR,
+						of = IType.FLOAT,
+						optional = true,
+						doc = @doc ("Draws an outer halo around the shape or text on OpenGL4 displays. Pass an rgb color (default width 4.0 px) or a pair color::width_px (clamped to [0.5, 32.0]). Ignored safely on other renderers.")),
+				@facet (
+						name = IKeyword.GLOW,
+						type = IType.FLOAT,
+						optional = true,
+						doc = @doc ("Emissive glow intensity in [0.0, 8.0] for bloom post-processing on OpenGL4 displays. Ignored safely on other renderers. Default is 0.0.")),
+				@facet (
+						name = IKeyword.CAST_SHADOW,
+						type = IType.BOOL,
+						optional = true,
+						doc = @doc ("Whether this drawn object casts shadows when shadow mapping is enabled on OpenGL4 displays. Ignored safely on other renderers. Default is true.")),
+				@facet (
+						name = IKeyword.LINE_STYLE,
+						type = IType.INT,
+						optional = true,
+						doc = @doc ("Line stroke style on OpenGL4 displays: #solid (0), #dashed (1), or #dotted (2). Ignored safely on other renderers. Default is #solid.")),
+				@facet (
+						name = IKeyword.LINE_CAP,
+						type = IType.INT,
+						optional = true,
+						doc = @doc ("Line end cap style on OpenGL4 displays: #round (1), #flat (2), or #square (3). Ignored safely on other renderers. Default is #round.")),
+				@facet (
+						name = IKeyword.LINE_JOIN,
+						type = IType.INT,
+						optional = true,
+						doc = @doc ("Line corner join style on OpenGL4 displays: #round (1), #miter (4), or #bevel (5). Ignored safely on other renderers. Default is #round.")), },
 
 		omissible = IKeyword.GEOMETRY)
 @inside (

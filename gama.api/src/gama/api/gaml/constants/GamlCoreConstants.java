@@ -408,6 +408,46 @@ public interface GamlCoreConstants {
 			doc = @doc ("This constant represents a square line buffer end cap style"))
 	@tests ({ @test ("#square = 3") }) int square = 3;
 
+	/** The miter line join style. */
+	@constant (
+			value = "miter",
+			category = { IConstantCategory.GRAPHIC },
+			concept = { IConcept.GEOMETRY, IConcept.CONSTANT },
+			doc = @doc ("This constant represents a miter line join style"))
+	@tests ({ @test ("#miter = 4") }) int miter = 4;
+
+	/** The bevel line join style. */
+	@constant (
+			value = "bevel",
+			category = { IConstantCategory.GRAPHIC },
+			concept = { IConcept.GEOMETRY, IConcept.CONSTANT },
+			doc = @doc ("This constant represents a bevel line join style"))
+	@tests ({ @test ("#bevel = 5") }) int bevel = 5;
+
+	/** The solid line style. */
+	@constant (
+			value = "solid",
+			category = { IConstantCategory.GRAPHIC },
+			concept = { IConcept.GEOMETRY, IConcept.CONSTANT },
+			doc = @doc ("This constant represents a solid line stroke style"))
+	@tests ({ @test ("#solid = 0") }) int solid = 0;
+
+	/** The dashed line style. */
+	@constant (
+			value = "dashed",
+			category = { IConstantCategory.GRAPHIC },
+			concept = { IConcept.GEOMETRY, IConcept.CONSTANT },
+			doc = @doc ("This constant represents a dashed line stroke style"))
+	@tests ({ @test ("#dashed = 1") }) int dashed = 1;
+
+	/** The dotted line style. */
+	@constant (
+			value = "dotted",
+			category = { IConstantCategory.GRAPHIC },
+			concept = { IConcept.GEOMETRY, IConcept.CONSTANT },
+			doc = @doc ("This constant represents a dotted line stroke style"))
+	@tests ({ @test ("#dotted = 2") }) int dotted = 2;
+
 	/**
 	 * Layout constants
 	 *

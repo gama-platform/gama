@@ -390,7 +390,7 @@ experiment Base mode: gui autorun: true virtual: true {
 	parameter "Color of dead cells:" var: deadcolor category: "Colors";
 
 	output {
-		display Life renderer: 3d axes: false antialias: false background: #black {
+		display Life renderer: opengl4 axes: false antialias: false background: #black {
 			grid life_cell;
 		}
 	}

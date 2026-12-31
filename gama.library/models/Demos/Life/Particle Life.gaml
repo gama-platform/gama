@@ -541,7 +541,7 @@ experiment Base autorun: true virtual: true {
     parameter "Purple <- Purple"  var: A_4_4 min: -1.0 max: 1.0 category: "Attractions";
     
     output {
-        display "Particles Life" renderer: 3d map_order: true antialias: true background: #black virtual: true axes: false toolbar: false {
+        display "Particles Life" renderer: opengl4 map_order: true antialias: true background: #black virtual: true axes: false toolbar: false {
             species particle aspect: default;
         }
     }

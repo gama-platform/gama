@@ -1131,6 +1131,38 @@ public class GamaPreferences {
 				"Set the default intensity of the lights (from 0, dark, to 255, light)", 180, IType.INT, true)
 						.in(NAME, RENDERING).between(0, 255);
 
+		/** Whether real-time shadow mapping is enabled by default in OpenGL4 displays. */
+		public static final Pref<Boolean> OPENGL4_SHADOWS =
+				create("pref_display_opengl4_shadows", "Enable real-time shadows in OpenGL4", false, IType.BOOL, true)
+						.in(NAME, RENDERING);
+
+		/** Default shadow map resolution (in texels per side) for OpenGL4 displays. */
+		public static final Pref<Integer> OPENGL4_SHADOW_RES =
+				create("pref_display_opengl4_shadow_res", "OpenGL4 shadow map resolution", 2048, IType.INT, true)
+						.among(512, 1024, 2048, 4096).in(NAME, RENDERING);
+
+		/** Whether screen-space ambient occlusion (SSAO) is enabled by default in OpenGL4 displays. */
+		public static final Pref<Boolean> OPENGL4_AO = create("pref_display_opengl4_ao",
+				"Enable screen-space ambient occlusion (SSAO) in OpenGL4", false, IType.BOOL, true).in(NAME, RENDERING);
+
+		/** Whether emissive glow and bloom are enabled by default in OpenGL4 displays. */
+		public static final Pref<Boolean> OPENGL4_BLOOM =
+				create("pref_display_opengl4_bloom", "Enable emissive glow and bloom in OpenGL4", false, IType.BOOL,
+						true).in(NAME, RENDERING);
+
+		/** Whether order-independent transparency (WBOIT) is enabled by default in OpenGL4 displays. */
+		public static final Pref<Boolean> OPENGL4_OIT = create("pref_display_opengl4_oit",
+				"Enable order-independent transparency (WBOIT) in OpenGL4", false, IType.BOOL, true).in(NAME, RENDERING);
+
+		/** Whether subtle specular lighting highlights are enabled by default in OpenGL4 displays. */
+		public static final Pref<Boolean> OPENGL4_SPECULAR = create("pref_display_opengl4_specular",
+				"Enable subtle specular lighting highlights in OpenGL4", false, IType.BOOL, true).in(NAME, RENDERING);
+
+		/** Soft GPU memory budget (in MiB) tracked for OpenGL4 static geometry arenas. */
+		public static final Pref<Integer> OPENGL4_VRAM_BUDGET_MB =
+				create("pref_display_opengl4_vram_budget_mb", "OpenGL4 GPU memory soft budget (MiB)", 128, IType.INT,
+						true).between(32, 2048).in(NAME, OPENGL_PERFORMANCE).inPlayer(false);
+
 		/**
 		 * The default font used in GAML {@code draw} statements when no explicit font is specified. Defaults to
 		 * Helvetica plain 12pt.

@@ -464,4 +464,52 @@ public interface IDrawingAttributes {
 	 */
 	default int getSmooth() { return 0; }
 
+	/** Optional outer halo color (OpenGL4), or {@code null} when disabled. */
+	default IColor getHaloColor() { return null; }
+
+	/** Sets the optional outer halo color (OpenGL4). */
+	default void setHaloColor(final IColor color) {}
+
+	/** Outer halo width in pixels (OpenGL4). */
+	default float getHaloWidth() { return 0f; }
+
+	/** Sets the outer halo width in pixels (OpenGL4). */
+	default void setHaloWidth(final float width) {}
+
+	/** Emissive glow intensity (OpenGL4). */
+	default float getGlow() { return 0f; }
+
+	/** Sets emissive glow intensity (OpenGL4). */
+	default void setGlow(final float glow) {}
+
+	/** Whether this drawn object casts shadows when shadow mapping is enabled (OpenGL4). */
+	default boolean isCastShadow() { return true; }
+
+	/** Sets whether this drawn object casts shadows (OpenGL4). */
+	default void setCastShadow(final boolean castShadow) {}
+
+	/** Line stroke style constant ({@code #solid = 0}, {@code #dashed = 1}, {@code #dotted = 2}). */
+	default int getLineStyle() { return 0; }
+
+	/** Sets the line stroke style constant. */
+	default void setLineStyle(final int style) {}
+
+	/** Line end cap constant ({@code #round = 1}, {@code #flat = 2}, {@code #square = 3}). */
+	default int getLineCap() { return 1; }
+
+	/** Sets the line end cap constant. */
+	default void setLineCap(final int cap) {}
+
+	/** Line corner join constant ({@code #round = 1}, {@code #miter = 4}, {@code #bevel = 5}). */
+	default int getLineJoin() { return 1; }
+
+	/** Sets the line corner join constant. */
+	default void setLineJoin(final int join) {}
+
+	/** Contour isoline interval for field layers ({@code 0} disabled, {@code < 0} auto-interval). */
+	default double getIsolines() { return 0d; }
+
+	/** Sets contour isoline interval for field layers ({@code 0} disabled, {@code < 0} auto-interval). */
+	default void setIsolines(final double isolines) {}
+
 }

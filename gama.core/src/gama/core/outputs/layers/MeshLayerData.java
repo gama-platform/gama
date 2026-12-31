@@ -82,6 +82,9 @@ public class MeshLayerData extends LayerData {
 	/** The above. */
 	final Attribute<Double> above;
 
+	/** Contour isoline interval ({@code 0} disabled, {@code -1} auto-interval). */
+	final Attribute<Double> isolines;
+
 	/** The dim. */
 	private final IPoint dim = GamaPointFactory.create();
 
@@ -124,6 +127,12 @@ public class MeshLayerData extends LayerData {
 		scale = create(IKeyword.SCALE, Types.FLOAT, null);
 		noData = create("no_data", Types.FLOAT, IField.NO_NO_DATA);
 		above = create("above", Types.FLOAT, ABOVE);
+		isolines = create(IKeyword.ISOLINES, (scope, exp) -> {
+			final Object result = exp.value(scope);
+			if (result instanceof Boolean b) return b ? -1d : 0d;
+			final double step = Cast.asFloat(scope, result);
+			return Double.isFinite(step) ? Math.max(0d, step) : 0d;
+		}, Types.FLOAT, 0d);
 		texture = create(IKeyword.TEXTURE, (scope, exp) -> {
 			final Object result = exp.value(scope);
 			if (result instanceof IImageProvider) return (IImageProvider) result;
@@ -277,5 +286,13 @@ public class MeshLayerData extends LayerData {
 	 * @return the above
 	 */
 	public double getAbove() { return above.get(); }
+
+	/**
+	 * Returns the contour isoline interval ({@code 0} disabled, {@code < 0} auto-interval).
+	 */
+	public double getIsolines() {
+		final Double value = isolines.get();
+		return value != null ? value : 0d;
+	}
 
 }

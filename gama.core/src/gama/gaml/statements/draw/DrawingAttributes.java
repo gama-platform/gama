@@ -77,6 +77,27 @@ public class DrawingAttributes implements IDrawingAttributes, Cloneable {
 
 	private boolean smoothTexture;
 
+	/** Optional outer halo color (OpenGL4). */
+	private IColor haloColor;
+
+	/** Outer halo width in pixels (OpenGL4). */
+	private float haloWidth;
+
+	/** Emissive glow intensity (OpenGL4). */
+	private float glow;
+
+	/** Whether this drawing casts shadows (OpenGL4). */
+	private boolean castShadow = true;
+
+	/** Line stroke style constant ({@code #solid = 0}, {@code #dashed = 1}, {@code #dotted = 2}). */
+	private int lineStyle = GamlCoreConstants.solid;
+
+	/** Line end cap style constant ({@code #round = 1}, {@code #flat = 2}, {@code #square = 3}). */
+	private int lineCap = GamlCoreConstants.round;
+
+	/** Line corner join style constant ({@code #round = 1}, {@code #miter = 4}, {@code #bevel = 5}). */
+	private int lineJoin = GamlCoreConstants.round;
+
 	/** The material. */
 	// GamaMaterial material;
 
@@ -610,5 +631,51 @@ public class DrawingAttributes implements IDrawingAttributes, Cloneable {
 			flags &= ~(1 << value.ordinal());
 		}
 	}
+
+	@Override
+	public IColor getHaloColor() { return haloColor; }
+
+	@Override
+	public void setHaloColor(final IColor color) { haloColor = color; }
+
+	@Override
+	public float getHaloWidth() { return haloWidth; }
+
+	@Override
+	public void setHaloWidth(final float width) {
+		haloWidth = Float.isFinite(width) && width > 0f ? Math.clamp(width, 0.5f, 32f) : 0f;
+	}
+
+	@Override
+	public float getGlow() { return glow; }
+
+	@Override
+	public void setGlow(final float glow) {
+		this.glow = Float.isFinite(glow) && glow > 0f ? Math.clamp(glow, 0f, 8f) : 0f;
+	}
+
+	@Override
+	public boolean isCastShadow() { return castShadow; }
+
+	@Override
+	public void setCastShadow(final boolean castShadow) { this.castShadow = castShadow; }
+
+	@Override
+	public int getLineStyle() { return lineStyle; }
+
+	@Override
+	public void setLineStyle(final int style) { this.lineStyle = style; }
+
+	@Override
+	public int getLineCap() { return lineCap; }
+
+	@Override
+	public void setLineCap(final int cap) { this.lineCap = cap; }
+
+	@Override
+	public int getLineJoin() { return lineJoin; }
+
+	@Override
+	public void setLineJoin(final int join) { this.lineJoin = join; }
 
 }

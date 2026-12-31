@@ -126,7 +126,7 @@ experiment traffic mode: gui autorun: true{
 	font title <- font("Arial", 18, #bold);
 	
 	output synchronized: false {
-		display carte renderer: opengl axes: false background: rgb(50,50,50) fullscreen: false toolbar: false{
+		display carte renderer: opengl4 axes: false background: rgb(50,50,50) fullscreen: false toolbar: false{
 			
 			 // The one-pixel frame deliberately allows the legend to overflow.
 			 overlay coordinates: #screen position: {50, 50} size: {1, 1} background: # black border: #black rounded: false

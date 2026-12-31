@@ -27,6 +27,7 @@ import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
 import gama.api.types.pair.GamaPairFactory;
 import gama.api.types.pair.IPair;
+import gama.api.ui.layers.IDrawingAttributes;
 import gama.api.ui.layers.LayerCoordinates;
 import gama.api.utils.AttributeHolder;
 import gama.api.utils.geometry.AxisAngle;
@@ -46,6 +47,12 @@ public class DrawingData extends AttributeHolder {
 
 	/** The Constant DEFAULT_BORDER_COLOR. */
 	static final IColor DEFAULT_BORDER_COLOR = GamaColorFactory.BLACK;
+
+	/** Optional outer halo color and pixel width parsed from the {@code halo:} facet. */
+	public record HaloSpec(IColor color, float width) {}
+
+	/** Default halo width in pixels when {@code halo:} specifies only a color. */
+	public static final float DEFAULT_HALO_WIDTH_PX = 4f;
 
 	/** The size. */
 	public final Attribute<IPoint> size;
@@ -89,6 +96,24 @@ public class DrawingData extends AttributeHolder {
 	/** The precision. */
 	public final Attribute<Double> precision;
 
+	/** Optional outer halo specification (OpenGL4). */
+	public final Attribute<HaloSpec> halo;
+
+	/** Emissive glow intensity (OpenGL4). */
+	public final Attribute<Double> glow;
+
+	/** Whether this drawing casts shadows (OpenGL4). */
+	public final Attribute<Boolean> castShadow;
+
+	/** Line stroke style constant (OpenGL4). */
+	public final Attribute<Integer> lineStyle;
+
+	/** Line end cap constant (OpenGL4). */
+	public final Attribute<Integer> lineCap;
+
+	/** Line corner join constant (OpenGL4). */
+	public final Attribute<Integer> lineJoin;
+
 	/**
 	 * Instantiates a new drawing data.
 	 *
@@ -112,6 +137,12 @@ public class DrawingData extends AttributeHolder {
 		// this.material = create(IKeyword.MATERIAL, Types.MATERIAL, null);
 		this.perspective = create(IKeyword.PERSPECTIVE, Types.BOOL, true);
 		this.lineWidth = create(IKeyword.WIDTH, Types.FLOAT, GamaPreferences.Displays.CORE_LINE_WIDTH.getValue());
+		this.halo = createCached(IKeyword.HALO, this::castHalo, null);
+		this.glow = create(IKeyword.GLOW, Types.FLOAT, 0d);
+		this.castShadow = create(IKeyword.CAST_SHADOW, Types.BOOL, true);
+		this.lineStyle = create(IKeyword.LINE_STYLE, Types.INT, GamlCoreConstants.solid);
+		this.lineCap = create(IKeyword.LINE_CAP, Types.INT, GamlCoreConstants.round);
+		this.lineJoin = create(IKeyword.LINE_JOIN, Types.INT, GamlCoreConstants.round);
 	}
 
 	/** Uses the geometry's lighting default unless the draw statement explicitly supplies lighted:. */
@@ -224,6 +255,43 @@ public class DrawingData extends AttributeHolder {
 		final boolean hasBorder = Cast.asBool(scope, exp.value(scope));
 		if (hasBorder) return DEFAULT_BORDER_COLOR;
 		return null;
+	}
+
+	private HaloSpec castHalo(final IScope scope, final IExpression<?> exp) {
+		final Object value = exp.value(scope);
+		if (value == null) return null;
+		if (value instanceof IPair<?, ?> pair) {
+			final IColor c = GamaColorFactory.castToColor(scope, pair.key());
+			if (c == null) return null;
+			final double rawWidth = Cast.asFloat(scope, pair.value());
+			final float width = Double.isFinite(rawWidth) ? (float) Math.clamp(rawWidth, 0.5d, 32d)
+					: DEFAULT_HALO_WIDTH_PX;
+			return new HaloSpec(c, width);
+		}
+		final IColor c = GamaColorFactory.castToColor(scope, value);
+		return c == null ? null : new HaloSpec(c, DEFAULT_HALO_WIDTH_PX);
+	}
+
+	/** Copies optional OpenGL4 visual-effect and stroke-style attributes onto {@code attributes}. */
+	public void applyVisualEffects(final IDrawingAttributes attributes) {
+		if (attributes == null) return;
+		final HaloSpec spec = halo.get();
+		if (spec != null) {
+			attributes.setHaloColor(spec.color());
+			attributes.setHaloWidth(spec.width());
+		}
+		final Double rawGlow = glow.get();
+		if (rawGlow != null && Double.isFinite(rawGlow) && rawGlow > 0d) {
+			attributes.setGlow((float) Math.clamp(rawGlow, 0d, 8d));
+		}
+		final Boolean casts = castShadow.get();
+		if (casts != null) { attributes.setCastShadow(casts); }
+		final Integer style = lineStyle.get();
+		if (style != null) { attributes.setLineStyle(style); }
+		final Integer cap = lineCap.get();
+		if (cap != null) { attributes.setLineCap(cap); }
+		final Integer join = lineJoin.get();
+		if (join != null) { attributes.setLineJoin(join); }
 	}
 
 	private IPoint resolvedLocation, resolvedSize;

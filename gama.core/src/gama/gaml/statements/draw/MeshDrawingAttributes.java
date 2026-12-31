@@ -79,6 +79,9 @@ public class MeshDrawingAttributes extends AssetDrawingAttributes {
 	/** The smooth. */
 	int smooth;
 
+	/** Contour isoline interval ({@code 0} disabled, {@code < 0} auto-interval). */
+	double isolines;
+
 	/**
 	 * Instantiates a new mesh drawing attributes.
 	 *
@@ -317,5 +320,11 @@ public class MeshDrawingAttributes extends AssetDrawingAttributes {
 	 */
 	@Override
 	public IMeshSmoothProvider getSmoothProvider() { return smoothProvider; }
+
+	@Override
+	public double getIsolines() { return isolines; }
+
+	@Override
+	public void setIsolines(final double isolines) { this.isolines = isolines; }
 
 }

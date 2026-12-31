@@ -77,6 +77,9 @@ public interface IKeyword {
 	/** The angle. */
 	String ANGLE = "angle";
 
+	/** Ambient occlusion display facet (OpenGL4). */
+	String AO = "ao";
+
 	/** The append horizontally. */
 	String APPEND_HORIZONTALLY = "append_horizontally";
 
@@ -140,6 +143,9 @@ public interface IKeyword {
 	/** The benchmark. */
 	String BENCHMARK = "benchmark";
 
+	/** Bloom post-processing display facet (OpenGL4). */
+	String BLOOM = "bloom";
+
 	/** The bool. */
 	String BOOL = "bool";
 
@@ -169,6 +175,9 @@ public interface IKeyword {
 
 	/** The capture. */
 	String CAPTURE = "capture";
+
+	/** Whether a drawn object casts shadows (OpenGL4). */
+	String CAST_SHADOW = "cast_shadow";
 
 	/** The catch. */
 	String CATCH = "catch";
@@ -436,6 +445,9 @@ public interface IKeyword {
 	/** The global. */
 	String GLOBAL = "global";
 
+	/** Emissive glow intensity facet for draw statements (OpenGL4). */
+	String GLOW = "glow";
+
 	/** The graph. */
 	String GRAPH = "graph";
 
@@ -462,6 +474,9 @@ public interface IKeyword {
 
 	/** The gui. */
 	String GUI_ = "gui";
+
+	/** Outer halo facet for draw statements (OpenGL4). */
+	String HALO = "halo";
 
 	/** The header. */
 	String HEADER = "header";
@@ -529,6 +544,9 @@ public interface IKeyword {
 	/** The is skill. */
 	String IS_SKILL = "is_skill";
 
+	/** Contour isoline spacing facet for field layers (OpenGL4). */
+	String ISOLINES = "isolines";
+
 	/** The isfolder. */
 	String ISFOLDER = "is_folder";
 
@@ -582,6 +600,15 @@ public interface IKeyword {
 
 	/** The line. */
 	String LINE = "line";
+
+	/** Line end cap style facet for draw statements (OpenGL4). */
+	String LINE_CAP = "line_cap";
+
+	/** Line corner join style facet for draw statements (OpenGL4). */
+	String LINE_JOIN = "line_join";
+
+	/** Line dash/dot style facet for draw statements (OpenGL4). */
+	String LINE_STYLE = "line_style";
 
 	/** The linear attenuation. */
 	String LINEAR_ATTENUATION = "linear_attenuation";
@@ -734,6 +761,9 @@ public interface IKeyword {
 
 	/** The of. */
 	String OF = "of";
+
+	/** Order-independent transparency display facet (OpenGL4). */
+	String OIT = "oit";
 
 	/** The on. */
 	String ON = "on";
@@ -958,6 +988,15 @@ public interface IKeyword {
 
 	/** The set. */
 	String SET = "set";
+
+	/** Shadow-casting facet for lights (OpenGL4). */
+	String SHADOW = "shadow";
+
+	/** Shadow depth bias facet for lights (OpenGL4). */
+	String SHADOW_BIAS = "shadow_bias";
+
+	/** Shadow mapping display facet (OpenGL4). */
+	String SHADOWS = "shadows";
 
 	/** The shape. */
 	String SHAPE = "shape";

@@ -107,7 +107,7 @@ public class AssetDrawer implements IDrawDelegate {
 						.setLocation(attributes.getLocation().minus(size.getX() / 2, size.getY() / 2, size.getZ() / 2));
 			}
 		}
-
+		data.applyVisualEffects(attributes);
 		return attributes;
 	}
 

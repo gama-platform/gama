@@ -64,6 +64,7 @@ public class MeshLayer extends AbstractLayer {
 		attributes.setSmooth(data.getSmooth());
 		attributes.setNoData(data.getNoDataValue());
 		attributes.setAbove(data.getAbove());
+		attributes.setIsolines(data.getIsolines());
 		dg.drawField(values, attributes);
 
 	}

@@ -61,6 +61,12 @@ public class LightDefinition extends AbstractDefinition implements ILightDefinit
 	/** The draw attribute. */
 	final Attribute<Boolean> drawAttribute;
 
+	/** Optional explicit shadow-casting override ({@code null} when omitted). */
+	final Attribute<Boolean> shadowOverrideAttribute;
+
+	/** Shadow depth bias attribute. */
+	final Attribute<Double> shadowBiasAttribute;
+
 	/** The id. */
 	int id;
 
@@ -83,6 +89,8 @@ public class LightDefinition extends AbstractDefinition implements ILightDefinit
 		angleAttribute = create("angle", Types.FLOAT, DEFAULT_ANGLE);
 		drawAttribute = create("show", Types.BOOL, false);
 		activeAttribute = create("active", Types.BOOL, true);
+		shadowOverrideAttribute = create(IKeyword.SHADOW, Types.BOOL, (Boolean) null);
+		shadowBiasAttribute = create(IKeyword.SHADOW_BIAS, Types.FLOAT, 0.001d);
 		Integer i = GamaPreferences.Displays.OPENGL_DEFAULT_LIGHT_INTENSITY.getValue();
 		intensityAttribute = create(IKeyword.INTENSITY, (scope, exp) -> {
 			if (exp.getGamlType() == Types.INT) {
@@ -168,5 +176,17 @@ public class LightDefinition extends AbstractDefinition implements ILightDefinit
 	 */
 	@Override
 	public double getConstantAttenuation() { return attenuationAttribute.get(); }
+
+	@Override
+	public boolean isShadowCasting() { return Boolean.TRUE.equals(shadowOverrideAttribute.get()); }
+
+	@Override
+	public Boolean getShadowCastingOverride() { return shadowOverrideAttribute.get(); }
+
+	@Override
+	public double getShadowBias() {
+		final Double bias = shadowBiasAttribute.get();
+		return bias != null && Double.isFinite(bias) ? Math.max(0d, bias) : 0.001d;
+	}
 
 }

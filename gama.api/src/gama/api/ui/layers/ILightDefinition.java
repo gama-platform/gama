@@ -167,4 +167,16 @@ public interface ILightDefinition extends INamed {
 	 */
 	void setId(int index);
 
+	/** Whether this light explicitly requests shadow casting on OpenGL4 displays. */
+	default boolean isShadowCasting() { return false; }
+
+	/**
+	 * Explicit {@code shadow:} facet override, or {@code null} when omitted so {@code #default} can inherit display
+	 * {@code shadows: true}.
+	 */
+	default Boolean getShadowCastingOverride() { return null; }
+
+	/** Depth bias applied during shadow sampling on OpenGL4 displays. */
+	default double getShadowBias() { return 0.001; }
+
 }
