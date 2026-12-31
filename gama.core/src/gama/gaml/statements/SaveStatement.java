@@ -13,6 +13,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Set;
 
 import gama.annotations.doc;
@@ -533,7 +534,10 @@ public class SaveStatement extends AbstractStatementSequence {
 		}
 
 		try {
-			Files.createDirectories(fileToSave.toPath().getParent());
+			// Guard createDirectories to avoid UnixException/FileAlreadyExistsException thrown on every save
+			// when the target directory already exists.
+			final Path parent = fileToSave.toPath().getParent();
+			if (parent != null && !Files.isDirectory(parent)) { Files.createDirectories(parent); }
 			boolean exists = strategy == BufferingStrategies.NO_BUFFERING ? fileToSave.exists()
 					: BufferingUtils.getInstance().isFileWaitingToBeWritten(fileToSave) || fileToSave.exists();
 			final boolean rewrite = shouldOverwrite(scope);

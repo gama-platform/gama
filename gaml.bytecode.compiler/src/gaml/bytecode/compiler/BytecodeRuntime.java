@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.RandomAccess;
+import java.util.concurrent.atomic.AtomicReference;
 
 import gama.annotations.constants.IKeyword;
 import gama.api.GAMA;
@@ -26,6 +27,7 @@ import gama.api.additions.IGamaHelper;
 import gama.api.compilation.IVarAndActionSupport;
 import gama.api.compilation.acceleration.ICompiledExpression;
 import gama.api.compilation.acceleration.ICompiledStatement;
+import gama.api.compilation.descriptions.ISpeciesDescription;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.expressions.IVarExpression;
@@ -39,6 +41,7 @@ import gama.api.gaml.types.IContainerType;
 import gama.api.gaml.types.IType;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
+import gama.api.kernel.agent.IMacroAgent;
 import gama.api.kernel.agent.IPopulation;
 import gama.api.kernel.object.AttributeLayout;
 import gama.api.kernel.object.IClass;
@@ -298,8 +301,22 @@ public final class BytecodeRuntime {
 			final int id = type.id();
 			if (id == IType.STRING && v instanceof String) return v;
 			if (id == IType.POINT && v instanceof IPoint) return v;
+			if (v instanceof IAgent a && isAgentOfType(a, type)) return v;
 		}
 		return type.cast(scope, v, null, false);
+	}
+
+	/** Identity walk over {@link ISpeciesDescription} parents to avoid {@code scope.getModel().getSpecies(name)}. */
+	private static boolean isAgentOfType(final IAgent agent, final IType<?> type) {
+		if (!type.isAgentType()) return false;
+		if (type.id() == IType.AGENT) return true;
+		if (!(type.getSpecies() instanceof ISpeciesDescription targetDesc)) return false;
+		final ISpecies sp = agent.getSpecies();
+		if (sp == null) return false;
+		for (ISpeciesDescription d = sp.getDescription(); d != null; d = d.getParent()) {
+			if (d == targetDesc) return true;
+		}
+		return false;
 	}
 
 	// -------------------------------------------------------------------------
@@ -999,8 +1016,8 @@ public final class BytecodeRuntime {
 			final IClass expectedSpecies) {
 		if (!(targetObj instanceof IObject obj) || obj.getSpecies() != expectedSpecies) return false;
 		if (obj instanceof IAgent a && a.dead()) return false;
-		// Experiment calling into a simulation requires useTargetScope=true; route through fallback.
-		return !(scope.getRoot() instanceof IExperimentAgent && obj instanceof ISimulationAgent);
+		// Check ISimulationAgent first so ordinary remote agent targets skip scope.getRoot().
+		return !(obj instanceof ISimulationAgent && scope.getRoot() instanceof IExperimentAgent);
 	}
 
 	/**
@@ -1023,7 +1040,7 @@ public final class BytecodeRuntime {
 			throw GamaRuntimeException.error("Action '" + actionName + "' is not available in the context of "
 					+ scope.getAgent() + ". Check that it is defined for this agent; actions defined in 'global' must"
 					+ " be called on the simulation (e.g. ask simulation { do " + actionName + "(); }).", scope);
-		final boolean useTargetScope = scope.getRoot() instanceof IExperimentAgent && object instanceof ISimulationAgent;
+		final boolean useTargetScope = object instanceof ISimulationAgent && scope.getRoot() instanceof IExperimentAgent;
 		if (!useTargetScope && !(object instanceof IAgent a && a.dead()) && !scope.interrupted()
 				&& !GAMA.isBenchmarking() && !scope.isTracing()) {
 			if (executer instanceof gama.api.gaml.statements.ActionStatement action) {
@@ -1602,6 +1619,233 @@ public final class BytecodeRuntime {
 		return GamaListFactory.create(ct == null ? Types.NO_TYPE : ct, Math.min(Math.max(hintCap, 0), 64));
 	}
 
+	/**
+	 * Returns a live {@code keySet()} view of a map for read-only {@code m.keys} iteration without copying keys into a
+	 * temporary {@code GamaList}. Returns {@code null} when {@code mapObj == null} so callers preserve nil semantics.
+	 */
+	public static Object mapKeysIterable(final IScope scope, final Object mapObj) {
+		if (mapObj == null) return null;
+		if (mapObj instanceof Map<?, ?> m) return m.keySet();
+		if (mapObj instanceof IMap<?, ?> m) return m.getKeys();
+		return toIterable(scope, mapObj);
+	}
+
+	/** O(1) {@code key in m.keys} / {@code m.keys contains key} check avoiding {@code GamaMap.getKeys()} allocation. */
+	public static boolean mapContainsKey(final IScope scope, final Object mapObj, final Object key) {
+		if (mapObj instanceof Map<?, ?> m) return m.containsKey(key);
+		if (mapObj instanceof IMap<?, ?> m) return m.containsKey(key);
+		return false;
+	}
+
+	/**
+	 * Single-owner pinned frame cache for outlined huge-method classes. Once pinned to the first thread that releases a
+	 * frame (typically the simulation thread), subsequent borrow/release calls execute with a plain field access and
+	 * zero atomic writes while remaining reentrancy- and thread-safe (recursive or cross-thread calls allocate fresh).
+	 */
+	public static final class FrameCache {
+		private final AtomicReference<Thread> owner = new AtomicReference<>();
+		private Object cached;
+
+		public Object borrow() {
+			if (owner.get() == Thread.currentThread()) {
+				final Object f = cached;
+				if (f != null) {
+					cached = null;
+					return f;
+				}
+			}
+			return null;
+		}
+
+		public void release(final Object f) {
+			final Thread cur = Thread.currentThread();
+			final Thread o = owner.get();
+			if (o == cur || o == null && owner.compareAndSet(null, cur)) { cached = f; }
+		}
+	}
+
+	private static IType<?> containerContentType(final Object src, final IType<?> fallback) {
+		if (src instanceof IContainer<?, ?> c && c.getGamlType() != null) {
+			final IType<?> ct = c.getGamlType().getContentType();
+			if (ct != null) return ct;
+		}
+		return fallback != null ? fallback : Types.NO_TYPE;
+	}
+
+	/** Unboxed int-keyed buffer for compiled {@code sort_by}, preserving TimSort stability. */
+	public static final class IntSortBuffer {
+		private Object[] vals;
+		private int[] keys;
+		private int size;
+
+		public IntSortBuffer(final int initialCap) {
+			final int cap = Math.max(4, Math.min(initialCap, 64));
+			this.vals = new Object[cap];
+			this.keys = new int[cap];
+		}
+
+		public void add(final Object elem, final int key) {
+			final int n = size;
+			if (n == vals.length) {
+				final int next = n + (n >> 1) + 4;
+				vals = Arrays.copyOf(vals, next);
+				keys = Arrays.copyOf(keys, next);
+			}
+			vals[n] = elem;
+			keys[n] = key;
+			size = n + 1;
+		}
+
+		public IList finish(final Object src, final IType<?> fallbackCt) {
+			final int n = size;
+			final IType<?> ct = containerContentType(src, fallbackCt);
+			final IList result = GamaListFactory.create(ct, n);
+			if (n == 0) return result;
+			if (n == 1) {
+				result.add(vals[0]);
+				return result;
+			}
+			if (n <= 32) {
+				for (int i = 1; i < n; i++) {
+					final int k = keys[i];
+					final Object v = vals[i];
+					int j = i - 1;
+					while (j >= 0 && keys[j] > k) {
+						keys[j + 1] = keys[j];
+						vals[j + 1] = vals[j];
+						j--;
+					}
+					keys[j + 1] = k;
+					vals[j + 1] = v;
+				}
+				for (int i = 0; i < n; i++) { result.add(vals[i]); }
+				return result;
+			}
+			final Integer[] order = new Integer[n];
+			for (int i = 0; i < n; i++) { order[i] = i; }
+			final int[] k = keys;
+			Arrays.sort(order, (a, b) -> Integer.compare(k[a], k[b]));
+			for (int i = 0; i < n; i++) { result.add(vals[order[i]]); }
+			return result;
+		}
+	}
+
+	/** Unboxed double-keyed buffer for compiled {@code sort_by}, preserving TimSort stability and {@code Double.compare}. */
+	public static final class DoubleSortBuffer {
+		private Object[] vals;
+		private double[] keys;
+		private int size;
+
+		public DoubleSortBuffer(final int initialCap) {
+			final int cap = Math.max(4, Math.min(initialCap, 64));
+			this.vals = new Object[cap];
+			this.keys = new double[cap];
+		}
+
+		public void add(final Object elem, final double key) {
+			final int n = size;
+			if (n == vals.length) {
+				final int next = n + (n >> 1) + 4;
+				vals = Arrays.copyOf(vals, next);
+				keys = Arrays.copyOf(keys, next);
+			}
+			vals[n] = elem;
+			keys[n] = key;
+			size = n + 1;
+		}
+
+		public IList finish(final Object src, final IType<?> fallbackCt) {
+			final int n = size;
+			final IType<?> ct = containerContentType(src, fallbackCt);
+			final IList result = GamaListFactory.create(ct, n);
+			if (n == 0) return result;
+			if (n == 1) {
+				result.add(vals[0]);
+				return result;
+			}
+			if (n <= 32) {
+				for (int i = 1; i < n; i++) {
+					final double k = keys[i];
+					final Object v = vals[i];
+					int j = i - 1;
+					while (j >= 0 && Double.compare(keys[j], k) > 0) {
+						keys[j + 1] = keys[j];
+						vals[j + 1] = vals[j];
+						j--;
+					}
+					keys[j + 1] = k;
+					vals[j + 1] = v;
+				}
+				for (int i = 0; i < n; i++) { result.add(vals[i]); }
+				return result;
+			}
+			final Integer[] order = new Integer[n];
+			for (int i = 0; i < n; i++) { order[i] = i; }
+			final double[] k = keys;
+			Arrays.sort(order, (a, b) -> Double.compare(k[a], k[b]));
+			for (int i = 0; i < n; i++) { result.add(vals[order[i]]); }
+			return result;
+		}
+	}
+
+	/** General {@link Comparable}-keyed buffer for compiled {@code sort_by}, preserving TimSort stability. */
+	public static final class ObjSortBuffer {
+		private Object[] vals;
+		private Object[] keys;
+		private int size;
+
+		public ObjSortBuffer(final int initialCap) {
+			final int cap = Math.max(4, Math.min(initialCap, 64));
+			this.vals = new Object[cap];
+			this.keys = new Object[cap];
+		}
+
+		public void add(final Object elem, final Object key) {
+			final int n = size;
+			if (n == vals.length) {
+				final int next = n + (n >> 1) + 4;
+				vals = Arrays.copyOf(vals, next);
+				keys = Arrays.copyOf(keys, next);
+			}
+			vals[n] = elem;
+			keys[n] = key;
+			size = n + 1;
+		}
+
+		public IList finish(final Object src, final IType<?> fallbackCt) {
+			final int n = size;
+			final IType<?> ct = containerContentType(src, fallbackCt);
+			final IList result = GamaListFactory.create(ct, n);
+			if (n == 0) return result;
+			if (n == 1) {
+				result.add(vals[0]);
+				return result;
+			}
+			if (n <= 32) {
+				for (int i = 1; i < n; i++) {
+					final Object k = keys[i];
+					final Object v = vals[i];
+					int j = i - 1;
+					while (j >= 0 && ((Comparable) keys[j]).compareTo(k) > 0) {
+						keys[j + 1] = keys[j];
+						vals[j + 1] = vals[j];
+						j--;
+					}
+					keys[j + 1] = k;
+					vals[j + 1] = v;
+				}
+				for (int i = 0; i < n; i++) { result.add(vals[i]); }
+				return result;
+			}
+			final Integer[] order = new Integer[n];
+			for (int i = 0; i < n; i++) { order[i] = i; }
+			final Object[] k = keys;
+			Arrays.sort(order, (a, b) -> ((Comparable) k[a]).compareTo(k[b]));
+			for (int i = 0; i < n; i++) { result.add(vals[order[i]]); }
+			return result;
+		}
+	}
+
 	/** Creates a pre-sized output list for compiled {@code collect}. */
 	public static IList createTypedList(final IType<?> contentType, final int initialCap) {
 		return GamaListFactory.create(contentType, Math.max(initialCap, 0));
@@ -1629,9 +1873,38 @@ public final class BytecodeRuntime {
 				|| typeId == IType.STRING && val instanceof String || typeId == IType.BOOL && val instanceof Boolean
 				|| typeId == IType.POINT && val instanceof IPoint || typeId == IType.AGENT && val instanceof IAgent)
 			return val;
-		final String speciesName = type.getSpeciesName();
-		if (speciesName != null && val instanceof IAgent a && speciesName.equals(a.getSpeciesName())) return val;
+		if (val instanceof IAgent a && isAgentOfType(a, type)) return val;
 		return type.cast(scope, val, null, false);
+	}
+
+	/**
+	 * Computes {@code length(target.agents)} without materializing a {@code GamaList} of every micro-agent. Matches
+	 * {@code GamlAgent.getAgents(IScope)}: skips dead macro-agents and sums population sizes in O(1) when a population's
+	 * species has no micro-species.
+	 */
+	public static int agentsLength(final IScope scope, final Object target) {
+		if (target instanceof IMacroAgent ma) return countMacroAgents(ma);
+		if (target instanceof IObject o) return containerLength(scope, o.getAttribute(scope, IKeyword.AGENTS));
+		return 0;
+	}
+
+	private static int countMacroAgents(final IMacroAgent ma) {
+		if (ma.dead()) return 0;
+		final IPopulation<? extends IAgent>[] pops = ma.getMicroPopulations();
+		if (pops == null || pops.length == 0) return 0;
+		int total = 0;
+		for (final IPopulation<? extends IAgent> pop : pops) {
+			final int sz = pop.size();
+			if (sz == 0) { continue; }
+			total += sz;
+			final ISpecies sp = pop.getSpecies();
+			if (sp == null || sp.hasMicroSpecies()) {
+				for (final IAgent m : pop) {
+					if (m instanceof IMacroAgent sub) { total += countMacroAgents(sub); }
+				}
+			}
+		}
+		return total;
 	}
 
 	// -------------------------------------------------------------------------
@@ -2492,6 +2765,32 @@ public final class BytecodeRuntime {
 		} finally {
 			if (pushed) { scope.pop(ag); }
 		}
+	}
+
+	// -------------------------------------------------------------------------
+	// Chained string concatenation helpers
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Creates a pre-sized {@link StringBuilder} seeded with the left-most operand of a flattened GAML {@code +}
+	 * string concatenation chain, preserving exact {@link gama.gaml.operators.Strings#opPlus} semantics (including
+	 * {@code null} becoming {@code "null"}).
+	 */
+	public static StringBuilder newStringBuilder(final IScope scope, final Object first, final int extraHint) {
+		final String s = first instanceof String str ? str : Cast.asString(scope, first);
+		final int baseLen = s == null ? 4 : s.length();
+		final StringBuilder sb = new StringBuilder(baseLen + extraHint);
+		sb.append(s);
+		return sb;
+	}
+
+	/**
+	 * Appends a GAML value to a {@link StringBuilder} using exact {@link gama.gaml.operators.Strings#opPlus}
+	 * conversion semantics.
+	 */
+	public static StringBuilder appendGamlString(final StringBuilder sb, final IScope scope, final Object val) {
+		if (val instanceof String s) return sb.append(s);
+		return sb.append(Cast.asString(scope, val));
 	}
 
 	// -------------------------------------------------------------------------

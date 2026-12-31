@@ -144,6 +144,16 @@ public class GamaAgentType<T extends IAgent> extends GamaType<T> {
 	public T cast(final IScope scope, final Object obj, final Object param, final boolean copy)
 			throws GamaRuntimeException {
 		if (obj == null || scope == null || scope.getModel() == null) return null;
+		// Fast path: match an IAgent against this type's ISpeciesDescription parent chain without looking up the
+		// species by name in scope.getModel().
+		if (param == null && obj instanceof IAgent ia && this.species != null) {
+			final ISpecies iaSpecies = ia.getSpecies();
+			if (iaSpecies != null) {
+				for (ISpeciesDescription d = iaSpecies.getDescription(); d != null; d = d.getParent()) {
+					if (d == this.species) return (T) ia;
+				}
+			}
+		}
 		final ISpecies species = param instanceof ISpecies sp ? sp : scope.getModel().getSpecies(getName());
 		if (species == null) return (T) Types.AGENT.cast(scope, obj, param, copy);
 		if (obj instanceof IAgent ia) return ia.isInstanceOf(species, false) ? (T) ia : null;

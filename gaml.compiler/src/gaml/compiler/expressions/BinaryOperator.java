@@ -11,6 +11,7 @@
 package gaml.compiler.expressions;
 
 import java.util.Arrays;
+import java.util.Optional;
 
 import gama.annotations.doc;
 import gama.annotations.usage;
@@ -62,6 +63,30 @@ public class BinaryOperator extends AbstractNAryOperator {
 	}
 
 	/**
+	 * Per-type-class cache of the {@link doc} annotation on {@code cast(...)} to avoid repeated reflective lookups and
+	 * {@link NoSuchMethodException} throws during documentation building.
+	 */
+	private static final ClassValue<Optional<doc>> CAST_DOC_CACHE = new ClassValue<>() {
+		@Override
+		protected Optional<doc> computeValue(final Class<?> clazz) {
+			doc found = null;
+			try {
+				final java.lang.reflect.Method m =
+						clazz.getDeclaredMethod("cast", IScope.class, Object.class, Object.class, boolean.class);
+				found = m.getAnnotation(doc.class);
+			} catch (NoSuchMethodException | SecurityException e) {}
+			if (found == null) {
+				try {
+					final java.lang.reflect.Method m = clazz.getDeclaredMethod("cast", IScope.class, Object.class,
+							Object.class, IType.class, IType.class, boolean.class);
+					found = m.getAnnotation(doc.class);
+				} catch (NoSuchMethodException | SecurityException e) {}
+			}
+			return Optional.ofNullable(found);
+		}
+	};
+
+	/**
 	 * Find doc on type.
 	 *
 	 * @param type
@@ -69,20 +94,7 @@ public class BinaryOperator extends AbstractNAryOperator {
 	 * @return the doc
 	 */
 	private IGamlDocumentation findDocOnType(final IType type) {
-		Class<? extends IType> clazz = type.getClass();
-		doc doc = null;
-		java.lang.reflect.Method m = null;
-		try {
-			m = clazz.getDeclaredMethod("cast", IScope.class, Object.class, Object.class, boolean.class);
-			if (m != null) { doc = m.getAnnotation(doc.class); }
-		} catch (NoSuchMethodException | SecurityException e) {}
-		if (doc == null) {
-			try {
-				m = clazz.getDeclaredMethod("cast", IScope.class, Object.class, Object.class, IType.class, IType.class,
-						boolean.class);
-				if (m != null) { doc = m.getAnnotation(doc.class); }
-			} catch (NoSuchMethodException | SecurityException e) {}
-		}
+		final doc doc = CAST_DOC_CACHE.get(type.getClass()).orElse(null);
 		if (doc != null) {
 			IGamlDocumentation documentation = new GamlRegularDocumentation(new StringBuilder(200));
 			String s = doc.value();

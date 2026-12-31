@@ -9,17 +9,11 @@
  ********************************************************************************************************/
 package gama.api.gaml.types;
 
-import static com.google.common.cache.CacheBuilder.newBuilder;
-import static java.util.concurrent.TimeUnit.MINUTES;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
-
-import com.google.common.cache.Cache;
 
 import gama.annotations.constants.IKeyword;
 import gama.api.compilation.descriptions.IClassDescription;
@@ -212,49 +206,15 @@ public class TypesManager implements ITypesManager {
 	}
 
 	/**
-	 * Cache for isAssignableFrom operations.
-	 *
-	 * <p>
-	 * Maps type pair keys to Boolean results. Expires entries 5 minutes after last access to balance memory and
-	 * performance.
-	 * </p>
-	 *
-	 * @see #checkAssignability(IType, IType)
+	 * Lock-free bounded maps replacing Guava's expireAfterAccess Caches to avoid per-lookup LRU segment locks and
+	 * capturing-lambda allocations during Xtext validation and compilation.
 	 */
-	private final Cache<Long, Boolean> assignabilityCache = newBuilder().expireAfterAccess(5, MINUTES).build();
+	private static final int MAX_TYPE_RELATION_ENTRIES = 16384;
 
-	/**
-	 * Cache for findCommonSupertypeWith operations.
-	 *
-	 * <p>
-	 * Maps type pair keys to the computed common supertype. Expires entries 5 minutes after last access.
-	 * </p>
-	 *
-	 * @see #computeCommonSupertype(IType, IType)
-	 */
-	private final Cache<Long, IType<?>> commonSupertypeCache = newBuilder().expireAfterAccess(5, MINUTES).build();
-
-	/**
-	 * Cache for distanceTo operations.
-	 *
-	 * <p>
-	 * Maps type pair keys to Integer distance values. Expires entries 5 minutes after last access.
-	 * </p>
-	 *
-	 * @see #computeDistance(IType, IType)
-	 */
-	private final Cache<Long, Integer> distanceCache = newBuilder().expireAfterAccess(5, MINUTES).build();
-
-	/**
-	 * Cache for isTranslatableInto operations.
-	 *
-	 * <p>
-	 * Maps type pair keys to Boolean translatability results. Expires entries 5 minutes after last access.
-	 * </p>
-	 *
-	 * @see #checkTranslatability(IType, IType)
-	 */
-	private final Cache<Long, Boolean> translatabilityCache = newBuilder().expireAfterAccess(5, MINUTES).build();
+	private final ConcurrentHashMap<Long, Boolean> assignabilityCache = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<Long, IType<?>> commonSupertypeCache = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<Long, Integer> distanceCache = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<Long, Boolean> translatabilityCache = new ConcurrentHashMap<>();
 
 	/**
 	 * Constructs a new TypesManager with an optional parent for delegation.
@@ -652,10 +612,10 @@ public class TypesManager implements ITypesManager {
 	public void dispose() {
 		types.clear();
 		uniqueTypes.clear();
-		assignabilityCache.invalidateAll();
-		commonSupertypeCache.invalidateAll();
-		distanceCache.invalidateAll();
-		translatabilityCache.invalidateAll();
+		assignabilityCache.clear();
+		commonSupertypeCache.clear();
+		distanceCache.clear();
+		translatabilityCache.clear();
 		containerTypes.clear();
 	}
 
@@ -760,12 +720,13 @@ public class TypesManager implements ITypesManager {
 		if (from == null || to == null) return false;
 		if (from == to) return true;
 		final Long key = createPairKey(from, to);
-		try {
-			return assignabilityCache.get(key, () -> from.computeIsAssignableFrom(to));
-		} catch (ExecutionException e) {
-			return false;
+		final Boolean cached = assignabilityCache.get(key);
+		if (cached != null) return cached.booleanValue();
+		final boolean result = from.computeIsAssignableFrom(to);
+		if (assignabilityCache.size() < MAX_TYPE_RELATION_ENTRIES) {
+			assignabilityCache.putIfAbsent(key, Boolean.valueOf(result));
 		}
-
+		return result;
 	}
 
 	/**
@@ -783,11 +744,13 @@ public class TypesManager implements ITypesManager {
 		if (type1 == null || type2 == null) return Types.NO_TYPE;
 		if (type1 == type2) return type1;
 		final Long key = createPairKey(type1, type2);
-		try {
-			return commonSupertypeCache.get(key, () -> type1.computeFindCommonSupertypeWith(type2));
-		} catch (ExecutionException e) {
-			return Types.NO_TYPE;
+		final IType<?> cached = commonSupertypeCache.get(key);
+		if (cached != null) return cached;
+		final IType<?> result = type1.computeFindCommonSupertypeWith(type2);
+		if (result != null && commonSupertypeCache.size() < MAX_TYPE_RELATION_ENTRIES) {
+			commonSupertypeCache.putIfAbsent(key, result);
 		}
+		return result == null ? Types.NO_TYPE : result;
 	}
 
 	/**
@@ -805,11 +768,13 @@ public class TypesManager implements ITypesManager {
 		if (from == null || to == null) return Integer.MAX_VALUE;
 		if (from == to) return 0;
 		final Long key = createPairKey(from, to);
-		try {
-			return distanceCache.get(key, () -> from.computeDistanceTo(to));
-		} catch (ExecutionException e) {
-			return Integer.MAX_VALUE;
+		final Integer cached = distanceCache.get(key);
+		if (cached != null) return cached.intValue();
+		final int result = from.computeDistanceTo(to);
+		if (distanceCache.size() < MAX_TYPE_RELATION_ENTRIES) {
+			distanceCache.putIfAbsent(key, Integer.valueOf(result));
 		}
+		return result;
 	}
 
 	/**
@@ -827,11 +792,13 @@ public class TypesManager implements ITypesManager {
 		if (from == null || to == null) return false;
 		if (from == to) return true;
 		final Long key = createPairKey(from, to);
-		try {
-			return translatabilityCache.get(key, () -> from.computeIsTranslatableInto(to));
-		} catch (ExecutionException e) {
-			return false;
+		final Boolean cached = translatabilityCache.get(key);
+		if (cached != null) return cached.booleanValue();
+		final boolean result = from.computeIsTranslatableInto(to);
+		if (translatabilityCache.size() < MAX_TYPE_RELATION_ENTRIES) {
+			translatabilityCache.putIfAbsent(key, Boolean.valueOf(result));
 		}
+		return result;
 	}
 
 }

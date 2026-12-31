@@ -13,13 +13,19 @@ package gaml.bytecode.compiler;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.Arrays;
+import java.util.concurrent.ConcurrentHashMap;
 
+import gama.api.GAMA;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.statements.ActionStatement;
+import gama.api.gaml.statements.IStatement;
 import gama.api.gaml.types.IType;
+import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.object.IClass;
 import gama.api.kernel.object.IObject;
+import gama.api.kernel.simulation.IExperimentAgent;
+import gama.api.kernel.simulation.ISimulationAgent;
 import gama.api.runtime.scope.IScope;
 
 /**
@@ -222,6 +228,250 @@ public final class CompiledAction {
 			throw GamaRuntimeException.create(t, scope);
 		} finally {
 			if (pushed) { scope.pop(target); }
+		}
+	}
+
+	/**
+	 * Per-call-site polymorphic inline cache for Stage 3 action fallbacks. Caches {@code (target IClass -> CompiledAction,
+	 * precomputed arg-index map, polyHandle)} across 2 fast volatile slots plus a lazy megamorphic overflow map so
+	 * subspecies dispatch skips {@code IClass.getAction}, {@code DirectCallCache}, {@code String.equals} arg matching,
+	 * and (for 0-2 args) {@code Object[]} allocation.
+	 */
+	public static final class PolyCache {
+
+		private record Entry(IClass targetClass, CompiledAction action, MethodHandle polyHandle, int formalCount,
+				int[] argToFormal, int matchedMask, boolean identityOrder, boolean isSimClass) {}
+
+		private final String actionName;
+		private final String[] argNames;
+		private volatile Entry e0;
+		private volatile Entry e1;
+		private volatile ConcurrentHashMap<IClass, Entry> overflow;
+
+		public PolyCache(final String actionName, final String[] argNames) {
+			this.actionName = actionName;
+			this.argNames = argNames;
+		}
+
+		private Entry lookup(final IScope scope, final IClass cls) {
+			Entry e = e0;
+			if (e != null && e.targetClass == cls) return e.action.isCurrent() ? e : resolve(scope, cls);
+			e = e1;
+			if (e != null && e.targetClass == cls) return e.action.isCurrent() ? e : resolve(scope, cls);
+			final ConcurrentHashMap<IClass, Entry> map = overflow;
+			if (map != null) {
+				e = map.get(cls);
+				if (e != null) return e.action.isCurrent() ? e : resolve(scope, cls);
+			}
+			return resolve(scope, cls);
+		}
+
+		private Entry resolve(final IScope scope, final IClass cls) {
+			final IStatement.WithArgs executer = cls.getAction(actionName);
+			if (!(executer instanceof ActionStatement action)) return null;
+			final CompiledAction ca = GamlBytecodeCompiler.getOrCompileDirectAction(action, cls, scope.getModel());
+			if (ca == null) return null;
+			final int k = ca.formalNames == null ? 0 : ca.formalNames.length;
+			final int n = argNames == null ? 0 : argNames.length;
+			if (k > 31 || n > k) return null;
+			final int[] map = n == 0 ? null : new int[n];
+			int mask = 0;
+			boolean identity = (k == n);
+			for (int i = 0; i < n; i++) {
+				final int idx = ca.indexOfFormal(argNames[i]);
+				if (idx < 0) return null;
+				final int bit = 1 << idx;
+				if ((mask & bit) != 0) return null;
+				mask |= bit;
+				map[i] = idx;
+				if (idx != i) { identity = false; }
+			}
+			final boolean isSim = cls instanceof gama.api.kernel.species.IModelSpecies;
+			final Entry fresh = new Entry(cls, ca, ca.getPolyHandle(), k, map, mask, identity, isSim);
+			final Entry cur0 = e0;
+			if (cur0 == null || cur0.targetClass == cls || !cur0.action.isCurrent()) {
+				e0 = fresh;
+			} else {
+				final Entry cur1 = e1;
+				if (cur1 == null || cur1.targetClass == cls || !cur1.action.isCurrent()) {
+					e1 = fresh;
+				} else {
+					ConcurrentHashMap<IClass, Entry> ov = overflow;
+					if (ov == null) {
+						synchronized (this) {
+							ov = overflow;
+							if (ov == null) {
+								ov = new ConcurrentHashMap<>(4);
+								overflow = ov;
+							}
+						}
+					}
+					ov.put(cls, fresh);
+				}
+			}
+			return fresh;
+		}
+
+		private static boolean canRunDirect(final IScope scope, final IObject object, final boolean isSimClass) {
+			if (object instanceof IAgent a && a.dead()) return false;
+			if (isSimClass && object instanceof ISimulationAgent && scope.getRoot() instanceof IExperimentAgent)
+				return false;
+			return !scope.interrupted() && !GAMA.isBenchmarking() && !scope.isTracing();
+		}
+
+		public Object invoke0(final IScope scope, final Object targetObj) {
+			if (targetObj instanceof IObject object) {
+				final IClass cls = object.getSpecies();
+				if (cls != null) {
+					final Entry e = lookup(scope, cls);
+					if (e != null && canRunDirect(scope, object, e.isSimClass)) {
+						final CompiledAction ca = e.action;
+						final int k = e.formalCount;
+						final boolean pushed = object != scope.getCurrentObjectOrAgent() && scope.push(object);
+						try {
+							if (k == 0) return e.polyHandle.invokeExact(scope, object);
+							if (k == 1) return e.polyHandle.invokeExact(scope, object, ca.defaultArg(scope, 0));
+							if (k == 2) return e.polyHandle.invokeExact(scope, object, ca.defaultArg(scope, 0),
+									ca.defaultArg(scope, 1));
+							final Object[] formalVals = new Object[k];
+							for (int j = 0; j < k; j++) { formalVals[j] = ca.defaultArg(scope, j); }
+							return e.polyHandle.invokeExact(scope, object, formalVals);
+						} catch (final GamaRuntimeException ex) {
+							throw ex;
+						} catch (final Error ex) {
+							throw ex;
+						} catch (final Throwable t) {
+							throw GamaRuntimeException.create(t, scope);
+						} finally {
+							if (pushed) { scope.pop(object); }
+						}
+					}
+				}
+			}
+			return BytecodeRuntime.invokeActionFallback(scope, targetObj, actionName, null, null);
+		}
+
+		public Object invoke1(final IScope scope, final Object targetObj, final Object v0) {
+			if (targetObj instanceof IObject object) {
+				final IClass cls = object.getSpecies();
+				if (cls != null) {
+					final Entry e = lookup(scope, cls);
+					if (e != null && canRunDirect(scope, object, e.isSimClass)) {
+						final CompiledAction ca = e.action;
+						final int k = e.formalCount;
+						final int i0 = e.argToFormal[0];
+						final Object c0 = coerceArg(scope, v0, ca.formalKinds[i0], ca.formalTypes[i0]);
+						final boolean pushed = object != scope.getCurrentObjectOrAgent() && scope.push(object);
+						try {
+							if (k == 1) return e.polyHandle.invokeExact(scope, object, c0);
+							if (k == 2) {
+								return i0 == 0
+										? e.polyHandle.invokeExact(scope, object, c0, ca.defaultArg(scope, 1))
+										: e.polyHandle.invokeExact(scope, object, ca.defaultArg(scope, 0), c0);
+							}
+							final Object[] formalVals = new Object[k];
+							formalVals[i0] = c0;
+							for (int j = 0; j < k; j++) {
+								if (j != i0) { formalVals[j] = ca.defaultArg(scope, j); }
+							}
+							return e.polyHandle.invokeExact(scope, object, formalVals);
+						} catch (final GamaRuntimeException ex) {
+							throw ex;
+						} catch (final Error ex) {
+							throw ex;
+						} catch (final Throwable t) {
+							throw GamaRuntimeException.create(t, scope);
+						} finally {
+							if (pushed) { scope.pop(object); }
+						}
+					}
+				}
+			}
+			return BytecodeRuntime.invokeActionFallback(scope, targetObj, actionName, argNames, new Object[] { v0 });
+		}
+
+		public Object invoke2(final IScope scope, final Object targetObj, final Object v0, final Object v1) {
+			if (targetObj instanceof IObject object) {
+				final IClass cls = object.getSpecies();
+				if (cls != null) {
+					final Entry e = lookup(scope, cls);
+					if (e != null && canRunDirect(scope, object, e.isSimClass)) {
+						final CompiledAction ca = e.action;
+						final int k = e.formalCount;
+						final int i0 = e.argToFormal[0];
+						final int i1 = e.argToFormal[1];
+						final Object c0 = coerceArg(scope, v0, ca.formalKinds[i0], ca.formalTypes[i0]);
+						final Object c1 = coerceArg(scope, v1, ca.formalKinds[i1], ca.formalTypes[i1]);
+						final boolean pushed = object != scope.getCurrentObjectOrAgent() && scope.push(object);
+						try {
+							if (k == 2) {
+								return i0 == 0
+										? e.polyHandle.invokeExact(scope, object, c0, c1)
+										: e.polyHandle.invokeExact(scope, object, c1, c0);
+							}
+							final Object[] formalVals = new Object[k];
+							formalVals[i0] = c0;
+							formalVals[i1] = c1;
+							for (int j = 0; j < k; j++) {
+								if (j != i0 && j != i1) { formalVals[j] = ca.defaultArg(scope, j); }
+							}
+							return e.polyHandle.invokeExact(scope, object, formalVals);
+						} catch (final GamaRuntimeException ex) {
+							throw ex;
+						} catch (final Error ex) {
+							throw ex;
+						} catch (final Throwable t) {
+							throw GamaRuntimeException.create(t, scope);
+						} finally {
+							if (pushed) { scope.pop(object); }
+						}
+					}
+				}
+			}
+			return BytecodeRuntime.invokeActionFallback(scope, targetObj, actionName, argNames,
+					new Object[] { v0, v1 });
+		}
+
+		public Object invokeN(final IScope scope, final Object targetObj, final Object[] argValues) {
+			if (targetObj instanceof IObject object) {
+				final IClass cls = object.getSpecies();
+				if (cls != null) {
+					final Entry e = lookup(scope, cls);
+					if (e != null && canRunDirect(scope, object, e.isSimClass)) {
+						final CompiledAction ca = e.action;
+						final int k = e.formalCount;
+						final int n = argValues.length;
+						final int[] map = e.argToFormal;
+						// Reuse caller's fresh Object[] when call-site order already matches formal order 1:1.
+						final Object[] formalVals = e.identityOrder ? argValues : new Object[k];
+						for (int i = 0; i < n; i++) {
+							final int idx = map[i];
+							formalVals[idx] = coerceArg(scope, argValues[i], ca.formalKinds[idx], ca.formalTypes[idx]);
+						}
+						final boolean pushed = object != scope.getCurrentObjectOrAgent() && scope.push(object);
+						try {
+							final int allMask = (1 << k) - 1;
+							if (e.matchedMask != allMask) {
+								for (int j = 0; j < k; j++) {
+									if ((e.matchedMask & (1 << j)) == 0) {
+										formalVals[j] = ca.defaultArg(scope, j);
+									}
+								}
+							}
+							return e.polyHandle.invokeExact(scope, object, formalVals);
+						} catch (final GamaRuntimeException ex) {
+							throw ex;
+						} catch (final Error ex) {
+							throw ex;
+						} catch (final Throwable t) {
+							throw GamaRuntimeException.create(t, scope);
+						} finally {
+							if (pushed) { scope.pop(object); }
+						}
+					}
+				}
+			}
+			return BytecodeRuntime.invokeActionFallback(scope, targetObj, actionName, argNames, argValues);
 		}
 	}
 }

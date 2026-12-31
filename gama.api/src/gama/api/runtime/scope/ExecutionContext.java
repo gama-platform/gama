@@ -473,6 +473,30 @@ public class ExecutionContext implements IExecutionContext {
 		outer = null;
 	}
 
+	/**
+	 * Clears all references in a never-shared frame before returning it to {@link ExecutionScope}'s symbol-frame pool,
+	 * retaining already-allocated {@code smallKeys}/{@code smallVals} arrays (with entries nulled) so subsequent
+	 * pushes with 2..{@value #SMALL_CAPACITY} locals avoid reallocating both arrays on every call.
+	 */
+	void resetForPool() {
+		hasMyself = false;
+		myself = null;
+		singleKey = null;
+		singleVal = null;
+		if (smallKeys != null) {
+			for (int i = 0; i < smallSize; i++) {
+				smallKeys[i] = null;
+				smallVals[i] = null;
+			}
+			smallSize = 0;
+		}
+		local = null;
+		concurrentLocal = null;
+		outer = null;
+		scope = null;
+		command = null;
+	}
+
 	@Override
 	public void dispose() {
 		if (shared) {

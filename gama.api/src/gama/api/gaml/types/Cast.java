@@ -27,6 +27,8 @@ import gama.api.kernel.agent.IAgent;
 import gama.api.kernel.species.ISpecies;
 import gama.api.runtime.GamaExecutorService;
 import gama.api.runtime.scope.IScope;
+import gama.api.types.list.GamaFloatList;
+import gama.api.types.list.GamaIntList;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
 import gama.api.types.map.GamaMapFactory;
@@ -396,6 +398,10 @@ public class Cast {
 
 		if (fillExpr.isConst()) {
 			final Object raw = fillExpr.value(scope);
+			final int ctId = contentType.id();
+			// Primitive-backed lists avoid allocating a temporary boxed Object[size] array.
+			if (ctId == IType.FLOAT && Types.FLOAT != null) return GamaFloatList.filled(size, asFloat(scope, raw));
+			if (ctId == IType.INT && Types.INT != null) return GamaIntList.filled(size, asInt(scope, raw));
 			final Object value = contentType.cast(scope, raw, null, false);
 			final Object[] contents = new Object[size];
 			Arrays.fill(contents, value);

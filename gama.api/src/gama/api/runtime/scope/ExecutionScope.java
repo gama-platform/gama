@@ -773,18 +773,20 @@ public class ExecutionScope implements IScope {
 		return null;
 	}
 
-	private void offerSymbolFrame(final IExecutionContext frame) {
+	private boolean offerSymbolFrame(final IExecutionContext frame) {
 		// Only never-shared frames: a shared frame may still be read by forked scopes.
 		if (frame instanceof ExecutionContext ec && !ec.isShared()) {
 			ExecutionContext[] pool = symbolFramePool;
 			if (pool == null) { pool = symbolFramePool = new ExecutionContext[SYMBOL_FRAME_POOL_SIZE]; }
 			for (int i = 0; i < pool.length; i++) {
 				if (pool[i] == null) {
+					ec.resetForPool();
 					pool[i] = ec;
-					return;
+					return true;
 				}
 			}
 		}
+		return false;
 	}
 
 	@Override
@@ -826,8 +828,7 @@ public class ExecutionScope implements IScope {
 		if (executionContext != null) {
 			final IExecutionContext previous = executionContext;
 			setExecutionContext(executionContext.getOuterContext());
-			previous.dispose();
-			offerSymbolFrame(previous);
+			if (!offerSymbolFrame(previous)) { previous.dispose(); }
 		}
 	}
 
