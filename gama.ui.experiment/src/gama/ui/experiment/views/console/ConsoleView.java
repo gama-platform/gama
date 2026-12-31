@@ -102,6 +102,15 @@ public class ConsoleView extends GamaViewPart implements IToolbarDecoratedView.S
 	/** The writers. */
 	private final HashMap<Color, BufferedWriter> writers = new HashMap<>();
 
+	/** Last writer written to during a deferred batch, flushed on color switch or {@link #flushWriters()}. */
+	private BufferedWriter pendingWriter;
+
+	/** Tiny 1-entry cache avoiding repeated {@code GamaColors.get} / {@code lighter(0.6f)} work per line. */
+	private ITopLevelAgent lastColorRoot;
+	private GamaUIColor lastColorRequested;
+	private boolean lastColorDark;
+	private Color lastResolvedColor;
+
 	private record BufferedMessage(String text, GamaUIColor color) {}
 
 	/**
@@ -172,9 +181,18 @@ public class ConsoleView extends GamaViewPart implements IToolbarDecoratedView.S
 	 * @return the color for
 	 */
 	private Color getColorFor(final ITopLevelAgent root, final GamaUIColor requested) {
+		final boolean dark = ThemeHelper.isDark();
+		if (lastResolvedColor != null && !lastResolvedColor.isDisposed() && dark == lastColorDark
+				&& root == lastColorRoot && requested == lastColorRequested)
+			return lastResolvedColor;
 		final GamaUIColor result =
 				requested == null ? root == null ? IGamaColors.BLACK : GamaColors.get(root.getColor()) : requested;
-		return ThemeHelper.isDark() ? result.lighter(0.6f) : result.color();
+		final Color resolved = dark ? result.lighter(0.6f) : result.color();
+		lastColorRoot = root;
+		lastColorRequested = requested;
+		lastColorDark = dark;
+		lastResolvedColor = resolved;
+		return resolved;
 	}
 
 	/** The indicated. */
@@ -189,7 +207,16 @@ public class ConsoleView extends GamaViewPart implements IToolbarDecoratedView.S
 
 	@Override
 	public void append(final String text, final ITopLevelAgent agent, final IColor color) {
-		append(text, agent, GamaColors.get(color));
+		append(text, agent, GamaColors.get(color), true);
+	}
+
+	/**
+	 * Appends text as part of a batch without flushing the underlying {@link IOConsoleOutputStream} until either the
+	 * text color changes (preserving strict stream ordering) or {@link #flushWriters()} is called at the end of the
+	 * batch.
+	 */
+	public void appendDeferred(final String text, final ITopLevelAgent agent, final IColor color) {
+		append(text, agent, GamaColors.get(color), false);
 	}
 
 	/**
@@ -203,11 +230,15 @@ public class ConsoleView extends GamaViewPart implements IToolbarDecoratedView.S
 	 *            the color
 	 */
 	public void append(final String text, final ITopLevelAgent root, final GamaUIColor color) {
+		append(text, root, color, true);
+	}
+
+	private void append(final String text, final ITopLevelAgent root, final GamaUIColor color, final boolean flush) {
 		if (text == null || text.isEmpty()) return;
 		boolean indicate = false;
 		synchronized (this) {
 			if (!paused) {
-				writeToConsole(text, root, color);
+				writeToConsole(text, root, color, flush);
 			} else {
 				bufferPausedMessage(text, color == null && root != null ? GamaColors.get(root.getColor()) : color);
 				if (!indicated) {
@@ -228,18 +259,41 @@ public class ConsoleView extends GamaViewPart implements IToolbarDecoratedView.S
 		}
 	}
 
-	private void writeToConsole(final String text, final ITopLevelAgent root, final GamaUIColor color) {
+	/** Flushes any buffered console output accumulated via {@link #appendDeferred}. */
+	public synchronized void flushWriters() {
+		if (pendingWriter != null) {
+			try {
+				pendingWriter.flush();
+			} catch (final IOException e) {
+				DEBUG.ERR("Unable to flush the execution console", e);
+			}
+			pendingWriter = null;
+		}
+	}
+
+	private void writeToConsole(final String text, final ITopLevelAgent root, final GamaUIColor color,
+			final boolean flush) {
 		final BufferedWriter writer = getWriterFor(root, color);
 		try {
+			// Flush the previous color's stream before switching streams so interleaved colors stay strictly ordered.
+			if (pendingWriter != null && pendingWriter != writer) {
+				pendingWriter.flush();
+				pendingWriter = null;
+			}
 			writer.append(text);
-			writer.flush();
+			if (flush) {
+				writer.flush();
+				pendingWriter = null;
+			} else {
+				pendingWriter = writer;
+			}
 		} catch (final IOException e) {
 			DEBUG.ERR("Unable to write to the execution console", e);
 		}
 	}
 
-	private void writeToConsole(final String text, final GamaUIColor color) {
-		writeToConsole(text, null, color);
+	private void writeToConsole(final String text, final GamaUIColor color, final boolean flush) {
+		writeToConsole(text, null, color, flush);
 	}
 
 	private void bufferPausedMessage(final String text, final GamaUIColor color) {
@@ -294,6 +348,10 @@ public class ConsoleView extends GamaViewPart implements IToolbarDecoratedView.S
 
 	@Override
 	public synchronized void reset() {
+		pendingWriter = null;
+		lastColorRoot = null;
+		lastColorRequested = null;
+		lastResolvedColor = null;
 		for (final BufferedWriter writer : writers.values()) {
 			try {
 				writer.close();
@@ -337,10 +395,11 @@ public class ConsoleView extends GamaViewPart implements IToolbarDecoratedView.S
 			if (paused) {
 				clearPauseBuffer();
 			} else {
-				if (pauseBufferTruncated) { writeToConsole(pauseTruncationMarker, (GamaUIColor) null); }
+				if (pauseBufferTruncated) { writeToConsole(pauseTruncationMarker, (GamaUIColor) null, false); }
 				for (final BufferedMessage message : pauseBuffer) {
-					writeToConsole(message.text(), message.color());
+					writeToConsole(message.text(), message.color(), false);
 				}
+				flushWriters();
 				clearPauseBuffer();
 			}
 			if (wasPaused) { indicated = false; }
