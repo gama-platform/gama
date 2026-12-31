@@ -25,5 +25,17 @@
              class="gama.ui.display.opengl4.view.GL4DisplaySurface"
              keyword="opengl4">
        </implementation>
+       <implementation
+             class="gama.ui.display.opengl4.view.GL4DisplaySurface"
+             keyword="opengl">
+       </implementation>
+       <implementation
+             class="gama.ui.display.opengl4.view.GL4DisplaySurface"
+             keyword="3d">
+       </implementation>
+       <implementation
+             class="gama.ui.display.opengl4.view.GL4DisplaySurface"
+             keyword="3D">
+       </implementation>
     </extension>
 </plugin>

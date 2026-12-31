@@ -23,15 +23,7 @@
           point="gama.display">
        <implementation
              class="gama.ui.display.opengl.view.SWTOpenGLDisplaySurface"
-             keyword="opengl">
-       </implementation>
-       <implementation
-             class="gama.ui.display.opengl.view.SWTOpenGLDisplaySurface"
-             keyword="3d">
-       </implementation>
-       <implementation
-             class="gama.ui.display.opengl.view.SWTOpenGLDisplaySurface"
-             keyword="3D">
+             keyword="opengl2">
        </implementation>
     </extension>
 </plugin>
