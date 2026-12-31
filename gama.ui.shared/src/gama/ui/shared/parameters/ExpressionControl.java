@@ -266,6 +266,9 @@ public class ExpressionControl implements /* IPopupProvider, */SelectionListener
 		f.marginWidth = 2;
 		c.setLayout(f);
 		final var d = new GridData(SWT.FILL, SWT.CENTER, true, false);
+		// Bound preferred width so long lists or strings do not inflate Column 1 in EditorsGroup.
+		d.widthHint = 100;
+		d.minimumWidth = 50;
 		// d.heightHint = 20;
 		c.setLayoutData(d);
 
@@ -362,13 +365,23 @@ public class ExpressionControl implements /* IPopupProvider, */SelectionListener
 				? StringUtils.toJavaString(GamaStringType.staticCast(scope, currentValue2, false))
 				: expectedType.cast(scope, currentValue2, null, false) : currentValue2);
 		if (text.isDisposed()) return;
+		final String displayed;
 		if (editor.formatsValue()) {
-			text.setText(editor.valueFormatted(currentValue));
+			displayed = editor.valueFormatted(currentValue);
 		} else if (expectedType == Types.STRING) {
-			text.setText(currentValue == null ? "" : StringUtils.toJavaString(currentValue.toString()));
+			displayed = currentValue == null ? "" : StringUtils.toJavaString(currentValue.toString());
 		} else {
-			text.setText(StringUtils.toGaml(currentValue2, false));
+			displayed = StringUtils.toGaml(currentValue2, false);
 		}
+		text.setText(displayed);
+		text.setToolTipText(tooltipForValue(displayed));
+	}
+
+	/** Caps long value tooltips so hovering remains readable for very large lists or strings. */
+	private static String tooltipForValue(final String value) {
+		if (value == null || value.isEmpty()) return null;
+		final int maxLength = 500;
+		return value.length() > maxLength ? value.substring(0, maxLength) + "..." : value;
 	}
 
 }

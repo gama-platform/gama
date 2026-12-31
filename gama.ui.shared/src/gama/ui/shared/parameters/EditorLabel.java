@@ -18,6 +18,7 @@ import java.util.EnumSet;
 import org.eclipse.jface.layout.GridDataFactory;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
@@ -70,6 +71,9 @@ public class EditorLabel extends Label {
 	/** The states. */
 	EnumSet<State> states = EnumSet.of(State.active);
 
+	/** Cached unwrapped width of this label, invalidated when text or font changes. */
+	private int naturalWidth = SWT.DEFAULT;
+
 	/**
 	 * Instantiates a new editor label.
 	 *
@@ -86,11 +90,13 @@ public class EditorLabel extends Label {
 	public EditorLabel(final AbstractEditor ed, final Composite parent, final String title,
 			final boolean isSubParameter) {
 		super(parent, SWT.WRAP | SWT.RIGHT);
-		GridDataFactory.swtDefaults().align(SWT.END, SWT.CENTER).grab(true, false).minSize(40, SWT.DEFAULT)
+		// Column 0 does not grab excess space; EditorsGroup dynamically caps label width hints on layout.
+		GridDataFactory.swtDefaults().align(SWT.END, SWT.CENTER).grab(false, false)
 				.indent(isSubParameter ? 30 : 0, 0).applyTo(this);
 		setText(title == null ? " " : title);
 		setToolTipText(computeLabelTooltip(ed));
 		setColors(parent.getBackground());
+		if (parent instanceof EditorsGroup group) { group.registerLabel(this); }
 	}
 
 	/**
@@ -271,6 +277,26 @@ public class EditorLabel extends Label {
 	public Menu createMenu() {
 		if (isDisposed()) return null;
 		return new Menu(this);
+	}
+
+	@Override
+	public void setText(final String string) {
+		super.setText(string);
+		naturalWidth = SWT.DEFAULT;
+	}
+
+	@Override
+	public void setFont(final Font font) {
+		super.setFont(font);
+		naturalWidth = SWT.DEFAULT;
+	}
+
+	/** Returns the cached unwrapped width of this label in pixels. */
+	int getNaturalWidth() {
+		if (naturalWidth == SWT.DEFAULT && !isDisposed()) {
+			naturalWidth = super.computeSize(SWT.DEFAULT, SWT.DEFAULT, false).x;
+		}
+		return naturalWidth == SWT.DEFAULT ? 0 : naturalWidth;
 	}
 
 	@Override

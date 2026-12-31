@@ -195,6 +195,7 @@ public class EditorToolbar<T> {
 		GamaColors.setBackground(color, group);
 		GamaColors.setBackground(color, group.getChildren());
 		GamaColors.setBackground(color, buttons.getChildren());
+		editor.parent.registerToolbar(group);
 	}
 
 	/** Whether the items contain the given item. */
@@ -296,7 +297,10 @@ public class EditorToolbar<T> {
 			c.label.setText(s);
 			c.label.setToolTipText(s);
 			// The width of the value column is reserved, so only the label itself needs to be redrawn
-			if (!(c.label.getLayoutData() instanceof GridData)) { group.layout(); }
+			if (!(c.label.getLayoutData() instanceof GridData)) {
+				editor.parent.invalidateToolbarWidth();
+				group.layout();
+			}
 		}
 	}
 
