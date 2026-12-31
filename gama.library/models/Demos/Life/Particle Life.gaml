@@ -20,14 +20,14 @@
 
 model ParticleLife
 
-global {
+global torus: true {
 
     // ════════════════════════════════════════════════════════════════════════
     // GENERAL PARAMETERS
     // ════════════════════════════════════════════════════════════════════════
     
-    // World size
-    geometry shape <- envelope(50, 50);
+    // World size (2D square so the spatial index uses the fast 2D quadtree/FlatPointGrid)
+    geometry shape <- square(50);
 
     // Number of types fixed at 5 to expose the 25 cells as sliders.
     int nb_types <- 5;
@@ -72,13 +72,6 @@ global {
      * Recommended range : 0.001 - 0.99
      */
     float dt <- 0.5;
-
-    /**
-     * wrap_borders  [bool] - Border handling mode.
-     * true  -> toroidal (Pac-Man) : full spatial continuity.
-     * false -> elastic bounce off walls.
-     */
-    bool wrap_borders <- true;
 
     /**
      * density_limit  [float] - Local density threshold above which
@@ -413,6 +406,10 @@ species particle {
         force_acc     <- {0.0, 0.0};
         local_density <- 0.0;
         list<particle> neighbors <- (particle at_distance max_radius) - self;
+        float w      <- world.shape.width;
+        float h      <- world.shape.height;
+        float half_w <- w / 2.0;
+        float half_h <- h / 2.0;
 
         // ── Pass 1 : local density computation ────────────────────────────
         //   same type      -> full contribution  (1 - dist/max_radius)
@@ -420,12 +417,11 @@ species particle {
         loop other over: neighbors {
             float dx <- other.location.x - location.x;
             float dy <- other.location.y - location.y;
-            if wrap_borders {
-                if dx >  world.shape.width  / 2.0 { dx <- dx - world.shape.width;  }
-                if dx < -world.shape.width  / 2.0 { dx <- dx + world.shape.width;  }
-                if dy >  world.shape.height / 2.0 { dy <- dy - world.shape.height; }
-                if dy < -world.shape.height / 2.0 { dy <- dy + world.shape.height; }
-            }
+            // Shortest displacement vector across the toroidal world
+            if dx >  half_w { dx <- dx - w; }
+            if dx < -half_w { dx <- dx + w; }
+            if dy >  half_h { dy <- dy - h; }
+            if dy < -half_h { dy <- dy + h; }
             float dist <- sqrt(dx * dx + dy * dy);
             if dist > 0 and dist < max_radius {
                 float contrib <- 1.0 - dist / max_radius;
@@ -443,12 +439,10 @@ species particle {
         loop other over: neighbors {
             float dx <- other.location.x - location.x;
             float dy <- other.location.y - location.y;
-            if wrap_borders {
-                if dx >  world.shape.width  / 2.0 { dx <- dx - world.shape.width;  }
-                if dx < -world.shape.width  / 2.0 { dx <- dx + world.shape.width;  }
-                if dy >  world.shape.height / 2.0 { dy <- dy - world.shape.height; }
-                if dy < -world.shape.height / 2.0 { dy <- dy + world.shape.height; }
-            }
+            if dx >  half_w { dx <- dx - w; }
+            if dx < -half_w { dx <- dx + w; }
+            if dy >  half_h { dy <- dy - h; }
+            if dy < -half_h { dy <- dy + h; }
             float dist <- sqrt(dx * dx + dy * dy);
             if dist > 0 and dist < max_radius {
                 float fx <- 0.0;
@@ -477,26 +471,21 @@ species particle {
     }
 
     action move() {
+        float w <- world.shape.width;
+        float h <- world.shape.height;
         float new_vx <- velocity.x * friction + force_acc.x * force_scale * dt;
         float new_vy <- velocity.y * friction + force_acc.y * force_scale * dt;
         velocity <- {new_vx, new_vy};
         float new_x <- location.x + velocity.x * dt;
         float new_y <- location.y + velocity.y * dt;
-        if wrap_borders {
-            if new_x < 0                   { new_x <- new_x + world.shape.width;  }
-            if new_x >= world.shape.width  { new_x <- new_x - world.shape.width;  }
-            if new_y < 0                   { new_y <- new_y + world.shape.height; }
-            if new_y >= world.shape.height { new_y <- new_y - world.shape.height; }
-        } else {
-            // Elastic bounce off walls
-            if new_x < 0 or new_x >= world.shape.width {
-                velocity <- {-velocity.x, velocity.y};
-                new_x <- max(0.0, min(new_x, world.shape.width - 1.0));
-            }
-            if new_y < 0 or new_y >= world.shape.height {
-                velocity <- {velocity.x, -velocity.y};
-                new_y <- max(0.0, min(new_y, world.shape.height - 1.0));
-            }
+        // Modulo wrapping keeps coordinates in [0, w) x [0, h) even under large force spikes.
+        if new_x < 0 or new_x >= w {
+            new_x <- new_x - floor(new_x / w) * w;
+            if new_x >= w { new_x <- 0.0; }
+        }
+        if new_y < 0 or new_y >= h {
+            new_y <- new_y - floor(new_y / h) * h;
+            if new_y >= h { new_y <- 0.0; }
         }
         location <- {new_x, new_y};
     }
@@ -518,7 +507,6 @@ experiment Base autorun: true virtual: true {
     parameter "Friction"            var: friction      min: 0.0  max: 0.99  category: "Physics";
     parameter "Force scale"         var: force_scale   min: 0.0  max: 2.0   category: "Physics";
     parameter "Time step (dt)"      var: dt            min: 0.001 max: 0.99 category: "Physics";
-    parameter "Toroidal borders"    var: wrap_borders                        category: "Physics";
     parameter "Density threshold"   var: density_limit min: 0.0  max: 100.0 category: "Physics";
 
     parameter "Red    <- Red"     var: A_0_0 min: -1.0 max: 1.0 category: "Attractions";
