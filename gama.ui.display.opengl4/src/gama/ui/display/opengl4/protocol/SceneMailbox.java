@@ -26,12 +26,25 @@ import java.util.Set;
 public final class SceneMailbox {
 
 	private volatile SceneDelta pending;
+	private volatile Runnable onPublishListener;
+
+	/** Registers a lightweight non-blocking callback invoked whenever a new {@link SceneDelta} is published. */
+	public void setOnPublishListener(final Runnable listener) { this.onPublishListener = listener; }
 
 	/**
 	 * Lock-free check indicating whether an unconsumed {@link SceneDelta} is currently waiting for the GPU consumer.
 	 * Used by the producer for non-synchronized backpressure so fast-stepping simulations skip redundant encoding.
 	 */
 	public boolean hasPending() { return pending != null; }
+
+	/**
+	 * Lock-free check indicating whether the pending {@link SceneDelta} carries a synchronous {@code onRenderedCallback}
+	 * (such as synchronized stepping or forced flush) that should bypass non-capped adaptive frame pacing.
+	 */
+	public boolean hasSynchronizedPending() {
+		final SceneDelta current = pending;
+		return current != null && current.onRenderedCallback() != null;
+	}
 
 	/**
 	 * Publishes an incoming {@link SceneDelta}. If a previously published delta has not yet been polled by the consumer,
@@ -41,31 +54,35 @@ public final class SceneMailbox {
 	 * @param incoming
 	 *            the new scene delta (must not be {@code null})
 	 */
-	public synchronized void publish(final SceneDelta incoming) {
+	public void publish(final SceneDelta incoming) {
 		Objects.requireNonNull(incoming, "incoming SceneDelta must not be null");
-		final SceneDelta prev = this.pending;
-		if (prev == null) {
-			this.pending = incoming;
-			return;
+		synchronized (this) {
+			final SceneDelta prev = this.pending;
+			if (prev == null) {
+				this.pending = incoming;
+			} else if (incoming.clearAllLayers()) {
+				this.pending = incoming;
+				releasePackets(prev.changedPackets());
+				fireSupersededCallback(prev.onRenderedCallback(), incoming.onRenderedCallback());
+			} else {
+				final int[] mergedDeleted = mergeDeletedLayerIds(prev.deletedLayerIds(), incoming.deletedLayerIds());
+				final AssetUpload[] mergedAssets = mergeAssets(prev.assets(), incoming.assets());
+				final LayerPacket[] mergedPackets = mergePackets(prev.changedPackets(), incoming.changedPackets(),
+						incoming.deletedLayerIds());
+
+				// Preserve prev.clearAllLayers() so a reset followed by an incremental delta still clears stale GPU layers.
+				this.pending = new SceneDelta(incoming.sequence(), prev.clearAllLayers(), mergedDeleted,
+						incoming.frame(), incoming.layers(), mergedPackets, mergedAssets,
+						incoming.onRenderedCallback());
+
+				fireSupersededCallback(prev.onRenderedCallback(), incoming.onRenderedCallback());
+			}
 		}
-
-		if (incoming.clearAllLayers()) {
-			this.pending = incoming;
-			releasePackets(prev.changedPackets());
-			fireSupersededCallback(prev.onRenderedCallback(), incoming.onRenderedCallback());
-			return;
+		// Wake on-demand animator outside the mailbox monitor so consumer polling cannot contend with wakeup.
+		final Runnable listener = onPublishListener;
+		if (listener != null) {
+			listener.run();
 		}
-
-		final int[] mergedDeleted = mergeDeletedLayerIds(prev.deletedLayerIds(), incoming.deletedLayerIds());
-		final AssetUpload[] mergedAssets = mergeAssets(prev.assets(), incoming.assets());
-		final LayerPacket[] mergedPackets = mergePackets(prev.changedPackets(), incoming.changedPackets(),
-				incoming.deletedLayerIds());
-
-		// Preserve prev.clearAllLayers() so a reset followed by an incremental delta still clears stale GPU layers.
-		this.pending = new SceneDelta(incoming.sequence(), prev.clearAllLayers(), mergedDeleted, incoming.frame(),
-				incoming.layers(), mergedPackets, mergedAssets, incoming.onRenderedCallback());
-
-		fireSupersededCallback(prev.onRenderedCallback(), incoming.onRenderedCallback());
 	}
 
 	/**

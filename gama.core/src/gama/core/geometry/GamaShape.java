@@ -315,14 +315,19 @@ public class GamaShape implements IShape {
 	@Override
 	public GamaShape withRotation(final AxisAngle rotation) {
 		if (!isPoint() && rotation != null) {
-			Double normalZ = null;
-			if (is3D()) { normalZ = GamaCoordinateSequenceFactory.pointsOf(geometry).getNormal(true).getZ(); }
+			final boolean track3DWinding = is3D() && !(geometry instanceof GeometryCollection);
+			if (track3DWinding) {
+				// Pre-normalize to match GeometryDrawing.normalize() so initially CCW rings do not flip depth on their
+				// first rotation, and so subsequent flips occur symmetrically on both 90° and 270° crossings.
+				GamaCoordinateSequenceFactory.pointsOf(geometry).normalizeClockwiseness();
+			}
 			rotate(geometry, getLocation(), rotation);
 			// Invalidate derived caches after mutating coordinates in place so pre-mutation values are not re-cached.
 			invalidateGeometryCaches();
-			if (normalZ != null) {
-				final Double normalZ2 = GamaCoordinateSequenceFactory.pointsOf(geometry).getNormal(true).getZ();
-				if (normalZ > 0 && normalZ2 < 0) { setDepth(-getDepth()); }
+			if (track3DWinding && GamaCoordinateSequenceFactory.pointsOf(geometry).normalizeClockwiseness()) {
+				// Re-normalizing the ring with the same predicate as GeometryDrawing.normalize() and negating depth
+				// together keeps the physical extrusion vector (normal * depth) continuous across 360° rotations.
+				setDepth(-getDepth());
 			}
 		}
 		return this;

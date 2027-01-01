@@ -447,7 +447,17 @@ public class UnboundedCoordinateSequence implements ICoordinates {
 
 	@Override
 	public void ensureClockwiseness() {
-		if (isRing() && signedArea() <= 0) { reverse(); }
+		normalizeClockwiseness();
+	}
+
+	@Override
+	public boolean normalizeClockwiseness() {
+		// Strictly negative (< 0) avoids spuriously reversing vertical 3D rings whose XY projection has zero area.
+		if (isRing() && signedArea() < 0) {
+			reverse();
+			return true;
+		}
+		return false;
 	}
 
 	/**

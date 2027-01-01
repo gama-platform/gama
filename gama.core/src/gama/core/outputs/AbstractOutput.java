@@ -59,6 +59,7 @@ public abstract class AbstractOutput extends Symbol implements IOutput {
 
 	/** The opener. */
 	final Runnable opener = () -> {
+		if (disposed || !open) return;
 		view = getScope().getGui().showView(getScope(), getViewId(), isUnique() ? null : getName(),
 				viewOpenMode()); // IWorkbenchPage.VIEW_ACTIVATE = 1, VIEW_CREATE = 2
 		if (view == null) return;
@@ -160,11 +161,14 @@ public abstract class AbstractOutput extends Symbol implements IOutput {
 	public void open() {
 		setOpen(true);
 		if (shouldOpenView()) {
-			// Run synchronously if already on the UI/display thread OR when creating a view silently (VIEW_CREATE == 2)
-			// for the upcoming openAndApplyLayout pass: an async UIJob can run AFTER openAndApplyLayout's syncExec and
-			// leave the silently created display view permanently invisible.
-			final boolean async = !GAMA.getGui().isInDisplayThread() && viewOpenMode() != 2;
-			GAMA.getGui().run("Opening " + getName(), opener, async);
+			// Startup display views (VIEW_CREATE == 2) are deferred into openAndApplyLayout's single frozen UI batch
+			// so simulation threads do not block on synchronous UI showView calls while still guaranteeing all views
+			// exist before ArrangeDisplayViews runs.
+			if (viewOpenMode() == 2) {
+				GAMA.getGui().openViewBeforeLayout("Opening " + getName(), opener);
+			} else {
+				GAMA.getGui().run("Opening " + getName(), opener, !GAMA.getGui().isInDisplayThread());
+			}
 		}
 	}
 

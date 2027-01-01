@@ -223,6 +223,14 @@ public class TextDisplayer extends AbstractEditor<TextStatement> {
 	}
 
 	@Override
+	@SuppressWarnings ("rawtypes")
+	EditorToolbar createEditorToolbar() {
+		// TextDisplayer's value composite spans all 3 columns of EditorsGroup; omitting the empty toolbar avoids
+		// overflowing onto column 0 of the next row and shifting all following parameters by one column.
+		return null;
+	}
+
+	@Override
 	Color getEditorControlBackground() { return back == null ? super.getEditorControlBackground() : back; }
 
 	@Override

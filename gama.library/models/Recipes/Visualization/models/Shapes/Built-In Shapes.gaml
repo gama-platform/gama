@@ -108,7 +108,7 @@ species TexturedGeometry3D{
 }
 
 experiment "3D Shapes"  mode: gui {
-	parameter "Are geometries empty?" var: emptiness ;
+	parameter "Outline only" var: emptiness ;
 	init {
 		gama.pref_display_slice_number <- 64;
 	}

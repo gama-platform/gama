@@ -216,7 +216,7 @@ public abstract class AbstractEditor<T> implements Selector, ModifyListener, IPa
 	@Override
 	public void setActive(final Boolean active) {
 		if (editorLabel != null) { editorLabel.setActive(active); }
-		editorToolbar.setActive(active);
+		if (editorToolbar != null) { editorToolbar.setActive(active); }
 		editorControl.setActive(active);
 	}
 

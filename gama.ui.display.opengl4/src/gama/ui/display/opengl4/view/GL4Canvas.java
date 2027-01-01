@@ -14,6 +14,8 @@ import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.ControlAdapter;
@@ -33,6 +35,9 @@ import com.jogamp.nativewindow.swt.SWTAccessor;
 import com.jogamp.newt.Window;
 import com.jogamp.newt.event.KeyListener;
 import com.jogamp.newt.event.MouseListener;
+import com.jogamp.newt.event.WindowAdapter;
+import com.jogamp.newt.event.WindowEvent;
+import com.jogamp.newt.event.WindowUpdateEvent;
 import com.jogamp.newt.opengl.GLWindow;
 import com.jogamp.newt.swt.NewtCanvasSWT;
 import com.jogamp.opengl.FPSCounter;
@@ -78,6 +83,8 @@ public class GL4Canvas extends Composite implements GLAutoDrawable, IDelegateEve
 	private volatile GLWindow drawable;
 	private volatile GL4Animator animator;
 	private volatile Runnable beforeFrameCallback;
+	private volatile BooleanSupplier pendingWorkChecker;
+	private volatile Predicate<Boolean> urgentWorkChecker;
 
 	private boolean detached;
 	private volatile boolean visible;
@@ -203,6 +210,16 @@ public class GL4Canvas extends Composite implements GLAutoDrawable, IDelegateEve
 		}
 	}
 
+	/** Installs on-demand work predicates forwarded to {@link GL4Animator}. */
+	public void setWorkCheckers(final BooleanSupplier pendingWork, final Predicate<Boolean> urgentWork) {
+		this.pendingWorkChecker = pendingWork;
+		this.urgentWorkChecker = urgentWork;
+		final GL4Animator current = animator;
+		if (current != null) {
+			current.setWorkCheckers(pendingWork, urgentWork);
+		}
+	}
+
 	/**
 	 * Returns current viewport dimensions in logical SWT/window units ({@code [width, height]}).
 	 */
@@ -278,6 +295,9 @@ public class GL4Canvas extends Composite implements GLAutoDrawable, IDelegateEve
 	 */
 	public void disposeNativePeer() {
 		if (!nativePeerDisposalRequested.compareAndSet(false, true)) return;
+		if (engine != null) {
+			engine.setFrameRequestListener(null);
+		}
 		final GL4Animator currentAnimator = animator;
 		final GLWindow currentDrawable = drawable;
 		animator = null;
@@ -326,10 +346,23 @@ public class GL4Canvas extends Composite implements GLAutoDrawable, IDelegateEve
 			}
 			applySurfaceScaleOnWindows();
 			syncLogicalDimensions();
+			requestFrame();
 		};
 		canvas.addListener(SWT.Resize, peerListener);
 		canvas.addListener(SWT.Paint, peerListener);
 		canvas.addListener(SWT.ZoomChanged, peerListener);
+
+		drawable.addWindowListener(new WindowAdapter() {
+			@Override
+			public void windowRepaint(final WindowUpdateEvent e) {
+				requestFrame();
+			}
+
+			@Override
+			public void windowResized(final WindowEvent e) {
+				requestFrame();
+			}
+		});
 
 		for (final GLEventListener listener : pendingGlListeners) {
 			drawable.addGLEventListener(listener);
@@ -346,7 +379,13 @@ public class GL4Canvas extends Composite implements GLAutoDrawable, IDelegateEve
 
 		final GL4Animator newAnimator = new GL4Animator(drawable, "GL4 Animator - " + name);
 		newAnimator.setBeforeFrameCallback(beforeFrameCallback);
+		if (pendingWorkChecker != null || urgentWorkChecker != null) {
+			newAnimator.setWorkCheckers(pendingWorkChecker, urgentWorkChecker);
+		}
 		animator = newAnimator;
+		if (engine != null) {
+			engine.setFrameRequestListener(this::requestFrame);
+		}
 		nativePeerJustCreated = true;
 		layout(true, true);
 		syncLogicalDimensions();
@@ -435,6 +474,7 @@ public class GL4Canvas extends Composite implements GLAutoDrawable, IDelegateEve
 		}
 		syncLogicalDimensions();
 		fixSurfaceScaleOnWindows();
+		requestFrame();
 	}
 
 	/** Updates native NEWT window visibility when its native peer is valid. */
@@ -517,6 +557,7 @@ public class GL4Canvas extends Composite implements GLAutoDrawable, IDelegateEve
 		if (v) {
 			syncLogicalDimensions();
 			fixSurfaceScaleOnWindows();
+			requestFrame();
 		}
 		if (!isDisposed()) {
 			super.setVisible(v);

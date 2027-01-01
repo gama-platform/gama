@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import org.joml.Matrix4f;
@@ -117,12 +118,16 @@ public final class GL4Engine implements GLEventListener {
 	private final IPreferenceAfterChangeListener<Integer> slicesChanged = newValue -> {
 		if (newValue != null) {
 			desiredSlices = Math.max(6, newValue);
+			notifyFrameRequested();
 		}
 	};
+
+	private final AtomicInteger pendingUrgentCommands = new AtomicInteger();
 
 	private volatile CameraSnapshot cameraSnapshot;
 	private volatile Consumer<CameraSnapshot> cameraSnapshotListener;
 	private volatile Runnable onSceneConsumedListener;
+	private volatile Runnable frameRequestListener;
 	private volatile CameraState cameraState;
 	private volatile int logicalW;
 	private volatile int logicalH;
@@ -130,6 +135,8 @@ public final class GL4Engine implements GLEventListener {
 	private volatile String displayName = "OpenGL4";
 	private volatile boolean initialized;
 	private volatile boolean hasDrawnOnce;
+	private volatile boolean deltaInFlight;
+	private volatile long renderEmaNanos;
 	private volatile boolean disposed;
 
 	private int builtInSlices = -1;
@@ -179,8 +186,42 @@ public final class GL4Engine implements GLEventListener {
 			cancelCommand(command);
 			return;
 		}
+		if (isUrgentCommand(command)) {
+			pendingUrgentCommands.incrementAndGet();
+		}
 		commands.offer(command);
+		notifyFrameRequested();
 	}
+
+	/** Registers a lightweight callback invoked whenever commands or settings require an on-demand render frame. */
+	public void setFrameRequestListener(final Runnable listener) { this.frameRequestListener = listener; }
+
+	private void notifyFrameRequested() {
+		final Runnable listener = frameRequestListener;
+		if (listener != null) {
+			listener.run();
+		}
+	}
+
+	/** Returns {@code true} if any scene delta, viewport command, slice update, or initial frame is awaiting render. */
+	public boolean hasPendingWork() {
+		if (disposed) return false;
+		return !initialized || (!hasDrawnOnce && sceneStore.hasScene()) || mailbox.hasPending() || !commands.isEmpty()
+				|| desiredSlices != builtInSlices;
+	}
+
+	/**
+	 * Returns {@code true} when urgent synchronous work (picks, snapshots, or uncapped synchronized deltas) should
+	 * bypass adaptive frame pacing.
+	 */
+	public boolean hasUrgentWork(final boolean capFpsEnabled) {
+		if (disposed) return false;
+		if (pendingUrgentCommands.get() > 0) return true;
+		return !capFpsEnabled && mailbox.hasSynchronizedPending();
+	}
+
+	/** Returns the exponential moving average GPU upload+render duration in nanoseconds. */
+	public long getRenderEmaNanos() { return renderEmaNanos; }
 
 	/** Returns the latest published immutable {@link CameraSnapshot} without locking. */
 	public CameraSnapshot getCameraSnapshot() { return cameraSnapshot; }
@@ -195,9 +236,10 @@ public final class GL4Engine implements GLEventListener {
 
 	/** Updates logical viewport dimensions from the canvas on HiDPI reshape. */
 	public void setLogicalDimensions(final int logicalW, final int logicalH) {
-		if (logicalW > 0 && logicalH > 0) {
+		if (logicalW > 0 && logicalH > 0 && (this.logicalW != logicalW || this.logicalH != logicalH)) {
 			this.logicalW = logicalW;
 			this.logicalH = logicalH;
+			notifyFrameRequested();
 		}
 	}
 
@@ -209,6 +251,9 @@ public final class GL4Engine implements GLEventListener {
 	public boolean isInitialized() { return initialized; }
 
 	public boolean hasDrawnOnce() { return hasDrawnOnce; }
+
+	/** Returns {@code true} while the GL thread is actively uploading or rendering a polled {@link SceneDelta}. */
+	public boolean isDeltaInFlight() { return deltaInFlight; }
 
 	public boolean isDisposed() { return disposed; }
 
@@ -299,6 +344,7 @@ public final class GL4Engine implements GLEventListener {
 		boolean consumedDelta = false;
 		boolean ringBegun = false;
 
+		final long renderStart = System.nanoTime();
 		try {
 			final int targetSlices = desiredSlices;
 			if (targetSlices != builtInSlices) {
@@ -311,6 +357,10 @@ public final class GL4Engine implements GLEventListener {
 			final SceneDelta delta = mailbox.poll();
 			if (delta != null) {
 				consumedDelta = true;
+				deltaInFlight = true;
+				if (delta.clearAllLayers()) {
+					renderEmaNanos = 0L;
+				}
 				onRenderedCallback = delta.onRenderedCallback();
 				sceneStore.apply(gl, delta, arena, ringBuffer, meshLibrary, textureAtlas);
 			}
@@ -358,6 +408,9 @@ public final class GL4Engine implements GLEventListener {
 			ringBuffer.endFrame();
 			ringBegun = false;
 			gl.glFlush();
+			final long renderDuration = System.nanoTime() - renderStart;
+			final long prevRenderEma = renderEmaNanos;
+			renderEmaNanos = prevRenderEma == 0L ? renderDuration : (prevRenderEma * 3L + renderDuration) >>> 2;
 			hasDrawnOnce = true;
 		} catch (final RuntimeException e) {
 			failPendingRequests(e);
@@ -366,15 +419,17 @@ public final class GL4Engine implements GLEventListener {
 			if (ringBegun) {
 				ringBuffer.endFrame();
 			}
+			if (consumedDelta) {
+				deltaInFlight = false;
+			}
 			// Always release waiting synchronizers even if rendering threw, so the simulation thread never deadlocks.
 			if (onRenderedCallback != null) {
 				onRenderedCallback.run();
 			}
-			if (consumedDelta) {
-				final Runnable consumed = onSceneConsumedListener;
-				if (consumed != null) {
-					consumed.run();
-				}
+			// Notify on every frame (cheap volatile check in listener) so time-throttled updates also catch up on pause.
+			final Runnable consumed = onSceneConsumedListener;
+			if (consumed != null) {
+				consumed.run();
 			}
 			diagnostics.endFrame(displayName);
 		}
@@ -420,6 +475,9 @@ public final class GL4Engine implements GLEventListener {
 	private void drainCommands() {
 		ViewportCommand cmd;
 		while ((cmd = commands.poll()) != null) {
+			if (isUrgentCommand(cmd)) {
+				pendingUrgentCommands.decrementAndGet();
+			}
 			switch (cmd) {
 				case ViewportCommand.UpdateCamera update -> {
 					if (update.camera() != null) {
@@ -433,6 +491,10 @@ public final class GL4Engine implements GLEventListener {
 				case ViewportCommand.RequestSnapshot snap -> pendingSnapshots.add(snap);
 			}
 		}
+	}
+
+	private static boolean isUrgentCommand(final ViewportCommand cmd) {
+		return cmd instanceof ViewportCommand.RequestPick || cmd instanceof ViewportCommand.RequestSnapshot;
 	}
 
 	private void processPendingPicks() {
@@ -492,6 +554,9 @@ public final class GL4Engine implements GLEventListener {
 	private void cancelAllQueuedCommands() {
 		ViewportCommand cmd;
 		while ((cmd = commands.poll()) != null) {
+			if (isUrgentCommand(cmd)) {
+				pendingUrgentCommands.decrementAndGet();
+			}
 			cancelCommand(cmd);
 		}
 	}

@@ -110,7 +110,27 @@ public final class FieldPass implements GL4RenderGraph.LayeredPass {
 
 	@Override
 	public void render(final GL4RenderGraph.RenderContext ctx, final boolean transparentPass) {
-		renderInternal(ctx, transparentPass, false);
+		renderInternal(ctx, transparentPass, false, null);
+	}
+
+	/** Marks cached field textures untouched before per-layer map-order draws begin. */
+	public void beginMapOrderFrame() {
+		for (final CachedField entry : cache.values()) {
+			entry.touched = false;
+		}
+	}
+
+	/** Evicts field textures not referenced by any layer drawn during the map-order frame. */
+	public void endMapOrderFrame(final GL4 gl, final GL4StateTracker state) {
+		if (!cache.isEmpty()) {
+			evictUntouched(gl, state);
+		}
+	}
+
+	@Override
+	public void renderLayer(final GL4RenderGraph.RenderContext ctx, final GPULayer layer) {
+		if (ctx == null || layer == null || !hasAnyField(layer)) return;
+		renderInternal(ctx, false, false, layer);
 	}
 
 	/**
@@ -118,11 +138,21 @@ public final class FieldPass implements GL4RenderGraph.LayeredPass {
 	 * modifying framebuffer, depth, blend state, or cache eviction state.
 	 */
 	public void renderWboit(final GL4RenderGraph.RenderContext ctx) {
-		renderInternal(ctx, true, true);
+		renderInternal(ctx, true, true, null);
+	}
+
+	private static boolean hasAnyField(final GPULayer layer) {
+		final LayerDescriptor desc = layer.getDescriptor();
+		if (!desc.visible() || desc.alpha() <= 0.01f) return false;
+		for (final GPULayer.UploadedSlice slice : layer.getSlices()) {
+			final LayerPacket.FieldData[] fields = slice.fields();
+			if (fields != null && fields.length > 0) return true;
+		}
+		return false;
 	}
 
 	private void renderInternal(final GL4RenderGraph.RenderContext ctx, final boolean transparentPass,
-			final boolean wboitMode) {
+			final boolean wboitMode, final GPULayer singleLayer) {
 		final GL4 gl = ctx.gl();
 		final GL4StateTracker state = ctx.state();
 		if (!initialized) {
@@ -135,16 +165,18 @@ public final class FieldPass implements GL4RenderGraph.LayeredPass {
 		final boolean mapOrder = !wboitMode && frame.mapOrder();
 		if (mapOrder && transparentPass) return;
 
+		final boolean manageEviction = singleLayer == null && !transparentPass && !wboitMode;
 		// Mark cached entries untouched at the start of the first pass so stale layers/slices evict even in map/OIT mode.
-		if (!transparentPass && !wboitMode) {
+		if (manageEviction) {
 			for (final CachedField entry : cache.values()) {
 				entry.touched = false;
 			}
 		}
 
-		final List<GPULayer> layers = ctx.scene().getVisibleWorldLayers();
-		if (layers.isEmpty()) {
-			if (!transparentPass && !wboitMode && !cache.isEmpty()) {
+		final List<GPULayer> layers = singleLayer != null ? null : ctx.scene().getVisibleWorldLayers();
+		final int layerCount = singleLayer != null ? 1 : layers.size();
+		if (layerCount == 0) {
+			if (manageEviction && !cache.isEmpty()) {
 				evictUntouched(gl, state);
 			}
 			return;
@@ -197,8 +229,8 @@ public final class FieldPass implements GL4RenderGraph.LayeredPass {
 			state.bindProgram(activeProgram.id());
 			state.bindVao(emptyVao);
 
-			for (int layerIdx = 0; layerIdx < layers.size(); layerIdx++) {
-				final GPULayer layer = layers.get(layerIdx);
+			for (int layerIdx = 0; layerIdx < layerCount; layerIdx++) {
+				final GPULayer layer = singleLayer != null ? singleLayer : layers.get(layerIdx);
 				final LayerDescriptor desc = layer.getDescriptor();
 				if (!desc.visible()) continue;
 
@@ -250,7 +282,7 @@ public final class FieldPass implements GL4RenderGraph.LayeredPass {
 				}
 			}
 		} finally {
-			if (!transparentPass && !wboitMode) {
+			if (manageEviction) {
 				evictUntouched(gl, state);
 			}
 			if (!wboitMode) {

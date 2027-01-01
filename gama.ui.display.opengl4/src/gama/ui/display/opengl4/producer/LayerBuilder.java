@@ -15,6 +15,7 @@ import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -237,12 +238,14 @@ public final class LayerBuilder {
 		}
 	}
 
-	private final Map<InstanceKey, InstanceBucketBuilder> instanceBuckets = new HashMap<>();
+	private final Map<InstanceKey, InstanceBucketBuilder> instanceBuckets = new LinkedHashMap<>();
 	private final InstanceKey scratchInstKey = new InstanceKey();
 	private final InstanceKey lastInstKey = new InstanceKey();
 	private InstanceBucketBuilder lastInstBucket;
 
 	private final Map<Long, MeshBucketBuilder> meshBuckets = new HashMap<>();
+	private final List<MeshBucketBuilder> orderedMeshRuns = new ArrayList<>();
+	private int orderedMeshRunCount;
 	private long lastMeshKey = Long.MIN_VALUE;
 	private MeshBucketBuilder lastMeshBucket;
 
@@ -264,6 +267,7 @@ public final class LayerBuilder {
 	private final PickTable pickTable = new PickTable();
 
 	private boolean selectable;
+	private boolean preserveDrawOrder;
 
 	/** Packs instance bucket state into a collision-free 64-bit key (up to 2^29 mesh and texture assets). */
 	public static long instanceBucketKey(final int meshAssetId, final int builtInMeshId, final int textureAssetId,
@@ -302,6 +306,15 @@ public final class LayerBuilder {
 	/** Returns whether picking is enabled for this layer. */
 	public boolean isSelectable() { return selectable; }
 
+	/**
+	 * Enables strict painter's draw-order preservation for 2D screen/overlay layers (which render unlit with depth
+	 * testing disabled), preventing opaque and translucent shapes from being reordered across hash buckets.
+	 */
+	public void setPreserveDrawOrder(final boolean preserveDrawOrder) { this.preserveDrawOrder = preserveDrawOrder; }
+
+	/** Returns whether this layer preserves exact GAML submission order across opaque and translucent shapes. */
+	public boolean isPreserveDrawOrder() { return preserveDrawOrder; }
+
 	/** Registers a pick target if selectable and returns its 1-based local pick ID (or {@code 0}). */
 	public int registerPick(final IDrawingAttributes attributes) {
 		return selectable ? pickTable.register(attributes) : 0;
@@ -334,19 +347,21 @@ public final class LayerBuilder {
 		final int normalizedMesh = Math.max(0, meshAssetId);
 		final int normalizedTex = Math.max(0, textureAssetId);
 		final int normalizedAltTex = Math.max(0, altTextureAssetId);
+		final boolean effectiveTransparent = !preserveDrawOrder && transparent;
 		InstanceBucketBuilder bucket = lastInstBucket;
 		if (bucket == null || !lastInstKey.matches(normalizedMesh, builtInMeshId, normalizedTex, normalizedAltTex,
-				transparent, usesAtlasUv)) {
-			scratchInstKey.set(normalizedMesh, builtInMeshId, normalizedTex, normalizedAltTex, transparent,
+				effectiveTransparent, usesAtlasUv)) {
+			scratchInstKey.set(normalizedMesh, builtInMeshId, normalizedTex, normalizedAltTex, effectiveTransparent,
 					usesAtlasUv);
 			bucket = instanceBuckets.get(scratchInstKey);
 			if (bucket == null) {
 				bucket = new InstanceBucketBuilder(normalizedMesh, builtInMeshId, normalizedTex, normalizedAltTex,
-						transparent, usesAtlasUv);
+						effectiveTransparent, usesAtlasUv);
 				instanceBuckets.put(new InstanceKey(normalizedMesh, builtInMeshId, normalizedTex, normalizedAltTex,
-						transparent, usesAtlasUv), bucket);
+						effectiveTransparent, usesAtlasUv), bucket);
 			}
-			lastInstKey.set(normalizedMesh, builtInMeshId, normalizedTex, normalizedAltTex, transparent, usesAtlasUv);
+			lastInstKey.set(normalizedMesh, builtInMeshId, normalizedTex, normalizedAltTex, effectiveTransparent,
+					usesAtlasUv);
 			lastInstBucket = bucket;
 		}
 
@@ -418,7 +433,7 @@ public final class LayerBuilder {
 			final float by, final float bz, final float nextX, final float nextY, final float nextZ, final int rgba8,
 			final float widthPx, final float distA, final int cap, final int join, final int style,
 			final boolean hasPrev, final boolean hasNext, final int pickId) {
-		final int bucketIdx = (transparent ? 1 : 0) | (worldSpaceWidth ? 2 : 0);
+		final int bucketIdx = ((!preserveDrawOrder && transparent) ? 1 : 0) | (worldSpaceWidth ? 2 : 0);
 		final PolylineBucketBuilder bucket = polylineBuckets[bucketIdx];
 		bucket.ensureCapacity(bucket.count + 1);
 		final float[] out = bucket.data;
@@ -460,7 +475,7 @@ public final class LayerBuilder {
 	public void addSdf2D(final boolean transparent, final float cx, final float cy, final float cz, final float halfW,
 			final float halfH, final float cornerRadius, final float borderWidthPx, final float haloWidthPx,
 			final int fillRgba, final int borderRgba, final int haloRgba, final int flags, final int pickId) {
-		final SdfBucketBuilder bucket = sdfBuckets[transparent ? 1 : 0];
+		final SdfBucketBuilder bucket = sdfBuckets[(!preserveDrawOrder && transparent) ? 1 : 0];
 		bucket.ensureCapacity(bucket.count + 1);
 		final float[] out = bucket.data;
 		final int base = bucket.count * VertexLayouts.SDF2D_STRIDE_FLOATS;
@@ -530,7 +545,22 @@ public final class LayerBuilder {
 		}
 
 		LayerPacket.MeshBatch[] builtMeshes = EMPTY_MESHES;
-		if (!meshBuckets.isEmpty()) {
+		if (orderedMeshRunCount > 0) {
+			int nonEmpty = 0;
+			for (int i = 0; i < orderedMeshRunCount; i++) {
+				if (orderedMeshRuns.get(i).indexCount > 0) nonEmpty++;
+			}
+			if (nonEmpty > 0) {
+				builtMeshes = new LayerPacket.MeshBatch[nonEmpty];
+				int idx = 0;
+				for (int i = 0; i < orderedMeshRunCount; i++) {
+					final MeshBucketBuilder b = orderedMeshRuns.get(i);
+					if (b.indexCount > 0) {
+						builtMeshes[idx++] = b.toBatch(copy);
+					}
+				}
+			}
+		} else if (!meshBuckets.isEmpty()) {
 			int nonEmpty = 0;
 			for (final MeshBucketBuilder b : meshBuckets.values()) {
 				if (b.indexCount > 0) nonEmpty++;
@@ -605,6 +635,14 @@ public final class LayerBuilder {
 				b.reset();
 			}
 		}
+		if (orderedMeshRuns.size() > MAX_RETAINED_BUCKETS) {
+			orderedMeshRuns.clear();
+		} else {
+			for (int i = 0; i < orderedMeshRunCount; i++) {
+				orderedMeshRuns.get(i).reset();
+			}
+		}
+		orderedMeshRunCount = 0;
 		lastMeshKey = Long.MIN_VALUE;
 		lastMeshBucket = null;
 
@@ -619,9 +657,39 @@ public final class LayerBuilder {
 		imageQuads.clear();
 		pickTable.clear();
 		selectable = false;
+		preserveDrawOrder = false;
 	}
 
 	private MeshBucketBuilder getOrCreateMeshBucket(final long bucketKey) {
+		if (preserveDrawOrder) {
+			// Screen overlays render unlit, blended, and without depth testing: collapse transparent/lit/shadow flags
+			// and keep sequential runs whenever texture state changes so GAML painter's order is preserved.
+			final long effectiveKey = bucketKey & ~((1L) | (1L << 1) | (1L << 4));
+			MeshBucketBuilder bucket = lastMeshBucket;
+			if (bucket == null || lastMeshKey != effectiveKey) {
+				final boolean textured = (effectiveKey & (1L << 2)) != 0L;
+				final boolean premultiply = (effectiveKey & (1L << 3)) != 0L;
+				final int texId = (int) (effectiveKey >>> 5);
+				final int runIdx = orderedMeshRunCount++;
+				if (runIdx < orderedMeshRuns.size()) {
+					final MeshBucketBuilder reused = orderedMeshRuns.get(runIdx);
+					if (reused.textureAssetId == texId && reused.textured == textured
+							&& reused.premultiplyTex == premultiply && !reused.transparent && !reused.lit
+							&& !reused.castShadow) {
+						bucket = reused;
+					} else {
+						bucket = new MeshBucketBuilder(texId, false, false, textured, premultiply, false);
+						orderedMeshRuns.set(runIdx, bucket);
+					}
+				} else {
+					bucket = new MeshBucketBuilder(texId, false, false, textured, premultiply, false);
+					orderedMeshRuns.add(bucket);
+				}
+				lastMeshKey = effectiveKey;
+				lastMeshBucket = bucket;
+			}
+			return bucket;
+		}
 		MeshBucketBuilder bucket = lastMeshBucket;
 		if (bucket == null || lastMeshKey != bucketKey) {
 			bucket = meshBuckets.get(bucketKey);

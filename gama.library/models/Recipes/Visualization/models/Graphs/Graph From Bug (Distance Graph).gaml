@@ -11,7 +11,7 @@
 
 model SpatialGraph
 //Import the model Common Bug Species model
-import '../includes/Common Bug Species.gaml'
+import 'includes/Common Bug Species.gaml'
 
 
 global { 

@@ -171,6 +171,19 @@ public final class PolylineEncoder implements GL4Graphics.PolylineEncoder {
 	public void encodeCoordinateSequence(final LayerBuilder builder, final CoordinateSequence seq, final boolean closed,
 			final Matrix4f optTransform, final float offX, final float offY, final float offZ, final int rgba8,
 			final float widthRaw, final int cap, final int join, final int style, final int pickId) {
+		encodeCoordinateSequence(builder, seq, closed, optTransform, offX, offY, offZ, rgba8, widthRaw, cap, join,
+				style, pickId, false);
+	}
+
+	/**
+	 * Encodes a {@link CoordinateSequence} into packed polyline segments, optionally forcing the segments into the
+	 * transparent polyline pass (used for opaque borders belonging to translucent shapes so they are depth-tested
+	 * against the shape's fill rather than drawn ahead of it in the opaque pass).
+	 */
+	public void encodeCoordinateSequence(final LayerBuilder builder, final CoordinateSequence seq, final boolean closed,
+			final Matrix4f optTransform, final float offX, final float offY, final float offZ, final int rgba8,
+			final float widthRaw, final int cap, final int join, final int style, final int pickId,
+			final boolean forceTransparent) {
 		if (builder == null || seq == null || rgba8 == 0 || widthRaw == 0f) return;
 		final int rawCount = seq.size();
 		if (rawCount < 2) return;
@@ -208,7 +221,7 @@ public final class PolylineEncoder implements GL4Graphics.PolylineEncoder {
 		// Require >= 3 unique vertices before wrapping prev/next so a 2-point ring does not fold 180 degrees onto itself.
 		final boolean wrap = closed && count > 2;
 		final int segCount = wrap ? count : count - 1;
-		final boolean transparent = isTranslucent(rgba8);
+		final boolean transparent = forceTransparent || isTranslucent(rgba8);
 		final boolean worldWidth = widthRaw < 0f;
 
 		float distA = 0f;

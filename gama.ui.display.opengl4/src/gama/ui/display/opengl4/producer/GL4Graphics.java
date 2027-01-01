@@ -634,6 +634,9 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		try {
 			final ILayerData ld = layer.getData();
 			builder.setSelectable(ld != null && Boolean.TRUE.equals(ld.isSelectable()));
+			final boolean isScreenLayer = layer.isOverlay()
+					|| (ld != null && ld.getCoordinates() == LayerCoordinates.SCREEN);
+			builder.setPreserveDrawOrder(isScreenLayer);
 			final Integer trace = ld == null ? null : ld.getTrace();
 			final int traceCap = trace == null ? 0 : Math.max(0, trace);
 			assetRegistry.beginLayer(id, traceCap);

@@ -15,6 +15,8 @@ import static gama.ui.shared.utils.WorkbenchHelper.getClipboard;
 import java.awt.EventQueue;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -85,6 +87,7 @@ import gama.api.utils.tests.TestExperimentRunner;
 import gama.api.utils.tests.TestSelection;
 import gama.core.outputs.InspectDisplayOutput;
 import gama.core.outputs.display.AbstractDisplayGraphics;
+import gama.dev.COUNTER;
 import gama.dev.DEBUG;
 import gama.ui.application.workbench.PerspectiveHelper;
 import gama.ui.application.workbench.SimulationPerspectiveDescriptor;
@@ -203,6 +206,12 @@ public class SwtGui implements IGui {
 	 * {@code arrangeExperimentViews} and drained (read-then-null) by {@code openAndApplyLayout}.
 	 */
 	private volatile Runnable pendingArrange;
+
+	/**
+	 * Startup display-view openers queued off the UI thread before {@link #openAndApplyLayout} runs, drained inside
+	 * that single frozen UI batch right before layout is applied.
+	 */
+	private final Queue<Runnable> pendingOpeners = new ConcurrentLinkedQueue<>();
 
 	static {
 		PreferencesHelper.initialize();
@@ -382,8 +391,10 @@ public class SwtGui implements IGui {
 				final IWorkbenchPage page = WorkbenchHelper.getPage();
 				if (page != null) {
 					// page.zoomOut();
+					// Use a monotonic counter rather than currentTimeMillis so displays opened back-to-back in the
+					// same millisecond (e.g. batched multi-simulation startup) always receive distinct secondary IDs.
 					final String second = secondaryId == null ? null
-							: secondaryId + "@@@" + String.valueOf(System.currentTimeMillis());
+							: secondaryId + "@@@" + COUNTER.GET_UNIQUE();
 					// The goal here is to address #2441 by randomizing the ids of views.
 					result[0] = page.showView(viewId, second, code);
 				}
@@ -771,6 +782,7 @@ public class SwtGui implements IGui {
 	@Override
 	public void cleanAfterExperiment() {
 		pendingArrange = null;
+		pendingOpeners.clear();
 		WorkbenchHelper.asyncRun(this::hideLaunchingOverlay);
 		hideParameters();
 		final IGamaView m = (IGamaView) ViewsHelper.findView(MONITOR_VIEW_ID, null, false);
@@ -953,23 +965,49 @@ public class SwtGui implements IGui {
 	 *            the layout object forwarded to {@link IDisplayLayoutManager#applyLayout(Object)}
 	 */
 	@Override
+	public void openViewBeforeLayout(final String taskName, final Runnable opener) {
+		if (opener == null) return;
+		// Only run immediately on the SWT UI thread (e.g. inside openAndApplyLayout); defer off-thread callers
+		// (simulation threads or AWT EDT) so they never block on syncExec before layout runs.
+		if (WorkbenchHelper.isDisplayThread()) {
+			opener.run();
+		} else {
+			pendingOpeners.add(opener);
+		}
+	}
+
+	private void drainPendingOpeners() {
+		Runnable opener;
+		while ((opener = pendingOpeners.poll()) != null) { opener.run(); }
+	}
+
+	@Override
 	public void openAndApplyLayout(final IScope scope, final Runnable openAll, final Object layout) {
 		final IDisplayLayoutManager manager = WorkbenchHelper.getService(IDisplayLayoutManager.class);
 		if (manager == null) {
 			// No layout manager (headless): fall back to simple sequential open + layout.
 			pendingArrange = null;
+			drainPendingOpeners();
 			openAll.run();
 			applyLayout(scope, layout);
 			return;
 		}
-		// Run arrange + open + layout in one syncExec so no OS paint events occur between them.
-		// applyLayoutNow() → ArrangeDisplayViews.execute() wraps the E4 mutations in setRedraw(false/true).
+		// Run arrange + deferred simulation display openers + experiment display openers + layout in one syncExec
+		// under shell.setRedraw(false) so no intermediate E4/SWT/AWT work interleaves between simulations.
 		final Runnable arrange = pendingArrange;
 		pendingArrange = null;
 		WorkbenchHelper.run(() -> {
-			if (arrange != null) { arrange.run(); }
-			openAll.run();
-			manager.applyLayoutNow(layout);
+			final var window = WorkbenchHelper.getWindow();
+			final var shell = window != null ? window.getShell() : null;
+			if (shell != null && !shell.isDisposed()) { shell.setRedraw(false); }
+			try {
+				if (arrange != null) { arrange.run(); }
+				drainPendingOpeners();
+				openAll.run();
+				manager.applyLayoutNow(layout);
+			} finally {
+				if (shell != null && !shell.isDisposed()) { shell.setRedraw(true); }
+			}
 			// Defer overlay close to AFTER this syncExec returns so disposing the temporary
 			// launch shell does not interleave with the same UI transaction that opens display
 			// views and applies the layout, which is especially sensitive on macOS.

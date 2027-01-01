@@ -2498,7 +2498,7 @@ public class SpatialTransformations {
 			final int index = first ? 0 : size - 1;
 			seq.setOrdinate(index, org.locationtech.jts.geom.CoordinateSequence.X, pt.getX());
 			seq.setOrdinate(index, org.locationtech.jts.geom.CoordinateSequence.Y, pt.getY());
-			if (seq.getDimension() >= 3) {
+			if (seq instanceof gama.api.utils.geometry.ICoordinates || seq.getDimension() >= 3) {
 				seq.setOrdinate(index, org.locationtech.jts.geom.CoordinateSequence.Z, pt.getZ());
 			}
 			ls.geometryChanged();

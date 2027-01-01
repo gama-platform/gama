@@ -1572,7 +1572,11 @@ public class GeometryUtils {
 				filter.filter(tmp);
 				seq.setOrdinate(i, CoordinateSequence.X, tmp.x);
 				seq.setOrdinate(i, CoordinateSequence.Y, tmp.y);
-				if (seq.getDimension() > 2) { seq.setOrdinate(i, CoordinateSequence.Z, tmp.getZ()); }
+				// GAMA ICoordinates always store 3D coordinates even when created with dimension=2 (e.g. 2D shapefiles),
+				// so 3D rotations/transforms must always write Z back instead of flattening to z=0.
+				if (seq instanceof ICoordinates || seq.getDimension() > 2) {
+					seq.setOrdinate(i, CoordinateSequence.Z, tmp.getZ());
+				}
 			}
 
 			@Override

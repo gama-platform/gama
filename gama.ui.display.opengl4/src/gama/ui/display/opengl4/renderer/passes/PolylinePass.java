@@ -58,7 +58,13 @@ public final class PolylinePass implements GL4RenderGraph.LayeredPass {
 
 	@Override
 	public void render(final GL4RenderGraph.RenderContext ctx, final boolean transparentPass) {
-		renderInternal(ctx, transparentPass, false);
+		renderInternal(ctx, transparentPass, false, null);
+	}
+
+	@Override
+	public void renderLayer(final GL4RenderGraph.RenderContext ctx, final GPULayer layer) {
+		if (ctx == null || layer == null || !hasAnyPolylines(layer)) return;
+		renderInternal(ctx, false, false, layer);
 	}
 
 	/**
@@ -66,11 +72,20 @@ public final class PolylinePass implements GL4RenderGraph.LayeredPass {
 	 * modifying framebuffer, depth, or per-buffer blend state.
 	 */
 	public void renderWboit(final GL4RenderGraph.RenderContext ctx) {
-		renderInternal(ctx, true, true);
+		renderInternal(ctx, true, true, null);
+	}
+
+	private static boolean hasAnyPolylines(final GPULayer layer) {
+		final LayerDescriptor desc = layer.getDescriptor();
+		if (!desc.visible() || desc.alpha() <= 0.01f) return false;
+		for (final GPULayer.UploadedSlice slice : layer.getSlices()) {
+			if (!slice.polylines().isEmpty()) return true;
+		}
+		return false;
 	}
 
 	private void renderInternal(final GL4RenderGraph.RenderContext ctx, final boolean transparentPass,
-			final boolean wboitMode) {
+			final boolean wboitMode, final GPULayer singleLayer) {
 		final GL4 gl = ctx.gl();
 		final GL4StateTracker state = ctx.state();
 		if (!initialized) {
@@ -83,8 +98,9 @@ public final class PolylinePass implements GL4RenderGraph.LayeredPass {
 		final boolean mapOrder = !wboitMode && frame.mapOrder();
 		if (mapOrder && transparentPass) return;
 
-		final List<GPULayer> layers = ctx.scene().getVisibleWorldLayers();
-		if (layers.isEmpty()) return;
+		final List<GPULayer> layers = singleLayer != null ? null : ctx.scene().getVisibleWorldLayers();
+		final int layerCount = singleLayer != null ? 1 : layers.size();
+		if (layerCount == 0) return;
 
 		final ShaderLibrary.Program activeProgram;
 		if (wboitMode) {
@@ -120,8 +136,8 @@ public final class PolylinePass implements GL4RenderGraph.LayeredPass {
 			state.bindProgram(activeProgram.id());
 			state.bindVao(vao);
 
-			for (int layerIdx = 0; layerIdx < layers.size(); layerIdx++) {
-				final GPULayer layer = layers.get(layerIdx);
+			for (int layerIdx = 0; layerIdx < layerCount; layerIdx++) {
+				final GPULayer layer = singleLayer != null ? singleLayer : layers.get(layerIdx);
 				final LayerDescriptor desc = layer.getDescriptor();
 				if (!desc.visible() || desc.alpha() <= 0.01f) continue;
 

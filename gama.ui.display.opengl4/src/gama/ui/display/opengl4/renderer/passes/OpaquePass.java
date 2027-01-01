@@ -122,7 +122,31 @@ public final class OpaquePass {
 	 * Executes the opaque or transparent geometry pass across all visible world layers.
 	 */
 	public void render(final GL4RenderGraph.RenderContext ctx, final boolean transparentPass) {
-		renderInternal(ctx, transparentPass, false);
+		renderInternal(ctx, transparentPass, false, false, null, false);
+	}
+
+	/** Draws only the world environment frame and axes at the bottom of a map-order frame. */
+	public void renderWorldEnvMapOrder(final GL4RenderGraph.RenderContext ctx) {
+		if (ctx == null || ctx.frame() == null || !ctx.frame().drawEnv()) return;
+		renderInternal(ctx, false, false, false, null, true);
+	}
+
+	/** Renders a single world layer's meshes, instances, and image quads in strict map-order mode. */
+	public void renderLayer(final GL4RenderGraph.RenderContext ctx, final GPULayer layer) {
+		if (ctx == null || layer == null || !hasMeshInstanceOrQuad(layer)) return;
+		renderInternal(ctx, false, false, false, layer, false);
+	}
+
+	/**
+	 * Writes closest-surface depth for translucent meshes and instances without modifying color attachments so that,
+	 * when OIT is disabled, front translucent surfaces occlude internal back faces, farther translucent shapes, and
+	 * borders behind them while still blending over opaque geometry underneath.
+	 */
+	public void renderTransparentDepthPrepass(final GL4RenderGraph.RenderContext ctx) {
+		if (ctx == null || ctx.frame() == null || ctx.frame().mapOrder()) return;
+		final List<GPULayer> layers = ctx.scene().getVisibleWorldLayers();
+		if (!hasTransparentMeshOrInstance(layers)) return;
+		renderInternal(ctx, true, false, true, null, false);
 	}
 
 	/**
@@ -130,11 +154,46 @@ public final class OpaquePass {
 	 * framebuffer, depth state, or per-buffer blend state configured by {@code WboitPass}.
 	 */
 	public void renderWboit(final GL4RenderGraph.RenderContext ctx) {
-		renderInternal(ctx, true, true);
+		renderInternal(ctx, true, true, false, null, false);
+	}
+
+	private static boolean hasMeshInstanceOrQuad(final GPULayer layer) {
+		final LayerDescriptor desc = layer.getDescriptor();
+		if (!desc.visible() || desc.alpha() <= 0.01f) return false;
+		for (final GPULayer.UploadedSlice slice : layer.getSlices()) {
+			if (!slice.meshes().isEmpty() || !slice.instances().isEmpty()) return true;
+			final LayerPacket.ImageQuad[] quads = slice.imageQuads();
+			if (quads != null && quads.length > 0) return true;
+		}
+		return false;
+	}
+
+	private static boolean hasTransparentMeshOrInstance(final List<GPULayer> layers) {
+		for (int layerIdx = 0; layerIdx < layers.size(); layerIdx++) {
+			final GPULayer layer = layers.get(layerIdx);
+			final LayerDescriptor desc = layer.getDescriptor();
+			if (!desc.visible() || desc.alpha() <= 0.01f) continue;
+			final boolean layerTranslucent = desc.alpha() < 0.9999f;
+			int sliceIdx = 0;
+			for (final GPULayer.UploadedSlice slice : layer.getSlices()) {
+				final float fadeAlpha = layer.sliceFadeAlpha(sliceIdx++);
+				if (desc.alpha() * fadeAlpha <= 0.01f) continue;
+				final boolean sliceTranslucent = layerTranslucent || fadeAlpha < 0.9999f;
+				final List<GPULayer.UploadedMesh> meshes = slice.meshes();
+				for (int i = 0; i < meshes.size(); i++) {
+					if (sliceTranslucent || meshes.get(i).transparent()) return true;
+				}
+				final List<GPULayer.UploadedInstances> instances = slice.instances();
+				for (int i = 0; i < instances.size(); i++) {
+					if (sliceTranslucent || instances.get(i).transparent()) return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	private void renderInternal(final GL4RenderGraph.RenderContext ctx, final boolean transparentPass,
-			final boolean wboitMode) {
+			final boolean wboitMode, final boolean depthPrepass, final GPULayer singleLayer, final boolean envOnly) {
 		final GL4 gl = ctx.gl();
 		final GL4StateTracker state = ctx.state();
 		if (!initialized) {
@@ -148,9 +207,10 @@ public final class OpaquePass {
 		// In map-order mode, opaque and transparent draws execute together in strict layer order during pass 0.
 		if (mapOrder && transparentPass) return;
 
-		final List<GPULayer> layers = ctx.scene().getVisibleWorldLayers();
-		final boolean drawEnv = frame.drawEnv() && !transparentPass;
-		if (layers.isEmpty() && !drawEnv) return;
+		final List<GPULayer> layers = envOnly || singleLayer != null ? null : ctx.scene().getVisibleWorldLayers();
+		final int layerCount = envOnly ? 0 : (singleLayer != null ? 1 : layers.size());
+		final boolean drawEnv = frame.drawEnv() && !transparentPass && singleLayer == null;
+		if (layerCount == 0 && !drawEnv) return;
 
 		final ShaderLibrary.Program activeMerged;
 		final ShaderLibrary.Program activeInstanced;
@@ -174,8 +234,12 @@ public final class OpaquePass {
 		final boolean cullEnabled = !mapOrder && GamaPreferences.Displays.ONLY_VISIBLE_FACES.getValue();
 		state.setCull(cullEnabled, GL.GL_BACK, GL.GL_CCW);
 
-		final boolean blendPass = !wboitMode && (mapOrder || transparentPass);
-		if (!wboitMode) {
+		final boolean blendPass = !wboitMode && !depthPrepass && (mapOrder || transparentPass);
+		if (depthPrepass) {
+			gl.glColorMask(false, false, false, false);
+			state.setDepth(true, true, GL.GL_LESS);
+			state.setBlend(false, GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA);
+		} else if (!wboitMode) {
 			if (mapOrder) {
 				state.setDepth(false, false, GL.GL_LEQUAL);
 				enableColor0BlendOnly(gl, state, false);
@@ -194,8 +258,8 @@ public final class OpaquePass {
 				drawWorldEnv(ctx, frame, activeMerged);
 			}
 
-			for (int layerIdx = 0; layerIdx < layers.size(); layerIdx++) {
-				final GPULayer layer = layers.get(layerIdx);
+			for (int layerIdx = 0; layerIdx < layerCount; layerIdx++) {
+				final GPULayer layer = singleLayer != null ? singleLayer : layers.get(layerIdx);
 				final LayerDescriptor desc = layer.getDescriptor();
 				if (!desc.visible() || desc.alpha() <= 0.01f) continue;
 
@@ -259,8 +323,8 @@ public final class OpaquePass {
 								activeInstanced);
 					}
 
-					// 3. World-space image quads
-					final LayerPacket.ImageQuad[] imageQuads = slice.imageQuads();
+					// 3. World-space image quads (skipped in depth pre-pass so soft sprite edges do not occlude behind)
+					final LayerPacket.ImageQuad[] imageQuads = depthPrepass ? null : slice.imageQuads();
 					if (imageQuads != null && imageQuads.length > 0) {
 						boolean restoredCull = false;
 						try {
@@ -296,6 +360,9 @@ public final class OpaquePass {
 				drawWorldEnv(ctx, frame, activeMerged);
 			}
 		} finally {
+			if (depthPrepass) {
+				gl.glColorMask(true, true, true, true);
+			}
 			if (blendPass) {
 				// Re-enable indexed blend on MRT attachments 1 and 2 so GL4StateTracker remains accurate for later passes.
 				gl.glEnablei(GL.GL_BLEND, 1);

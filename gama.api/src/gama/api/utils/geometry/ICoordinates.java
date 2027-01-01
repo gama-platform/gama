@@ -373,6 +373,17 @@ public interface ICoordinates extends CoordinateSequence, Iterable<IPoint>, IJso
 	void ensureClockwiseness();
 
 	/**
+	 * Ensures a closed ring has clockwise orientation (non-negative 2D signed area), reversing its vertices in place
+	 * only when the signed area is strictly negative.
+	 *
+	 * @return {@code true} if the sequence was reversed
+	 */
+	default boolean normalizeClockwiseness() {
+		ensureClockwiseness();
+		return false;
+	}
+
+	/**
 	 * @param i
 	 * @param work
 	 */

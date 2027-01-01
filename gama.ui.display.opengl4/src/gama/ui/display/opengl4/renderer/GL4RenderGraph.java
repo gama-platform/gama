@@ -10,6 +10,8 @@
  ********************************************************************************************************/
 package gama.ui.display.opengl4.renderer;
 
+import java.util.List;
+
 import org.joml.Matrix4f;
 
 import com.jogamp.opengl.GL;
@@ -29,6 +31,7 @@ import gama.ui.display.opengl4.protocol.CameraState;
 import gama.ui.display.opengl4.protocol.EffectSettings;
 import gama.ui.display.opengl4.protocol.FrameDescriptor;
 import gama.ui.display.opengl4.protocol.PickResult;
+import gama.ui.display.opengl4.renderer.passes.FieldPass;
 import gama.ui.display.opengl4.renderer.passes.OpaquePass;
 import gama.ui.display.opengl4.renderer.passes.TextPass;
 
@@ -225,6 +228,9 @@ public final class GL4RenderGraph {
 	public interface LayeredPass {
 		void render(RenderContext ctx, boolean transparentPass);
 
+		/** Renders a single world layer in strict map-order (painter's order) mode. */
+		default void renderLayer(final RenderContext ctx, final GPULayer layer) {}
+
 		default void dispose(final GL4 gl) {}
 	}
 
@@ -336,23 +342,50 @@ public final class GL4RenderGraph {
 		final boolean useOit = effects.oit() && !mapOrder && wboitPass != null;
 
 		// 3. Opaque / map-order geometry passes.
-		opaquePass.render(ctx, false);
-		if (fieldPass != null) fieldPass.render(ctx, false);
-		if (polylinePass != null) polylinePass.render(ctx, false);
-		if (sdf2DPass != null) sdf2DPass.render(ctx, false);
+		if (mapOrder) {
+			// True painter's order: render every geometry primitive of layer i before layer i+1 so later polygon
+			// layers (e.g. buffered trip lines) are never buried under earlier polyline layers (e.g. roads).
+			opaquePass.renderWorldEnvMapOrder(ctx);
+			if (fieldPass instanceof FieldPass fp) {
+				fp.beginMapOrderFrame();
+			}
+			try {
+				final List<GPULayer> worldLayers = ctx.scene().getVisibleWorldLayers();
+				for (int i = 0; i < worldLayers.size(); i++) {
+					final GPULayer layer = worldLayers.get(i);
+					opaquePass.renderLayer(ctx, layer);
+					if (fieldPass != null) fieldPass.renderLayer(ctx, layer);
+					if (polylinePass != null) polylinePass.renderLayer(ctx, layer);
+					if (sdf2DPass != null) sdf2DPass.renderLayer(ctx, layer);
+					if (textPass != null) textPass.renderLayer(ctx, layer);
+				}
+			} finally {
+				if (fieldPass instanceof FieldPass fp) {
+					fp.endMapOrderFrame(gl, state);
+				}
+			}
+		} else {
+			opaquePass.render(ctx, false);
+			if (fieldPass != null) fieldPass.render(ctx, false);
+			if (polylinePass != null) polylinePass.render(ctx, false);
+			if (sdf2DPass != null) sdf2DPass.render(ctx, false);
 
-		// 4. Standard-blended transparent passes when OIT is inactive and not in map-order mode.
-		if (!mapOrder && !useOit) {
-			opaquePass.render(ctx, true);
-			if (fieldPass != null) fieldPass.render(ctx, true);
-			if (polylinePass != null) polylinePass.render(ctx, true);
-			if (sdf2DPass != null) sdf2DPass.render(ctx, true);
-		}
-
-		if (textPass != null) {
-			textPass.render(ctx, false);
+			// 4. Standard-blended transparent passes when OIT is inactive and not in map-order mode.
+			// Pre-populate depth with front-most translucent meshes/instances so back faces, farther translucent shapes,
+			// and borders behind them are occluded while still blending cleanly over opaque geometry underneath.
 			if (!useOit) {
-				textPass.render(ctx, true);
+				opaquePass.renderTransparentDepthPrepass(ctx);
+				opaquePass.render(ctx, true);
+				if (fieldPass != null) fieldPass.render(ctx, true);
+				if (polylinePass != null) polylinePass.render(ctx, true);
+				if (sdf2DPass != null) sdf2DPass.render(ctx, true);
+			}
+
+			if (textPass != null) {
+				textPass.render(ctx, false);
+				if (!useOit) {
+					textPass.render(ctx, true);
+				}
 			}
 		}
 

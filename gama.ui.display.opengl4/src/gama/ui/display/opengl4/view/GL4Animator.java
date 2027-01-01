@@ -14,6 +14,8 @@ import java.io.PrintStream;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 import com.jogamp.opengl.FPSCounter;
 import com.jogamp.opengl.GLAnimatorControl;
@@ -25,33 +27,49 @@ import gama.dev.DEBUG;
 import gama.ui.shared.utils.WorkbenchHelper;
 
 /**
- * Standalone single-thread animator driving a {@link GLAutoDrawable} at {@link GamaPreferences.Displays#OPENGL_FPS}
- * with clean shutdown, pause/resume, and single-frame wakeup support for paused displays.
+ * Standalone single-thread on-demand animator driving a {@link GLAutoDrawable} with adaptive frame pacing (up to 60 Hz
+ * by default, or {@link GamaPreferences.Displays#OPENGL_FPS} when {@link GamaPreferences.Displays#OPENGL_CAP_FPS} is
+ * enabled), zero-spin idle parking, clean shutdown, pause/resume, and single-frame wakeup support.
  */
 public final class GL4Animator implements Runnable, GLAnimatorControl, GLAnimatorControl.UncaughtExceptionHandler {
 
-	private final IPreferenceAfterChangeListener<Integer> fpsChanged = newValue -> {
-		if (newValue != null) {
-			targetFPS = newValue;
-		}
-	};
-
-	private final IPreferenceAfterChangeListener<Boolean> capChanged = newValue -> {
-		if (newValue != null) {
-			capFPS = newValue;
-		}
-	};
+	private static final int ADAPTIVE_MAX_FPS = 60;
+	private static final long ADAPTIVE_MIN_FRAME_NANOS = TimeUnit.SECONDS.toNanos(1) / ADAPTIVE_MAX_FPS;
+	private static final long IDLE_PARK_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
 
 	private volatile boolean capFPS = GamaPreferences.Displays.OPENGL_CAP_FPS.getValue();
 	private volatile int targetFPS = GamaPreferences.Displays.OPENGL_FPS.getValue();
 	private volatile boolean paused;
 	private volatile boolean stopRequested;
 	private volatile Runnable beforeFrameCallback;
+	private volatile BooleanSupplier pendingWorkChecker;
+	private volatile Predicate<Boolean> urgentWorkChecker;
 	private volatile UncaughtExceptionHandler exceptionHandler;
 
+	private final AtomicBoolean frameRequested = new AtomicBoolean(true);
 	private final AtomicBoolean singleFrameRequested = new AtomicBoolean();
 	private final GLAutoDrawable window;
 	private final Thread animatorThread;
+
+	private final IPreferenceAfterChangeListener<Integer> fpsChanged = newValue -> {
+		if (newValue != null) {
+			targetFPS = newValue;
+			wakeAnimator();
+		}
+	};
+
+	private final IPreferenceAfterChangeListener<Boolean> capChanged = newValue -> {
+		if (newValue != null) {
+			capFPS = newValue;
+			wakeAnimator();
+		}
+	};
+
+	private void wakeAnimator() {
+		if (animatorThread != null) {
+			LockSupport.unpark(animatorThread);
+		}
+	}
 
 	private int fpsUpdateFramesInterval = FPSCounter.DEFAULT_FRAMES_PER_INTERVAL;
 	private long fpsStartTime;
@@ -92,8 +110,20 @@ public final class GL4Animator implements Runnable, GLAnimatorControl, GLAnimato
 	/** Installs a lightweight callback invoked on the animator thread immediately before each display pass. */
 	public void setBeforeFrameCallback(final Runnable callback) { this.beforeFrameCallback = callback; }
 
-	/** Requests one render pass even when the animator is paused (for picks, snapshots, or camera edits). */
+	/**
+	 * Installs lightweight on-demand work predicates queried on the animator thread: {@code pendingWork} reports
+	 * whether a render pass is needed (pending scene delta, camera animation, or command), while {@code urgentWork}
+	 * receives the current {@code capFPS} flag and reports whether synchronous work should bypass pacing.
+	 */
+	public void setWorkCheckers(final BooleanSupplier pendingWork, final Predicate<Boolean> urgentWork) {
+		this.pendingWorkChecker = pendingWork;
+		this.urgentWorkChecker = urgentWork;
+		LockSupport.unpark(animatorThread);
+	}
+
+	/** Requests a render pass immediately (wakes idle parking and also renders one frame when paused). */
 	public void requestFrame() {
+		frameRequested.set(true);
 		singleFrameRequested.set(true);
 		LockSupport.unpark(animatorThread);
 	}
@@ -194,6 +224,7 @@ public final class GL4Animator implements Runnable, GLAnimatorControl, GLAnimato
 	@Override
 	public boolean resume() {
 		paused = false;
+		frameRequested.set(true);
 		LockSupport.unpark(animatorThread);
 		return true;
 	}
@@ -206,35 +237,53 @@ public final class GL4Animator implements Runnable, GLAnimatorControl, GLAnimato
 
 	@Override
 	public void run() {
+		long lastFrameStartNanos = 0L;
 		try {
 			while (!stopRequested) {
-				final long frameStart = System.nanoTime();
 				try {
 					final boolean realized = window.isRealized();
-					// Check realized before consuming singleFrameRequested so wakeups issued while hidden are retained.
+					// Check realized before consuming frame requests so wakeups issued while hidden are retained.
 					if (!realized) {
-						LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
+						LockSupport.parkNanos(IDLE_PARK_NANOS);
 						continue;
 					}
-					final boolean forceSingle = singleFrameRequested.getAndSet(false);
-					if (paused && !forceSingle) {
-						LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
+					if (paused) {
+						if (!singleFrameRequested.getAndSet(false)) {
+							LockSupport.parkNanos(IDLE_PARK_NANOS);
+							continue;
+						}
+						frameRequested.set(false);
+						lastFrameStartNanos = System.nanoTime();
+						runFrame();
 						continue;
 					}
-					final Runnable beforeFrame = beforeFrameCallback;
-					if (beforeFrame != null) {
-						beforeFrame.run();
+
+					final boolean requested = frameRequested.getAndSet(false);
+					final BooleanSupplier workCheck = pendingWorkChecker;
+					final boolean hasWork = requested || workCheck == null || workCheck.getAsBoolean();
+					if (!hasWork) {
+						// Nothing changed on screen: park with zero GPU/CPU spin until requestFrame() wakes us.
+						LockSupport.parkNanos(IDLE_PARK_NANOS);
+						continue;
 					}
-					window.display();
-					tickFPS();
-					final int fps = targetFPS;
-					if (!paused && capFPS && fps > 0) {
-						final long remaining = TimeUnit.SECONDS.toNanos(1) / fps
-								- (System.nanoTime() - frameStart);
-						if (remaining > 0) {
-							LockSupport.parkNanos(remaining);
+
+					final boolean urgent = urgentWorkChecker != null && urgentWorkChecker.test(capFPS);
+					final long frameIntervalNanos = resolveFrameIntervalNanos();
+					if (!urgent && lastFrameStartNanos != 0L && frameIntervalNanos > 0L) {
+						final long waitNanos = frameIntervalNanos - (System.nanoTime() - lastFrameStartNanos);
+						if (waitNanos > 0L) {
+							// Preserve the wakeup flag while pacing rapid bursts (e.g. high-rate mouse drags).
+							if (requested) {
+								frameRequested.set(true);
+							}
+							LockSupport.parkNanos(waitNanos);
+							continue;
 						}
 					}
+
+					singleFrameRequested.set(false);
+					lastFrameStartNanos = System.nanoTime();
+					runFrame();
 				} catch (final RuntimeException ex) {
 					final UncaughtExceptionHandler handler = exceptionHandler;
 					if (handler != null) {
@@ -247,6 +296,21 @@ public final class GL4Animator implements Runnable, GLAnimatorControl, GLAnimato
 		} finally {
 			removePreferenceListeners();
 		}
+	}
+
+	private void runFrame() {
+		final Runnable beforeFrame = beforeFrameCallback;
+		if (beforeFrame != null) {
+			beforeFrame.run();
+		}
+		window.display();
+		tickFPS();
+	}
+
+	private long resolveFrameIntervalNanos() {
+		final int fps = targetFPS;
+		if (capFPS && fps > 0) return TimeUnit.SECONDS.toNanos(1) / fps;
+		return ADAPTIVE_MIN_FRAME_NANOS;
 	}
 
 	@Override

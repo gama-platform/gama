@@ -115,7 +115,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	private final Vector3f scratchVec = new Vector3f();
 
 	// Smooth zoom interpolation and motion-acceleration state (guarded by `this`).
-	private boolean zoomAnimating;
+	private volatile boolean zoomAnimating;
 	private double zoomTargetLogDistance = Double.NaN;
 	private double zoomScrollRate;
 	private long lastWheelEventNanos;
@@ -229,6 +229,11 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 			resizeScaleFactor = safe;
 			publishCameraState(true);
 		}
+	}
+
+	/** Returns {@code true} while smooth zoom or continuous keyboard camera motion is active. */
+	public boolean isAnimating() {
+		return !disposed && (zoomAnimating || goesForward || goesBackward || strafeLeft || strafeRight);
 	}
 
 	/**
@@ -791,41 +796,65 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 				case KeyEvent.VK_LEFT -> {
 					if (canMove && arrowsFree) {
 						strafeLeft = true;
+						if (canvas != null) {
+							canvas.requestFrame();
+						}
 					}
 				}
 				case KeyEvent.VK_RIGHT -> {
 					if (canMove && arrowsFree) {
 						strafeRight = true;
+						if (canvas != null) {
+							canvas.requestFrame();
+						}
 					}
 				}
 				case KeyEvent.VK_UP -> {
 					if (canMove && arrowsFree) {
 						goesForward = true;
+						if (canvas != null) {
+							canvas.requestFrame();
+						}
 					}
 				}
 				case KeyEvent.VK_DOWN -> {
 					if (canMove && arrowsFree) {
 						goesBackward = true;
+						if (canvas != null) {
+							canvas.requestFrame();
+						}
 					}
 				}
 				case KeyEvent.VK_W -> {
 					if (canMove && !ctrlPressed) {
 						goesForward = true;
+						if (canvas != null) {
+							canvas.requestFrame();
+						}
 					}
 				}
 				case KeyEvent.VK_S -> {
 					if (canMove && !ctrlPressed) {
 						goesBackward = true;
+						if (canvas != null) {
+							canvas.requestFrame();
+						}
 					}
 				}
 				case KeyEvent.VK_A -> {
 					if (canMove && !ctrlPressed) {
 						strafeLeft = true;
+						if (canvas != null) {
+							canvas.requestFrame();
+						}
 					}
 				}
 				case KeyEvent.VK_D -> {
 					if (canMove && !ctrlPressed) {
 						strafeRight = true;
+						if (canvas != null) {
+							canvas.requestFrame();
+						}
 					}
 				}
 				default -> {}
@@ -1002,6 +1031,9 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 			lastZoomNotifyNanos = nowNanos;
 		} else {
 			zoomAnimating = true;
+			if (canvas != null) {
+				canvas.requestFrame();
+			}
 		}
 	}
 

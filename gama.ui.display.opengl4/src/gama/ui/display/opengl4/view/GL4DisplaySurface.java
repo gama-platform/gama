@@ -92,6 +92,13 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 
 	private static final long SNAPSHOT_TIMEOUT_SECONDS = 5L;
 	private static final long PICK_TIMEOUT_SECONDS = 2L;
+	private static final int ADAPTIVE_MAX_HZ = 60;
+	private static final int ADAPTIVE_MIN_HZ = 10;
+	private static final long MAX_ADAPTIVE_ENCODE_INTERVAL_NANOS = 1_000_000_000L / ADAPTIVE_MIN_HZ;
+	/** Target ~10% max simulation-thread CPU budget for unsynchronized encoding: 1 / (1 + 9) = 10%. */
+	private static final long ENCODE_OVERHEAD_MULTIPLIER = 9L;
+	/** Keep GPU frame duty cycle around <= 50% so rendering does not contend with fast simulations. */
+	private static final long GPU_HEADROOM_MULTIPLIER = 2L;
 
 	private final IOutput.Display output;
 	private final LayerManager layerManager;
@@ -111,6 +118,8 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 	private final AtomicBoolean throttledUpdatePending = new AtomicBoolean();
 	private final AtomicBoolean throttledCatchupScheduled = new AtomicBoolean();
 	private final AtomicBoolean visibleRegionsDirty = new AtomicBoolean();
+	private volatile long lastEncodeEndNanos;
+	private volatile long encodeEmaNanos;
 	private volatile CameraSnapshot lastCameraSnapshot;
 
 	private IGraphicsScope scope;
@@ -168,6 +177,8 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 				this::isArrowRedefined, this::isEscRedefined, this::isOverDisplayControl, this::selectionIn);
 		this.graphics.setSurfaceStateProvider(cameraController::getOverlayState);
 		this.canvas.setBeforeFrameCallback(cameraController::tickAnimation);
+		this.canvas.setWorkCheckers(this::hasPendingAnimatorWork, engine::hasUrgentWork);
+		this.mailbox.setOnPublishListener(canvas::requestFrame);
 		this.cameraController.hook();
 		this.canvas.startAnimator();
 	}
@@ -237,13 +248,21 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 			}
 			return;
 		}
-		// Match legacy OpenGL backpressure: when unsynchronized and an unrendered SceneDelta is already queued in the
-		// mailbox, skip re-encoding on the simulation thread so fast-stepping models are not throttled by discarded scenes.
-		final boolean canThrottle = !force && synchronizer == null && !GAMA.isSynchronized()
-				&& !output.getData().isAutosave();
-		if (canThrottle && mailbox.hasPending()) {
-			throttledUpdatePending.set(true);
-			return;
+		// Unsynchronized backpressure: skip re-encoding on the simulation thread while a SceneDelta is still queued or
+		// actively rendering on the GL thread, or within the adaptive display refresh window (matching monitor cadence
+		// instead of re-encoding on every 2 ms simulation step when GL4Animator runs uncapped at hundreds of FPS).
+		final boolean canThrottle = !force && synchronizer == null && !GAMA.isSynchronized() && !GAMA.isPaused()
+				&& !output.getData().isAutosave() && engine.hasDrawnOnce();
+		if (canThrottle) {
+			if (mailbox.hasPending() || engine.isDeltaInFlight()) {
+				throttledUpdatePending.set(true);
+				return;
+			}
+			final long lastEnd = lastEncodeEndNanos;
+			if (lastEnd != 0L && System.nanoTime() - lastEnd < computeMinUnsyncEncodeIntervalNanos()) {
+				throttledUpdatePending.set(true);
+				return;
+			}
 		}
 		boolean ownsLock = alreadyUpdating.compareAndSet(false, true);
 		GeneralSynchronizer currentSync = synchronizer;
@@ -291,7 +310,13 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 					cameraController.setResizeScaleFactor(getResizeScaleFactor(getWidth(), getHeight()));
 					cameraController.syncFromData();
 					graphics.setSynchronizer(currentSync);
+					final long encodeStart = System.nanoTime();
 					layerManager.drawLayersOn(graphics);
+					final long encodeEnd = System.nanoTime();
+					final long encodeDuration = encodeEnd - encodeStart;
+					final long prevEma = encodeEmaNanos;
+					encodeEmaNanos = prevEma == 0L ? encodeDuration : (prevEma * 3L + encodeDuration) >>> 2;
+					lastEncodeEndNanos = encodeEnd;
 					if (force || isAnimatorPaused()) {
 						canvas.requestFrame();
 					}
@@ -331,12 +356,44 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 		}
 	}
 
+	private long computeMinUnsyncEncodeIntervalNanos() {
+		final boolean capped = Boolean.TRUE.equals(GamaPreferences.Displays.OPENGL_CAP_FPS.getValue());
+		final int ceilingHz;
+		if (capped) {
+			final Integer prefFps = GamaPreferences.Displays.OPENGL_FPS.getValue();
+			ceilingHz = Math.clamp(prefFps != null ? prefFps : ADAPTIVE_MAX_HZ, 1, ADAPTIVE_MAX_HZ);
+		} else {
+			ceilingHz = ADAPTIVE_MAX_HZ;
+		}
+		final long ceilingInterval = 1_000_000_000L / ceilingHz;
+		// Adapt unsynchronized publish rate to both simulation-thread encode cost (~10% CPU budget) and GPU frame
+		// duration (<=50% GPU duty cycle), clamped to a 10 Hz floor unless the user explicitly caps lower.
+		final long encodeBudgetInterval = encodeEmaNanos * ENCODE_OVERHEAD_MULTIPLIER;
+		final long gpuBudgetInterval = engine.getRenderEmaNanos() * GPU_HEADROOM_MULTIPLIER;
+		final long adaptiveInterval = Math.min(Math.max(encodeBudgetInterval, gpuBudgetInterval),
+				MAX_ADAPTIVE_ENCODE_INTERVAL_NANOS);
+		return Math.max(ceilingInterval, adaptiveInterval);
+	}
+
+	/**
+	 * Queried by {@link GL4Animator} before parking; also triggers a catch-up redraw if a time-throttled update was
+	 * skipped right before the simulation paused while no frame was in flight.
+	 */
+	private boolean hasPendingAnimatorWork() {
+		if (disposed) return false;
+		if (engine.hasPendingWork() || cameraController.isAnimating()) return true;
+		if (throttledUpdatePending.get() && (GAMA.isPaused() || output.isPaused())) {
+			onSceneConsumed();
+		}
+		return false;
+	}
+
 	/**
 	 * Schedules a single catch-up redraw on the UI thread if an update was throttled right before the simulation or
 	 * output paused, ensuring the final paused state is always displayed without running scene encoding on the GL thread.
 	 */
 	private void onSceneConsumed() {
-		if (disposed || !throttledUpdatePending.get() || mailbox.hasPending()) return;
+		if (disposed || !throttledUpdatePending.get() || mailbox.hasPending() || engine.isDeltaInFlight()) return;
 		if (!GAMA.isPaused() && !output.isPaused()) return;
 		if (!throttledCatchupScheduled.compareAndSet(false, true)) return;
 		WorkbenchHelper.asyncRun(() -> {
@@ -381,6 +438,8 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 			getScope().disableErrorReporting();
 		}
 		graphics.markReload();
+		lastEncodeEndNanos = 0L;
+		encodeEmaNanos = 0L;
 		layerManager.outputChanged();
 		if (zoomFit) {
 			zoomFit();
@@ -401,6 +460,7 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 	public void dispose() {
 		if (disposed) return;
 		disposed = true;
+		mailbox.setOnPublishListener(null);
 		output.getData().removeListener(this);
 		retryPending.set(false);
 		final GeneralSynchronizer pending = pendingRetrySynchronizer.getAndSet(null);
@@ -759,6 +819,7 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 		if (paused) {
 			canvas.pauseAnimator();
 		} else {
+			lastEncodeEndNanos = 0L;
 			canvas.resumeAnimator();
 		}
 	}

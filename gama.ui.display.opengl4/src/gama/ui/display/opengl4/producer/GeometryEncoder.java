@@ -27,6 +27,7 @@ import gama.api.types.geometry.IPoint;
 import gama.api.types.geometry.IShape;
 import gama.api.ui.layers.IDrawingAttributes;
 import gama.api.utils.geometry.AxisAngle;
+import gama.api.utils.geometry.GamaCoordinateSequenceFactory;
 import gama.api.utils.geometry.GeometryUtils;
 import gama.api.utils.geometry.Scaling3D;
 import gama.ui.display.opengl4.gpu.MeshLibrary;
@@ -69,6 +70,7 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 	private final float[] scratchRingY = new float[32];
 	private final float[] scratchRingZ = new float[32];
 	private final Quaternionf scratchQuat = new Quaternionf();
+	private boolean forceTransparentBorders;
 
 	/** Returns the underlying polygon triangulator cache. */
 	public PolygonTriangulator getTriangulator() { return triangulator; }
@@ -103,8 +105,15 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 		final boolean hasRot = rot != null && rot.getAngle() != 0d;
 		final boolean outOfPlaneRot = isOutOfPlane(rot);
 
-		encodeRecursive(builder, geometry, rootType, attributes, depth, hasObjXform, empty, fillRgba, borderRgba,
-				lineWidthPx, primaryTexId, altTexId, hasRot, outOfPlaneRot, graphics.getMaxEnvDim(), pickId);
+		// Route borders of translucent shapes into the transparent polyline pass so back-facing edges and borders of
+		// shapes behind are depth-tested against translucent fills instead of drawing first in the opaque pass.
+		forceTransparentBorders = !empty && fillRgba != 0 && isAlphaTranslucent(fillRgba);
+		try {
+			encodeRecursive(builder, geometry, rootType, attributes, depth, hasObjXform, empty, fillRgba, borderRgba,
+					lineWidthPx, primaryTexId, altTexId, hasRot, outOfPlaneRot, graphics.getMaxEnvDim(), pickId);
+		} finally {
+			forceTransparentBorders = false;
+		}
 	}
 
 	private void encodeRecursive(final LayerBuilder builder, final Geometry geom, final IShape.Type type,
@@ -648,9 +657,9 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 		if (res == null || res.triangulation().indexCount() < 3) return;
 		final PolygonTriangulator.Triangulation tri = res.triangulation();
 
-		// PolygonTriangulator flips tri.n whenever the dominant projection axis (X/Y/Z) is negative; align extrusion
-		// with GAMA's nz >= 0 normal convention (matching GamaShape.withRotation) so rotated polyhedra never jump at 45°/135°.
-		final double effectiveDepth = tri.nz() < 0f ? -depth : depth;
+		// PolygonTriangulator flips tri.n whenever the dominant projection axis (X/Y/Z) is negative; undo that flip via
+		// res.normalNegated() so extrusion always follows the ring's raw Newell normal * depth continuously across 90°/270°.
+		final double effectiveDepth = res.normalNegated() ? -depth : depth;
 		final float ex = (float) (tri.nx() * effectiveDepth);
 		final float ey = (float) (tri.ny() * effectiveDepth);
 		final float ez = (float) (tri.nz() * effectiveDepth);
@@ -966,7 +975,8 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 			final float offY, final float offZ, final int rgba, final float widthPx, final int pickId) {
 		polylineEncoder.encodeCoordinateSequence(builder, seq, closed, hasObjXform ? scratchObjectXform : null, offX,
 				offY, offZ, rgba, widthPx, PolylineEncoder.resolveCap(attributes),
-				PolylineEncoder.resolveJoin(attributes), PolylineEncoder.resolveStyle(attributes), pickId);
+				PolylineEncoder.resolveJoin(attributes), PolylineEncoder.resolveStyle(attributes), pickId,
+				forceTransparentBorders);
 	}
 
 	/** Emits a polyline segment and returns its transformed world-space length for dash distance accumulation. */
@@ -996,8 +1006,8 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 			scratchObjectXform.transformPosition(scratchVec0);
 			nx = scratchVec0.x; ny = scratchVec0.y; nz = scratchVec0.z;
 		}
-		builder.addPolylineSegment(isAlphaTranslucent(rgba), widthPx < 0f, px, py, pz, ax, ay, az, bx, by, bz, nx, ny,
-				nz, rgba, widthPx, distA, PolylineEncoder.resolveCap(attributes),
+		builder.addPolylineSegment(forceTransparentBorders || isAlphaTranslucent(rgba), widthPx < 0f, px, py, pz, ax,
+				ay, az, bx, by, bz, nx, ny, nz, rgba, widthPx, distA, PolylineEncoder.resolveCap(attributes),
 				PolylineEncoder.resolveJoin(attributes), PolylineEncoder.resolveStyle(attributes), hasPrev, hasNext,
 				pickId);
 		final float dx = bx - ax;
@@ -1106,9 +1116,9 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 			final float widthPx, final int pickId) {
 		scratchInstanceModel.transformPosition(scratchEdge0.set(x0, y0, z0));
 		scratchInstanceModel.transformPosition(scratchEdge1.set(x1, y1, z1));
-		builder.addPolylineSegment(isAlphaTranslucent(rgba), widthPx < 0f, scratchEdge0.x, scratchEdge0.y,
-				scratchEdge0.z, scratchEdge0.x, scratchEdge0.y, scratchEdge0.z, scratchEdge1.x, scratchEdge1.y,
-				scratchEdge1.z, scratchEdge1.x, scratchEdge1.y, scratchEdge1.z, rgba, widthPx, 0f,
+		builder.addPolylineSegment(forceTransparentBorders || isAlphaTranslucent(rgba), widthPx < 0f, scratchEdge0.x,
+				scratchEdge0.y, scratchEdge0.z, scratchEdge0.x, scratchEdge0.y, scratchEdge0.z, scratchEdge1.x,
+				scratchEdge1.y, scratchEdge1.z, scratchEdge1.x, scratchEdge1.y, scratchEdge1.z, rgba, widthPx, 0f,
 				PolylineEncoder.resolveCap(attributes), PolylineEncoder.resolveJoin(attributes),
 				PolylineEncoder.resolveStyle(attributes), false, false, pickId);
 	}
@@ -1150,7 +1160,7 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 
 	private void emitClosedInstanceRing(final LayerBuilder builder, final int count,
 			final IDrawingAttributes attributes, final int rgba, final float widthPx, final int pickId) {
-		final boolean transparent = isAlphaTranslucent(rgba);
+		final boolean transparent = forceTransparentBorders || isAlphaTranslucent(rgba);
 		final boolean worldWidth = widthPx < 0f;
 		final int cap = PolylineEncoder.resolveCap(attributes);
 		final int join = PolylineEncoder.resolveJoin(attributes);
@@ -1259,12 +1269,9 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 		if (len <= EPS) {
 			normalOut.set(0f, 0f, 1f);
 		} else {
-			nx /= len; ny /= len; nz /= len;
-			// Always normalize nz >= 0 to match GAMA's ensureClockwiseness() + GamaShape.withRotation depth-sign flip.
-			if (nz < 0d) {
-				nx = -nx; ny = -ny; nz = -nz;
-			}
-			normalOut.set((float) nx, (float) ny, (float) nz);
+			// Keep the raw Y-negated Newell normal (matching GeometryDrawer); GeometryDrawing / GamaShape.withRotation
+			// already normalize closed rings, so flipping on nz < 0 here would cause 1-frame jumps on fp noise at nz ≈ 0.
+			normalOut.set((float) (nx / len), (float) (ny / len), (float) (nz / len));
 		}
 		readYNegated(seq, 0, scratchVec0);
 		tangentOut.set(centerOut).sub(scratchVec0);
@@ -1285,6 +1292,15 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 			}
 			out.set((float) (sx / count), (float) (sy / count), (float) (sz / count));
 			return;
+		}
+		if (geom instanceof GeometryCollection) {
+			// Match GamaShape.getLocation() and legacy GeometryObject.getCenterInto() in 3D (including Z).
+			final IPoint center = GamaCoordinateSequenceFactory.pointsOf(geom).getCenter();
+			if (center != null) {
+				out.set((float) center.getX(), (float) -center.getY(),
+						(float) (Double.isNaN(center.getZ()) ? 0d : center.getZ()));
+				return;
+			}
 		}
 		final Envelope env = geom.getEnvelopeInternal();
 		if (!env.isNull()) {

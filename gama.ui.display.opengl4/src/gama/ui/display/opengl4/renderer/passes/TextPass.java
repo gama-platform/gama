@@ -255,7 +255,13 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 
 	@Override
 	public void render(final GL4RenderGraph.RenderContext ctx, final boolean transparentPass) {
-		renderInternal(ctx, transparentPass, false);
+		renderInternal(ctx, transparentPass, false, null);
+	}
+
+	@Override
+	public void renderLayer(final GL4RenderGraph.RenderContext ctx, final GPULayer layer) {
+		if (ctx == null || layer == null || !hasAnyText(layer)) return;
+		renderInternal(ctx, false, false, layer);
 	}
 
 	/**
@@ -264,11 +270,21 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 	 * the already-composited resolved buffer rather than re-resolving MSAA {@code mainFbo}.
 	 */
 	public void renderResolvedTransparent(final GL4RenderGraph.RenderContext ctx) {
-		renderInternal(ctx, true, true);
+		renderInternal(ctx, true, true, null);
+	}
+
+	private static boolean hasAnyText(final GPULayer layer) {
+		final LayerDescriptor desc = layer.getDescriptor();
+		if (!desc.visible() || desc.alpha() <= 0.01f) return false;
+		for (final GPULayer.UploadedSlice slice : layer.getSlices()) {
+			final LayerPacket.TextCommand[] texts = slice.texts();
+			if (texts != null && texts.length > 0) return true;
+		}
+		return false;
 	}
 
 	private void renderInternal(final GL4RenderGraph.RenderContext ctx, final boolean transparentPass,
-			final boolean resolvedTarget) {
+			final boolean resolvedTarget, final GPULayer singleLayer) {
 		final GL4 gl = ctx.gl();
 		final GL4StateTracker state = ctx.state();
 		if (!initialized) {
@@ -281,8 +297,9 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 		final boolean mapOrder = frame.mapOrder();
 		if (mapOrder && transparentPass) return;
 
-		final List<GPULayer> layers = ctx.scene().getVisibleWorldLayers();
-		if (layers.isEmpty()) return;
+		final List<GPULayer> layers = singleLayer != null ? null : ctx.scene().getVisibleWorldLayers();
+		final int layerCount = singleLayer != null ? 1 : layers.size();
+		if (layerCount == 0) return;
 
 		final float ppmu = computePixelsPerModelUnit(ctx, frame);
 		final float dpiScale = Math.max(1f, ctx.dpiScale());
@@ -305,8 +322,8 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 		gl.glDisablei(GL.GL_BLEND, 2);
 
 		try {
-			for (int layerIdx = 0; layerIdx < layers.size(); layerIdx++) {
-				final GPULayer layer = layers.get(layerIdx);
+			for (int layerIdx = 0; layerIdx < layerCount; layerIdx++) {
+				final GPULayer layer = singleLayer != null ? singleLayer : layers.get(layerIdx);
 				final LayerDescriptor desc = layer.getDescriptor();
 				if (!desc.visible() || desc.alpha() <= 0.01f) continue;
 
@@ -501,8 +518,8 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 		batchGlyphCount = 0;
 		batchHasAdaptive = false;
 		final LayerPacket.TextCommand cmd = new LayerPacket.TextCommand(text, x, y, 0f, 0f, 1f, 0f, 0f, 0f, 1f,
-				new LayerPacket.FontSpec("Default", 0, Math.max(1f, fontSizePt)), rgba, 0, 0f, 0f, false, false,
-				false, 0, 0);
+				new LayerPacket.FontSpec("JetBrainsMonoNL", 0, Math.max(1f, fontSizePt)), rgba, 0, 0f, 0f, false,
+				false, false, 0, 0);
 		appendCommandGlyphs(ctx, cmd, true, 0f, 0f, 1f, Math.max(1f, ctx.dpiScale()), LayerDescriptor.ID_HUD, 1f, 0f);
 		if (batchGlyphCount > 0) {
 			flushGlyphBatch(ctx, true, LayerDescriptor.ID_HUD, 1f, 0f);
@@ -577,8 +594,10 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 		final String rawFamily = spec != null && spec.family() != null ? spec.family() : "Default";
 		final int styleFlags = spec != null ? spec.styleFlags() : 0;
 		final float sizePt = spec != null ? Math.max(1f, spec.sizePt()) : 12f;
-		final boolean overlayDefault = screenSpace;
-		final String familyKey = normalizeFamilyKey(rawFamily, overlayDefault);
+		// Only built-in HUD badges default to monospace; model overlay text defaults to proportional sans-serif
+		// matching Java2D and legacy OpenGL so legends and UI labels do not overflow onto adjacent elements.
+		final boolean hudDefault = layerId == LayerDescriptor.ID_HUD;
+		final String familyKey = normalizeFamilyKey(rawFamily, hudDefault);
 
 		final boolean billboard = !screenSpace && !cmd.perspective();
 		final float scale = (screenSpace || billboard) ? sizePt : sizePt / ppmu;
@@ -619,7 +638,7 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 				inkMaxYEm = cached.inkMaxYEm();
 				advanceEm = cached.advanceEm();
 			} else {
-				final GlyphMetrics m = getOrMeasureGlyph(key, rawFamily, familyKey, styleFlags, overlayDefault, cp);
+				final GlyphMetrics m = getOrMeasureGlyph(key, rawFamily, familyKey, styleFlags, hudDefault, cp);
 				hasInk = m.hasInk();
 				inkMinXEm = m.inkMinXEm();
 				inkMaxXEm = m.inkMaxXEm();
@@ -683,13 +702,13 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 			final GlyphKey key = new GlyphKey(familyKey, styleFlags, cp);
 			GlyphEntry g = glyphCache.get(key);
 			if (g == null) {
-				g = ensureGlyphTile(gl, state, rawFamily, familyKey, styleFlags, overlayDefault, cp);
+				g = ensureGlyphTile(gl, state, rawFamily, familyKey, styleFlags, hudDefault, cp);
 				if (g == null) {
 					if (batchGlyphCount > 0) {
 						flushGlyphBatch(ctx, true, layerId, effectiveAlpha, zOffset);
 					}
 					resetAtlas();
-					g = ensureGlyphTile(gl, state, rawFamily, familyKey, styleFlags, overlayDefault, cp);
+					g = ensureGlyphTile(gl, state, rawFamily, familyKey, styleFlags, hudDefault, cp);
 				}
 				if (g != null) {
 					glyphCache.put(key, g);
@@ -1822,7 +1841,11 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 				| ((styleFlags & LayerPacket.FontSpec.STYLE_ITALIC) != 0 ? Font.ITALIC : 0);
 		Font candidate = new Font(rawFamily.trim(), awtStyle, 1);
 		if ("Dialog".equalsIgnoreCase(candidate.getFamily()) && !"dialog".equals(familyKey)) {
-			candidate = loadBundledFont(overlayDefault, styleFlags);
+			// Uninstalled font name: fall back to monospace only when the requested family is monospaced, otherwise
+			// use proportional sans-serif (Poppins) rather than forcing wide monospace on overlay text.
+			final boolean wantsMono = overlayDefault || familyKey.contains("mono") || familyKey.contains("courier")
+					|| familyKey.contains("consolas") || familyKey.contains("code");
+			candidate = loadBundledFont(wantsMono, styleFlags);
 		}
 		fontCache.put(cacheKey, candidate);
 		return candidate;

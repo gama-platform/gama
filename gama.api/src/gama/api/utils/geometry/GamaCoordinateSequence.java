@@ -961,19 +961,30 @@ public class GamaCoordinateSequence implements ICoordinates {
 
 	@Override
 	public void ensureClockwiseness() {
+		normalizeClockwiseness();
+	}
+
+	@Override
+	public boolean normalizeClockwiseness() {
 		final IPoint[] pts = this.points;
 		final double[] ord = this.ordinates;
 		if (pts == null && ord != null) {
-			if (!isRingPacked(ord)) return;
-			if (signedAreaPacked(ord) <= 0) { reversePacked(ord); }
-			return;
+			if (!isRingPacked(ord)) return false;
+			// Strictly negative (< 0) avoids spuriously reversing vertical 3D rings whose XY projection has zero area.
+			if (signedAreaPacked(ord) < 0) {
+				reversePacked(ord);
+				return true;
+			}
+			return false;
 		}
 		final IPoint[] p = pts != null ? pts : materializePoints();
-		if (!isRing(p)) return;
-		if (signedArea(p) <= 0) {
+		if (!isRing(p)) return false;
+		if (signedArea(p) < 0) {
 			ArrayUtils.reverse(p);
 			this.cachedCoordinateArray = null;
+			return true;
 		}
+		return false;
 	}
 
 	@Override

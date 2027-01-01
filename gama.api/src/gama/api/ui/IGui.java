@@ -757,6 +757,21 @@ public interface IGui {
 	Map<String, ISocketCommand> getServerCommands();
 
 	/**
+	 * Schedules a startup display-view opener created with {@code VIEW_CREATE} so it runs on the UI thread before the
+	 * layout pass in {@link #openAndApplyLayout}. Batching GUI implementations defer off-thread openers until
+	 * {@code openAndApplyLayout} runs, avoiding synchronous UI-thread round-trips from simulation initialization
+	 * threads while guaranteeing every startup view exists before layout runs.
+	 *
+	 * @param taskName
+	 *            human-readable task label
+	 * @param opener
+	 *            the view-opening runnable
+	 */
+	default void openViewBeforeLayout(final String taskName, final Runnable opener) {
+		run(taskName, opener, !isInDisplayThread());
+	}
+
+	/**
 	 * Opens all outputs produced by {@code openAll} and immediately applies the given layout, all within a single
 	 * synchronous UI operation. Implementations should freeze the shell (e.g. via {@code shell.setRedraw(false)})
 	 * before running {@code openAll}, then apply the layout, then unfreeze — so the user never sees an intermediate

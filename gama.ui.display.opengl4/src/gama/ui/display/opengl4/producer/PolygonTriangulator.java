@@ -72,7 +72,8 @@ public final class PolygonTriangulator {
 	 * winding flags for polyhedron extrusion.
 	 */
 	record Result(Triangulation triangulation, int axis, float minU, float minV, float widthU, float heightV,
-			boolean outerOriginallyCcw, boolean[] holesOriginallyCcw, int[] ringStarts, int[] ringCounts) {
+			boolean normalNegated, boolean outerOriginallyCcw, boolean[] holesOriginallyCcw, int[] ringStarts,
+			int[] ringCounts) {
 	}
 
 	private static final class CoordKey {
@@ -361,7 +362,7 @@ public final class PolygonTriangulator {
 			}
 			final Triangulation tri = new Triangulation(xyz, vertexCount, indices, indices.length, (float) nx,
 					(float) ny, (float) nz);
-			return new Result(tri, axis, (float) minU, (float) minV, (float) widthU, (float) heightV,
+			return new Result(tri, axis, (float) minU, (float) minV, (float) widthU, (float) heightV, negateNormal,
 					outerOriginallyCcw, holesOriginallyCcw, ringStarts, ringCounts);
 		}
 
@@ -389,8 +390,8 @@ public final class PolygonTriangulator {
 		final int[] indices = triangles.toArray();
 		final Triangulation tri = new Triangulation(xyz, vertexCount, indices, triangles.size, (float) nx, (float) ny,
 				(float) nz);
-		return new Result(tri, axis, (float) minU, (float) minV, (float) widthU, (float) heightV, outerOriginallyCcw,
-				holesOriginallyCcw, ringStarts, ringCounts);
+		return new Result(tri, axis, (float) minU, (float) minV, (float) widthU, (float) heightV, negateNormal,
+				outerOriginallyCcw, holesOriginallyCcw, ringStarts, ringCounts);
 	}
 
 	static double projectU(final int axis, final double x, final double y, final double z) {
@@ -487,8 +488,11 @@ public final class PolygonTriangulator {
 		}
 
 		Node stop = ear;
-		int maxIters = countNodes(ear) * 4 + 16;
-		while (ear.prev != ear.next && maxIters-- > 0) {
+		// Ear-clipping on an N-vertex concave ring can legitimately scan O(N^2) reflex vertices across all ears;
+		// a linear N*4 cap aborts mid-polygon and drops triangles on circular arcs/donuts.
+		final long nodeCount = countNodes(ear);
+		long maxIters = nodeCount * (nodeCount + 1L) + 16L;
+		while (ear.prev != ear.next && maxIters-- > 0L) {
 			final Node prev = ear.prev;
 			final Node next = ear.next;
 			final boolean isEarResult = invSize != 0d ? isEarHashed(ear, minX, minY, invSize) : isEar(ear);
