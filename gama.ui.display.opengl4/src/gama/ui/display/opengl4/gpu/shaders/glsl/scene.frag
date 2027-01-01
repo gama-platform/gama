@@ -60,7 +60,13 @@ void main() {
     bool premul = (uPremultiplyTex != 0) || ((vFlags & FLAG_PREMULTIPLY) != 0u);
     float colorScale = (useTex && premul) ? texel.a : 1.0;
 
-    oColor = vec4(rgb * colorScale, baseColor.a);
+    // Self-luminous HDR boost on emissive shapes so glow shines cleanly in dark scenes and feeds Dual-Kawase bloom
+    // across the full [0..8] glow range without 8-bit clamping.
+    vec3 outRgb = rgb * colorScale;
+    if (vGlow > 0.0 && vHaloWidth <= 0.0) {
+        outRgb += baseColor.rgb * (vGlow * 0.65);
+    }
+    oColor = vec4(outRgb, baseColor.a);
 
     float vnLenSq = dot(vViewNormal, vViewNormal);
     vec3 viewN = vnLenSq > 1e-12 ? vViewNormal * inversesqrt(vnLenSq) : vec3(0.0, 0.0, 1.0);
@@ -75,7 +81,7 @@ void main() {
         vec3 selRgb = vHaloColor.a > 0.0 ? vHaloColor.rgb : vec3(1.0, 0.85, 0.2);
         oHaloMask = vec4(selRgb, 4.0 / 32.0);
     } else if (vGlow > 0.0) {
-        oHaloMask = vec4(clamp(rgb * vGlow, 0.0, 1.0), 0.0);
+        oHaloMask = vec4(clamp(baseColor.rgb * vGlow, 0.0, 1.0), 0.0);
     } else {
         oHaloMask = vec4(0.0);
     }

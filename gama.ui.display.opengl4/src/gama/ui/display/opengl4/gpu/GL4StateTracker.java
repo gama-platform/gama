@@ -226,6 +226,15 @@ public final class GL4StateTracker {
 		}
 	}
 
+	/** Returns the currently tracked draw framebuffer name, or {@code 0} if unset. */
+	public int getBoundDrawFramebuffer() { return boundFboDraw == UNSET ? 0 : boundFboDraw; }
+
+	/** Returns the currently tracked viewport width in pixels, or {@code 0} if unset. */
+	public int getViewportWidth() { return viewportW == UNSET ? 0 : viewportW; }
+
+	/** Returns the currently tracked viewport height in pixels, or {@code 0} if unset. */
+	public int getViewportHeight() { return viewportH == UNSET ? 0 : viewportH; }
+
 	/**
 	 * Updates depth test enable, depth write mask, and depth comparison function.
 	 *

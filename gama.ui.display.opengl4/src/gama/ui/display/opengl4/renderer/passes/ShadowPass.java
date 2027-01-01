@@ -329,8 +329,9 @@ public final class ShadowPass implements GL4RenderGraph.ShadowPass {
 							layerUboUploaded = true;
 						}
 
-						final int texId = inst.textureAssetId() > 0 ? inst.textureAssetId()
-								: part.materialTextureAssetId();
+						final int texId = part.alternateTexture() && inst.altTextureAssetId() > 0
+								? inst.altTextureAssetId()
+								: inst.textureAssetId() > 0 ? inst.textureAssetId() : part.materialTextureAssetId();
 						final TextureAtlasManager.TextureHandle tex = texId > 0 ? textures.get(texId) : null;
 						bindTextureUniforms(gl, state, instancedProgram, neutralTex, tex, texId > 0,
 								inst.usesAtlasUv());
@@ -360,8 +361,8 @@ public final class ShadowPass implements GL4RenderGraph.ShadowPass {
 								rotateSafe(quadModel, quad.rotAngleDeg(), quad.rotAxisX(), quad.rotAxisY(),
 										quad.rotAxisZ());
 							}
-							// Match OpaquePass Y-flip so top-down image alpha cutouts cast right-side-up shadows.
-							quadModel.scale(quad.width(), -quad.height(), 1f);
+							// Match OpaquePass centering and Y-flip so top-down image alpha cutouts cast aligned shadows.
+							quadModel.scale(quad.width(), -quad.height(), 1f).translate(-0.5f, -0.5f, 0f);
 
 							final int tint = quad.tintRgba();
 							ctx.uniformBuffers().uploadLayer(gl, quadModel, null, effectiveAlpha, zOffset,

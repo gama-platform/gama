@@ -136,9 +136,6 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	/** The current texture rotation. */
 	private final Rotation3D currentTextureRotation = Rotation3D.identity();
 
-	/** The null texture rotation. */
-	private final Rotation3D nullTextureRotation = new Rotation3D(0, 0, 0, 1, false);
-
 	/** The textured. */
 	private boolean textured;
 
@@ -242,13 +239,6 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	private int lastTextureMinFilter = GL.GL_NEAREST;
 
 	private boolean currentTextureSmooth;
-
-	/**
-	 * Cached value of {@link GamaPreferences.Displays#OPENGL_TEXTURE_ORIENTATION}. Reading the preference is not free
-	 * and this value was previously read once per vertex; it is refreshed at coarse drawing boundaries instead
-	 * (beginDrawing / computeTextureCoordinates), so a preference change takes effect at most one drawing behind.
-	 */
-	private boolean textureOrientation = GamaPreferences.Displays.OPENGL_TEXTURE_ORIENTATION.getValue();
 
 	/** The gl drawer. */
 	private final ICoordinates.IndexedVisitor glDrawer = this::drawVertex;
@@ -715,8 +705,6 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 
 	@Override
 	public void beginDrawing(final int style) {
-		// Refresh the cached texture-orientation preference once per drawing group rather than per vertex.
-		textureOrientation = GamaPreferences.Displays.OPENGL_TEXTURE_ORIENTATION.getValue();
 		gl.glBegin(style);
 	}
 
@@ -984,11 +972,7 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	public void drawVertex(final int i, final double x, final double y, final double z) {
 		if (isTextured()) {
 			textureCoords.setLocation(x, y, z);
-			if (textureOrientation) {
-				currentTextureRotation.applyTo(textureCoords);
-			} else {
-				nullTextureRotation.applyTo(textureCoords);
-			}
+			currentTextureRotation.applyTo(textureCoords);
 			final double u = 1 - (textureCoords.getX() - textureEnvelope.getMinX()) / textureEnvelope.getWidth();
 			final double v = (textureCoords.getY() - textureEnvelope.getMinY()) / textureEnvelope.getHeight();
 			outputTexCoord(u, v);
@@ -1055,15 +1039,9 @@ public class OpenGL extends AbstractRendererHelper implements IOpenGL, ITesselat
 	 */
 	private void computeTextureCoordinates(final ICoordinates yNegatedVertices, final boolean clockwise) {
 		workingVertices.setTo(yNegatedVertices);
-		textureOrientation = GamaPreferences.Displays.OPENGL_TEXTURE_ORIENTATION.getValue();
-		if (textureOrientation) {
-			currentTextureRotation.rotateToHorizontal(currentNormal,
-					workingVertices.directionBetweenLastPointAndOrigin(), clockwise);
-			workingVertices.applyRotation(currentTextureRotation);
-		} else {
-			workingVertices.applyRotation(nullTextureRotation);
-		}
-
+		currentTextureRotation.rotateToHorizontal(currentNormal,
+				workingVertices.directionBetweenLastPointAndOrigin(), clockwise);
+		workingVertices.applyRotation(currentTextureRotation);
 		workingVertices.getEnvelopeInto(textureEnvelope);
 	}
 

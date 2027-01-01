@@ -46,20 +46,76 @@ public final class LayerBuilder {
 
 	private static final int MAX_RETAINED_BUCKETS = 256;
 
+	private static final class InstanceKey {
+		int meshAssetId;
+		int builtInMeshId;
+		int textureAssetId;
+		int altTextureAssetId;
+		boolean transparent;
+		boolean usesAtlasUv;
+
+		InstanceKey() {}
+
+		InstanceKey(final int meshAssetId, final int builtInMeshId, final int textureAssetId,
+				final int altTextureAssetId, final boolean transparent, final boolean usesAtlasUv) {
+			set(meshAssetId, builtInMeshId, textureAssetId, altTextureAssetId, transparent, usesAtlasUv);
+		}
+
+		InstanceKey set(final int meshAssetId, final int builtInMeshId, final int textureAssetId,
+				final int altTextureAssetId, final boolean transparent, final boolean usesAtlasUv) {
+			this.meshAssetId = meshAssetId;
+			this.builtInMeshId = builtInMeshId;
+			this.textureAssetId = textureAssetId;
+			this.altTextureAssetId = altTextureAssetId;
+			this.transparent = transparent;
+			this.usesAtlasUv = usesAtlasUv;
+			return this;
+		}
+
+		boolean matches(final int meshAssetId, final int builtInMeshId, final int textureAssetId,
+				final int altTextureAssetId, final boolean transparent, final boolean usesAtlasUv) {
+			return this.meshAssetId == meshAssetId && this.builtInMeshId == builtInMeshId
+					&& this.textureAssetId == textureAssetId && this.altTextureAssetId == altTextureAssetId
+					&& this.transparent == transparent && this.usesAtlasUv == usesAtlasUv;
+		}
+
+		@Override
+		public boolean equals(final Object o) {
+			if (this == o) return true;
+			if (!(o instanceof InstanceKey other)) return false;
+			return meshAssetId == other.meshAssetId && builtInMeshId == other.builtInMeshId
+					&& textureAssetId == other.textureAssetId && altTextureAssetId == other.altTextureAssetId
+					&& transparent == other.transparent && usesAtlasUv == other.usesAtlasUv;
+		}
+
+		@Override
+		public int hashCode() {
+			int h = meshAssetId;
+			h = 31 * h + builtInMeshId;
+			h = 31 * h + textureAssetId;
+			h = 31 * h + altTextureAssetId;
+			h = 31 * h + (transparent ? 1231 : 1237);
+			h = 31 * h + (usesAtlasUv ? 1231 : 1237);
+			return h;
+		}
+	}
+
 	private static final class InstanceBucketBuilder {
 		final int meshAssetId;
 		final int builtInMeshId;
 		final int textureAssetId;
+		final int altTextureAssetId;
 		final boolean transparent;
 		final boolean usesAtlasUv;
 		float[] data = new float[64 * VertexLayouts.INSTANCE_STRIDE_FLOATS];
 		int count;
 
 		InstanceBucketBuilder(final int meshAssetId, final int builtInMeshId, final int textureAssetId,
-				final boolean transparent, final boolean usesAtlasUv) {
+				final int altTextureAssetId, final boolean transparent, final boolean usesAtlasUv) {
 			this.meshAssetId = meshAssetId;
 			this.builtInMeshId = builtInMeshId;
 			this.textureAssetId = textureAssetId;
+			this.altTextureAssetId = altTextureAssetId;
 			this.transparent = transparent;
 			this.usesAtlasUv = usesAtlasUv;
 		}
@@ -72,8 +128,8 @@ public final class LayerBuilder {
 
 		LayerPacket.InstanceBucket toBucket(final boolean copy) {
 			final int usedFloats = count * VertexLayouts.INSTANCE_STRIDE_FLOATS;
-			return new LayerPacket.InstanceBucket(meshAssetId, builtInMeshId, textureAssetId, transparent, usesAtlasUv,
-					copy ? Arrays.copyOf(data, usedFloats) : data, count);
+			return new LayerPacket.InstanceBucket(meshAssetId, builtInMeshId, textureAssetId, altTextureAssetId,
+					transparent, usesAtlasUv, copy ? Arrays.copyOf(data, usedFloats) : data, count);
 		}
 	}
 
@@ -181,8 +237,9 @@ public final class LayerBuilder {
 		}
 	}
 
-	private final Map<Long, InstanceBucketBuilder> instanceBuckets = new HashMap<>();
-	private long lastInstKey = Long.MIN_VALUE;
+	private final Map<InstanceKey, InstanceBucketBuilder> instanceBuckets = new HashMap<>();
+	private final InstanceKey scratchInstKey = new InstanceKey();
+	private final InstanceKey lastInstKey = new InstanceKey();
 	private InstanceBucketBuilder lastInstBucket;
 
 	private final Map<Long, MeshBucketBuilder> meshBuckets = new HashMap<>();
@@ -254,23 +311,42 @@ public final class LayerBuilder {
 	public PickTable getPickTable() { return pickTable; }
 
 	/**
-	 * Appends one 80-byte (20-float) instanced mesh record matching {@link VertexLayouts#INSTANCE_STRIDE}.
+	 * Appends one 80-byte (20-float) instanced mesh record matching {@link VertexLayouts#INSTANCE_STRIDE} without an
+	 * alternate lateral texture.
 	 */
 	public void addInstance(final int meshAssetId, final int builtInMeshId, final int textureAssetId,
 			final boolean transparent, final boolean usesAtlasUv, final Matrix4f model, final int fillRgba,
 			final int haloRgba, final float haloWidthPx, final float glow, final int flags, final int pickId,
 			final float u0, final float v0, final float uScale, final float vScale) {
+		addInstance(meshAssetId, builtInMeshId, textureAssetId, 0, transparent, usesAtlasUv, model, fillRgba, haloRgba,
+				haloWidthPx, glow, flags, pickId, u0, v0, uScale, vScale);
+	}
+
+	/**
+	 * Appends one 80-byte (20-float) instanced mesh record matching {@link VertexLayouts#INSTANCE_STRIDE}, supporting
+	 * separate primary ({@code textureAssetId}) and lateral/side ({@code altTextureAssetId}) textures for multi-part
+	 * primitives such as boxes, cylinders, cones, and pyramids.
+	 */
+	public void addInstance(final int meshAssetId, final int builtInMeshId, final int textureAssetId,
+			final int altTextureAssetId, final boolean transparent, final boolean usesAtlasUv, final Matrix4f model,
+			final int fillRgba, final int haloRgba, final float haloWidthPx, final float glow, final int flags,
+			final int pickId, final float u0, final float v0, final float uScale, final float vScale) {
+		final int normalizedMesh = Math.max(0, meshAssetId);
 		final int normalizedTex = Math.max(0, textureAssetId);
-		final long key = instanceBucketKey(meshAssetId, builtInMeshId, normalizedTex, transparent, usesAtlasUv);
+		final int normalizedAltTex = Math.max(0, altTextureAssetId);
 		InstanceBucketBuilder bucket = lastInstBucket;
-		if (bucket == null || lastInstKey != key) {
-			bucket = instanceBuckets.get(key);
+		if (bucket == null || !lastInstKey.matches(normalizedMesh, builtInMeshId, normalizedTex, normalizedAltTex,
+				transparent, usesAtlasUv)) {
+			scratchInstKey.set(normalizedMesh, builtInMeshId, normalizedTex, normalizedAltTex, transparent,
+					usesAtlasUv);
+			bucket = instanceBuckets.get(scratchInstKey);
 			if (bucket == null) {
-				bucket = new InstanceBucketBuilder(Math.max(0, meshAssetId), builtInMeshId, normalizedTex, transparent,
-						usesAtlasUv);
-				instanceBuckets.put(key, bucket);
+				bucket = new InstanceBucketBuilder(normalizedMesh, builtInMeshId, normalizedTex, normalizedAltTex,
+						transparent, usesAtlasUv);
+				instanceBuckets.put(new InstanceKey(normalizedMesh, builtInMeshId, normalizedTex, normalizedAltTex,
+						transparent, usesAtlasUv), bucket);
 			}
-			lastInstKey = key;
+			lastInstKey.set(normalizedMesh, builtInMeshId, normalizedTex, normalizedAltTex, transparent, usesAtlasUv);
 			lastInstBucket = bucket;
 		}
 
@@ -520,7 +596,6 @@ public final class LayerBuilder {
 				b.count = 0;
 			}
 		}
-		lastInstKey = Long.MIN_VALUE;
 		lastInstBucket = null;
 
 		if (meshBuckets.size() > MAX_RETAINED_BUCKETS) {

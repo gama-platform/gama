@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.CoordinateSequence;
 import org.locationtech.jts.geom.Envelope;
@@ -68,6 +69,7 @@ import gama.api.utils.interfaces.IImageProvider;
 import gama.api.utils.prefs.GamaPreferences;
 import gama.core.outputs.display.AbstractDisplayGraphics;
 import gama.core.outputs.layers.FramedLayerData;
+import gama.core.outputs.layers.LayerData;
 import gama.core.outputs.layers.OverlayLayer;
 import gama.core.outputs.layers.OverlayLayerData;
 import gama.core.util.file.GamaGeometryFile;
@@ -170,6 +172,11 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	private final Map<Integer, PickTable.Snapshot> pendingPickTables = new HashMap<>();
 	private final Map<Integer, Long> pendingLayerRevisions = new HashMap<>();
 	private final Matrix4f scratchModel = new Matrix4f();
+	private final Vector3f scratchV0 = new Vector3f();
+	private final Vector3f scratchV1 = new Vector3f();
+	private final float[] scratchRingX = new float[24];
+	private final float[] scratchRingY = new float[24];
+	private final float[] scratchRingZ = new float[24];
 
 	/** Pure-data interactive overlay state supplied by the camera controller (rotation helper, keystone). */
 	public record SurfaceOverlayState(boolean drawRotationHelper, float rotHelperX, float rotHelperY,
@@ -179,8 +186,97 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		public static final SurfaceOverlayState NONE = new SurfaceOverlayState(false, 0f, 0f, 0f, 0f, false);
 	}
 
+	/**
+	 * Sparse per-effect toolbar overrides merged on top of GAML {@code effects}/{@code camera}/{@code light} values.
+	 * Any field left {@code null} follows GAML live, and any override automatically clears if GAML subsequently
+	 * changes that effect (e.g. via an overlay control or preset).
+	 */
+	public record EffectOverrides(Boolean shadows, Float aoIntensity, Float bloomIntensity, Boolean oit,
+			Boolean specular, Integer outlineRgba, Float fogDensity, Integer fogRgba, Boolean tonemap,
+			Integer toonBands, Float rimIntensity, Integer rimRgba, Float vignette, Float dofStrength,
+			Boolean hemisphere, Integer groundAmbientRgba) {
+
+		/** Empty override set (every effect follows GAML / preferences). */
+		public static final EffectOverrides EMPTY = new EffectOverrides(null, null, null, null, null, null, null, null,
+				null, null, null, null, null, null, null, null);
+
+		public boolean isEmpty() {
+			return shadows == null && aoIntensity == null && bloomIntensity == null && oit == null && specular == null
+					&& outlineRgba == null && fogDensity == null && fogRgba == null && tonemap == null
+					&& toonBands == null && rimIntensity == null && rimRgba == null && vignette == null
+					&& dofStrength == null && hemisphere == null && groundAmbientRgba == null;
+		}
+
+		public EffectOverrides withShadows(final Boolean v) {
+			return new EffectOverrides(v, aoIntensity, bloomIntensity, oit, specular, outlineRgba, fogDensity, fogRgba,
+					tonemap, toonBands, rimIntensity, rimRgba, vignette, dofStrength, hemisphere, groundAmbientRgba);
+		}
+
+		public EffectOverrides withAo(final Float v) {
+			return new EffectOverrides(shadows, v, bloomIntensity, oit, specular, outlineRgba, fogDensity, fogRgba,
+					tonemap, toonBands, rimIntensity, rimRgba, vignette, dofStrength, hemisphere, groundAmbientRgba);
+		}
+
+		public EffectOverrides withBloom(final Float v) {
+			return new EffectOverrides(shadows, aoIntensity, v, oit, specular, outlineRgba, fogDensity, fogRgba,
+					tonemap, toonBands, rimIntensity, rimRgba, vignette, dofStrength, hemisphere, groundAmbientRgba);
+		}
+
+		public EffectOverrides withOit(final Boolean v) {
+			return new EffectOverrides(shadows, aoIntensity, bloomIntensity, v, specular, outlineRgba, fogDensity,
+					fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, dofStrength, hemisphere,
+					groundAmbientRgba);
+		}
+
+		public EffectOverrides withSpecular(final Boolean v) {
+			return new EffectOverrides(shadows, aoIntensity, bloomIntensity, oit, v, outlineRgba, fogDensity, fogRgba,
+					tonemap, toonBands, rimIntensity, rimRgba, vignette, dofStrength, hemisphere, groundAmbientRgba);
+		}
+
+		public EffectOverrides withOutlineRgba(final Integer v) {
+			return new EffectOverrides(shadows, aoIntensity, bloomIntensity, oit, specular, v, fogDensity, fogRgba,
+					tonemap, toonBands, rimIntensity, rimRgba, vignette, dofStrength, hemisphere, groundAmbientRgba);
+		}
+
+		public EffectOverrides withFog(final Float density, final Integer rgba) {
+			return new EffectOverrides(shadows, aoIntensity, bloomIntensity, oit, specular, outlineRgba, density, rgba,
+					tonemap, toonBands, rimIntensity, rimRgba, vignette, dofStrength, hemisphere, groundAmbientRgba);
+		}
+
+		public EffectOverrides withTonemap(final Boolean v) {
+			return new EffectOverrides(shadows, aoIntensity, bloomIntensity, oit, specular, outlineRgba, fogDensity,
+					fogRgba, v, toonBands, rimIntensity, rimRgba, vignette, dofStrength, hemisphere, groundAmbientRgba);
+		}
+
+		public EffectOverrides withToonBands(final Integer v) {
+			return new EffectOverrides(shadows, aoIntensity, bloomIntensity, oit, specular, outlineRgba, fogDensity,
+					fogRgba, tonemap, v, rimIntensity, rimRgba, vignette, dofStrength, hemisphere, groundAmbientRgba);
+		}
+
+		public EffectOverrides withRim(final Float intensity, final Integer rgba) {
+			return new EffectOverrides(shadows, aoIntensity, bloomIntensity, oit, specular, outlineRgba, fogDensity,
+					fogRgba, tonemap, toonBands, intensity, rgba, vignette, dofStrength, hemisphere, groundAmbientRgba);
+		}
+
+		public EffectOverrides withVignette(final Float v) {
+			return new EffectOverrides(shadows, aoIntensity, bloomIntensity, oit, specular, outlineRgba, fogDensity,
+					fogRgba, tonemap, toonBands, rimIntensity, rimRgba, v, dofStrength, hemisphere, groundAmbientRgba);
+		}
+
+		public EffectOverrides withDof(final Float v) {
+			return new EffectOverrides(shadows, aoIntensity, bloomIntensity, oit, specular, outlineRgba, fogDensity,
+					fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, v, hemisphere, groundAmbientRgba);
+		}
+
+		public EffectOverrides withHemisphere(final Boolean enabled, final Integer groundRgba) {
+			return new EffectOverrides(shadows, aoIntensity, bloomIntensity, oit, specular, outlineRgba, fogDensity,
+					fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, dofStrength, enabled, groundRgba);
+		}
+	}
+
 	private volatile CameraSnapshot cameraSnapshot;
-	private volatile EffectSettings effectSettingsOverride;
+	private volatile EffectOverrides effectOverrides = EffectOverrides.EMPTY;
+	private volatile EffectSettings lastGamlEffects;
 	private volatile Supplier<SurfaceOverlayState> surfaceStateProvider;
 
 	private volatile GeometryEncoder geometryEncoder;
@@ -195,6 +291,7 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	private boolean inOverlay;
 	private long encodeStartNanos;
 	private IColor frameBackgroundOverride;
+	private double frameWorldLayoutScale = Double.NaN;
 
 	/** Creates a producer backed by fresh mailbox, asset registry, builder pool, and diagnostics instances. */
 	public GL4Graphics() {
@@ -266,32 +363,142 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	/** Returns the active text encoder (used by {@link FieldEncoder} for cell value labels). */
 	public TextEncoder getTextEncoder() { return textEncoder; }
 
-	/** Configures a live runtime override for post-processing and shadow settings (pass {@code null} to follow display facets). */
-	public void setEffectSettings(final EffectSettings settings) {
-		this.effectSettingsOverride = settings;
+	/** Clears all live toolbar overrides so every effect follows GAML facets and preferences. */
+	public void clearEffectOverrides() {
+		this.effectOverrides = EffectOverrides.EMPTY;
 	}
 
-	/** Returns the active {@link EffectSettings}, preferring any runtime override over GAML display facets. */
+	/** Updates sparse per-effect toolbar overrides without freezing unrelated GAML-driven effects. */
+	public void updateEffectOverrides(final java.util.function.UnaryOperator<EffectOverrides> updater) {
+		if (updater == null) {
+			this.effectOverrides = EffectOverrides.EMPTY;
+			return;
+		}
+		final EffectOverrides next = updater.apply(this.effectOverrides);
+		this.effectOverrides = next != null ? next : EffectOverrides.EMPTY;
+	}
+
+	/** Returns the active {@link EffectSettings}, merging any active per-effect toolbar overrides onto GAML facets. */
 	public EffectSettings getEffectSettings() { return resolveEffectSettings(data); }
 
 	private EffectSettings resolveEffectSettings(final IDisplayData displayData) {
-		final EffectSettings override = effectSettingsOverride;
-		if (override != null) return override;
+		final EffectSettings gaml = computeGamlEffectSettings(displayData);
+		final EffectSettings prevGaml = lastGamlEffects;
+		lastGamlEffects = gaml;
+
+		EffectOverrides ov = effectOverrides;
+		if (ov.isEmpty()) return gaml;
+
+		// If GAML changed a specific effect since the last frame (e.g. via an overlay control or preset), clear
+		// that effect's toolbar override automatically so model/overlay changes always take precedence cleanly.
+		if (prevGaml != null && !prevGaml.equals(gaml)) {
+			if (ov.shadows() != null && prevGaml.shadows() != gaml.shadows()) ov = ov.withShadows(null);
+			if (ov.aoIntensity() != null && Float.compare(prevGaml.aoIntensity(), gaml.aoIntensity()) != 0) {
+				ov = ov.withAo(null);
+			}
+			if (ov.bloomIntensity() != null && Float.compare(prevGaml.bloomIntensity(), gaml.bloomIntensity()) != 0) {
+				ov = ov.withBloom(null);
+			}
+			if (ov.oit() != null && prevGaml.oit() != gaml.oit()) ov = ov.withOit(null);
+			if (ov.specular() != null && prevGaml.specular() != gaml.specular()) ov = ov.withSpecular(null);
+			if (ov.outlineRgba() != null && prevGaml.outlineRgba() != gaml.outlineRgba()) ov = ov.withOutlineRgba(null);
+			if ((ov.fogDensity() != null || ov.fogRgba() != null)
+					&& (Float.compare(prevGaml.fogDensity(), gaml.fogDensity()) != 0
+							|| prevGaml.fogRgba() != gaml.fogRgba())) {
+				ov = ov.withFog(null, null);
+			}
+			if (ov.tonemap() != null && prevGaml.tonemap() != gaml.tonemap()) ov = ov.withTonemap(null);
+			if (ov.toonBands() != null && prevGaml.toonBands() != gaml.toonBands()) ov = ov.withToonBands(null);
+			if ((ov.rimIntensity() != null || ov.rimRgba() != null)
+					&& (Float.compare(prevGaml.rimIntensity(), gaml.rimIntensity()) != 0
+							|| prevGaml.rimRgba() != gaml.rimRgba())) {
+				ov = ov.withRim(null, null);
+			}
+			if (ov.vignette() != null && Float.compare(prevGaml.vignette(), gaml.vignette()) != 0) {
+				ov = ov.withVignette(null);
+			}
+			if (ov.dofStrength() != null && Float.compare(prevGaml.dofStrength(), gaml.dofStrength()) != 0) {
+				ov = ov.withDof(null);
+			}
+			if ((ov.hemisphere() != null || ov.groundAmbientRgba() != null)
+					&& (prevGaml.hemisphere() != gaml.hemisphere()
+							|| prevGaml.groundAmbientRgba() != gaml.groundAmbientRgba())) {
+				ov = ov.withHemisphere(null, null);
+			}
+			effectOverrides = ov;
+			if (ov.isEmpty()) return gaml;
+		}
+
+		return new EffectSettings(
+				ov.shadows() != null ? ov.shadows() : gaml.shadows(),
+				ov.aoIntensity() != null ? ov.aoIntensity() : gaml.aoIntensity(),
+				ov.bloomIntensity() != null ? ov.bloomIntensity() : gaml.bloomIntensity(),
+				ov.oit() != null ? ov.oit() : gaml.oit(),
+				ov.specular() != null ? ov.specular() : gaml.specular(),
+				gaml.shadowResolution(),
+				ov.outlineRgba() != null ? ov.outlineRgba() : gaml.outlineRgba(),
+				gaml.outlineWidthPx(),
+				ov.fogDensity() != null ? ov.fogDensity() : gaml.fogDensity(),
+				ov.fogRgba() != null ? ov.fogRgba() : gaml.fogRgba(),
+				ov.tonemap() != null ? ov.tonemap() : gaml.tonemap(),
+				ov.toonBands() != null ? ov.toonBands() : gaml.toonBands(),
+				ov.rimIntensity() != null ? ov.rimIntensity() : gaml.rimIntensity(),
+				ov.rimRgba() != null ? ov.rimRgba() : gaml.rimRgba(),
+				ov.vignette() != null ? ov.vignette() : gaml.vignette(),
+				gaml.exposure(),
+				ov.dofStrength() != null ? ov.dofStrength() : gaml.dofStrength(),
+				ov.hemisphere() != null ? ov.hemisphere() : gaml.hemisphere(),
+				ov.groundAmbientRgba() != null ? ov.groundAmbientRgba() : gaml.groundAmbientRgba());
+	}
+
+	private EffectSettings computeGamlEffectSettings(final IDisplayData displayData) {
+		final Double lineWidthPref = GamaPreferences.Displays.CORE_LINE_WIDTH.getValue();
+		final float outlineWidthPx = lineWidthPref != null && Double.isFinite(lineWidthPref)
+				? (float) Math.clamp(lineWidthPref, 0.5d, 8d) : 1f;
 		final int shadowRes = Math.clamp(GamaPreferences.Displays.OPENGL4_SHADOW_RES.getValue(), 256, 4096);
-		final boolean specular = Boolean.TRUE.equals(GamaPreferences.Displays.OPENGL4_SPECULAR.getValue());
 		if (displayData == null) {
-			return !specular && shadowRes == EffectSettings.DEFAULT.shadowResolution() ? EffectSettings.DEFAULT
-					: new EffectSettings(false, 0f, 0f, false, specular, shadowRes);
+			final boolean specular = Boolean.TRUE.equals(GamaPreferences.Displays.OPENGL4_SPECULAR.getValue());
+			return !specular && shadowRes == EffectSettings.DEFAULT.shadowResolution()
+					&& Math.abs(outlineWidthPx - 1f) < 1e-4f ? EffectSettings.DEFAULT
+					: new EffectSettings(false, 0f, 0f, false, specular, shadowRes, 0, outlineWidthPx, 0f, 0, false, 0,
+							0f, 0, 0f, 1f, 0f, false, EffectSettings.DEFAULT_GROUND_AMBIENT_RGBA);
 		}
 		final boolean shadows = displayData.isShadows();
 		final float ao = (float) displayData.getAoIntensity();
 		final float bloom = (float) displayData.getBloomIntensity();
 		final boolean oit = displayData.isOit();
-		if (!shadows && ao == 0f && bloom == 0f && !oit && !specular
-				&& shadowRes == EffectSettings.DEFAULT.shadowResolution()) {
+		final boolean specular = displayData.isSpecular();
+		final int outlineRgba = packColor(displayData.getOutlineColor(), 1d);
+		final float fogDensity = (float) displayData.getFogDensity();
+		final int fogRgba = packColor(displayData.getFogColor(), 1d);
+		final boolean tonemap = displayData.isTonemap();
+		final int toonBands = displayData.getToonBands();
+		final float rimIntensity = (float) displayData.getRimIntensity();
+		final int rimRgba = packColor(displayData.getRimColor(), 1d);
+		final float vignette = (float) displayData.getVignette();
+
+		final float exposure = (float) Math.clamp(displayData.getCameraExposure(), 0.1d, 8d);
+		final float dofStrength = (float) Math.clamp(displayData.getCameraDof(), 0d, 2d);
+
+		boolean hemisphere = false;
+		int groundRgba = EffectSettings.DEFAULT_GROUND_AMBIENT_RGBA;
+		if (displayData.getLights() != null) {
+			final ILightDefinition ambientDef = displayData.getLights().get(ILightDefinition.ambient);
+			if (ambientDef != null && ambientDef.isActive() && ambientDef.getGround() != null) {
+				hemisphere = true;
+				groundRgba = packColor(ambientDef.getGround(), 1d);
+			}
+		}
+
+		if (!shadows && ao == 0f && bloom == 0f && !oit && !specular && outlineRgba == 0 && fogDensity == 0f
+				&& !tonemap && toonBands == 0 && rimIntensity == 0f && vignette == 0f && Math.abs(exposure - 1f) < 1e-4f
+				&& dofStrength == 0f && !hemisphere && shadowRes == EffectSettings.DEFAULT.shadowResolution()
+				&& Math.abs(outlineWidthPx - 1f) < 1e-4f) {
 			return EffectSettings.DEFAULT;
 		}
-		return new EffectSettings(shadows, ao, bloom, oit, specular, shadowRes);
+		return new EffectSettings(shadows, ao, bloom, oit, specular, shadowRes, outlineRgba, outlineWidthPx, fogDensity,
+				fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, exposure, dofStrength, hemisphere,
+				groundRgba);
 	}
 
 	/** Publishes an updated immutable camera snapshot from the GPU engine. */
@@ -403,6 +610,9 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 			inFrame = true;
 			inOverlay = false;
 			frameBackgroundOverride = null;
+			// Snapshot the zoom-dependent layout scale once per frame so all layers in the same update see consistent
+			// pixel dimensions even while smooth zoom advances on the animator thread.
+			frameWorldLayoutScale = computeWorldLayoutScale();
 			pendingPackets.clear();
 			pendingPickTables.clear();
 			pendingLayerRevisions.clear();
@@ -546,6 +756,7 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 				}
 			}
 			frameBackgroundOverride = null;
+			frameWorldLayoutScale = Double.NaN;
 		}
 	}
 
@@ -574,6 +785,7 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 			inFrame = false;
 			inOverlay = false;
 			frameBackgroundOverride = null;
+			frameWorldLayoutScale = Double.NaN;
 		}
 		super.dispose();
 		if (sync != null) {
@@ -601,12 +813,13 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		final double cy = loc != null ? loc.getY() : 0d;
 		final double cz = loc != null ? loc.getZ() : 0d;
 		final double depth = attributes.getDepth() != null ? attributes.getDepth() : 0d;
-		final int texId = resolveAttributeTexture(attributes, false);
+		final int texId = resolveAttributeTexture(attributes, 0, true);
+		final int altTexId = resolveAttributeTexture(attributes, 1, true);
 		final AxisAngle rot = attributes.getRotation();
 		final boolean hasRotation = rot != null && rot.getAngle() != 0d;
 		final boolean rotatedOutOfPlane = isRotatedOutOfPlane(rot);
 
-		if (texId <= 0 && depth <= 0d
+		if (texId <= 0 && altTexId <= 0 && depth <= 0d
 				&& (((type == IShape.Type.CIRCLE || type == IShape.Type.POINT) && !rotatedOutOfPlane)
 						|| (type == IShape.Type.SQUARE && !hasRotation))) {
 			final double halfExtent = type == IShape.Type.SQUARE ? scale * 0.5d : scale;
@@ -623,7 +836,14 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 			case CIRCLE, SQUARE, ROUNDED -> 1d;
 			default -> depth > 0d ? depth : scale;
 		};
-		emitBuiltInInstance(builder, meshId, texId, cx, cy, cz, scale, scale, szZ, attributes, pickId);
+		if (!attributes.isEmpty()) {
+			emitBuiltInInstance(builder, meshId, texId, altTexId, cx, cy, cz, scale, scale, szZ, attributes, pickId);
+		}
+		final IColor effectiveBorder = attributes.isEmpty() && attributes.getBorder() == null ? attributes.getColor()
+				: attributes.getBorder();
+		if (effectiveBorder != null) {
+			emitBuiltInWireframe(builder, type, cx, cy, cz, scale, scale, szZ, attributes, effectiveBorder, pickId);
+		}
 		getPreparationDiagnostics().primitive();
 		return rect;
 	}
@@ -641,19 +861,27 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		final double cy = loc != null ? loc.getY() : 0d;
 		final double cz = loc != null ? loc.getZ() : 0d;
 		final double depth = attributes.getDepth() != null ? attributes.getDepth() : 0d;
-		final int texId = resolveAttributeTexture(attributes, false);
+		final int texId = resolveAttributeTexture(attributes, 0, true);
+		final int altTexId = resolveAttributeTexture(attributes, 1, true);
 		final AxisAngle rot = attributes.getRotation();
 		final boolean hasRotation = rot != null && rot.getAngle() != 0d;
 
-		if (texId <= 0 && depth <= 0d && !hasRotation) {
+		if (texId <= 0 && altTexId <= 0 && depth <= 0d && !hasRotation) {
 			emitSdf2D(builder, false, cx, cy, cz, width * 0.5d, height * 0.5d, 0d, attributes, pickId);
 			getPreparationDiagnostics().primitive();
 			return rect;
 		}
 
-		final int meshId = depth > 0d ? MeshLibrary.MESH_CUBE : MeshLibrary.MESH_SQUARE;
-		emitBuiltInInstance(builder, meshId, texId, cx, cy, cz, width, height, depth > 0d ? depth : 1d, attributes,
-				pickId);
+		if (!attributes.isEmpty()) {
+			final int meshId = depth > 0d ? MeshLibrary.MESH_CUBE : MeshLibrary.MESH_SQUARE;
+			emitBuiltInInstance(builder, meshId, texId, altTexId, cx, cy, cz, width, height, depth > 0d ? depth : 1d,
+					attributes, pickId);
+		}
+		final IColor effectiveBorder = attributes.isEmpty() && attributes.getBorder() == null ? attributes.getColor()
+				: attributes.getBorder();
+		if (effectiveBorder != null) {
+			emitBoxWireframe(builder, cx, cy, cz, width, height, depth, attributes, effectiveBorder, pickId);
+		}
 		getPreparationDiagnostics().primitive();
 		return rect;
 	}
@@ -714,10 +942,14 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		if (builder == null || img == null || attributes == null) return null;
 		applyHighlight(attributes);
 		final int pickId = builder.registerPick(attributes);
-		final int texId = assetRegistry.registerBufferedImage(img, attributes.isSmoothTexture());
+		if (attributes.getTextures() == null) {
+			// Match LayerObject.addImage so DrawingAttributes.getColor() defaults to WHITE instead of CORE_COLOR.
+			attributes.setTexture(img);
+		}
+		final boolean smooth = attributes.isSmoothTexture() || (data != null && data.isAntialias());
+		final int texId = assetRegistry.registerBufferedImage(img, smooth);
 		if (texId > 0) {
-			emitImageQuad(builder, texId, img.getWidth(), img.getHeight(), attributes, attributes.isSmoothTexture(),
-					pickId);
+			emitImageQuad(builder, texId, img.getWidth(), img.getHeight(), attributes, smooth, pickId);
 		}
 		if (attributes.getBorder() != null) {
 			emitGridLines(builder, img.getWidth(), img.getHeight(), attributes.getBorder());
@@ -731,12 +963,15 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		if (builder == null || command == null || attributes == null) return null;
 		applyHighlight(attributes);
 		final int pickId = builder.registerPick(attributes);
-		final int texId = assetRegistry.registerImageProvider(getScope(), command, false, attributes.isSmoothTexture(),
-				false);
+		if (attributes.getTextures() == null) {
+			attributes.setTexture(command);
+		}
+		final boolean smooth = attributes.isSmoothTexture() || (data != null && data.isAntialias());
+		final int texId = assetRegistry.registerImageProvider(getScope(), command, false, smooth, false);
 		final int w = command.getCols(null);
 		final int h = command.getRows(null);
 		if (texId > 0) {
-			emitImageQuad(builder, texId, w, h, attributes, attributes.isSmoothTexture(), pickId);
+			emitImageQuad(builder, texId, w, h, attributes, smooth, pickId);
 		}
 		if (attributes.getBorder() != null) {
 			emitGridLines(builder, w, h, attributes.getBorder());
@@ -784,8 +1019,14 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 			final int meshAssetId = assetRegistry.registerGeometryFile(scope, geomFile, cacheKey);
 			if (meshAssetId > 0) {
 				final IEnvelope env = assetRegistry.getEnvelope(scope, geomFile, cacheKey);
-				buildAssetModelMatrix(scratchModel, attributes, geomFile.getInitRotation(), env);
+				buildAssetModelMatrix(scratchModel, attributes, geomFile.getInitRotation(), env, geomFile.is2D());
 				final int texId = resolveAttributeTexture(attributes, true);
+				if (attributes.getTextures() == null && assetRegistry.hasMeshMaterials(cacheKey)) {
+					// Preserve .mtl Kd/texture colors by preventing DrawingAttributes.getColor() from falling back
+					// to CORE_COLOR when no explicit color: was given — even when a freshly constructed GamaObjFile
+					// (e.g. with dynamic rotation) hits the mesh cache without reloading its own materials field.
+					attributes.setTexture(geomFile);
+				}
 				final IColor fill = attributes.getColor();
 				final int fillRgba = fill != null ? packColor(fill, 1d) : WHITE_RGBA;
 				final boolean transparent = ((fillRgba >>> 24) & 0xFF) < 255;
@@ -803,11 +1044,14 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		}
 
 		if (file instanceof IImageProvider iip) {
-			final int texId = assetRegistry.registerImageProvider(scope, iip, attributes.useCache(),
-					attributes.isSmoothTexture(), false);
+			if (attributes.getTextures() == null) {
+				// Match LayerObject.addImage so DrawingAttributes.getColor() defaults to WHITE instead of CORE_COLOR.
+				attributes.setTexture(iip);
+			}
+			final boolean smooth = attributes.isSmoothTexture() || (data != null && data.isAntialias());
+			final int texId = assetRegistry.registerImageProvider(scope, iip, attributes.useCache(), smooth, false);
 			if (texId > 0) {
-				emitImageQuad(builder, texId, iip.getCols(scope), iip.getRows(scope), attributes,
-						attributes.isSmoothTexture(), pickId);
+				emitImageQuad(builder, texId, iip.getCols(scope), iip.getRows(scope), attributes, smooth, pickId);
 			}
 			return rect;
 		}
@@ -879,38 +1123,40 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	// Camera and dimension queries (lock-free via volatile CameraSnapshot)
 	// -------------------------------------------------------------------------
 
+	// Return raw renderer (Y-negated) coordinates matching JOGLRenderer: GamlExpressionFactory unconditionally calls
+	// .yNegated() when evaluating #camera_location, #camera_target, #camera_orientation, #camera_up, and #camera_right.
 	@Override
 	public IPoint getCameraPos() {
 		final CameraSnapshot snap = cameraSnapshot;
-		if (snap != null) return GamaPointFactory.create(snap.eyeX(), -snap.eyeY(), snap.eyeZ());
+		if (snap != null) return GamaPointFactory.create(snap.eyeX(), snap.eyeY(), snap.eyeZ());
 		return data != null ? data.getCameraPos() : GamaPointFactory.getNullPoint();
 	}
 
 	@Override
 	public IPoint getCameraTarget() {
 		final CameraSnapshot snap = cameraSnapshot;
-		if (snap != null) return GamaPointFactory.create(snap.targetX(), -snap.targetY(), snap.targetZ());
+		if (snap != null) return GamaPointFactory.create(snap.targetX(), snap.targetY(), snap.targetZ());
 		return data != null ? data.getCameraTarget() : GamaPointFactory.getNullPoint();
 	}
 
 	@Override
 	public IPoint getCameraOrientation() {
 		final CameraSnapshot snap = cameraSnapshot;
-		if (snap != null) return GamaPointFactory.create(snap.orientX(), -snap.orientY(), snap.orientZ());
+		if (snap != null) return GamaPointFactory.create(snap.orientX(), snap.orientY(), snap.orientZ());
 		return data != null ? data.getCameraOrientation() : GamaPointFactory.getNullPoint();
 	}
 
 	@Override
 	public IPoint getCameraUp() {
 		final CameraSnapshot snap = cameraSnapshot;
-		if (snap != null) return GamaPointFactory.create(snap.upX(), -snap.upY(), snap.upZ());
+		if (snap != null) return GamaPointFactory.create(snap.upX(), snap.upY(), snap.upZ());
 		return GamaPointFactory.create(0d, 0d, 1d);
 	}
 
 	@Override
 	public IPoint getCameraRight() {
 		final CameraSnapshot snap = cameraSnapshot;
-		if (snap != null) return GamaPointFactory.create(snap.rightX(), -snap.rightY(), snap.rightZ());
+		if (snap != null) return GamaPointFactory.create(snap.rightX(), snap.rightY(), snap.rightZ());
 		return GamaPointFactory.create(1d, 0d, 0d);
 	}
 
@@ -930,14 +1176,16 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	public int getDisplayWidth() {
 		final double scale = worldLayoutScale();
 		if (scale > 0d && data != null) return (int) Math.round(data.getEnvWidth() * scale);
-		return super.getDisplayWidth();
+		// Avoid super.getDisplayWidth() -> surface.getDisplayWidth() -> graphics.getDisplayWidth() recursion when
+		// dimensions are temporarily 0 (e.g. during reload before the first CameraSnapshot).
+		return getViewWidth();
 	}
 
 	@Override
 	public int getDisplayHeight() {
 		final double scale = worldLayoutScale();
 		if (scale > 0d && data != null) return (int) Math.round(data.getEnvHeight() * scale);
-		return super.getDisplayHeight();
+		return getViewHeight();
 	}
 
 	@Override
@@ -1034,12 +1282,13 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		final List<?> textures = attributes.getTextures();
 		if (textures == null || index >= textures.size()) return 0;
 		final Object source = textures.get(index);
+		// Match legacy OpenGL texture filtering: use smooth/mipmapped sampling when antialiasing or smooth is active.
+		final boolean smooth = attributes.isSmoothTexture() || (data != null && data.isAntialias());
 		if (source instanceof IImageProvider provider) {
-			return assetRegistry.registerImageProvider(getScope(), provider, attributes.useCache(),
-					attributes.isSmoothTexture(), repeating);
+			return assetRegistry.registerImageProvider(getScope(), provider, attributes.useCache(), smooth, repeating);
 		}
 		if (source instanceof BufferedImage image) {
-			return assetRegistry.registerBufferedImage(image, attributes.isSmoothTexture(), repeating);
+			return assetRegistry.registerBufferedImage(image, smooth, repeating);
 		}
 		return 0;
 	}
@@ -1055,6 +1304,12 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	}
 
 	private double worldLayoutScale() {
+		final double snap = frameWorldLayoutScale;
+		if (Double.isFinite(snap)) return snap;
+		return computeWorldLayoutScale();
+	}
+
+	private double computeWorldLayoutScale() {
 		if (data == null || surface == null) return 0d;
 		final double envW = data.getEnvWidth();
 		final double envH = data.getEnvHeight();
@@ -1073,6 +1328,8 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		final IScope scope = getScope();
 		final double displayW = getDisplayWidth();
 		final double displayH = getDisplayHeight();
+		final double envW = data != null ? data.getEnvWidth() : 0d;
+		final double envH = data != null ? data.getEnvHeight() : 0d;
 		final double maxEnvDim = data != null ? data.getMaxEnvDim() : 0d;
 
 		for (int order = 0; order < items.size(); order++) {
@@ -1110,8 +1367,21 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 				}
 				final IPoint sz = ld.getSize();
 				final double zScale = sz != null && sz.getZ() > 0d ? sz.getZ() : 1d;
-				scaleX = displayW > 0d && screenW > 0 ? (float) (screenW / displayW) : 1f;
-				scaleY = displayH > 0d && screenH > 0 ? (float) (screenH / displayH) : 1f;
+				// Compute world-layer XY scale directly in model units instead of screenW/displayW: smooth zoom
+				// updates zoomLevel on the animator thread while layers encode on the simulation thread, so dividing
+				// integer pixel sizes by a changing display width caused world layers to jitter and shift diagonally.
+				if (ld instanceof LayerData layerData) {
+					if (layerData.isDefaultSize() || sz == null) {
+						scaleX = 1f;
+						scaleY = 1f;
+					} else {
+						scaleX = envW > 0d ? (float) (sz.getX() / envW) : 1f;
+						scaleY = envH > 0d ? (float) (sz.getY() / envH) : 1f;
+					}
+				} else {
+					scaleX = displayW > 0d && screenW > 0 ? (float) (screenW / displayW) : 1f;
+					scaleY = displayH > 0d && screenH > 0 ? (float) (screenH / displayH) : 1f;
+				}
 				scaleZ = (float) zScale;
 				final Double rot = ld.getRotation();
 				rotAngleDeg = rot == null ? 0f : -(float) rot.doubleValue();
@@ -1333,25 +1603,218 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	}
 
 	private void emitBuiltInInstance(final LayerBuilder builder, final int builtInMeshId, final int texId,
-			final double cx, final double cy, final double cz, final double sx, final double sy, final double sz,
-			final IDrawingAttributes attributes, final int pickId) {
+			final int altTexId, final double cx, final double cy, final double cz, final double sx, final double sy,
+			final double sz, final IDrawingAttributes attributes, final int pickId) {
+		if (attributes.isEmpty()) return;
 		scratchModel.identity().translate((float) cx, (float) -cy, (float) cz);
 		applyRotation(scratchModel, attributes.getRotation());
 		scratchModel.scale((float) sx, (float) sy, (float) sz);
 
-		final boolean filled = !attributes.isEmpty();
-		final IColor fill = filled ? attributes.getColor() : attributes.getBorder();
-		final int fillRgba = packColor(fill, 1d);
-		if (fillRgba == 0 && texId <= 0) return;
+		final int fillRgba = packColor(attributes.getColor(), 1d);
+		if (fillRgba == 0 && texId <= 0 && altTexId <= 0) return;
 		final int effectiveRgba = fillRgba != 0 ? fillRgba : WHITE_RGBA;
 		final boolean transparent = ((effectiveRgba >>> 24) & 0xFF) < 255;
-		final int flags = buildInstanceFlags(attributes, texId, transparent);
+		final int flags = buildInstanceFlags(attributes, Math.max(texId, altTexId), transparent);
 		final int haloRgba = gama.ui.display.opengl4.producer.GeometryEncoder.packHaloRgba(attributes);
 		final float haloWidthPx = haloRgba != 0
 				? gama.ui.display.opengl4.producer.GeometryEncoder.resolveHaloWidth(attributes) : 0f;
 		final float glow = gama.ui.display.opengl4.producer.GeometryEncoder.resolveGlow(attributes);
-		builder.addInstance(MeshLibrary.MESH_NONE, builtInMeshId, texId, transparent, false, scratchModel,
+		builder.addInstance(MeshLibrary.MESH_NONE, builtInMeshId, texId, altTexId, transparent, false, scratchModel,
 				effectiveRgba, haloRgba, haloWidthPx, glow, flags, pickId, 0f, 0f, 1f, 1f);
+	}
+
+	/**
+	 * Emits crisp polyline wireframe/border edges matching {@link MeshLibrary#MESH_CUBE} ({@code [-0.5, 0.5]^2 x [0, 1]})
+	 * or {@link MeshLibrary#MESH_SQUARE} ({@code [-0.5, 0.5]^2} at {@code z = 0}) so {@code wireframe: true} and
+	 * {@code border:} work on parametric primitives without producing a solid filled cube.
+	 */
+	private void emitBoxWireframe(final LayerBuilder builder, final double cx, final double cy, final double cz,
+			final double width, final double height, final double depth, final IDrawingAttributes attributes,
+			final IColor borderColor, final int pickId) {
+		final int rgba = packColor(borderColor, 1d);
+		if (rgba == 0) return;
+		final float widthRaw = gama.ui.display.opengl4.producer.PolylineEncoder.resolveLineWidth(attributes);
+		if (widthRaw == 0f) return;
+
+		scratchModel.identity().translate((float) cx, (float) -cy, (float) cz);
+		applyRotation(scratchModel, attributes.getRotation());
+		scratchModel.scale((float) width, (float) height, depth > 0d ? (float) depth : 1f);
+
+		final boolean transparent = ((rgba >>> 24) & 0xFF) < 255;
+		final boolean worldWidth = widthRaw < 0f;
+		final int cap = gama.ui.display.opengl4.producer.PolylineEncoder.resolveCap(attributes);
+		final int join = gama.ui.display.opengl4.producer.PolylineEncoder.resolveJoin(attributes);
+		final int style = gama.ui.display.opengl4.producer.PolylineEncoder.resolveStyle(attributes);
+
+		emitUnitSquareRing(builder, 0f, rgba, transparent, worldWidth, widthRaw, cap, join, style, pickId);
+		if (depth > 0d) {
+			emitUnitSquareRing(builder, 1f, rgba, transparent, worldWidth, widthRaw, cap, join, style, pickId);
+			emitTransformedEdge(builder, -0.5f, -0.5f, 0f, -0.5f, -0.5f, 1f, rgba, transparent, worldWidth, widthRaw,
+					cap, join, style, pickId);
+			emitTransformedEdge(builder, 0.5f, -0.5f, 0f, 0.5f, -0.5f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+					join, style, pickId);
+			emitTransformedEdge(builder, 0.5f, 0.5f, 0f, 0.5f, 0.5f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+					join, style, pickId);
+			emitTransformedEdge(builder, -0.5f, 0.5f, 0f, -0.5f, 0.5f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+					join, style, pickId);
+		}
+	}
+
+	/**
+	 * Emits wireframe/border edges for built-in primitive types when {@code wireframe: true} or {@code border:} is set.
+	 */
+	private void emitBuiltInWireframe(final LayerBuilder builder, final IShape.Type type, final double cx,
+			final double cy, final double cz, final double sx, final double sy, final double sz,
+			final IDrawingAttributes attributes, final IColor borderColor, final int pickId) {
+		if (type == IShape.Type.CUBE || type == IShape.Type.BOX || type == IShape.Type.SQUARE
+				|| type == IShape.Type.ROUNDED) {
+			emitBoxWireframe(builder, cx, cy, cz, sx, sy,
+					type == IShape.Type.SQUARE || type == IShape.Type.ROUNDED ? 0d : sz, attributes, borderColor,
+					pickId);
+			return;
+		}
+		final int rgba = packColor(borderColor, 1d);
+		if (rgba == 0) return;
+		final float widthRaw = gama.ui.display.opengl4.producer.PolylineEncoder.resolveLineWidth(attributes);
+		if (widthRaw == 0f) return;
+
+		scratchModel.identity().translate((float) cx, (float) -cy, (float) cz);
+		applyRotation(scratchModel, attributes.getRotation());
+		scratchModel.scale((float) sx, (float) sy, (float) sz);
+
+		final boolean transparent = ((rgba >>> 24) & 0xFF) < 255;
+		final boolean worldWidth = widthRaw < 0f;
+		final int cap = gama.ui.display.opengl4.producer.PolylineEncoder.resolveCap(attributes);
+		final int join = gama.ui.display.opengl4.producer.PolylineEncoder.resolveJoin(attributes);
+		final int style = gama.ui.display.opengl4.producer.PolylineEncoder.resolveStyle(attributes);
+
+		switch (type) {
+			case PYRAMID -> {
+				emitUnitSquareRing(builder, 0f, rgba, transparent, worldWidth, widthRaw, cap, join, style, pickId);
+				emitTransformedEdge(builder, -0.5f, -0.5f, 0f, 0f, 0f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+						join, style, pickId);
+				emitTransformedEdge(builder, 0.5f, -0.5f, 0f, 0f, 0f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+						join, style, pickId);
+				emitTransformedEdge(builder, 0.5f, 0.5f, 0f, 0f, 0f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+						join, style, pickId);
+				emitTransformedEdge(builder, -0.5f, 0.5f, 0f, 0f, 0f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+						join, style, pickId);
+			}
+			case CIRCLE -> emitUnitCircleRing(builder, 0, 0f, rgba, transparent, worldWidth, widthRaw, cap, join, style,
+					pickId);
+			case CYLINDER, LINECYLINDER -> {
+				emitUnitCircleRing(builder, 0, 0f, rgba, transparent, worldWidth, widthRaw, cap, join, style, pickId);
+				emitUnitCircleRing(builder, 0, 1f, rgba, transparent, worldWidth, widthRaw, cap, join, style, pickId);
+				if (attributes.isEmpty()) {
+					emitTransformedEdge(builder, 1f, 0f, 0f, 1f, 0f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+							join, style, pickId);
+					emitTransformedEdge(builder, -1f, 0f, 0f, -1f, 0f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+							join, style, pickId);
+					emitTransformedEdge(builder, 0f, 1f, 0f, 0f, 1f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+							join, style, pickId);
+					emitTransformedEdge(builder, 0f, -1f, 0f, 0f, -1f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+							join, style, pickId);
+				}
+			}
+			case CONE -> {
+				emitUnitCircleRing(builder, 0, 0f, rgba, transparent, worldWidth, widthRaw, cap, join, style, pickId);
+				if (attributes.isEmpty()) {
+					emitTransformedEdge(builder, 1f, 0f, 0f, 0f, 0f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+							join, style, pickId);
+					emitTransformedEdge(builder, -1f, 0f, 0f, 0f, 0f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+							join, style, pickId);
+					emitTransformedEdge(builder, 0f, 1f, 0f, 0f, 0f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+							join, style, pickId);
+					emitTransformedEdge(builder, 0f, -1f, 0f, 0f, 0f, 1f, rgba, transparent, worldWidth, widthRaw, cap,
+							join, style, pickId);
+				}
+			}
+			case SPHERE, POINT -> {
+				// Only emit wireframe great circles on empty/wireframe spheres; filled spheres have no geometric edge border.
+				if (attributes.isEmpty()) {
+					final float centerZ = type == IShape.Type.SPHERE ? 1f : 0f;
+					emitUnitCircleRing(builder, 0, centerZ, rgba, transparent, worldWidth, widthRaw, cap, join, style,
+							pickId);
+					emitUnitCircleRing(builder, 1, centerZ, rgba, transparent, worldWidth, widthRaw, cap, join, style,
+							pickId);
+					emitUnitCircleRing(builder, 2, centerZ, rgba, transparent, worldWidth, widthRaw, cap, join, style,
+							pickId);
+				}
+			}
+			default -> {}
+		}
+	}
+
+	private void emitUnitSquareRing(final LayerBuilder builder, final float z, final int rgba,
+			final boolean transparent, final boolean worldWidth, final float widthRaw, final int cap, final int join,
+			final int style, final int pickId) {
+		transformLocalPoint(-0.5f, -0.5f, z, 0);
+		transformLocalPoint(0.5f, -0.5f, z, 1);
+		transformLocalPoint(0.5f, 0.5f, z, 2);
+		transformLocalPoint(-0.5f, 0.5f, z, 3);
+		emitClosedScratchRing(builder, 4, rgba, transparent, worldWidth, widthRaw, cap, join, style, pickId);
+	}
+
+	/** Emits a 24-segment unit circle in plane {@code 0=XY, 1=XZ, 2=YZ} centered at {@code (0, 0, centerZ)}. */
+	private void emitUnitCircleRing(final LayerBuilder builder, final int plane, final float centerZ, final int rgba,
+			final boolean transparent, final boolean worldWidth, final float widthRaw, final int cap, final int join,
+			final int style, final int pickId) {
+		final int n = scratchRingX.length;
+		final double step = Math.PI * 2.0 / n;
+		for (int i = 0; i < n; i++) {
+			final float c = (float) Math.cos(i * step);
+			final float s = (float) Math.sin(i * step);
+			if (plane == 0) {
+				transformLocalPoint(c, s, centerZ, i);
+			} else if (plane == 1) {
+				transformLocalPoint(c, 0f, centerZ + s, i);
+			} else {
+				transformLocalPoint(0f, c, centerZ + s, i);
+			}
+		}
+		emitClosedScratchRing(builder, n, rgba, transparent, worldWidth, widthRaw, cap, join, style, pickId);
+	}
+
+	private void transformLocalPoint(final float lx, final float ly, final float lz, final int index) {
+		scratchModel.transformPosition(scratchV0.set(lx, ly, lz));
+		scratchRingX[index] = scratchV0.x;
+		scratchRingY[index] = scratchV0.y;
+		scratchRingZ[index] = scratchV0.z;
+	}
+
+	private void emitClosedScratchRing(final LayerBuilder builder, final int count, final int rgba,
+			final boolean transparent, final boolean worldWidth, final float widthRaw, final int cap, final int join,
+			final int style, final int pickId) {
+		float dist = 0f;
+		for (int i = 0; i < count; i++) {
+			final int prev = (i - 1 + count) % count;
+			final int next = (i + 1) % count;
+			final int next2 = (i + 2) % count;
+			final float ax = scratchRingX[i];
+			final float ay = scratchRingY[i];
+			final float az = scratchRingZ[i];
+			final float bx = scratchRingX[next];
+			final float by = scratchRingY[next];
+			final float bz = scratchRingZ[next];
+			builder.addPolylineSegment(transparent, worldWidth, scratchRingX[prev], scratchRingY[prev],
+					scratchRingZ[prev], ax, ay, az, bx, by, bz, scratchRingX[next2], scratchRingY[next2],
+					scratchRingZ[next2], rgba, widthRaw, dist, cap, join, style, true, true, pickId);
+			final float dx = bx - ax;
+			final float dy = by - ay;
+			final float dz = bz - az;
+			dist += (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+		}
+	}
+
+	private void emitTransformedEdge(final LayerBuilder builder, final float x0, final float y0, final float z0,
+			final float x1, final float y1, final float z1, final int rgba, final boolean transparent,
+			final boolean worldWidth, final float widthRaw, final int cap, final int join, final int style,
+			final int pickId) {
+		scratchModel.transformPosition(scratchV0.set(x0, y0, z0));
+		scratchModel.transformPosition(scratchV1.set(x1, y1, z1));
+		builder.addPolylineSegment(transparent, worldWidth, scratchV0.x, scratchV0.y, scratchV0.z, scratchV0.x,
+				scratchV0.y, scratchV0.z, scratchV1.x, scratchV1.y, scratchV1.z, scratchV1.x, scratchV1.y, scratchV1.z,
+				rgba, widthRaw, 0f, cap, join, style, false, false, pickId);
 	}
 
 	private void emitImageQuad(final LayerBuilder builder, final int texId, final int imgW, final int imgH,
@@ -1371,8 +1834,9 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 			w = (float) getEnvWidth();
 			h = (float) getEnvHeight();
 		}
-		final float x = loc != null ? (float) loc.getX() : 0f;
-		final float y = loc != null ? (float) -loc.getY() : 0f;
+		// ImageQuads are centered at (x, y, z) to match ImageLayer/AssetDrawer/ImageObject; default null loc to center.
+		final float x = loc != null ? (float) loc.getX() : w * 0.5f;
+		final float y = loc != null ? (float) -loc.getY() : -h * 0.5f;
 		final float z = loc != null ? (float) loc.getZ() : 0f;
 
 		final AxisAngle rot = attributes.getRotation();
@@ -1388,10 +1852,15 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	}
 
 	private void emitChartQuad(final LayerBuilder builder, final int texId) {
-		final float w = Math.max(1, Math.abs(getLayerWidth()));
-		final float h = Math.max(1, Math.abs(getLayerHeight()));
-		builder.addImageQuad(new LayerPacket.ImageQuad(0f, 0f, 0f, w, h, 0f, 0f, 0f, 1f, texId, WHITE_RGBA, 1f, true,
-				0));
+		// Match LayerObject.addImage & OverlayPass: world-content chart layers are scaled by screenW/worldW and
+		// screenH/worldH on the GPU, so emit the quad in world units unless contentCoordinates == SCREEN.
+		final boolean screenContent = getCoordinateSystem() == LayerCoordinates.SCREEN;
+		final float envW = (float) getEnvWidth();
+		final float envH = (float) getEnvHeight();
+		final float w = !screenContent && envW > 0f ? envW : Math.max(1, Math.abs(getLayerWidth()));
+		final float h = !screenContent && envH > 0f ? envH : Math.max(1, Math.abs(getLayerHeight()));
+		builder.addImageQuad(new LayerPacket.ImageQuad(w * 0.5f, -h * 0.5f, 0f, w, h, 0f, 0f, 0f, 1f, texId,
+				WHITE_RGBA, 1f, true, 0));
 	}
 
 	private void emitGridLines(final LayerBuilder builder, final int columns, final int rows, final IColor lineColor) {
@@ -1509,26 +1978,62 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	}
 
 	private static void buildAssetModelMatrix(final Matrix4f out, final IDrawingAttributes attributes,
-			final AxisAngle initRotation, final IEnvelope env) {
+			final AxisAngle initRotation, final IEnvelope env, final boolean is2DFile) {
 		final IPoint loc = attributes.getLocation();
 		final float lx = loc != null ? (float) loc.getX() : 0f;
 		final float ly = loc != null ? (float) -loc.getY() : 0f;
 		final float lz = loc != null ? (float) loc.getZ() : 0f;
+		// Match ResourceDrawer._draw / ObjectDrawer.applyScaling: translate, rotate by draw & init rotations, then
+		// apply uniform scale derived from the minimum size/envelope ratio (ignoring degenerate zero envelope axes).
 		out.identity().translate(lx, ly, lz);
-		applyRotation(out, attributes.getRotation());
+		applyAssetRotation(out, attributes.getRotation());
+		applyAssetRotation(out, initRotation);
 		final Scaling3D size = attributes.getSize();
 		if (size != null) {
-			double sx = size.getX();
-			double sy = size.getY();
-			double sz = size.getZ();
+			double factor = 1d;
 			if (env != null && !env.isNull()) {
-				if (env.getWidth() > 0d) sx /= env.getWidth();
-				if (env.getHeight() > 0d) sy /= env.getHeight();
-				if (!env.isFlat() && env.getDepth() > 0d) sz /= env.getDepth();
+				final boolean in2D = is2DFile || env.isFlat() || size.getZ() == 0d;
+				final double w = env.getWidth();
+				final double h = env.getHeight();
+				final double d = env.getDepth();
+				double f = Double.POSITIVE_INFINITY;
+				if (w > 1e-9d) f = Math.min(f, size.getX() / w);
+				if (h > 1e-9d) f = Math.min(f, size.getY() / h);
+				if (!in2D && d > 1e-9d) f = Math.min(f, size.getZ() / d);
+				if (Double.isFinite(f) && f > 0d) {
+					factor = f;
+				}
+			} else {
+				final double f = size.getZ() > 0d ? Math.min(Math.min(size.getX(), size.getY()), size.getZ())
+						: Math.min(size.getX(), size.getY());
+				if (Double.isFinite(f) && f > 0d) {
+					factor = f;
+				}
 			}
-			out.scale((float) sx, (float) sy, (float) sz);
+			if (factor != 1d) {
+				out.scale((float) factor, (float) factor, (float) factor);
+			}
 		}
-		applyRotation(out, initRotation);
+	}
+
+	private static void applyAssetRotation(final Matrix4f out, final AxisAngle rot) {
+		if (rot == null || rot.getAngle() == 0d) return;
+		// Match ResourceDrawer.applyRotation: negate angle around the un-negated GL axis.
+		float ax = (float) rot.getX();
+		float ay = (float) rot.getY();
+		float az = (float) rot.getZ();
+		final float lenSq = ax * ax + ay * ay + az * az;
+		if (lenSq <= 1e-12f || !Float.isFinite(lenSq)) {
+			ax = 0f;
+			ay = 0f;
+			az = 1f;
+		} else if (Math.abs(lenSq - 1f) > 1e-5f) {
+			final float invLen = (float) (1d / Math.sqrt(lenSq));
+			ax *= invLen;
+			ay *= invLen;
+			az *= invLen;
+		}
+		out.rotate((float) Math.toRadians(-rot.getAngle()), ax, ay, az);
 	}
 
 	public static void applyRotation(final Matrix4f out, final AxisAngle rot) {

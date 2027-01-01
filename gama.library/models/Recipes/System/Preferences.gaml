@@ -185,6 +185,9 @@ init {
 	//Set the zoom factor (0 for slow, 1 fast)
 	write sample(gama.pref_display_zoom_factor);
 
+	//Zoom target in OpenGL displays
+	write sample(gama.pref_display_zoom_target);
+
 	//Enable GAMA server mode
 	write sample(gama.pref_enable_server);
 
@@ -337,9 +340,6 @@ init {
 
 	//Test experiment timeout (seconds)
 	write sample(gama.pref_test_timeout);
-
-	//In OpenGL, orient the textures according to the geometry on which they are displayed (may create visual oddities)
-	write sample(gama.pref_texture_orientation);
 
 	//Default buffering strategy for the write statement
 	write sample(gama.pref_write_buffering_strategy);
@@ -518,6 +518,9 @@ init {
 	//Set the zoom factor (0 for slow, 1 fast)
 	gama.pref_display_zoom_factor <- 0.5;
 
+	//Zoom target in OpenGL displays
+	gama.pref_display_zoom_target <- 'Camera target';
+
 	//Enable GAMA server mode
 	gama.pref_enable_server <- true;
 
@@ -670,9 +673,6 @@ init {
 
 	//Test experiment timeout (seconds)
 	gama.pref_test_timeout <- 10;
-
-	//In OpenGL, orient the textures according to the geometry on which they are displayed (may create visual oddities)
-	gama.pref_texture_orientation <- true;
 
 	//Default buffering strategy for the write statement
 	gama.pref_write_buffering_strategy <- 'no_buffering';

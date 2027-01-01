@@ -29,6 +29,12 @@ public class GenericCameraDefinition implements ICameraDefinition {
 	/** The lens. */
 	Double lens = 45.0;
 
+	/** HDR exposure multiplier. */
+	double exposure = 1.0;
+
+	/** Depth-of-field blur strength (0 disables DoF). */
+	double dof = 0.0;
+
 	/** The is interactive. */
 	Boolean isLocked = false;
 
@@ -163,6 +169,22 @@ public class GenericCameraDefinition implements ICameraDefinition {
 	 */
 	@Override
 	public void setLens(final Double cameraLens) { lens = cameraLens; }
+
+	@Override
+	public double getExposure() { return exposure; }
+
+	@Override
+	public void setExposure(final double value) {
+		exposure = Double.isFinite(value) ? Math.clamp(value, 0.1d, 8.0d) : 1.0d;
+	}
+
+	@Override
+	public double getDof() { return dof; }
+
+	@Override
+	public void setDof(final double value) {
+		dof = Double.isFinite(value) ? Math.clamp(value, 0.0d, 2.0d) : 0.0d;
+	}
 
 	/**
 	 * Reset.

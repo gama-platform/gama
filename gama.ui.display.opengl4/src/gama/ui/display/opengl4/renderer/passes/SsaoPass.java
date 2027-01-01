@@ -216,7 +216,7 @@ public final class SsaoPass implements GL4RenderGraph.ScenePass {
 			float z = 0.1f + rng.nextFloat() * 0.9f;
 			final float invLen = (float) (1.0 / Math.max(Math.sqrt(x * x + y * y + z * z), 1e-6));
 			final float t = (float) i / KERNEL_SAMPLES;
-			final float scale = 0.1f + 0.9f * (t * t);
+			final float scale = 0.18f + 0.82f * (t * t);
 			kernel[i * 3] = x * invLen * scale;
 			kernel[i * 3 + 1] = y * invLen * scale;
 			kernel[i * 3 + 2] = z * invLen * scale;

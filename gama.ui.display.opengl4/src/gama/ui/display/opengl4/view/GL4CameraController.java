@@ -16,6 +16,9 @@ import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
 import com.jogamp.newt.event.InputEvent;
 import com.jogamp.newt.event.KeyEvent;
 import com.jogamp.newt.event.KeyListener;
@@ -59,6 +62,22 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	// Matches GamaCoordinateSequenceFactory.getKeystoneIdentity(): 0=BL, 1=TL, 2=TR, 3=BR.
 	private static final float[] IDENTITY_KEYSTONE = { 0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f };
 
+	// Smooth, velocity-accelerated zoom tuning (log-distance space for symmetric zoom-in/out).
+	private static final double MIN_CAMERA_DISTANCE = 1e-4d;
+	private static final double ZOOM_WHEEL_LOG_STEP = 0.09d;
+	private static final double ZOOM_BUTTON_LOG_STEP = 0.18d;
+	private static final double ZOOM_MAX_ACCEL = 2.0d;
+	private static final double ZOOM_RATE_DECAY_SECONDS = 0.18d;
+	private static final double ZOOM_RATE_KNEE = 30.0d;
+	private static final double ZOOM_CADENCE_REF_SECONDS = 0.06d;
+	private static final double ZOOM_MAX_LEAD_LOG = 1.5d;
+	private static final double ZOOM_SMOOTHING_RATE = 18.0d;
+	private static final double ZOOM_SETTLE_EPSILON = 5e-4d;
+	private static final long ZOOM_NOTIFY_INTERVAL_NANOS = 60_000_000L;
+	private static final double ZOOM_CURSOR_REANCHOR_SQ_PX = 4.0d;
+	private static final double ZOOM_GROUND_MAX_RADIUS_FACTOR = 6.0d;
+	private static final double INV_LN2 = 1.0d / Math.log(2.0d);
+
 	private final IDisplayData data;
 	private final GL4Engine engine;
 	private final GL4Canvas canvas;
@@ -81,6 +100,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	private double lastTargetZ = Double.NaN;
 	private final IPoint up = GamaPointFactory.create(0d, 1d, 0d);
 	private volatile double resizeScaleFactor = 1.0;
+	private CameraState lastPublishedState;
 
 	// Mouse coordinates are tracked in physical framebuffer pixels matching NEWT MouseEvent coordinates.
 	private final IPoint mousePosition = GamaPointFactory.create(0d, 0d, 0d);
@@ -91,6 +111,23 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	// Scratch arrays for lock-free unprojection inside synchronized interaction methods.
 	private final float[] scratchNear = new float[3];
 	private final float[] scratchFar = new float[3];
+	private final Matrix4f scratchRotMat = new Matrix4f();
+	private final Vector3f scratchVec = new Vector3f();
+
+	// Smooth zoom interpolation and motion-acceleration state (guarded by `this`).
+	private boolean zoomAnimating;
+	private double zoomTargetLogDistance = Double.NaN;
+	private double zoomScrollRate;
+	private long lastWheelEventNanos;
+	private long lastTickNanos;
+	private long lastZoomNotifyNanos;
+	private boolean notifyingZoomLevel;
+	private boolean zoomAnchorValid;
+	private double zoomAnchorX;
+	private double zoomAnchorY;
+	private double zoomAnchorZ;
+	private double zoomAnchorPhysX = Double.NaN;
+	private double zoomAnchorPhysY = Double.NaN;
 
 	private volatile boolean firstTimeMouseDown = true;
 	private volatile boolean ctrlPressed;
@@ -145,6 +182,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 
 	/** Resets the camera to the current definition, updates spherical angles, and publishes {@link CameraState}. */
 	public synchronized void initialize() {
+		cancelZoomAnimation();
 		flipped = false;
 		data.resetCamera();
 		updateSphericalCoordinatesFromLocations();
@@ -154,6 +192,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 
 	/** Switches to a preset or named camera definition and publishes the updated {@link CameraState}. */
 	public synchronized void applyPreset(final String name) {
+		cancelZoomAnimation();
 		final String resolved = normalizePresetName(name);
 		if (resolved != null && !resolved.equals(data.getCameraName())) {
 			data.setCameraNameFromGaml(resolved);
@@ -163,7 +202,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 		updateSphericalCoordinatesFromLocations();
 		recomputeUpVector();
 		publishCameraState(true);
-		data.setZoomLevel(zoomLevel(), true);
+		syncZoomLevel(true);
 	}
 
 	/** Resynchronizes spherical angles and emits {@link CameraState} when GAML updates camera/rotation dynamically. */
@@ -176,6 +215,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 				|| Math.abs(pos.getY() - lastPosY) > 1e-6d || Math.abs(pos.getZ() - lastPosZ) > 1e-6d
 				|| Math.abs(target.getX() - lastTargetX) > 1e-6d || Math.abs(target.getY() - lastTargetY) > 1e-6d
 				|| Math.abs(target.getZ() - lastTargetZ) > 1e-6d)) {
+			cancelZoomAnimation();
 			updateSphericalCoordinatesFromLocations();
 			recomputeUpVector();
 		}
@@ -192,11 +232,19 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	}
 
 	/**
-	 * Advances continuous keyboard camera navigation (WASD / Arrow keys). Invoked on the animator thread before each
-	 * display pass; only emits a {@link ViewportCommand.UpdateCamera} when movement occurs.
+	 * Advances continuous keyboard camera navigation (WASD / Arrow keys) and smooth zoom interpolation. Invoked on the
+	 * animator thread before each display pass; only emits a {@link ViewportCommand.UpdateCamera} when movement occurs.
 	 */
 	public synchronized void tickAnimation() {
-		if (disposed || data.isCameraLocked() || keystoneMode) return;
+		final long nowNanos = System.nanoTime();
+		final double dtSec = lastTickNanos > 0L
+				? Math.clamp((nowNanos - lastTickNanos) * 1e-9d, 1e-4d, 0.05d)
+				: 1.0d / 60.0d;
+		lastTickNanos = nowNanos;
+		if (disposed || data.isCameraLocked() || keystoneMode) {
+			cancelZoomAnimation();
+			return;
+		}
 		final double sensitivity = getKeyboardSensitivity();
 		boolean changed = false;
 
@@ -233,6 +281,37 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 				translateCameraFromScreenPlan(flipped ? -sensitivity : sensitivity, 0d);
 			}
 			changed = true;
+		}
+
+		if (changed) {
+			// Keyboard movement invalidates any prior mouse-cursor zoom anchor.
+			zoomAnchorValid = false;
+		}
+
+		if (zoomAnimating) {
+			final double currentDist = data.getCameraDistance();
+			if (currentDist <= 0d || !Double.isFinite(currentDist) || !Double.isFinite(zoomTargetLogDistance)) {
+				cancelZoomAnimation();
+			} else {
+				final double currentLog = Math.log(currentDist);
+				final double diff = zoomTargetLogDistance - currentLog;
+				if (Math.abs(diff) <= ZOOM_SETTLE_EPSILON) {
+					applyZoomDistance(Math.exp(zoomTargetLogDistance));
+					zoomAnimating = false;
+					zoomAnchorValid = false;
+					syncZoomLevel(true);
+					lastZoomNotifyNanos = nowNanos;
+				} else {
+					final double alpha = 1.0d - Math.exp(-ZOOM_SMOOTHING_RATE * dtSec);
+					applyZoomDistance(Math.exp(currentLog + diff * alpha));
+					final boolean notifyOverlay = nowNanos - lastZoomNotifyNanos >= ZOOM_NOTIFY_INTERVAL_NANOS;
+					syncZoomLevel(notifyOverlay);
+					if (notifyOverlay) {
+						lastZoomNotifyNanos = nowNanos;
+					}
+				}
+				changed = true;
+			}
 		}
 
 		if (changed) {
@@ -289,6 +368,9 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	/** Enables or disables interactive keystone corner editing and pushes {@link ViewportCommand.UpdateKeystone}. */
 	public synchronized void setKeystoneMode(final boolean active) {
 		if (keystoneMode == active) return;
+		if (active) {
+			cancelZoomAnimation();
+		}
 		keystoneMode = active;
 		keystoneSelectedCorner = -1;
 		keystoneHoveredCorner = -1;
@@ -315,7 +397,8 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 
 	/** Supplies per-frame rotation-helper and keystone overlay state to {@link GL4Graphics}. */
 	public GL4Graphics.SurfaceOverlayState getOverlayState() {
-		final boolean rotating = isRotating();
+		final boolean rotating = isRotating()
+				&& Boolean.TRUE.equals(GamaPreferences.Displays.DRAW_ROTATE_HELPER.getValue());
 		final IPoint target = data.getCameraTarget();
 		final float radius = (float) (getMaxEnvDim() * 0.05d);
 		return new GL4Graphics.SurfaceOverlayState(rotating,
@@ -325,42 +408,40 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 				radius, keystoneMode);
 	}
 
-	public Double zoomLevel() {
+	public synchronized Double zoomLevel() {
 		final double distance = data.getCameraDistance();
 		if (distance <= 0d) return 1d;
 		return getMaxEnvDim() * data.getCameraDistanceCoefficient() / distance;
 	}
 
 	public synchronized void zoom(final double level) {
-		if (level <= 0d || !Double.isFinite(level)) return;
-		data.setCameraDistance(getMaxEnvDim() * data.getCameraDistanceCoefficient() / level);
-		updateCartesianCoordinatesFromAngles();
+		if (notifyingZoomLevel || level <= 0d || !Double.isFinite(level)) return;
+		cancelZoomAnimation();
+		updateCartesianCoordinatesFromAngles(
+				Math.clamp(getMaxEnvDim() * data.getCameraDistanceCoefficient() / level, MIN_CAMERA_DISTANCE,
+						maxCameraDistance()));
 		recomputeUpVector();
 		publishCameraState(true);
 	}
 
 	public synchronized void zoom(final boolean in) {
-		if (keystoneMode) return;
-		final double distance = data.getCameraDistance();
-		final double step = distance != 0d ? distance / 10d * GamaPreferences.Displays.OPENGL_ZOOM.getValue() : 0.1d;
-		data.setCameraDistance(Math.max(1e-4d, distance + (in ? -step : step)));
-		updateCartesianCoordinatesFromAngles();
-		recomputeUpVector();
-		publishCameraState(true);
-		data.setZoomLevel(zoomLevel(), true);
+		if (disposed || keystoneMode || data.isCameraLocked()) return;
+		applyZoomImpulse(in ? 1.0d : -1.0d, false, false, Double.NaN, Double.NaN);
 	}
 
 	public synchronized void zoomFocus(final IEnvelope env) {
 		if (env == null) return;
+		cancelZoomAnimation();
 		final double extent = env.maxExtent();
-		data.setCameraDistance(extent == 0d ? env.getMaxZ() + getMaxEnvDim() / 10d : extent * 1.5d);
+		final double dist = Math.clamp(extent == 0d ? env.getMaxZ() + getMaxEnvDim() / 10d : extent * 1.5d,
+				MIN_CAMERA_DISTANCE, maxCameraDistance());
 		final IPoint centre = env.center();
 		// Expects Y-negated renderer coordinates matching CameraHelper.zoomFocus.
 		data.setCameraTarget(GamaPointFactory.create(centre.getX(), centre.getY(), centre.getZ()));
-		updateCartesianCoordinatesFromAngles();
+		updateCartesianCoordinatesFromAngles(dist);
 		recomputeUpVector();
 		publishCameraState(true);
-		data.setZoomLevel(zoomLevel(), true);
+		syncZoomLevel(true);
 	}
 
 	/**
@@ -453,11 +534,17 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 
 	@Override
 	public void mouseWheelMoved(final MouseEvent e) {
-		if (disposed || data.isCameraLocked()) return;
+		if (disposed || keystoneMode || data.isCameraLocked()) return;
 		final float[] rot = e.getRotation();
-		if (rot != null && rot.length > 1 && rot[1] != 0f) {
-			zoom(rot[1] > 0f);
+		if (rot != null && rot.length > 1 && rot[1] != 0f && Float.isFinite(rot[1])) {
+			internalMouseWheel(rot[1], e.getX(), e.getY());
 		}
+	}
+
+	private synchronized void internalMouseWheel(final double wheelDelta, final int physX, final int physY) {
+		if (disposed || keystoneMode || data.isCameraLocked()) return;
+		mousePosition.setLocation(physX, physY, 0d);
+		applyZoomImpulse(wheelDelta, true, isZoomOnCursor(), physX, physY);
 	}
 
 	@Override
@@ -596,6 +683,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 		final double dyLogical = (physY - lastMousePressedPosition.getY()) * invDpr;
 
 		if (!data.isCameraLocked() && isCtrl) {
+			cancelZoomAnimation();
 			lastMousePressedPosition.setLocation(physX, physY, 0d);
 			final double sens = getMouseSensitivity();
 			theta -= dxLogical * sens;
@@ -617,6 +705,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 			roiEnvelope = GamaEnvelopeFactory.of(current.getMinX() + dx, current.getMaxX() + dx,
 					current.getMinY() + dy, current.getMaxY() + dy, current.getMinZ(), current.getMaxZ());
 		} else if (!data.isCameraLocked()) {
+			cancelZoomAnimation();
 			final double panX = flipped ? -dxLogical : dxLogical;
 			final double panY = flipped ? -dyLogical : dyLogical;
 			translateCameraFromScreenPlan(panX, panY);
@@ -812,6 +901,10 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	// -------------------------------------------------------------------------
 
 	private void updateCartesianCoordinatesFromAngles() {
+		updateCartesianCoordinatesFromAngles(data.getCameraDistance());
+	}
+
+	private void updateCartesianCoordinatesFromAngles(final double radius) {
 		theta = theta % 360d;
 		phi = phi % 360d;
 		if (phi <= 0d) {
@@ -825,10 +918,247 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 		final double sinT = Math.sin(tr);
 		final double cosP = Math.cos(pr);
 		final double sinP = Math.sin(pr);
-		final double radius = data.getCameraDistance();
 		final IPoint target = getTarget();
 		data.setCameraPos(GamaPointFactory.create(radius * cosT * sinP + target.getX(),
 				radius * sinT * sinP + target.getY(), radius * cosP + target.getZ()));
+	}
+
+	private void cancelZoomAnimation() {
+		zoomAnimating = false;
+		zoomTargetLogDistance = Double.NaN;
+		zoomScrollRate = 0d;
+		zoomAnchorValid = false;
+		zoomAnchorPhysX = Double.NaN;
+		zoomAnchorPhysY = Double.NaN;
+	}
+
+	private void applyZoomImpulse(final double signedDelta, final boolean fromWheel, final boolean towardCursor,
+			final double physX, final double physY) {
+		final double currentDist = data.getCameraDistance();
+		if (currentDist <= 0d || !Double.isFinite(currentDist) || signedDelta == 0d || !Double.isFinite(signedDelta)) {
+			return;
+		}
+		final double currentLog = Math.log(currentDist);
+		final double minLog = Math.log(MIN_CAMERA_DISTANCE);
+		final double maxLog = Math.log(maxCameraDistance());
+
+		// Positive wheel delta zooms in (decreasing log-distance).
+		final double logDir = signedDelta > 0d ? -1.0d : 1.0d;
+		final boolean reversing = zoomAnimating && Double.isFinite(zoomTargetLogDistance)
+				&& (zoomTargetLogDistance - currentLog) * logDir < -1e-6d;
+		if (reversing) {
+			// Reversing mid-glide cancels stale inertia immediately for snappy turnaround.
+			zoomTargetLogDistance = currentLog;
+			zoomScrollRate = 0d;
+		}
+
+		final long nowNanos = System.nanoTime();
+		final double dtSec = lastWheelEventNanos > 0L ? Math.max(0d, (nowNanos - lastWheelEventNanos) * 1e-9d) : 1.0d;
+		lastWheelEventNanos = nowNanos;
+
+		// Compress large native scroll deltas (macOS Cocoa deltaY can burst to 5..20 at 60-120 Hz) via log2(1 + |d|).
+		final double normAbs = Math.log1p(Math.min(Math.abs(signedDelta), 20.0d)) * INV_LN2;
+		final double decay = Math.exp(-Math.min(dtSec, 1.0d) / ZOOM_RATE_DECAY_SECONDS);
+		// Floor dt at 12 ms so coalesced/batched events do not spike the velocity estimator.
+		final double instantRate = normAbs / Math.max(dtSec, 0.012d);
+		zoomScrollRate = Math.min(80.0d, zoomScrollRate * decay + instantRate * (1.0d - decay));
+
+		final double accel = 1.0d + (ZOOM_MAX_ACCEL - 1.0d) * (1.0d - Math.exp(-zoomScrollRate / ZOOM_RATE_KNEE));
+		final double zoomPref = Math.clamp(GamaPreferences.Displays.OPENGL_ZOOM.getValue(), 0d, 1d);
+		// Map OPENGL_ZOOM [0, 1] to [0.04, 1.20] (0.5 -> ~0.46) so 0 is genuinely slow and 1 is fast.
+		final double speedScale = 0.04d + 0.52d * zoomPref + 0.64d * zoomPref * zoomPref;
+		// Normalize high-frequency trackpad streams (60-120 Hz) against discrete wheel clicks (<= ~16 Hz).
+		final double cadenceWeight = fromWheel ? Math.clamp(dtSec / ZOOM_CADENCE_REF_SECONDS, 0.10d, 1.0d) : 1.0d;
+		final double baseStep = fromWheel ? ZOOM_WHEEL_LOG_STEP : ZOOM_BUTTON_LOG_STEP;
+		final double logStep = logDir * normAbs * baseStep * speedScale * cadenceWeight * accel;
+
+		final double baseLog = zoomAnimating && Double.isFinite(zoomTargetLogDistance) ? zoomTargetLogDistance
+				: currentLog;
+		final double leadMin = Math.max(minLog, currentLog - ZOOM_MAX_LEAD_LOG);
+		final double leadMax = Math.min(maxLog, currentLog + ZOOM_MAX_LEAD_LOG);
+		zoomTargetLogDistance = Math.clamp(baseLog + logStep, leadMin, leadMax);
+
+		if (towardCursor && Double.isFinite(physX) && Double.isFinite(physY)) {
+			// Keep the existing world anchor while the pointer stays put so async GPU snapshot latency cannot cause wobble.
+			final boolean cursorMoved = !zoomAnchorValid || !Double.isFinite(zoomAnchorPhysX)
+					|| !Double.isFinite(zoomAnchorPhysY)
+					|| (physX - zoomAnchorPhysX) * (physX - zoomAnchorPhysX)
+							+ (physY - zoomAnchorPhysY) * (physY - zoomAnchorPhysY) > ZOOM_CURSOR_REANCHOR_SQ_PX;
+			if (!zoomAnimating || cursorMoved) {
+				resolveCursorAnchor(physX, physY);
+			}
+		} else {
+			zoomAnchorValid = false;
+		}
+
+		if (isAnimatorPaused()) {
+			// A paused animator renders on demand without FPS throttling, so settle in one frame instead of spinning.
+			applyZoomDistance(Math.exp(zoomTargetLogDistance));
+			zoomAnimating = false;
+			zoomAnchorValid = false;
+			recomputeUpVector();
+			publishCameraState(true);
+			syncZoomLevel(true);
+			lastZoomNotifyNanos = nowNanos;
+		} else {
+			zoomAnimating = true;
+		}
+	}
+
+	private void applyZoomDistance(final double nextDistance) {
+		final double prevDistance = data.getCameraDistance();
+		final double clampedNext = Math.clamp(nextDistance, MIN_CAMERA_DISTANCE, maxCameraDistance());
+		if (zoomAnchorValid && prevDistance > 0d) {
+			final IPoint target = getTarget();
+			if (target != null) {
+				// Scaling target toward the anchor by d_next/d_prev preserves the anchor's screen projection in both
+				// perspective and orthographic modes without cumulative drift across animation frames.
+				final double ratio = clampedNext / prevDistance;
+				final double nx = zoomAnchorX + (target.getX() - zoomAnchorX) * ratio;
+				final double ny = zoomAnchorY + (target.getY() - zoomAnchorY) * ratio;
+				final double nz = zoomAnchorZ + (target.getZ() - zoomAnchorZ) * ratio;
+				if (Double.isFinite(nx) && Double.isFinite(ny) && Double.isFinite(nz)) {
+					data.setCameraTarget(GamaPointFactory.create(nx, ny, nz));
+				}
+			}
+		}
+		// Compute eye directly from (theta, phi, clampedNext) so moving target never perturbs camera direction.
+		updateCartesianCoordinatesFromAngles(clampedNext);
+	}
+
+	private void resolveCursorAnchor(final double physX, final double physY) {
+		final CameraSnapshot snap = engine != null ? engine.getCameraSnapshot() : null;
+		final IPoint target = getTarget();
+		final double dist = data.getCameraDistance();
+		if (snap == null || target == null || dist <= 0d || !Double.isFinite(dist)) {
+			zoomAnchorValid = false;
+			return;
+		}
+		double nearX;
+		double nearY;
+		double nearZ;
+		double farX;
+		double farY;
+		double farZ;
+		synchronized (scratchNear) {
+			if (!snap.unproject((float) physX, (float) physY, -1.0f, scratchNear)
+					|| !snap.unproject((float) physX, (float) physY, 1.0f, scratchFar)) {
+				zoomAnchorValid = false;
+				return;
+			}
+			nearX = scratchNear[0];
+			nearY = scratchNear[1];
+			nearZ = scratchNear[2];
+			farX = scratchFar[0];
+			farY = scratchFar[1];
+			farZ = scratchFar[2];
+		}
+
+		// When display-level model rotation is active, map unprojected model coords into LookAt space.
+		if (data.hasRotation() && Math.abs(data.getRotationAngle()) > 1e-6d) {
+			final IPoint axis = data.getRotationAxis();
+			final IPoint center = data.getRotationCenter();
+			if (axis != null && center != null) {
+				final float ax = (float) axis.getX();
+				final float ay = (float) axis.getY();
+				final float az = (float) axis.getZ();
+				final float lenSq = ax * ax + ay * ay + az * az;
+				if (lenSq > 1e-12f && Float.isFinite(lenSq)) {
+					final float inv = (float) (1.0 / Math.sqrt(lenSq));
+					final float cx = (float) center.getX();
+					final float cy = (float) center.getY();
+					final float cz = (float) center.getZ();
+					scratchRotMat.identity().translate(cx, cy, cz)
+							.rotate((float) Math.toRadians(data.getRotationAngle()), ax * inv, ay * inv, az * inv)
+							.translate(-cx, -cy, -cz);
+					scratchRotMat.transformPosition(scratchVec.set((float) nearX, (float) nearY, (float) nearZ));
+					nearX = scratchVec.x;
+					nearY = scratchVec.y;
+					nearZ = scratchVec.z;
+					scratchRotMat.transformPosition(scratchVec.set((float) farX, (float) farY, (float) farZ));
+					farX = scratchVec.x;
+					farY = scratchVec.y;
+					farZ = scratchVec.z;
+				}
+			}
+		}
+
+		final double dirX = farX - nearX;
+		final double dirY = farY - nearY;
+		final double dirZ = farZ - nearZ;
+		final double targetZ = target.getZ();
+
+		// Prefer intersecting the target horizontal plane (z = target.z), falling back to the view-aligned plane
+		// through target when looking near/above the horizon so zoom never blows up at grazing angles.
+		if (Math.abs(dirZ) > 1e-7d) {
+			final double t = (targetZ - nearZ) / dirZ;
+			if (t > 0d) {
+				final double ax = nearX + t * dirX;
+				final double ay = nearY + t * dirY;
+				if (Double.isFinite(ax) && Double.isFinite(ay)
+						&& Math.hypot(ax - target.getX(), ay - target.getY()) <= dist * ZOOM_GROUND_MAX_RADIUS_FACTOR) {
+					zoomAnchorX = ax;
+					zoomAnchorY = ay;
+					zoomAnchorZ = targetZ;
+					zoomAnchorPhysX = physX;
+					zoomAnchorPhysY = physY;
+					zoomAnchorValid = true;
+					return;
+				}
+			}
+		}
+
+		final IPoint eye = getPosition();
+		if (eye != null) {
+			final double nx = target.getX() - eye.getX();
+			final double ny = target.getY() - eye.getY();
+			final double nz = targetZ - eye.getZ();
+			final double denom = dirX * nx + dirY * ny + dirZ * nz;
+			if (Math.abs(denom) > 1e-7d) {
+				final double t = ((target.getX() - nearX) * nx + (target.getY() - nearY) * ny
+						+ (targetZ - nearZ) * nz) / denom;
+				if (t > 0d) {
+					final double ax = nearX + t * dirX;
+					final double ay = nearY + t * dirY;
+					final double az = nearZ + t * dirZ;
+					if (Double.isFinite(ax) && Double.isFinite(ay) && Double.isFinite(az)) {
+						zoomAnchorX = ax;
+						zoomAnchorY = ay;
+						zoomAnchorZ = az;
+						zoomAnchorPhysX = physX;
+						zoomAnchorPhysY = physY;
+						zoomAnchorValid = true;
+						return;
+					}
+				}
+			}
+		}
+		zoomAnchorValid = false;
+	}
+
+	private void syncZoomLevel(final boolean notify) {
+		if (!notify) {
+			data.setZoomLevel(zoomLevel(), false);
+			return;
+		}
+		// Prevent GL4DisplaySurface.changed(Changes.ZOOM) from re-entering zoom(level) and cancelling smooth motion.
+		notifyingZoomLevel = true;
+		try {
+			data.setZoomLevel(zoomLevel(), true);
+		} finally {
+			notifyingZoomLevel = false;
+		}
+	}
+
+	private boolean isAnimatorPaused() {
+		final GL4Animator anim = canvas != null ? canvas.getAnimator() : null;
+		return anim == null || anim.isPaused();
+	}
+
+	private double maxCameraDistance() { return Math.max(1e6d, getMaxEnvDim() * 1000d); }
+
+	private static boolean isZoomOnCursor() {
+		return GamaPreferences.Displays.ZOOM_TARGET_CURSOR.equals(GamaPreferences.Displays.OPENGL_ZOOM_TARGET.getValue());
 	}
 
 	private void updateSphericalCoordinatesFromLocations() {
@@ -919,7 +1249,10 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 			lastTargetZ = target.getZ();
 		}
 		final CameraState state = buildCameraState();
-		engine.enqueueCommand(new ViewportCommand.UpdateCamera(state));
+		if (!state.equals(lastPublishedState)) {
+			lastPublishedState = state;
+			engine.enqueueCommand(new ViewportCommand.UpdateCamera(state));
+		}
 		if (requestFrameIfPaused && canvas != null) {
 			final GL4Animator anim = canvas.getAnimator();
 			if (anim == null || anim.isPaused()) {

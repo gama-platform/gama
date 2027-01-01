@@ -127,6 +127,9 @@ public interface IGamaIcons {
 	/** The display toolbar camera. */
 	String DISPLAY_TOOLBAR_CAMERA = "display/camera.full";
 
+	/** The display toolbar effects. */
+	String DISPLAY_TOOLBAR_EFFECTS = "display/toggle.effects";
+
 	/** The display toolbar csvexport. */
 	String DISPLAY_TOOLBAR_CSVEXPORT = "generic/menu.saveas";
 

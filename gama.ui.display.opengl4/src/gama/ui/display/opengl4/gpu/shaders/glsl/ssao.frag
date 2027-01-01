@@ -50,11 +50,12 @@ void main() {
     vec3 bitangent = cross(normal, tangent);
     mat3 tbn = mat3(tangent, bitangent, normal);
 
-    // Adapt sample radius to view-space depth in perspective mode so contact AO holds across 10..10,000-unit worlds.
+    // Adapt sample radius to view-space depth in perspective mode so crevices and urban canyons occlude clearly
+    // across 10..10,000-unit worlds.
     float maxEnv = max(uWorldDims.z, 1.0);
-    float radius = isOrtho() ? max(uRadius, 1e-3)
-        : clamp(abs(fragPos.z) * 0.025, max(maxEnv * 0.002, 0.05), max(maxEnv * 0.04, 0.5));
-    float bias = radius * 0.025;
+    float radius = isOrtho() ? max(uRadius * 2.5, 0.15)
+        : clamp(abs(fragPos.z) * 0.06, max(maxEnv * 0.006, 0.15), max(maxEnv * 0.11, 1.5));
+    float bias = radius * 0.02;
 
     float occlusion = 0.0;
     for (int i = 0; i < 16; ++i) {
@@ -77,7 +78,7 @@ void main() {
         occlusion += (sceneZ >= samplePos.z + bias ? 1.0 : 0.0) * rangeCheck;
     }
 
-    float ao = clamp(1.0 - occlusion * (1.0 / 16.0), 0.0, 1.0);
-    ao = pow(ao, 1.5);
+    float ao = clamp(1.0 - occlusion * (1.8 / 16.0), 0.0, 1.0);
+    ao = pow(ao, 2.4);
     oAo = vec4(ao, 0.0, 0.0, 1.0);
 }

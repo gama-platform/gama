@@ -115,7 +115,10 @@ public interface ILayerStatement extends IStepable, ISymbol, Comparable<ILayerSt
 		MESH(IKeyword.MESH),
 
 		/** The rotation. */
-		ROTATION(IKeyword.ROTATION);
+		ROTATION(IKeyword.ROTATION),
+
+		/** Display-wide OpenGL visual and shading effects. */
+		EFFECTS(IKeyword.EFFECTS);
 
 		/** The name. */
 		private final String name;

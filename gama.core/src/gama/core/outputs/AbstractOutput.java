@@ -160,10 +160,10 @@ public abstract class AbstractOutput extends Symbol implements IOutput {
 	public void open() {
 		setOpen(true);
 		if (shouldOpenView()) {
-			// Run synchronously if already on the UI/display thread (e.g. inside the openAndApplyLayout syncExec),
-			// so the caller can immediately call applyLayoutNow() on the same thread.
-			// Run as a UIJob (asynchronous=true) in the classic command-thread path.
-			final boolean async = !GAMA.getGui().isInDisplayThread();
+			// Run synchronously if already on the UI/display thread OR when creating a view silently (VIEW_CREATE == 2)
+			// for the upcoming openAndApplyLayout pass: an async UIJob can run AFTER openAndApplyLayout's syncExec and
+			// leave the silently created display view permanently invisible.
+			final boolean async = !GAMA.getGui().isInDisplayThread() && viewOpenMode() != 2;
 			GAMA.getGui().run("Opening " + getName(), opener, async);
 		}
 	}

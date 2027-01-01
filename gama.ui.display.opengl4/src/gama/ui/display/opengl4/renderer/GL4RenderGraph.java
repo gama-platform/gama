@@ -390,28 +390,31 @@ public final class GL4RenderGraph {
 			haloBloomPass.render(ctx);
 		}
 
-		// 9. Screen-space overlays (Task 12) + final composite/keystone (or fallback blit).
+		// 9. Final composite/keystone + crisp post-composite screen-space overlays (Task 12).
 		final float[] effectiveKeystone = resolveKeystoneCorners(frame);
 		ctx.setKeystoneState(effectiveKeystone, showKeystoneHelper, keystoneSelectedCorner, keystoneHoveredCorner);
 
-		if (overlayPass != null) {
-			state.bindFramebuffer(GL.GL_FRAMEBUFFER, fbos.getResolvedFbo());
-			state.setViewport(0, 0, mainW, mainH);
-			state.disableScissor();
-			gl.glDrawBuffer(GL.GL_COLOR_ATTACHMENT0);
-			try {
-				overlayPass.render(ctx);
-			} finally {
-				// Restore MRT draw buffers on resolvedFbo (needed when samples == 0 shares resolvedFbo as mainFbo).
-				state.bindFramebuffer(GL.GL_FRAMEBUFFER, fbos.getResolvedFbo());
-				gl.glDrawBuffers(MAIN_DRAW_BUFFERS.length, MAIN_DRAW_BUFFERS, 0);
-			}
-		}
-
-		if (compositeKeystonePass != null) {
-			compositeKeystonePass.render(ctx);
+		if (compositeKeystonePass instanceof gama.ui.display.opengl4.renderer.passes.CompositeKeystonePass ckp) {
+			ckp.setPostCompositeOverlay(overlayPass);
+			ckp.renderToFramebuffer(ctx, 0, ctx.physW(), ctx.physH(), overlayPass);
 		} else {
-			blitResolvedToDefault(gl, state, fbos, ctx.physW(), ctx.physH());
+			if (overlayPass != null) {
+				state.bindFramebuffer(GL.GL_FRAMEBUFFER, fbos.getResolvedFbo());
+				state.setViewport(0, 0, mainW, mainH);
+				state.disableScissor();
+				gl.glDrawBuffer(GL.GL_COLOR_ATTACHMENT0);
+				try {
+					overlayPass.render(ctx);
+				} finally {
+					state.bindFramebuffer(GL.GL_FRAMEBUFFER, fbos.getResolvedFbo());
+					gl.glDrawBuffers(MAIN_DRAW_BUFFERS.length, MAIN_DRAW_BUFFERS, 0);
+				}
+			}
+			if (compositeKeystonePass != null) {
+				compositeKeystonePass.render(ctx);
+			} else {
+				blitResolvedToDefault(gl, state, fbos, ctx.physW(), ctx.physH());
+			}
 		}
 	}
 

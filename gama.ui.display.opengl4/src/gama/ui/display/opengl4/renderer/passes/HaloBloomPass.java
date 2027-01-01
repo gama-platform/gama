@@ -86,7 +86,7 @@ public final class HaloBloomPass implements GL4RenderGraph.ScenePass {
 		final float bloomIntensity = effects.bloomIntensity();
 		final boolean useOit = effects.oit() && !frame.mapOrder();
 		final boolean doHalo = ctx.scene().hasVisibleHaloOrSelection(useOit);
-		final boolean doBloom = bloomIntensity > 0f || ctx.scene().hasVisibleGlow(useOit);
+		final boolean doBloom = bloomIntensity > 0f;
 		if (!doHalo && !doBloom) return;
 
 		final GL4 gl = ctx.gl();

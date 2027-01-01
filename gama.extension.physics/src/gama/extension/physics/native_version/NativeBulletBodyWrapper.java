@@ -98,7 +98,9 @@ public class NativeBulletBodyWrapper
 
 	@Override
 	public PhysicsRigidBody createAndInitializeBody(final CollisionShape shape, final PhysicsSpace world) {
-		PhysicsRigidBody body = new PhysicsRigidBody(shape);
+		// Match BulletBodyWrapper: static bodies without a prior FakeBody must have zero mass, not PhysicsRigidBody's
+		// default dynamic mass of 1.0f.
+		PhysicsRigidBody body = new PhysicsRigidBody(shape, isStatic ? 0f : 1f);
 		IBody previous = (IBody) agent.getAttribute(agent.getScope(), BODY);
 		if (previous != null) {
 			body.setMass(previous.getMass());

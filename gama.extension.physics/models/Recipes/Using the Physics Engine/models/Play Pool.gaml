@@ -183,10 +183,11 @@ experiment "Play !" mode: gui autorun: true   {
 	}
 	
 	output {
-		display Pool renderer: 3d antialias: false axes: false{
+		display Pool renderer: 3d antialias: true axes: false {
 			camera #default location: {100.0,400.0,300.0} target: {width/2,height/2,-20.0};
-			light #ambient intensity: 180;
-			light #default intensity: 180 direction: {0.5, 0.5, -1};
+			light #ambient intensity: rgb(165, 175, 185) ground: rgb(60, 115, 78);
+			light #default kind: #direction intensity: rgb(255, 250, 238) direction: {0.35, 0.35, -1.0} shadow: true;
+			effects shadows: true ao: 0.55 specular: true tonemap: true vignette: 0.3;
 			event #mouse_down  {
 				target <- #user_location;
 				if (white != nil) {
@@ -218,7 +219,7 @@ experiment "Play !" mode: gui autorun: true   {
 						color: #white width: 3 end_arrow: 6 lighted: false;
 				}
 				if target = nil {
-					draw "Choose a target" color: #white font: font("Helvetica", 30, #bold) at: location + {0, 0, 10} perspective: false anchor: #center;
+					draw "Choose a target" color: #white font: font("Helvetica", 30, #bold) at: location + {0, 0, 10} perspective: false anchor: #center halo: (#black::4.0);
 				}
 			}
 		}

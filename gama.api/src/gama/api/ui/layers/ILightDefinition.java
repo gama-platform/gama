@@ -167,7 +167,7 @@ public interface ILightDefinition extends INamed {
 	 */
 	void setId(int index);
 
-	/** Whether this light explicitly requests shadow casting on OpenGL4 displays. */
+	/** Whether this light explicitly requests shadow casting on OpenGL displays. */
 	default boolean isShadowCasting() { return false; }
 
 	/**
@@ -176,7 +176,13 @@ public interface ILightDefinition extends INamed {
 	 */
 	default Boolean getShadowCastingOverride() { return null; }
 
-	/** Depth bias applied during shadow sampling on OpenGL4 displays. */
+	/** Depth bias applied during shadow sampling on OpenGL displays. */
 	default double getShadowBias() { return 0.001; }
+
+	/**
+	 * Optional ground-bounce color for {@code #ambient} hemisphere lighting on OpenGL displays, or {@code null} for
+	 * uniform ambient illumination.
+	 */
+	default IColor getGround() { return null; }
 
 }

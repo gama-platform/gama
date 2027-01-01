@@ -75,10 +75,12 @@ public final class AssetRegistry {
 	private static final class MeshEntry {
 		final int assetId;
 		long contentsRevision;
+		boolean hasMaterials;
 
-		MeshEntry(final int assetId, final long contentsRevision) {
+		MeshEntry(final int assetId, final long contentsRevision, final boolean hasMaterials) {
 			this.assetId = assetId;
 			this.contentsRevision = contentsRevision;
+			this.hasMaterials = hasMaterials;
 		}
 	}
 
@@ -348,16 +350,29 @@ public final class AssetRegistry {
 		}
 
 		objFile.loadObject(scope, true);
+		final boolean hasMaterials = objFile.materials != null && !objFile.matTimings.isEmpty();
 		final AssetUpload.SubMesh[] subMeshes = buildObjSubMeshes(scope, objFile);
 		final int assetId = existing != null ? existing.assetId : allocateAssetId();
 		final long uploadRev = nextUploadRevision++;
 		if (existing != null) {
 			existing.contentsRevision = contentsRevision;
+			existing.hasMaterials = hasMaterials;
 		} else {
-			staticMeshes.put(key, new MeshEntry(assetId, contentsRevision));
+			staticMeshes.put(key, new MeshEntry(assetId, contentsRevision, hasMaterials));
 		}
 		pendingUploads.add(new AssetUpload.MeshAsset(assetId, uploadRev, subMeshes));
 		return assetId;
+	}
+
+	/**
+	 * Returns whether the cached OBJ mesh for {@code cacheKey} defines MTL materials/textures. Used by
+	 * {@link GL4Graphics} so newly instantiated {@link GamaObjFile} wrappers (e.g. dynamic rotations) that hit the
+	 * mesh cache without reloading still preserve neutral white tint instead of falling back to {@code CORE_COLOR}.
+	 */
+	public synchronized boolean hasMeshMaterials(final String cacheKey) {
+		if (cacheKey == null) return false;
+		final MeshEntry entry = staticMeshes.get(cacheKey);
+		return entry != null && entry.hasMaterials;
 	}
 
 	/** Returns and caches the envelope of {@code file}, recomputing if an OBJ file's revision changed. */

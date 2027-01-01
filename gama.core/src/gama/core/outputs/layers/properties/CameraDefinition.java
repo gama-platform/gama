@@ -11,6 +11,7 @@
 package gama.core.outputs.layers.properties;
 
 import gama.annotations.constants.IKeyword;
+import gama.api.gaml.types.Cast;
 import gama.api.gaml.types.Types;
 import gama.api.runtime.scope.GraphicsScope;
 import gama.api.runtime.scope.IScope;
@@ -55,6 +56,12 @@ public class CameraDefinition extends AbstractCameraDefinition {
 	/** The interaction. */
 	Attribute<Boolean> locked;
 
+	/** HDR exposure multiplier. */
+	Attribute<Double> exposure;
+
+	/** Depth-of-field blur strength (0 disables DoF). */
+	Attribute<Double> dof;
+
 	/**
 	 * Instantiates a new camera definition.
 	 *
@@ -69,6 +76,16 @@ public class CameraDefinition extends AbstractCameraDefinition {
 		initialDistanceAttribute = distanceAttribute = create("distance", Types.FLOAT, null);
 		lens = create("lens", Types.FLOAT, 45.0);
 		locked = create("locked", Types.BOOL, false);
+		exposure = create(IKeyword.EXPOSURE, (scope, exp) -> {
+			final double v = Cast.asFloat(scope, exp.value(scope));
+			return Double.isFinite(v) ? Math.clamp(v, 0.1d, 8.0d) : 1.0d;
+		}, Types.FLOAT, 1.0d);
+		dof = create(IKeyword.DOF, (scope, exp) -> {
+			final Object val = exp.value(scope);
+			if (val instanceof Boolean b) return b ? 0.5d : 0.0d;
+			final double v = Cast.asFloat(scope, val);
+			return Double.isFinite(v) ? Math.clamp(v, 0.0d, 2.0d) : 0.0d;
+		}, Types.FLOAT, 0.0d);
 	}
 
 	@Override
@@ -178,6 +195,34 @@ public class CameraDefinition extends AbstractCameraDefinition {
 
 	@Override
 	public Double getLens() { return lens.get(); }
+
+	@Override
+	public double getExposure() {
+		final Double v = exposure.get();
+		return v != null && Double.isFinite(v) ? Math.clamp(v, 0.1d, 8.0d) : 1.0d;
+	}
+
+	@Override
+	public void setExposure(final double value) {
+		this.exposure = new ConstantAttribute<>(Double.isFinite(value) ? Math.clamp(value, 0.1d, 8.0d) : 1.0d);
+	}
+
+	@Override
+	public double getDof() {
+		final Double v = dof.get();
+		return v != null && Double.isFinite(v) ? Math.clamp(v, 0.0d, 2.0d) : 0.0d;
+	}
+
+	@Override
+	public void setDof(final double value) {
+		this.dof = new ConstantAttribute<>(Double.isFinite(value) ? Math.clamp(value, 0.0d, 2.0d) : 0.0d);
+	}
+
+	@Override
+	protected void refreshAlways(final IScope scope) {
+		exposure.refresh(IKeyword.EXPOSURE, scope);
+		dof.refresh(IKeyword.DOF, scope);
+	}
 
 	@Override
 	public Boolean isLocked() { return locked.get(); }

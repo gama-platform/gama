@@ -152,6 +152,9 @@ experiment "Test Restitution !" mode: gui {
 	output {
 		layout #split;
 		display "Restitution" renderer: 3d axes: false background: rgb(248, 246, 240) {
+			light #ambient intensity: rgb(195, 202, 212) ground: rgb(155, 148, 138);
+			light #default kind: #direction intensity: rgb(245, 242, 236) direction: {0.4, 0.5, -1.0} shadow: true;
+			effects shadows: true ao: 0.45 specular: true outlines: rgb(50, 56, 62);
 			graphics "Grid" refresh: false {
 				loop x from: 0 to: 100 step: 10 {
 					draw line([{x, 0}, {x, 100}]) color: rgb(224, 219, 210) width: 1;

@@ -216,6 +216,9 @@ public class LayerData extends AttributeHolder implements ILayerData {
 	@Override
 	public IPoint getSize() { return size.get(); }
 
+	/** Returns whether the layer uses the default full-world/full-viewport extent rather than an explicit {@code size:} facet. */
+	public boolean isDefaultSize() { return defaultSize; }
+
 	@Override
 	public Boolean getRefresh() { return refresh.get(); }
 

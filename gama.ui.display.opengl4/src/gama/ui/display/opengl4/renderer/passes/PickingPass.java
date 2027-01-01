@@ -417,7 +417,7 @@ public final class PickingPass implements GL4RenderGraph.PickingPass {
 								rotateSafe(quadModel, quad.rotAngleDeg(), quad.rotAxisX(), quad.rotAxisY(),
 										quad.rotAxisZ());
 							}
-							quadModel.scale(quad.width(), -quad.height(), 1f);
+							quadModel.scale(quad.width(), -quad.height(), 1f).translate(-0.5f, -0.5f, 0f);
 							ubos.uploadLayer(gl, quadModel, null, 1f, zOffset, desc.layerId(), 0);
 							layerUboDirty = true;
 							setUint(gl, uniformProgram, "uUniformPickId", quad.pickId());

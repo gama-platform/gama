@@ -85,8 +85,10 @@ import gama.ui.shared.utils.WorkbenchHelper;
  *
  */
 @display (
-		value = { "opengl", "3d", "3D" }, is3D = true)
-@doc ("Displays that uses the OpenGL technology to display their layers in 3D")
+		value = { "opengl_legacy", "opengl2" },
+		viewId = "gama.ui.application.view.OpenGLDisplayView",
+		is3D = true)
+@doc ("Legacy OpenGL display surface (deprecated in favor of the default OpenGL 4 core-profile renderer)")
 public class SWTOpenGLDisplaySurface implements IDisplaySurface.OpenGL {
 
 	static {

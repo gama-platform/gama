@@ -104,6 +104,12 @@ public class ExperimentOutputManager extends AbstractOutputManager {
 	/** Whether this manager has been opened by a running experiment (and therefore owns GUI state to clean). */
 	private volatile boolean initialized;
 
+	/** Whether the initial {@code openAndApplyLayout} pass has already shown the startup display views. */
+	private volatile boolean layoutApplied;
+
+	/** Returns {@code true} once startup layout has already activated the initial display views. */
+	public boolean isLayoutApplied() { return layoutApplied; }
+
 	/**
 	 * Instantiates a new experiment output manager.
 	 *
@@ -124,7 +130,9 @@ public class ExperimentOutputManager extends AbstractOutputManager {
 				layoutDefinition.getFacetValue(outputScope, definitionFacet, LAYOUTS.indexOf(CORE_DISPLAY_LAYOUT.getValue()));
 		// Delegate to openAndApplyLayout so the GUI can freeze the shell, open all display views
 		// and run the layout algorithm in one atomic UI call — eliminating intermediate repaints.
+		layoutApplied = false;
 		scope.getGui().openAndApplyLayout(outputScope, () -> super.init(outputScope), layoutObject);
+		layoutApplied = true;
 		if (GamaPreferences.Runtime.CORE_MONITOR_PARAMETERS.getValue()) { GAMA.getGui().updateParameterView(scope); }
 		return true;
 	}
@@ -167,6 +175,7 @@ public class ExperimentOutputManager extends AbstractOutputManager {
 
 	@Override
 	public void dispose() {
+		layoutApplied = false;
 		// Models compiled without being run (e.g. during export) must not reset the GUI of a running experiment
 		if (initialized) { GAMA.getGui().cleanAfterExperiment(); }
 		super.dispose();

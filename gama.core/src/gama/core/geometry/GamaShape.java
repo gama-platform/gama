@@ -264,10 +264,10 @@ public class GamaShape implements IShape {
 	@Override
 	public GamaShape withScaling(final Double scaling) {
 		if (scaling != null && !isPoint()) {
-			// scaling() moves the coordinates in place and changes the perimeter: drop derived caches.
-			invalidateGeometryCaches();
 			final IPoint previous = getLocation();
 			GeometryUtils.applyCoordinateFilter(geometry, Scaling3D.of(scaling));
+			// Invalidate derived caches after mutating coordinates in place so pre-mutation values are not re-cached.
+			invalidateGeometryCaches();
 			setLocation(previous);
 			if (is3D()) { setDepth(getDepth() * scaling); }
 		}
@@ -288,8 +288,6 @@ public class GamaShape implements IShape {
 	@Override
 	public GamaShape withScaling(final Scaling3D bounds, final boolean isBoundingBox) {
 		if (bounds != null && !isPoint()) {
-			// scaling() moves the coordinates in place and changes the perimeter: drop derived caches.
-			invalidateGeometryCaches();
 			final IEnvelope env = getEnvelope();
 			final IPoint previous = getLocation();
 			if (isBoundingBox) {
@@ -297,6 +295,8 @@ public class GamaShape implements IShape {
 			} else {
 				GeometryUtils.applyCoordinateFilter(geometry, bounds);
 			}
+			// Invalidate derived caches after mutating coordinates in place so pre-mutation values are not re-cached.
+			invalidateGeometryCaches();
 			setLocation(previous);
 			if (is3D()) { setDepth(isBoundingBox ? bounds.getZ() : getDepth() * bounds.getZ()); }
 		}
@@ -315,11 +315,11 @@ public class GamaShape implements IShape {
 	@Override
 	public GamaShape withRotation(final AxisAngle rotation) {
 		if (!isPoint() && rotation != null) {
-			// rotate() moves the coordinates in place: derived caches must not survive it.
-			invalidateGeometryCaches();
 			Double normalZ = null;
 			if (is3D()) { normalZ = GamaCoordinateSequenceFactory.pointsOf(geometry).getNormal(true).getZ(); }
 			rotate(geometry, getLocation(), rotation);
+			// Invalidate derived caches after mutating coordinates in place so pre-mutation values are not re-cached.
+			invalidateGeometryCaches();
 			if (normalZ != null) {
 				final Double normalZ2 = GamaCoordinateSequenceFactory.pointsOf(geometry).getNormal(true).getZ();
 				if (normalZ > 0 && normalZ2 < 0) { setDepth(-getDepth()); }
@@ -433,13 +433,13 @@ public class GamaShape implements IShape {
 
 	@Override
 	public IPoint setLocation(final IPoint l) {
-		// setLocation replaces or moves the coordinates in place: derived caches must not survive it.
-		invalidateGeometryCaches();
 		if (isPoint()) {
 			geometry = getGeometryFactory().createPoint(l.toCoordinate());
 		} else {
 			translate(geometry, getLocation(), l);
 		}
+		// Invalidate after translate() so getLocation() above does not repopulate cachedCenter with the old center.
+		invalidateGeometryCaches();
 		return l;
 	}
 

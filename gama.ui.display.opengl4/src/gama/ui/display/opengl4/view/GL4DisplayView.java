@@ -22,9 +22,11 @@ import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.MenuItem;
 import org.eclipse.swt.widgets.ToolItem;
 
+import gama.annotations.constants.IKeyword;
 import gama.api.GAMA;
 import gama.api.runtime.SystemInfo;
 import gama.api.utils.interfaces.IDisposable;
+import gama.ui.display.opengl4.producer.GL4Graphics;
 import gama.ui.display.opengl4.protocol.EffectSettings;
 import gama.ui.experiment.views.displays.LayeredDisplayView;
 import gama.ui.shared.menus.GamaMenu;
@@ -70,11 +72,25 @@ public class GL4DisplayView extends LayeredDisplayView implements ScaleLockable 
 
 	private static final float DEFAULT_AO_INTENSITY = 0.65f;
 	private static final float DEFAULT_BLOOM_INTENSITY = 0.5f;
+	private static final float DEFAULT_FOG_DENSITY = 0.5f;
+	private static final int DEFAULT_TOON_BANDS = 4;
+	private static final float DEFAULT_RIM_INTENSITY = 0.45f;
+	private static final float DEFAULT_VIGNETTE = 0.35f;
+	private static final float DEFAULT_DOF_STRENGTH = 0.5f;
 
 	private final DeferredMultiListener deferredMultiListener = new DeferredMultiListener();
 	private boolean hiddenForLaunchOverlay;
 	private float lastAoIntensity = DEFAULT_AO_INTENSITY;
 	private float lastBloomIntensity = DEFAULT_BLOOM_INTENSITY;
+	private int lastOutlineRgba = EffectSettings.DEFAULT_OUTLINE_RGBA;
+	private float lastFogDensity = DEFAULT_FOG_DENSITY;
+	private int lastFogRgba = 0;
+	private int lastToonBands = DEFAULT_TOON_BANDS;
+	private float lastRimIntensity = DEFAULT_RIM_INTENSITY;
+	private int lastRimRgba = 0;
+	private float lastVignette = DEFAULT_VIGNETTE;
+	private float lastDofStrength = DEFAULT_DOF_STRENGTH;
+	private int lastGroundRgba = EffectSettings.DEFAULT_GROUND_AMBIENT_RGBA;
 	private Menu effectsMenu;
 
 	@Override
@@ -97,6 +113,12 @@ public class GL4DisplayView extends LayeredDisplayView implements ScaleLockable 
 
 	@Override
 	public Control[] getZoomableControls() { return surfaceComposite.getChildren(); }
+
+	@Override
+	public boolean zoomWhenScrolling() {
+		// GL4CameraController handles NEWT wheel scrolling directly with smooth velocity-based zoom.
+		return false;
+	}
 
 	@Override
 	public boolean forceOverlayVisibility() {
@@ -189,7 +211,7 @@ public class GL4DisplayView extends LayeredDisplayView implements ScaleLockable 
 
 	@Override
 	protected void contributeRendererToolbar(final GamaToolbar2 tb) {
-		tb.menuItem(IGamaIcons.PREFS_UI, "", "OpenGL4 Effects", trigger -> {
+		tb.menuItem(IGamaIcons.DISPLAY_TOOLBAR_EFFECTS, "", "OpenGL Effects", trigger -> {
 			if (tb.isDisposed()) return;
 			final Control rightTb = tb.getToolbar(SWT.RIGHT);
 			if (rightTb == null || rightTb.isDisposed()) return;
@@ -205,44 +227,136 @@ public class GL4DisplayView extends LayeredDisplayView implements ScaleLockable 
 			if (current.bloomIntensity() > 0f) {
 				lastBloomIntensity = current.bloomIntensity();
 			}
+			if (current.outlines()) {
+				lastOutlineRgba = current.outlineRgba();
+			}
+			if (current.fog()) {
+				lastFogDensity = current.fogDensity();
+				lastFogRgba = current.fogRgba();
+			}
+			if (current.toon()) {
+				lastToonBands = current.toonBands();
+			}
+			if (current.rim()) {
+				lastRimIntensity = current.rimIntensity();
+				lastRimRgba = current.rimRgba();
+			}
+			if (current.hasVignette()) {
+				lastVignette = current.vignette();
+			}
+			if (current.dof()) {
+				lastDofStrength = current.dofStrength();
+			}
+			if (current.hemisphere() && current.groundAmbientRgba() != 0) {
+				lastGroundRgba = current.groundAmbientRgba();
+			}
+
 			final boolean mapOrder = surface.getData() != null && surface.getData().isMapOrder();
-			GamaMenu.check(effectsMenu, "Shadows", current.shadows(),
-					_ -> updateEffects(s -> new EffectSettings(!s.shadows(), s.aoIntensity(), s.bloomIntensity(),
-							s.oit(), s.specular(), s.shadowResolution())),
-					null);
-			GamaMenu.check(effectsMenu, "Ambient Occlusion (SSAO)", current.aoIntensity() > 0f,
-					_ -> updateEffects(s -> {
-						final float nextAo = s.aoIntensity() > 0f ? 0f
-								: lastAoIntensity > 0f ? lastAoIntensity : DEFAULT_AO_INTENSITY;
-						return new EffectSettings(s.shadows(), nextAo, s.bloomIntensity(), s.oit(), s.specular(),
-								s.shadowResolution());
-					}), null);
-			GamaMenu.check(effectsMenu, "Bloom / Glow", current.bloomIntensity() > 0f,
-					_ -> updateEffects(s -> {
-						final float nextBloom = s.bloomIntensity() > 0f ? 0f
-								: lastBloomIntensity > 0f ? lastBloomIntensity : DEFAULT_BLOOM_INTENSITY;
-						return new EffectSettings(s.shadows(), s.aoIntensity(), nextBloom, s.oit(), s.specular(),
-								s.shadowResolution());
-					}), null);
+			GamaMenu.check(effectsMenu, "Shadows", current.shadows(), _ -> {
+				final boolean next = !current.shadows();
+				toggleEffect(IKeyword.SHADOWS, next, ov -> ov.withShadows(null), ov -> ov.withShadows(next));
+			}, null);
+			final String aoLabel = mapOrder
+					? "Ambient Occlusion (SSAO) — disabled in map_order"
+					: "Ambient Occlusion (SSAO)";
+			final MenuItem aoItem = GamaMenu.check(effectsMenu, aoLabel, current.aoIntensity() > 0f && !mapOrder, _ -> {
+				final boolean next = current.aoIntensity() <= 0f;
+				final float nextAo = next ? (lastAoIntensity > 0f ? lastAoIntensity : DEFAULT_AO_INTENSITY) : 0f;
+				toggleEffect(IKeyword.AO, next, ov -> ov.withAo(null), ov -> ov.withAo(nextAo));
+			}, null);
+			aoItem.setEnabled(!mapOrder);
+			GamaMenu.check(effectsMenu, "Bloom / Glow", current.bloomIntensity() > 0f, _ -> {
+				final boolean next = current.bloomIntensity() <= 0f;
+				final float nextBloom = next ? (lastBloomIntensity > 0f ? lastBloomIntensity : DEFAULT_BLOOM_INTENSITY)
+						: 0f;
+				toggleEffect(IKeyword.BLOOM, next, ov -> ov.withBloom(null), ov -> ov.withBloom(nextBloom));
+			}, null);
 			final String oitLabel = mapOrder
 					? "Order-Independent Transparency (WBOIT) — disabled in map_order"
 					: "Order-Independent Transparency (WBOIT)";
-			final MenuItem oitItem = GamaMenu.check(effectsMenu, oitLabel, current.oit() && !mapOrder,
-					_ -> updateEffects(s -> new EffectSettings(s.shadows(), s.aoIntensity(), s.bloomIntensity(),
-							!s.oit(), s.specular(), s.shadowResolution())),
-					null);
+			final MenuItem oitItem = GamaMenu.check(effectsMenu, oitLabel, current.oit() && !mapOrder, _ -> {
+				final boolean next = !current.oit();
+				toggleEffect(IKeyword.OIT, next, ov -> ov.withOit(null), ov -> ov.withOit(next));
+			}, null);
 			oitItem.setEnabled(!mapOrder);
-			GamaMenu.check(effectsMenu, "Specular Highlights", current.specular(),
-					_ -> updateEffects(s -> new EffectSettings(s.shadows(), s.aoIntensity(), s.bloomIntensity(),
-							s.oit(), !s.specular(), s.shadowResolution())),
-					null);
+			GamaMenu.check(effectsMenu, "Specular Highlights", current.specular(), _ -> {
+				final boolean next = !current.specular();
+				toggleEffect(IKeyword.SPECULAR, next, ov -> ov.withSpecular(null), ov -> ov.withSpecular(next));
+			}, null);
+			final String outlinesLabel = mapOrder ? "Outlines — disabled in map_order" : "Outlines";
+			final MenuItem outlinesItem = GamaMenu.check(effectsMenu, outlinesLabel, current.outlines() && !mapOrder,
+					_ -> {
+						final boolean next = !current.outlines();
+						final int nextOutline = next
+								? (lastOutlineRgba != 0 ? lastOutlineRgba : EffectSettings.DEFAULT_OUTLINE_RGBA) : 0;
+						toggleEffect(IKeyword.OUTLINES, next, ov -> ov.withOutlineRgba(null),
+								ov -> ov.withOutlineRgba(nextOutline));
+					}, null);
+			outlinesItem.setEnabled(!mapOrder);
+			final String fogLabel = mapOrder ? "Atmospheric Fog — disabled in map_order" : "Atmospheric Fog";
+			final MenuItem fogItem = GamaMenu.check(effectsMenu, fogLabel, current.fog() && !mapOrder, _ -> {
+				final boolean next = !current.fog();
+				final float nextDensity = next ? (lastFogDensity > 0f ? lastFogDensity : DEFAULT_FOG_DENSITY) : 0f;
+				final int nextRgba = next ? lastFogRgba : 0;
+				toggleEffect(IKeyword.FOG, next, ov -> ov.withFog(null, null), ov -> ov.withFog(nextDensity, nextRgba));
+			}, null);
+			fogItem.setEnabled(!mapOrder);
+			GamaMenu.check(effectsMenu, "HDR Tone Mapping (ACES)", current.tonemap(), _ -> {
+				final boolean next = !current.tonemap();
+				toggleEffect(IKeyword.TONEMAP, next, ov -> ov.withTonemap(null), ov -> ov.withTonemap(next));
+			}, null);
+			GamaMenu.check(effectsMenu, "Toon Shading", current.toon(), _ -> {
+				final boolean next = !current.toon();
+				final int nextBands = next ? (lastToonBands >= 2 ? lastToonBands : DEFAULT_TOON_BANDS) : 0;
+				toggleEffect(IKeyword.TOON, next, ov -> ov.withToonBands(null), ov -> ov.withToonBands(nextBands));
+			}, null);
+			final String rimLabel = mapOrder ? "Rim Highlight — disabled in map_order" : "Rim Highlight";
+			final MenuItem rimItem = GamaMenu.check(effectsMenu, rimLabel, current.rim() && !mapOrder, _ -> {
+				final boolean next = !current.rim();
+				final float nextRim = next ? (lastRimIntensity > 0f ? lastRimIntensity : DEFAULT_RIM_INTENSITY) : 0f;
+				final int nextRgba = next ? lastRimRgba : 0;
+				toggleEffect(IKeyword.RIM, next, ov -> ov.withRim(null, null), ov -> ov.withRim(nextRim, nextRgba));
+			}, null);
+			rimItem.setEnabled(!mapOrder);
+			GamaMenu.check(effectsMenu, "Vignette", current.hasVignette(), _ -> {
+				final boolean next = !current.hasVignette();
+				final float nextVig = next ? (lastVignette > 0f ? lastVignette : DEFAULT_VIGNETTE) : 0f;
+				toggleEffect(IKeyword.VIGNETTE, next, ov -> ov.withVignette(null), ov -> ov.withVignette(nextVig));
+			}, null);
+
+			GamaMenu.separate(effectsMenu);
+			final String dofLabel = mapOrder
+					? "Depth of Field (Camera) — disabled in map_order"
+					: "Depth of Field (Camera)";
+			final MenuItem dofItem = GamaMenu.check(effectsMenu, dofLabel, current.dof() && !mapOrder, _ -> {
+				final boolean next = !current.dof();
+				final float nextDof = next ? (lastDofStrength > 0f ? lastDofStrength : DEFAULT_DOF_STRENGTH) : 0f;
+				toggleEffect(IKeyword.DOF, next, ov -> ov.withDof(null), ov -> ov.withDof(nextDof));
+			}, null);
+			dofItem.setEnabled(!mapOrder);
+			GamaMenu.check(effectsMenu, "Hemisphere Ambient (Light)", current.hemisphere(), _ -> {
+				final boolean next = !current.hemisphere();
+				final int nextGround = lastGroundRgba != 0 ? lastGroundRgba : EffectSettings.DEFAULT_GROUND_AMBIENT_RGBA;
+				toggleEffect(IKeyword.GROUND, next, ov -> ov.withHemisphere(null, null),
+						ov -> ov.withHemisphere(next, nextGround));
+			}, null);
+
 			GamaMenu.separate(effectsMenu);
 			GamaMenu.action(effectsMenu, "Reset to Display Defaults", _ -> {
 				final GL4DisplaySurface s = getDisplaySurface();
 				if (s == null || s.isDisposed()) return;
 				lastAoIntensity = DEFAULT_AO_INTENSITY;
 				lastBloomIntensity = DEFAULT_BLOOM_INTENSITY;
-				s.setEffectSettings(null);
+				lastOutlineRgba = EffectSettings.DEFAULT_OUTLINE_RGBA;
+				lastFogDensity = DEFAULT_FOG_DENSITY;
+				lastFogRgba = 0;
+				lastToonBands = DEFAULT_TOON_BANDS;
+				lastRimIntensity = DEFAULT_RIM_INTENSITY;
+				lastRimRgba = 0;
+				lastVignette = DEFAULT_VIGNETTE;
+				lastDofStrength = DEFAULT_DOF_STRENGTH;
+				lastGroundRgba = EffectSettings.DEFAULT_GROUND_AMBIENT_RGBA;
+				s.resetEffectOverrides();
 			});
 			final Point loc;
 			if (trigger.widget instanceof ToolItem item && !item.isDisposed()) {
@@ -269,10 +383,12 @@ public class GL4DisplayView extends LayeredDisplayView implements ScaleLockable 
 		super.widgetDisposed(e);
 	}
 
-	private void updateEffects(final UnaryOperator<EffectSettings> updater) {
+	private void toggleEffect(final String effectKey, final boolean nextEnabled,
+			final UnaryOperator<GL4Graphics.EffectOverrides> clearThisOverride,
+			final UnaryOperator<GL4Graphics.EffectOverrides> applyOverride) {
 		final GL4DisplaySurface surface = getDisplaySurface();
 		if (surface == null || surface.isDisposed()) return;
-		surface.setEffectSettings(updater.apply(surface.getEffectSettings()));
+		surface.toggleEffect(effectKey, nextEnabled, clearThisOverride, applyOverride);
 	}
 
 	@Override

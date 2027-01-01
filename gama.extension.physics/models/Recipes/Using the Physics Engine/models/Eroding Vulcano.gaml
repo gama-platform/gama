@@ -85,7 +85,7 @@ species lava skills: [dynamic_body] {
 	}
 	
 	aspect default {
-		draw shape color: color; 
+		draw shape color: color glow: 2.6; 
 		if (draw_inside) {
 			draw aabb color: #lightblue wireframe: true;
 			draw line(location, location+velocity) color: #yellow end_arrow: 1 width: 1;
@@ -103,7 +103,10 @@ experiment "3D view" mode: gui {
 	parameter "Show legend" var: show_legend <- true;
 	output {
 		font title  <- font("Helvetica", 12, #bold);
-		display "3D" renderer: 3d axes: false background: #black camera:#from_up_front antialias: false {
+		display "3D" renderer: 3d axes: false background: rgb(16, 12, 12) camera:#from_up_front antialias: true {
+			light #ambient intensity: rgb(95, 78, 72) ground: rgb(65, 28, 18);
+			light #default kind: #direction intensity: rgb(255, 225, 195) direction: {0.5, 0.45, -1.0} shadow: true;
+			effects shadows: true ao: 0.5 bloom: 1.0 specular: true tonemap: true fog: (rgb(22, 14, 12)::0.45) vignette: 0.35;
 			graphics title {
 				if (show_legend) {
 					draw "Average height " + (patches mean_of each.grid_value) with_precision 2 + " / # of lava agents " + length(lava) color: #white font: title at: {world.location.x, 100, patches max_of each.grid_value + 10} anchor: #center depth: 2 rotate: -20::{1,0,0};

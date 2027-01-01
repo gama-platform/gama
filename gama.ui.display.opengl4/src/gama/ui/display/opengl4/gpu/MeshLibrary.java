@@ -454,20 +454,21 @@ public final class MeshLibrary {
 
 	static RawMesh[] buildCubeParts() {
 		final RawMesh bottom = new RawMesh(4, 6, false);
-		addFaceQuad(bottom, -0.5f, 0.5f, 0f, 0.5f, 0.5f, 0f, 0.5f, -0.5f, 0f, -0.5f, -0.5f, 0f, 0f, 0f, -1f);
+		addFaceQuad(bottom, -0.5f, 0.5f, 0f, 0.5f, 0.5f, 0f, 0.5f, -0.5f, 0f, -0.5f, -0.5f, 0f, 0f, 0f, -1f, true);
 
 		final RawMesh top = new RawMesh(4, 6, false);
-		addFaceQuad(top, -0.5f, -0.5f, 1f, 0.5f, -0.5f, 1f, 0.5f, 0.5f, 1f, -0.5f, 0.5f, 1f, 0f, 0f, 1f);
+		addFaceQuad(top, -0.5f, -0.5f, 1f, 0.5f, -0.5f, 1f, 0.5f, 0.5f, 1f, -0.5f, 0.5f, 1f, 0f, 0f, 1f, true);
 
 		final RawMesh sides = new RawMesh(16, 24, true);
+		// Uploaded BufferedImages are top-down (v = 0 at top row, v = 1 at bottom row), so walls use flipV = true.
 		// +Y face
-		addFaceQuad(sides, 0.5f, 0.5f, 0f, -0.5f, 0.5f, 0f, -0.5f, 0.5f, 1f, 0.5f, 0.5f, 1f, 0f, 1f, 0f);
+		addFaceQuad(sides, 0.5f, 0.5f, 0f, -0.5f, 0.5f, 0f, -0.5f, 0.5f, 1f, 0.5f, 0.5f, 1f, 0f, 1f, 0f, true);
 		// +X face
-		addFaceQuad(sides, 0.5f, -0.5f, 0f, 0.5f, 0.5f, 0f, 0.5f, 0.5f, 1f, 0.5f, -0.5f, 1f, 1f, 0f, 0f);
+		addFaceQuad(sides, 0.5f, -0.5f, 0f, 0.5f, 0.5f, 0f, 0.5f, 0.5f, 1f, 0.5f, -0.5f, 1f, 1f, 0f, 0f, true);
 		// -Y face
-		addFaceQuad(sides, -0.5f, -0.5f, 0f, 0.5f, -0.5f, 0f, 0.5f, -0.5f, 1f, -0.5f, -0.5f, 1f, 0f, -1f, 0f);
+		addFaceQuad(sides, -0.5f, -0.5f, 0f, 0.5f, -0.5f, 0f, 0.5f, -0.5f, 1f, -0.5f, -0.5f, 1f, 0f, -1f, 0f, true);
 		// -X face
-		addFaceQuad(sides, -0.5f, 0.5f, 0f, -0.5f, -0.5f, 0f, -0.5f, -0.5f, 1f, -0.5f, 0.5f, 1f, -1f, 0f, 0f);
+		addFaceQuad(sides, -0.5f, 0.5f, 0f, -0.5f, -0.5f, 0f, -0.5f, -0.5f, 1f, -0.5f, 0.5f, 1f, -1f, 0f, 0f, true);
 
 		return new RawMesh[] { bottom, top, sides };
 	}
@@ -483,8 +484,8 @@ public final class MeshLibrary {
 			final float x = (float) Math.sin(a);
 			final float y = (float) Math.cos(a);
 			final float u = (float) i / slices;
-			walls.addVertex(x, y, 0f, x, y, 0f, u, 0f);
-			walls.addVertex(x, y, 1f, x, y, 0f, u, 1f);
+			walls.addVertex(x, y, 0f, x, y, 0f, u, 1f);
+			walls.addVertex(x, y, 1f, x, y, 0f, u, 0f);
 		}
 		for (int i = 0; i < slices; i++) {
 			final int b0 = i * 2;
@@ -517,10 +518,10 @@ public final class MeshLibrary {
 
 			final float u0 = (float) i / slices;
 			final float u1 = (float) (i + 1) / slices;
-			final int v0 = walls.addVertex(x0, y0, 0f, x0 * invSqrt2, y0 * invSqrt2, invSqrt2, u0, 0f);
+			final int v0 = walls.addVertex(x0, y0, 0f, x0 * invSqrt2, y0 * invSqrt2, invSqrt2, u0, 1f);
 			final int vApex = walls.addVertex(0f, 0f, 1f, xm * invSqrt2, ym * invSqrt2, invSqrt2, (u0 + u1) * 0.5f,
-					1f);
-			final int v1 = walls.addVertex(x1, y1, 0f, x1 * invSqrt2, y1 * invSqrt2, invSqrt2, u1, 0f);
+					0f);
+			final int v1 = walls.addVertex(x1, y1, 0f, x1 * invSqrt2, y1 * invSqrt2, invSqrt2, u1, 1f);
 			walls.addTriangle(v0, vApex, v1);
 		}
 		return new RawMesh[] { bottom, walls };
@@ -528,7 +529,7 @@ public final class MeshLibrary {
 
 	static RawMesh[] buildPyramidParts() {
 		final RawMesh bottom = new RawMesh(4, 6, false);
-		addFaceQuad(bottom, -0.5f, 0.5f, 0f, 0.5f, 0.5f, 0f, 0.5f, -0.5f, 0f, -0.5f, -0.5f, 0f, 0f, 0f, -1f);
+		addFaceQuad(bottom, -0.5f, 0.5f, 0f, 0.5f, 0.5f, 0f, 0.5f, -0.5f, 0f, -0.5f, -0.5f, 0f, 0f, 0f, -1f, true);
 
 		final RawMesh sides = new RawMesh(12, 12, true);
 		final float[][] base = { { -0.5f, -0.5f }, { 0.5f, -0.5f }, { 0.5f, 0.5f }, { -0.5f, 0.5f } };
@@ -549,9 +550,9 @@ public final class MeshLibrary {
 			final float fny = ny * invLen;
 			final float fnz = nz * invLen;
 
-			final int v0 = sides.addVertex(p0[0], p0[1], 0f, fnx, fny, fnz, 0f, 0f);
-			final int v1 = sides.addVertex(p1[0], p1[1], 0f, fnx, fny, fnz, 1f, 0f);
-			final int vApex = sides.addVertex(0f, 0f, 1f, fnx, fny, fnz, 0.5f, 1f);
+			final int v0 = sides.addVertex(p0[0], p0[1], 0f, fnx, fny, fnz, 0f, 1f);
+			final int v1 = sides.addVertex(p1[0], p1[1], 0f, fnx, fny, fnz, 1f, 1f);
+			final int vApex = sides.addVertex(0f, 0f, 1f, fnx, fny, fnz, 0.5f, 0f);
 			sides.addTriangle(v0, v1, vApex);
 		}
 		return new RawMesh[] { bottom, sides };
@@ -609,7 +610,7 @@ public final class MeshLibrary {
 
 	static RawMesh[] buildSquareParts() {
 		final RawMesh mesh = new RawMesh(4, 6, false);
-		addFaceQuad(mesh, -0.5f, -0.5f, 0f, 0.5f, -0.5f, 0f, 0.5f, 0.5f, 0f, -0.5f, 0.5f, 0f, 0f, 0f, 1f);
+		addFaceQuad(mesh, -0.5f, -0.5f, 0f, 0.5f, -0.5f, 0f, 0.5f, 0.5f, 0f, -0.5f, 0.5f, 0f, 0f, 0f, 1f, true);
 		return new RawMesh[] { mesh };
 	}
 
@@ -906,10 +907,18 @@ public final class MeshLibrary {
 	private static void addFaceQuad(final RawMesh mesh, final float x0, final float y0, final float z0, final float x1,
 			final float y1, final float z1, final float x2, final float y2, final float z2, final float x3,
 			final float y3, final float z3, final float nx, final float ny, final float nz) {
-		final int i0 = mesh.addVertex(x0, y0, z0, nx, ny, nz, 0f, 0f);
-		final int i1 = mesh.addVertex(x1, y1, z1, nx, ny, nz, 1f, 0f);
-		final int i2 = mesh.addVertex(x2, y2, z2, nx, ny, nz, 1f, 1f);
-		final int i3 = mesh.addVertex(x3, y3, z3, nx, ny, nz, 0f, 1f);
+		addFaceQuad(mesh, x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, nx, ny, nz, false);
+	}
+
+	private static void addFaceQuad(final RawMesh mesh, final float x0, final float y0, final float z0, final float x1,
+			final float y1, final float z1, final float x2, final float y2, final float z2, final float x3,
+			final float y3, final float z3, final float nx, final float ny, final float nz, final boolean flipV) {
+		final float vBot = flipV ? 1f : 0f;
+		final float vTop = flipV ? 0f : 1f;
+		final int i0 = mesh.addVertex(x0, y0, z0, nx, ny, nz, 0f, vBot);
+		final int i1 = mesh.addVertex(x1, y1, z1, nx, ny, nz, 1f, vBot);
+		final int i2 = mesh.addVertex(x2, y2, z2, nx, ny, nz, 1f, vTop);
+		final int i3 = mesh.addVertex(x3, y3, z3, nx, ny, nz, 0f, vTop);
 		mesh.addQuad(i0, i1, i2, i3);
 	}
 

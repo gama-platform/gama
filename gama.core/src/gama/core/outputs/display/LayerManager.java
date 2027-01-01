@@ -13,8 +13,10 @@ import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import gama.api.GAMA;
 import gama.api.additions.delegates.IEventLayerDelegate;
@@ -25,11 +27,13 @@ import gama.api.ui.displays.IDisplaySurface;
 import gama.api.ui.displays.IGraphics;
 import gama.api.ui.displays.IGraphicsScope;
 import gama.api.ui.displays.PreparationDiagnostics;
+import gama.api.ui.layers.IDisplayControlLayer;
 import gama.api.ui.layers.ILayer;
 import gama.api.ui.layers.ILayerManager;
 import gama.api.ui.layers.ILayerStatement;
 import gama.core.outputs.layers.EventLayer;
 import gama.core.outputs.layers.OverlayLayer;
+import gama.core.outputs.layers.OverlayStatement;
 
 /**
  * Written by drogoul Modified on 23 janv. 2011
@@ -55,6 +59,9 @@ public class LayerManager implements ILayerManager {
 	/** The enabled layers. */
 	private final ILayer[] layers;
 
+	/** Cached pointer-control dispatcher across all control-bearing layers (overlays), or null if none. */
+	private final IDisplayControlLayer controlLayer;
+
 	/** The event layers. */
 	private final Map<String, ILayerStatement.Event> eventLayers = new HashMap<>();
 
@@ -74,22 +81,38 @@ public class LayerManager implements ILayerManager {
 	 */
 	public LayerManager(final IDisplaySurface surface, final IOutput.Display output) {
 		this.surface = surface;
-		OverlayLayer overlay = null;
+		final List<ILayer> overlays = new ArrayList<>();
 		final List<ILayer> layers = new ArrayList<>();
 		for (final ILayerStatement layer : output.getLayers()) {
 			if (layer instanceof ILayerStatement.Event el) { eventLayers.put(el.getTrigger(), el); }
 			if (layer.isToCreate()) {
 				final ILayer result = createLayer(output, layer);
 				if (result instanceof OverlayLayer) {
-					overlay = (OverlayLayer) result;
+					overlays.add(result);
 				} else if (result != null) {
 					layers.add(result);
 					addItem(result);
 				}
 			}
 		}
-		if (overlay != null) { layers.add(overlay); }
+		final Set<String> overlayNames = new HashSet<>();
+		for (final ILayer overlay : overlays) {
+			// Disambiguate colliding overlay identifiers (e.g. inherited displays) and assign unique draw orders.
+			final String baseName = overlay.getName();
+			if (baseName != null) {
+				final String unique = OverlayStatement.uniqueId(baseName, overlayNames);
+				if (!unique.equals(baseName)) { overlay.setName(unique); }
+				overlayNames.add(unique);
+			}
+			layers.add(overlay);
+			addItem(overlay);
+		}
 		this.layers = layers.toArray(new ILayer[layers.size()]);
+		final List<IDisplayControlLayer> controlLayers = new ArrayList<>();
+		for (final ILayer l : this.layers) {
+			if (l instanceof IDisplayControlLayer cl) { controlLayers.add(cl); }
+		}
+		this.controlLayer = IDisplayControlLayer.compose(controlLayers);
 	}
 
 	@Override
@@ -274,5 +297,8 @@ public class LayerManager implements ILayerManager {
 		}
 		return result;
 	}
+
+	@Override
+	public IDisplayControlLayer getControlLayer() { return controlLayer; }
 
 }

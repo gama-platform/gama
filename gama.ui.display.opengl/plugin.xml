@@ -25,5 +25,9 @@
              class="gama.ui.display.opengl.view.SWTOpenGLDisplaySurface"
              keyword="opengl2">
        </implementation>
+       <implementation
+             class="gama.ui.display.opengl.view.SWTOpenGLDisplaySurface"
+             keyword="opengl_legacy">
+       </implementation>
     </extension>
 </plugin>

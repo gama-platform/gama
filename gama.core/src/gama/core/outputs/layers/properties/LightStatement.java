@@ -116,12 +116,17 @@ import gama.core.outputs.layers.properties.LightStatement.LightStatementValidato
 						name = IKeyword.SHADOW,
 						type = IType.BOOL,
 						optional = true,
-						doc = @doc ("Whether this directional or spot light casts shadows on OpenGL4 displays. When omitted, only `#default` casts shadows when display `shadows: true`. Ignored safely on other renderers.")),
+						doc = @doc ("Whether this directional or spot light casts shadows on OpenGL displays. When omitted, only `#default` casts shadows when `effects shadows: true;` is active. Ignored safely on 2D displays.")),
 				@facet (
 						name = IKeyword.SHADOW_BIAS,
 						type = IType.FLOAT,
 						optional = true,
-						doc = @doc ("Depth bias used when sampling this light's shadow map on OpenGL4 displays (default: 0.001). Ignored safely on other renderers.")) })
+						doc = @doc ("Depth bias used when sampling this light's shadow map on OpenGL displays (default: 0.001). Ignored safely on 2D displays.")),
+				@facet (
+						name = IKeyword.GROUND,
+						type = IType.COLOR,
+						optional = true,
+						doc = @doc ("Optional ground-bounce color for `#ambient` hemisphere lighting on OpenGL displays, blending smoothly from `intensity:` (sky) on upward-facing surfaces to `ground:` on downward-facing surfaces.")) })
 @doc (
 		value = """
 				`light` allows to define diffusion lights in your 3D display. They must be given a name, which will help track them in the UI. Two names have however special meanings: #ambient, \

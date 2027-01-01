@@ -298,6 +298,9 @@ public interface IKeyword {
 	/** The do. */
 	String DO = "do";
 
+	/** The dof. */
+	String DOF = "dof";
+
 	/** The dot. */
 	String DOT = "dot";
 
@@ -315,6 +318,9 @@ public interface IKeyword {
 
 	/** The edge species. */
 	String EDGE_SPECIES = "edge_species";
+
+	/** Display-wide OpenGL visual and shading effects statement ({@code effects}) inside {@code display}. */
+	String EFFECTS = "effects";
 
 	/** The elevation. */
 	String ELEVATION = "elevation";
@@ -357,6 +363,9 @@ public interface IKeyword {
 
 	/** The event. */
 	String EVENT = "event";
+
+	/** The exposure. */
+	String EXPOSURE = "exposure";
 
 	/** The exists. */
 	String EXISTS = "exists";
@@ -405,6 +414,9 @@ public interface IKeyword {
 
 	/** The folder. */
 	String FOLDER = "folder";
+
+	/** The fog. */
+	String FOG = "fog";
 
 	/** The font. */
 	String FONT = "font";
@@ -459,6 +471,9 @@ public interface IKeyword {
 
 	/** The grid. */
 	String GRID = "grid";
+
+	/** The ground. */
+	String GROUND = "ground";
 
 	/** The grid population. */
 	String GRID_LAYER = "display_grid";
@@ -777,6 +792,9 @@ public interface IKeyword {
 	/** The optional. */
 	String OPTIONAL = "optional";
 
+	/** Screen-space architectural outlines facet on {@code render}. */
+	String OUTLINES = "outlines";
+
 	/** The orthogonal SAMPLING */
 	String ORTHOGONAL = "orthogonal";
 
@@ -909,6 +927,9 @@ public interface IKeyword {
 	/** The remove. */
 	String REMOVE = "remove";
 
+	/** The rim. */
+	String RIM = "rim";
+
 	String RENDERER = "renderer";
 
 	/** The repeat. */
@@ -1034,6 +1055,9 @@ public interface IKeyword {
 	/** The population. */
 	String SPECIES_LAYER = "species_layer";
 
+	/** Specular highlights facet on {@code render}. */
+	String SPECULAR = "specular";
+
 	/** The speed. */
 	String SPEED = "speed";
 
@@ -1105,6 +1129,12 @@ public interface IKeyword {
 
 	/** The title. */
 	String TITLE = "title";
+
+	/** The tonemap. */
+	String TONEMAP = "tonemap";
+
+	/** The toon. */
+	String TOON = "toon";
 
 	/** The to. */
 	String TO = "to";
@@ -1189,6 +1219,9 @@ public interface IKeyword {
 
 	/** The value. */
 	String VALUE = "value";
+
+	/** The vignette. */
+	String VIGNETTE = "vignette";
 
 	/** The values. */
 	String VALUES = "values";

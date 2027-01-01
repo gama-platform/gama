@@ -11,7 +11,8 @@ layout(std140) uniform FrameUBO {
     vec4 uAmbientFlags;    // offset 288: (ambientR, ambientG, ambientB, intBitsToFloat(flags))
     vec4 uEffectParams;    // offset 304: (aoIntensity, bloomIntensity, shadowResolution, dpiScale)
     vec4 uWorldDims;       // offset 320: (worldW, worldH, maxEnvDim, zNear)
-};                         // total 336 B
+    vec4 uGroundToon;      // offset 336: (groundAmbientR, groundAmbientG, groundAmbientB, toonBands)
+};                         // total 352 B
 
 struct LightEntry {
     vec4 position;         // offset +0:  (px/dx, py/dy, pz/dz, 0=directional / 1=positional)
@@ -40,8 +41,10 @@ const uint FRAME_FLAG_WIREFRAME    = 2u;
 const uint FRAME_FLAG_MAP_ORDER    = 4u;
 const uint FRAME_FLAG_ORTHO        = 8u;
 const uint FRAME_FLAG_SHADOWS      = 16u;
-const uint FRAME_FLAG_SPECULAR     = 32u;
-const uint FRAME_FLAG_PICKING_PASS = 64u;
+const uint FRAME_FLAG_SPECULAR      = 32u;
+const uint FRAME_FLAG_PICKING_PASS  = 64u;
+const uint FRAME_FLAG_HEMISPHERE    = 128u;
+const uint FRAME_FLAG_HDR_UNCLAMPED = 256u;
 
 // Instance / batch flag bits matching VertexLayouts.java (bits 24..29, clear of 24-bit pick ID).
 const uint FLAG_LIT         = 1u << 24u;
@@ -81,6 +84,14 @@ bool isSpecularOn() {
 
 bool isPickingPass() {
     return (frameFlags() & FRAME_FLAG_PICKING_PASS) != 0u;
+}
+
+bool isHemisphereOn() {
+    return (frameFlags() & FRAME_FLAG_HEMISPHERE) != 0u;
+}
+
+bool isHdrUnclamped() {
+    return (frameFlags() & FRAME_FLAG_HDR_UNCLAMPED) != 0u;
 }
 
 // Explicit bit-shift RGBA8 unpack (unpackUnorm4x8 requires GLSL 420+).

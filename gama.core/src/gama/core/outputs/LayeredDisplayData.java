@@ -147,7 +147,7 @@ public class LayeredDisplayData implements IDisplayData {
 	private final ICoordinates keystone = (ICoordinates) GamaCoordinateSequenceFactory.getKeystoneIdentity().copy();
 
 	/** The is open GL. */
-	private boolean is3D;
+	private boolean is3D = is3DDisplayType(displayType);
 
 	/**
 	 * OpenGL
@@ -166,8 +166,35 @@ public class LayeredDisplayData implements IDisplayData {
 	/** Bloom post-processing intensity on OpenGL4 displays. */
 	private double bloomIntensity = GamaPreferences.Displays.OPENGL4_BLOOM.getValue() ? 0.5d : 0d;
 
-	/** Whether order-independent transparency is enabled on OpenGL4 displays. */
+	/** Whether order-independent transparency is enabled on OpenGL displays. */
 	private boolean oit = GamaPreferences.Displays.OPENGL4_OIT.getValue();
+
+	/** Whether subtle specular highlights are enabled on OpenGL displays. */
+	private boolean specular = GamaPreferences.Displays.OPENGL4_SPECULAR.getValue();
+
+	/** Screen-space architectural outline color on OpenGL displays ({@code null} disables outlines). */
+	private IColor outlineColor = null;
+
+	/** Atmospheric depth fog density ({@code 0.0} disables fog). */
+	private double fogDensity = 0d;
+
+	/** Custom atmospheric fog color ({@code null} inherits the display background color). */
+	private IColor fogColor = null;
+
+	/** Whether ACES filmic HDR tone mapping is enabled. */
+	private boolean tonemap = false;
+
+	/** Cel/toon shading quantization band count ({@code 0} disables toon shading). */
+	private int toonBands = 0;
+
+	/** Fresnel rim highlight intensity ({@code 0.0} disables rim highlighting). */
+	private double rimIntensity = 0d;
+
+	/** Custom Fresnel rim highlight color ({@code null} defaults to white). */
+	private IColor rimColor = null;
+
+	/** Viewport vignette darkening strength ({@code 0.0} disables vignette). */
+	private double vignette = 0d;
 
 	/** The ortho. */
 	private boolean ortho = false;
@@ -592,15 +619,6 @@ public class LayeredDisplayData implements IDisplayData {
 		final IExpression<?> mapOrderExpression = facets.getExpr("map_order");
 		mapOrder = mapOrderExpression == null ? null : Cast.asBool(scope, mapOrderExpression.value(scope));
 
-		final IExpression<?> shadowsExpr = facets.getExpr(IKeyword.SHADOWS);
-		if (shadowsExpr != null) { setShadows(Cast.asBool(scope, shadowsExpr.value(scope))); }
-		final IExpression<?> aoExpr = facets.getExpr(IKeyword.AO);
-		if (aoExpr != null) { setAoIntensity(castIntensity(scope, aoExpr, 0.65d, 1d)); }
-		final IExpression<?> bloomExpr = facets.getExpr(IKeyword.BLOOM);
-		if (bloomExpr != null) { setBloomIntensity(castIntensity(scope, bloomExpr, 0.5d, 4d)); }
-		final IExpression<?> oitExpr = facets.getExpr(IKeyword.OIT);
-		if (oitExpr != null) { setOit(Cast.asBool(scope, oitExpr.value(scope))); }
-
 		final IExpression<?> keystone_exp = facets.getExpr(IKeyword.KEYSTONE);
 		if (keystone_exp != null) {
 			@SuppressWarnings ("unchecked") final List<IPoint> val = GamaListFactory.create(scope, Types.POINT,
@@ -724,14 +742,6 @@ public class LayeredDisplayData implements IDisplayData {
 		if (facets == null) return false;
 		final IExpression<?> mapOrderExpression = facets.getExpr("map_order");
 		if (mapOrderExpression != null && !mapOrderExpression.isConst()) return true;
-		final IExpression<?> shadowsExpr = facets.getExpr(IKeyword.SHADOWS);
-		if (shadowsExpr != null && !shadowsExpr.isConst()) return true;
-		final IExpression<?> aoExpr = facets.getExpr(IKeyword.AO);
-		if (aoExpr != null && !aoExpr.isConst()) return true;
-		final IExpression<?> bloomExpr = facets.getExpr(IKeyword.BLOOM);
-		if (bloomExpr != null && !bloomExpr.isConst()) return true;
-		final IExpression<?> oitExpr = facets.getExpr(IKeyword.OIT);
-		if (oitExpr != null && !oitExpr.isConst()) return true;
 		return facets.getExpr(IKeyword.AUTOSAVE) != null;
 	}
 
@@ -741,22 +751,6 @@ public class LayeredDisplayData implements IDisplayData {
 		final IExpression<?> mapOrderExpression = facets.getExpr("map_order");
 		if (mapOrderExpression != null && !mapOrderExpression.isConst()) {
 			mapOrder = Cast.asBool(scope, mapOrderExpression.value(scope));
-		}
-		final IExpression<?> shadowsExpr = facets.getExpr(IKeyword.SHADOWS);
-		if (shadowsExpr != null && !shadowsExpr.isConst()) {
-			setShadows(Cast.asBool(scope, shadowsExpr.value(scope)));
-		}
-		final IExpression<?> aoExpr = facets.getExpr(IKeyword.AO);
-		if (aoExpr != null && !aoExpr.isConst()) {
-			setAoIntensity(castIntensity(scope, aoExpr, 0.65d, 1d));
-		}
-		final IExpression<?> bloomExpr = facets.getExpr(IKeyword.BLOOM);
-		if (bloomExpr != null && !bloomExpr.isConst()) {
-			setBloomIntensity(castIntensity(scope, bloomExpr, 0.5d, 4d));
-		}
-		final IExpression<?> oitExpr = facets.getExpr(IKeyword.OIT);
-		if (oitExpr != null && !oitExpr.isConst()) {
-			setOit(Cast.asBool(scope, oitExpr.value(scope)));
 		}
 
 		if (cameraNameExpression != null) {
@@ -958,6 +952,12 @@ public class LayeredDisplayData implements IDisplayData {
 	 */
 	@Override
 	public double getCameraLens() { return camera.getLens(); }
+
+	@Override
+	public double getCameraExposure() { return camera != null ? camera.getExposure() : 1.0d; }
+
+	@Override
+	public double getCameraDof() { return camera != null ? camera.getDof() : 0.0d; }
 
 	/**
 	 * Gets the preset camera.
@@ -1194,12 +1194,58 @@ public class LayeredDisplayData implements IDisplayData {
 	@Override
 	public void setOit(final boolean oit) { this.oit = oit; }
 
-	private static double castIntensity(final IScope scope, final IExpression<?> expr, final double trueDefault,
-			final double max) {
-		final Object value = expr.value(scope);
-		if (value instanceof Boolean b) return b ? trueDefault : 0d;
-		final double raw = Cast.asFloat(scope, value);
-		return Double.isFinite(raw) ? Math.clamp(raw, 0d, max) : 0d;
-	}
+	@Override
+	public boolean isSpecular() { return specular; }
+
+	@Override
+	public void setSpecular(final boolean specular) { this.specular = specular; }
+
+	@Override
+	public IColor getOutlineColor() { return outlineColor; }
+
+	@Override
+	public void setOutlineColor(final IColor color) { this.outlineColor = color; }
+
+	@Override
+	public double getFogDensity() { return fogDensity; }
+
+	@Override
+	public void setFogDensity(final double density) { this.fogDensity = Math.clamp(density, 0d, 4d); }
+
+	@Override
+	public IColor getFogColor() { return fogColor; }
+
+	@Override
+	public void setFogColor(final IColor color) { this.fogColor = color; }
+
+	@Override
+	public boolean isTonemap() { return tonemap; }
+
+	@Override
+	public void setTonemap(final boolean tonemap) { this.tonemap = tonemap; }
+
+	@Override
+	public int getToonBands() { return toonBands; }
+
+	@Override
+	public void setToonBands(final int bands) { this.toonBands = bands <= 1 ? 0 : Math.clamp(bands, 2, 8); }
+
+	@Override
+	public double getRimIntensity() { return rimIntensity; }
+
+	@Override
+	public void setRimIntensity(final double intensity) { this.rimIntensity = Math.clamp(intensity, 0d, 2d); }
+
+	@Override
+	public IColor getRimColor() { return rimColor; }
+
+	@Override
+	public void setRimColor(final IColor color) { this.rimColor = color; }
+
+	@Override
+	public double getVignette() { return vignette; }
+
+	@Override
+	public void setVignette(final double vignette) { this.vignette = Math.clamp(vignette, 0d, 1d); }
 
 }

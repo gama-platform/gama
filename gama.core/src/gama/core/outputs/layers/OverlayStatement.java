@@ -12,7 +12,9 @@ package gama.core.outputs.layers;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import gama.annotations.doc;
 import gama.annotations.example;
@@ -24,7 +26,9 @@ import gama.annotations.usage;
 import gama.annotations.constants.IKeyword;
 import gama.annotations.support.IConcept;
 import gama.annotations.support.ISymbolKind;
+import gama.api.compilation.IInternalFacets;
 import gama.api.compilation.descriptions.IDescription;
+import gama.api.compilation.descriptions.IStatementDescription;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.types.IType;
@@ -32,6 +36,7 @@ import gama.api.runtime.scope.IScope;
 import gama.api.types.color.GamaColorFactory;
 import gama.api.types.color.AdaptiveColor;
 import gama.api.types.color.IColor;
+import gama.api.types.geometry.IPoint;
 import gama.api.types.list.GamaListFactory;
 import gama.api.types.list.IList;
 import gama.api.ui.IOutput;
@@ -45,14 +50,13 @@ import gama.api.annotations.validator;
 		name = IKeyword.OVERLAY,
 		kind = ISymbolKind.LAYER,
 		with_sequence = true,
-		unique_in_context = true,
 		concept = { IConcept.DISPLAY })
 @inside (
 		symbols = IKeyword.DISPLAY)
 @doc (
-		value = "An overlay defaults to `coordinates: #screen`: view-relative positions below 1 in magnitude and logical pixels from 1. It is unaffected by camera movement. Its contents also default to screen coordinates, where #px is 1, at: and rectangular size: use the overlay as their reference, and geometric lengths are pixels. Omitted size fills the viewport; {1,1} is one pixel by one pixel. Negative positions count from the opposite edge. `referential: #world` fits model-unit contents proportionally into the frame, without clipping. `coordinates: #world` instead creates a camera-attached layer whose contents default to model units. Only #screen and #world are supported; there is no historical hybrid mode.",
+		value = "An overlay defaults to `coordinates: #screen`: view-relative positions below 1 in magnitude and logical pixels from 1. It is unaffected by camera movement. Its contents also default to screen coordinates, where #px is 1, at: and rectangular size: use the overlay as their reference, and geometric lengths are pixels. Omitted size fills the viewport; {1,1} is one pixel by one pixel. Negative positions count from the opposite edge. `referential: #world` fits model-unit contents proportionally into the frame, without clipping. `coordinates: #world` instead creates a camera-attached layer whose contents default to model units. Only #screen and #world are supported; there is no historical hybrid mode. Multiple overlays can be defined per display and are drawn in declaration order on top of world layers; if no explicit `name:` is given, an automatic identifier is built from the overlay's position and size (with a `#2`, `#3`, ... suffix when identical).",
 		usages = { @usage (
-				value = "An explicit screen HUD: fractional viewport placement, pixel height and local pixel drawings. Only one overlay can be defined per display:",
+				value = "An explicit screen HUD: fractional viewport placement, pixel height and local pixel drawings. Multiple overlays can be defined per display:",
 				examples = {
 						@example (
 								value = "overlay coordinates: #screen position: {0.02, 0.02} size: {0.96, 80} background: #white {",
@@ -104,6 +108,11 @@ import gama.api.annotations.validator;
 									isExecutable = false) }) })
 @facets (
 		value = { @facet (
+				name = IKeyword.NAME,
+				type = IType.LABEL,
+				optional = true,
+				doc = @doc ("Optional human-readable identifier of the overlay. When omitted, an automatic identifier is built from its position and size.")),
+				@facet (
 				name = LayerData.COORDINATES, type = IType.STRING,
 				optional = true, doc = @doc (LayerData.COORDINATES_DOC)),
 				@facet (
@@ -149,9 +158,79 @@ import gama.api.annotations.validator;
 						type = { IType.LIST, IType.COLOR },
 						of = IType.COLOR,
 						optional = true,
-						doc = @doc ("the color(s) used to display the expressions given in the 'left', 'center' and 'right' facets")) })
-@validator (AbstractLayerStatement.CoordinatesValidator.class)
+						doc = @doc ("the color(s) used to display the expressions given in the 'left', 'center' and 'right' facets")) },
+		omissible = IKeyword.NAME)
+@validator (OverlayStatement.OverlayValidator.class)
 public class OverlayStatement extends GraphicLayerStatement {
+
+	/**
+	 * Validates overlay coordinates and assigns a deterministic automatic identifier based on position and size when no
+	 * explicit {@code name:} facet is provided.
+	 */
+	public static class OverlayValidator extends AbstractLayerStatement.CoordinatesValidator {
+
+		@Override
+		public void validate(final IStatementDescription description) {
+			super.validate(description);
+			final String existing = description.getLitteral(IKeyword.NAME);
+			if (existing != null && !existing.isBlank() && !existing.startsWith(IInternalFacets.INTERNAL)) return;
+			final String baseId = computeAutomaticId(description);
+			final Set<String> used = new HashSet<>();
+			final IDescription enclosing = description.getEnclosingDescription();
+			if (enclosing != null) {
+				enclosing.visitOwnChildren(child -> {
+					if (child == description) return false;
+					if (IKeyword.OVERLAY.equals(child.getKeyword())) {
+						final String siblingName = child.getLitteral(IKeyword.NAME);
+						if (siblingName != null && !siblingName.isBlank()) { used.add(siblingName); }
+					}
+					return true;
+				});
+			}
+			description.setName(uniqueId(baseId, used));
+		}
+
+	}
+
+	/**
+	 * Builds a human-readable automatic identifier from an overlay's {@code position:} and {@code size:} facets.
+	 */
+	public static String computeAutomaticId(final IDescription description) {
+		final String pos = formatPointFacet(description.getFacetExpr(IKeyword.POSITION), "{0, 0}");
+		final String size = formatPointFacet(description.getFacetExpr(IKeyword.SIZE), "full");
+		return pos + " (" + size + ")";
+	}
+
+	/**
+	 * Returns {@code baseId} if unused in {@code used}, otherwise appends {@code " #2"}, {@code " #3"}, etc.
+	 */
+	public static String uniqueId(final String baseId, final Set<String> used) {
+		if (!used.contains(baseId)) return baseId;
+		int index = 2;
+		String candidate = baseId + " #" + index;
+		while (used.contains(candidate)) {
+			index++;
+			candidate = baseId + " #" + index;
+		}
+		return candidate;
+	}
+
+	private static String formatPointFacet(final IExpression<?> expr, final String fallback) {
+		if (expr == null) return fallback;
+		if (expr.isConst() && expr.getConstValue() instanceof IPoint p) {
+			final String x = formatCoordinate(p.getX());
+			final String y = formatCoordinate(p.getY());
+			return p.getZ() == 0d ? "{" + x + ", " + y + "}"
+					: "{" + x + ", " + y + ", " + formatCoordinate(p.getZ()) + "}";
+		}
+		final String serialized = expr.serializeToGaml(false);
+		return serialized == null || serialized.isBlank() ? fallback : serialized;
+	}
+
+	private static String formatCoordinate(final double v) {
+		if (Double.isFinite(v) && v == Math.rint(v) && Math.abs(v) < 1e15) return Long.toString((long) v);
+		return Double.toString(v);
+	}
 
 	/** The color. */
 	final IExpression<?> color;

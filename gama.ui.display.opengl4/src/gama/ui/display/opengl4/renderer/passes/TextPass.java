@@ -1209,7 +1209,9 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 			if (cmd.rotAngleDeg() != 0f) {
 				rotateSafe(extrudeModel, cmd.rotAngleDeg(), cmd.rotAxisX(), cmd.rotAxisY(), cmd.rotAxisZ());
 			}
-			extrudeModel.scale(scale, scale, 1f).translate(shiftX, shiftY, 0f);
+			// Match legacy TextDrawer: text depth is expressed in font/pixel units alongside font size, so scale all
+			// three axes uniformly by 1 / ppmu instead of leaving Z unscaled in raw world units.
+			extrudeModel.scale(scale, scale, scale).translate(shiftX, shiftY, 0f);
 			extrudeModel.normal(extrudeNormalMat);
 			if (!Float.isFinite(extrudeNormalMat.m00) || !Float.isFinite(extrudeNormalMat.m11)
 					|| !Float.isFinite(extrudeNormalMat.m22)) {
@@ -1233,10 +1235,30 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 			gl.glDrawElementsBaseVertex(primitive, entry.slice.indexCount(), GL.GL_UNSIGNED_INT,
 					(long) entry.slice.firstIndex() * Integer.BYTES, entry.slice.baseVertex());
 			ctx.diagnostics().recordDraw(GL4Diagnostics.PassKind.TEXT, 1);
+
+			if (!cmd.wireframe() && ((cmd.borderRgba() >>> 24) & 0xFF) > 0) {
+				final ExtrudeEntry borderEntry = getOrCreateExtrudeEntry(arena, cmd, true, false);
+				if (borderEntry != null && borderEntry.slice != null && borderEntry.slice.indexCount() > 0) {
+					final int bRgba = cmd.borderRgba();
+					ctx.uniformBuffers().uploadLayer(gl, extrudeModel, extrudeNormalMat, effectiveAlpha,
+							zOffset + 1e-4f, desc.layerId(), 0, (bRgba & 0xFF) / 255f, ((bRgba >>> 8) & 0xFF) / 255f,
+							((bRgba >>> 16) & 0xFF) / 255f, ((bRgba >>> 24) & 0xFF) / 255f);
+					sceneMergedProgram.setInt(gl, "uBatchFlags", 0);
+					state.bindVao(borderEntry.slice.vao());
+					gl.glDrawElementsBaseVertex(GL.GL_LINES, borderEntry.slice.indexCount(), GL.GL_UNSIGNED_INT,
+							(long) borderEntry.slice.firstIndex() * Integer.BYTES, borderEntry.slice.baseVertex());
+					ctx.diagnostics().recordDraw(GL4Diagnostics.PassKind.TEXT, 1);
+				}
+			}
 		}
 	}
 
 	private ExtrudeEntry getOrCreateExtrudeEntry(final GPUMemoryArena arena, final LayerPacket.TextCommand cmd) {
+		return getOrCreateExtrudeEntry(arena, cmd, cmd.wireframe(), cmd.wireframe());
+	}
+
+	private ExtrudeEntry getOrCreateExtrudeEntry(final GPUMemoryArena arena, final LayerPacket.TextCommand cmd,
+			final boolean wireframe, final boolean includeDepthStruts) {
 		if (extrudeCache == null) {
 			extrudeCache = new LinkedHashMap<>(16, 0.75f, true);
 		}
@@ -1246,13 +1268,14 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 		final float sizePt = spec != null ? Math.max(1f, spec.sizePt()) : 12f;
 		final String familyKey = normalizeFamilyKey(rawFamily, false);
 		final float depth = Math.max(0f, cmd.depth());
-		final ExtrudeKey key = new ExtrudeKey(familyKey, styleFlags, sizePt, cmd.text(), depth, cmd.wireframe());
+		final ExtrudeKey key = new ExtrudeKey(familyKey, styleFlags, sizePt, cmd.text(),
+				wireframe && !includeDepthStruts ? -depth : depth, wireframe);
 
 		final ExtrudeEntry existing = extrudeCache.get(key);
 		if (existing != null) return existing;
 
 		final ExtrudeEntry created = buildExtrudeEntry(arena, rawFamily, familyKey, styleFlags, sizePt, cmd.text(),
-				depth, cmd.wireframe());
+				depth, wireframe, includeDepthStruts);
 		if (created == null) return null;
 
 		while ((extrudeCache.size() >= MAX_EXTRUDE_CACHE_ENTRIES
@@ -1271,7 +1294,8 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 	}
 
 	private ExtrudeEntry buildExtrudeEntry(final GPUMemoryArena arena, final String rawFamily, final String familyKey,
-			final int styleFlags, final float sizePt, final String text, final float depth, final boolean wireframe) {
+			final int styleFlags, final float sizePt, final String text, final float depth, final boolean wireframe,
+			final boolean includeDepthStruts) {
 		final Font font = resolveFont(rawFamily, familyKey, styleFlags, false).deriveFont(sizePt);
 		final Shape shape = font.createGlyphVector(GLYPH_FRC, text).getOutline();
 		final List<double[]> contours = extractContours(shape.getPathIterator(Y_FLIP, OUTLINE_FLATNESS));
@@ -1301,16 +1325,21 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 			for (final double[] ring : contours) {
 				final int n = ring.length / 2;
 				if (n < 2) continue;
-				final int base = verts.size() / 3;
+				final int frontBase = verts.size() / 3;
 				for (int i = 0; i < n; i++) {
-					verts.add((float) ring[i * 2]);
-					verts.add((float) ring[i * 2 + 1]);
-					verts.add(depth);
-					norms.add(0f);
-					norms.add(0f);
-					norms.add(1f);
-					inds.add(base + i);
-					inds.add(base + (i + 1) % n);
+					addVertex(verts, norms, (float) ring[i * 2], (float) ring[i * 2 + 1], depth, 0f, 0f, 1f);
+					inds.add(frontBase + i);
+					inds.add(frontBase + (i + 1) % n);
+				}
+				if (includeDepthStruts && depth > 0f) {
+					final int backBase = verts.size() / 3;
+					for (int i = 0; i < n; i++) {
+						addVertex(verts, norms, (float) ring[i * 2], (float) ring[i * 2 + 1], 0f, 0f, 0f, -1f);
+						inds.add(backBase + i);
+						inds.add(backBase + (i + 1) % n);
+						inds.add(backBase + i);
+						inds.add(frontBase + i);
+					}
 				}
 			}
 		} else {
@@ -1841,34 +1870,37 @@ public final class TextPass implements GL4RenderGraph.LayeredPass {
 			return fbos.getResolvedColorTex();
 		}
 
-		// Non-MSAA, resolved-target, or overlay pass renders into resolvedFbo: copy color 0 to a scratch texture.
-		if (adaptiveSnapshotTex == 0 || adaptiveSnapW != mainW || adaptiveSnapH != mainH) {
+		// Capture from the active post-composite target (screen FBO 0, keystoneFbo, or snapshotFbo) for screen
+		// overlays so adaptive text sees both the composited scene and overlay panel backgrounds, and restore that
+		// exact draw FBO afterwards so JOGL swapBuffers never sees an offscreen FBO left bound on macOS.
+		final int prevDrawFbo = screenOverlayPass ? state.getBoundDrawFramebuffer() : fbos.getResolvedFbo();
+		final int snapW = screenOverlayPass && state.getViewportWidth() > 0 ? state.getViewportWidth() : mainW;
+		final int snapH = screenOverlayPass && state.getViewportHeight() > 0 ? state.getViewportHeight() : mainH;
+
+		if (adaptiveSnapshotTex == 0 || adaptiveSnapW != snapW || adaptiveSnapH != snapH) {
 			deleteTexture(gl, adaptiveSnapshotTex);
-			adaptiveSnapW = mainW;
-			adaptiveSnapH = mainH;
+			adaptiveSnapW = snapW;
+			adaptiveSnapH = snapH;
 			gl.glGenTextures(1, singleId, 0);
 			adaptiveSnapshotTex = singleId[0];
 			state.bindTexture(TEX_UNIT_SCENE, GL.GL_TEXTURE_2D, adaptiveSnapshotTex);
-			gl.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL2ES3.GL_RGBA16F, mainW, mainH, 0, GL.GL_RGBA, GL.GL_HALF_FLOAT,
-					null);
+			gl.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA8, snapW, snapH, 0, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, null);
 			gl.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR);
 			gl.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR);
 			gl.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE);
 			gl.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_T, GL.GL_CLAMP_TO_EDGE);
 		}
-		state.bindFramebuffer(GL2ES3.GL_READ_FRAMEBUFFER, fbos.getResolvedFbo());
-		gl.glReadBuffer(GL.GL_COLOR_ATTACHMENT0);
+		state.bindFramebuffer(GL2ES3.GL_READ_FRAMEBUFFER, prevDrawFbo);
+		gl.glReadBuffer(prevDrawFbo == 0 ? GL.GL_BACK : GL.GL_COLOR_ATTACHMENT0);
 		state.bindTexture(TEX_UNIT_SCENE, GL.GL_TEXTURE_2D, adaptiveSnapshotTex);
-		gl.glCopyTexSubImage2D(GL.GL_TEXTURE_2D, 0, 0, 0, 0, 0, mainW, mainH);
+		gl.glCopyTexSubImage2D(GL.GL_TEXTURE_2D, 0, 0, 0, 0, 0, snapW, snapH);
 
 		if (!screenOverlayPass && !currentResolvedTarget) {
 			state.bindFramebuffer(GL.GL_FRAMEBUFFER, fbos.getMainFbo());
 			gl.glDrawBuffers(MAIN_DRAW_BUFFERS.length, MAIN_DRAW_BUFFERS, 0);
 		} else {
-			state.bindFramebuffer(GL.GL_FRAMEBUFFER, fbos.getResolvedFbo());
-			if (currentResolvedTarget) {
-				gl.glDrawBuffer(GL.GL_COLOR_ATTACHMENT0);
-			}
+			state.bindFramebuffer(GL.GL_FRAMEBUFFER, prevDrawFbo);
+			gl.glDrawBuffer(prevDrawFbo == 0 ? GL.GL_BACK : GL.GL_COLOR_ATTACHMENT0);
 		}
 		return adaptiveSnapshotTex;
 	}

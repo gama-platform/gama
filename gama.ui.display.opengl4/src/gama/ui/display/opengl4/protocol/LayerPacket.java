@@ -19,10 +19,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class LayerPacket {
 
 	/**
-	 * Instanced mesh draw bucket (20 floats / 80 bytes per instance).
+	 * Instanced mesh draw bucket (20 floats / 80 bytes per instance). {@code textureAssetId} binds to primary mesh
+	 * parts (e.g. top/bottom caps) while {@code altTextureAssetId} overrides lateral/side parts tagged with
+	 * {@code alternateTexture} when {@code > 0}.
 	 */
-	public record InstanceBucket(int meshAssetId, int builtInMeshId, int textureAssetId, boolean transparent,
-			boolean usesAtlasUv, float[] instanceData, int instanceCount) {
+	public record InstanceBucket(int meshAssetId, int builtInMeshId, int textureAssetId, int altTextureAssetId,
+			boolean transparent, boolean usesAtlasUv, float[] instanceData, int instanceCount) {
 
 		/** Float stride per instance. */
 		public static final int STRIDE_FLOATS = 20;

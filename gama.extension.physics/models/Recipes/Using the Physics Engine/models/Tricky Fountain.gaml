@@ -61,15 +61,14 @@ global parent: physical_world {
 	}
 	
 	
-	//Here comes the trick of the model. The orientation of the view is estimated (very roughly) by the position and
-	//target of the camera. Whenever the user changes it (by rotating or tilting the view, for the moment only around the x-axis),  
-	//the gravity is adjusted in order for it to remain oriented towards the 'bottom' of the screen. The full control (which would involve Euler angles) 
-	//is of course not implemented here, but left as a future exercise ! 
+	//Here comes the trick of the model. Whenever the user rotates, tilts, or flips the view upside down,
+	//gravity is aligned with the screen's downward direction (-#camera_up) so water drops always fall towards
+	//the bottom of the display.
 	reflex compute_gravity {
-		point p <- #camera_location - #camera_target;
-		p <- {p.x = 0 ? 1 : p.x, p.y = 0 ? -1 : -p.y, p.z = 0 ? 1 : p.z};
-		point g <- {0, -1 / (p.y) * signum(p.z), -3 / abs(p.z)};
-		gravity <- g / norm(g) * 9.81;
+		point up <- #camera_up;
+		if (up != nil and norm(up) > 0) {
+			gravity <- (-up / norm(up)) * 9.81;
+		}
 	}
 }
 
@@ -98,8 +97,8 @@ species water skills: [dynamic_body] {
 	float angular_damping <- 0.9;
 	float contact_damping <- 0.9;
 	
-	//When water drops fall from the ground, they are eliminated (from the simulation and the physical world)
-	reflex when: location.z < -20 {
+	//When water drops fall out of the fountain area in any direction, they are eliminated (from the simulation and the physical world)
+	reflex when: location.z < -20 or (location distance_to {dim / 2, dim / 2, dim / 2}) > dim * 3 {
 		do die();
 	}
 }  
@@ -109,6 +108,9 @@ experiment "3D View" mode: gui {
 		//The initial orientation of the display makes water drops 'fall' slightly towards the user... calling (hopefully) from immediate action!
 		display Flow renderer: 3d background: #black axes: false  {
 			camera #default location: {50,300,150} target: {dim/2,dim/2,10};
+			light #ambient intensity: rgb(110, 130, 160) ground: rgb(48, 52, 62);
+			light #default kind: #direction intensity: rgb(245, 248, 255) direction: {0.4, 0.45, -1.0} shadow: true;
+			effects shadows: true ao: 0.6 specular: true rim: (#lightcyan::0.45) tonemap: true vignette: 0.35;
 			species water {draw shape color: color;}
 			species wall refresh: false {draw shape texture: image_file("../images/marble2.jpg");}
 			species pillarAndFloor refresh: false {draw shape texture: image_file("../images/marble.jpg");}

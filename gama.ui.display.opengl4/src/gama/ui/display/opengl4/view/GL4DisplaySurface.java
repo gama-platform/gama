@@ -83,8 +83,11 @@ import gama.ui.shared.utils.WorkbenchHelper;
  * Standalone {@link IDisplaySurface.OpenGL} implementation wiring {@link GL4Graphics} (producer), {@link SceneMailbox},
  * {@link GL4Engine} (pure-GPU consumer), {@link GL4Canvas} (SWT/NEWT host), and {@link GL4CameraController}.
  */
-@display (value = { "opengl4" }, is3D = true)
-@doc ("Displays that uses the OpenGL technology to display their layers in 3D")
+@display (
+		value = { "opengl", "3d", "3D", "opengl4" },
+		viewId = GL4DisplayView.ID,
+		is3D = true)
+@doc ("Displays that use the OpenGL 4 core-profile renderer to display their layers in 3D")
 public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 
 	private static final long SNAPSHOT_TIMEOUT_SECONDS = 5L;
@@ -105,6 +108,8 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 	private final AtomicBoolean alreadyUpdating = new AtomicBoolean();
 	private final AtomicBoolean retryPending = new AtomicBoolean();
 	private final AtomicReference<GeneralSynchronizer> pendingRetrySynchronizer = new AtomicReference<>();
+	private final AtomicBoolean throttledUpdatePending = new AtomicBoolean();
+	private final AtomicBoolean throttledCatchupScheduled = new AtomicBoolean();
 	private final AtomicBoolean visibleRegionsDirty = new AtomicBoolean();
 	private volatile CameraSnapshot lastCameraSnapshot;
 
@@ -138,6 +143,11 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 		this.diagnostics = new GL4Diagnostics();
 		this.graphics = new GL4Graphics(mailbox, diagnostics);
 		this.graphics.setDisplaySurface(this);
+		// Attach graphics to the surface scope (matching JOGLRenderer) so #camera_up/#camera_right/#camera_orientation
+		// work when evaluated from simulation reflexes outside a display drawing pass.
+		if (this.scope != null) {
+			this.scope.setGraphics(this.graphics);
+		}
 
 		this.engine = new GL4Engine(mailbox, diagnostics);
 		this.engine.setDisplayName(output.getTitle());
@@ -150,6 +160,7 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 				visibleRegionsDirty.set(true);
 			}
 		});
+		this.engine.setOnSceneConsumedListener(this::onSceneConsumed);
 
 		this.canvas = new GL4Canvas(this.parent, output.getData(), engine, output.getTitle(),
 				!LaunchingOverlay.isLaunchOverlayVisible());
@@ -177,13 +188,33 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 	public EffectSettings getEffectSettings() { return graphics.getEffectSettings(); }
 
 	/**
-	 * Applies live OpenGL4 {@link EffectSettings} (or {@code null} to revert to GAML facets and preferences). While
-	 * paused, re-encodes immediately; while running, the volatile override is picked up on the next simulation frame
-	 * without racing {@code step()} on the UI thread.
+	 * Toggles a single effect from the toolbar dropdown: first tries to propagate the toggle back to any writable GAML
+	 * variable controlling that facet (keeping overlay UI switches synchronized); otherwise applies a sparse per-effect
+	 * override without freezing unrelated GAML-driven effects.
 	 */
-	public void setEffectSettings(final EffectSettings settings) {
+	public void toggleEffect(final String effectKey, final boolean nextEnabled,
+			final java.util.function.UnaryOperator<GL4Graphics.EffectOverrides> clearThisOverride,
+			final java.util.function.UnaryOperator<GL4Graphics.EffectOverrides> applyOverride) {
 		if (disposed) return;
-		graphics.setEffectSettings(settings);
+		if (output != null && output.syncEffectToggle(effectKey, nextEnabled)) {
+			if (clearThisOverride != null) {
+				graphics.updateEffectOverrides(clearThisOverride);
+			}
+			canvas.requestFrame();
+			return;
+		}
+		graphics.updateEffectOverrides(applyOverride);
+		if (GAMA.isPaused() || (getScope() != null && getScope().isPaused()) || isAnimatorPaused()) {
+			updateDisplay(true);
+		} else {
+			canvas.requestFrame();
+		}
+	}
+
+	/** Clears all sparse toolbar overrides so every effect follows GAML facets and preferences. */
+	public void resetEffectOverrides() {
+		if (disposed) return;
+		graphics.clearEffectOverrides();
 		if (GAMA.isPaused() || (getScope() != null && getScope().isPaused()) || isAnimatorPaused()) {
 			updateDisplay(true);
 		} else {
@@ -204,6 +235,14 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 			if (synchronizer != null) {
 				synchronizer.release();
 			}
+			return;
+		}
+		// Match legacy OpenGL backpressure: when unsynchronized and an unrendered SceneDelta is already queued in the
+		// mailbox, skip re-encoding on the simulation thread so fast-stepping models are not throttled by discarded scenes.
+		final boolean canThrottle = !force && synchronizer == null && !GAMA.isSynchronized()
+				&& !output.getData().isAutosave();
+		if (canThrottle && mailbox.hasPending()) {
+			throttledUpdatePending.set(true);
 			return;
 		}
 		boolean ownsLock = alreadyUpdating.compareAndSet(false, true);
@@ -239,8 +278,15 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 		try {
 			while (!disposed) {
 				try {
+					throttledUpdatePending.set(false);
 					if (visibleRegionsDirty.getAndSet(false)) {
 						invalidateVisibleRegions();
+					}
+					// Normal simulation updates (force == false) already ran refreshDynamicData() in
+					// LayeredDisplayOutput.update()/triggerUpdate(); only re-refresh on direct forced redraws so
+					// dynamic lights/cameras/rotations are not evaluated twice per cycle.
+					if (force) {
+						output.refreshDynamicData();
 					}
 					cameraController.setResizeScaleFactor(getResizeScaleFactor(getWidth(), getHeight()));
 					cameraController.syncFromData();
@@ -283,6 +329,23 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 				alreadyUpdating.set(false);
 			}
 		}
+	}
+
+	/**
+	 * Schedules a single catch-up redraw on the UI thread if an update was throttled right before the simulation or
+	 * output paused, ensuring the final paused state is always displayed without running scene encoding on the GL thread.
+	 */
+	private void onSceneConsumed() {
+		if (disposed || !throttledUpdatePending.get() || mailbox.hasPending()) return;
+		if (!GAMA.isPaused() && !output.isPaused()) return;
+		if (!throttledCatchupScheduled.compareAndSet(false, true)) return;
+		WorkbenchHelper.asyncRun(() -> {
+			throttledCatchupScheduled.set(false);
+			if (disposed || (!GAMA.isPaused() && !output.isPaused())) return;
+			if (throttledUpdatePending.compareAndSet(true, false)) {
+				updateDisplay(true);
+			}
+		});
 	}
 
 	private boolean claimPendingRetry() {
@@ -361,6 +424,9 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 			GAMA.releaseScope(this.scope);
 		}
 		this.scope = scope;
+		if (this.scope != null && this.graphics != null) {
+			this.scope.setGraphics(this.graphics);
+		}
 	}
 
 	// -------------------------------------------------------------------------

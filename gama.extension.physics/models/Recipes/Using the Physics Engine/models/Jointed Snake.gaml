@@ -15,7 +15,6 @@ global parent: physical_world {
 	point gravity <- {0, 0, 0};
 
 	init {
-		do register([self]);
 		create snake_segment number: segment_count;
 		ask snake_segment {
 			location <- {24 + index * segment_length, 40, 20};
@@ -85,6 +84,9 @@ experiment Snake mode: gui {
 
 	output {
 		display Snake renderer: 3d axes: false background: rgb(248, 246, 240) {
+			light #ambient intensity: rgb(195, 202, 212) ground: rgb(155, 148, 138);
+			light #default kind: #direction intensity: rgb(248, 245, 238) direction: {0.4, 0.5, -1.0} shadow: true;
+			effects shadows: true ao: 0.5 outlines: rgb(40, 44, 50) toon: 4 specular: true;
 			graphics "World" {
 				draw shape color: rgb(156, 151, 142) wireframe: true;
 			}

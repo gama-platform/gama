@@ -140,4 +140,19 @@ public interface ILayerManager extends IItemList<ILayer>, IDisposable {
 	 */
 	default ILayer.Chart getOnlyChart() { return null; }
 
+	/**
+	 * Returns the control layer (or composite dispatcher when multiple control-bearing overlays exist) for this
+	 * manager, or {@code null} if none are present.
+	 */
+	default IDisplayControlLayer getControlLayer() {
+		java.util.List<IDisplayControlLayer> controls = null;
+		for (final ILayer layer : getItems()) {
+			if (layer instanceof IDisplayControlLayer control) {
+				if (controls == null) { controls = new java.util.ArrayList<>(2); }
+				controls.add(control);
+			}
+		}
+		return IDisplayControlLayer.compose(controls);
+	}
+
 }

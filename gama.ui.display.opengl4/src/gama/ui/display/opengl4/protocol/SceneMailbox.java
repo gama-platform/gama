@@ -25,7 +25,13 @@ import java.util.Set;
  */
 public final class SceneMailbox {
 
-	private SceneDelta pending;
+	private volatile SceneDelta pending;
+
+	/**
+	 * Lock-free check indicating whether an unconsumed {@link SceneDelta} is currently waiting for the GPU consumer.
+	 * Used by the producer for non-synchronized backpressure so fast-stepping simulations skip redundant encoding.
+	 */
+	public boolean hasPending() { return pending != null; }
 
 	/**
 	 * Publishes an incoming {@link SceneDelta}. If a previously published delta has not yet been polled by the consumer,

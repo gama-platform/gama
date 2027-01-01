@@ -201,4 +201,16 @@ public interface ICameraDefinition extends INamed {
 	 */
 	Boolean isDynamic();
 
+	/** HDR exposure multiplier for this camera on OpenGL displays (default {@code 1.0}). */
+	default double getExposure() { return 1.0; }
+
+	/** Sets the HDR exposure multiplier for this camera. */
+	default void setExposure(final double exposure) {}
+
+	/** Depth-of-field blur strength for this camera on OpenGL displays ({@code 0.0} disables DoF). */
+	default double getDof() { return 0.0; }
+
+	/** Sets the depth-of-field blur strength for this camera ({@code 0.0} disables DoF). */
+	default void setDof(final double dof) {}
+
 }

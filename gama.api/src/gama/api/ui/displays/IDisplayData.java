@@ -516,6 +516,12 @@ public interface IDisplayData {
 	 */
 	double getCameraLens();
 
+	/** Returns the active camera's HDR exposure multiplier on OpenGL displays (default {@code 1.0}). */
+	default double getCameraExposure() { return 1.0; }
+
+	/** Returns the active camera's depth-of-field blur strength on OpenGL displays ({@code 0.0} disables DoF). */
+	default double getCameraDof() { return 0.0; }
+
 	/**
 	 * Gets the preset camera.
 	 *
@@ -640,28 +646,82 @@ public interface IDisplayData {
 	 */
 	void addLightDefinition(ILightDefinition definition);
 
-	/** Whether real-time shadow mapping is enabled on OpenGL4 displays. */
+	/** Whether real-time shadow mapping is enabled on OpenGL displays. */
 	default boolean isShadows() { return false; }
 
-	/** Enables or disables real-time shadow mapping on OpenGL4 displays. */
+	/** Enables or disables real-time shadow mapping on OpenGL displays. */
 	default void setShadows(final boolean shadows) {}
 
-	/** Ambient occlusion intensity (0 disables AO) on OpenGL4 displays. */
+	/** Ambient occlusion intensity (0 disables AO) on OpenGL displays. */
 	default double getAoIntensity() { return 0d; }
 
-	/** Sets ambient occlusion intensity (0 disables AO) on OpenGL4 displays. */
+	/** Sets ambient occlusion intensity (0 disables AO) on OpenGL displays. */
 	default void setAoIntensity(final double ao) {}
 
-	/** Bloom post-processing intensity (0 disables bloom) on OpenGL4 displays. */
+	/** Bloom post-processing intensity (0 disables bloom) on OpenGL displays. */
 	default double getBloomIntensity() { return 0d; }
 
-	/** Sets bloom post-processing intensity (0 disables bloom) on OpenGL4 displays. */
+	/** Sets bloom post-processing intensity (0 disables bloom) on OpenGL displays. */
 	default void setBloomIntensity(final double bloom) {}
 
-	/** Whether order-independent transparency is enabled on OpenGL4 displays. */
+	/** Whether order-independent transparency is enabled on OpenGL displays. */
 	default boolean isOit() { return false; }
 
-	/** Enables or disables order-independent transparency on OpenGL4 displays. */
+	/** Enables or disables order-independent transparency on OpenGL displays. */
 	default void setOit(final boolean oit) {}
+
+	/** Whether subtle specular highlights are enabled on OpenGL displays. */
+	default boolean isSpecular() { return false; }
+
+	/** Enables or disables subtle specular highlights on OpenGL displays. */
+	default void setSpecular(final boolean specular) {}
+
+	/** Screen-space architectural outline color on OpenGL displays, or {@code null} when disabled. */
+	default IColor getOutlineColor() { return null; }
+
+	/** Sets the screen-space architectural outline color on OpenGL displays ({@code null} disables outlines). */
+	default void setOutlineColor(final IColor color) {}
+
+	/** Atmospheric depth fog density ({@code 0.0} disables fog) on OpenGL displays. */
+	default double getFogDensity() { return 0d; }
+
+	/** Sets atmospheric depth fog density ({@code 0.0} disables fog) on OpenGL displays. */
+	default void setFogDensity(final double density) {}
+
+	/** Custom atmospheric fog color, or {@code null} to inherit the display background color. */
+	default IColor getFogColor() { return null; }
+
+	/** Sets the custom atmospheric fog color ({@code null} inherits the display background color). */
+	default void setFogColor(final IColor color) {}
+
+	/** Whether ACES filmic HDR tone mapping is enabled on OpenGL displays. */
+	default boolean isTonemap() { return false; }
+
+	/** Enables or disables ACES filmic HDR tone mapping on OpenGL displays. */
+	default void setTonemap(final boolean tonemap) {}
+
+	/** Cel/toon shading quantization band count ({@code 0} disables toon shading) on OpenGL displays. */
+	default int getToonBands() { return 0; }
+
+	/** Sets cel/toon shading band count ({@code 0} disables toon shading; active values are 2..8). */
+	default void setToonBands(final int bands) {}
+
+	/** Fresnel rim highlight intensity ({@code 0.0} disables rim highlighting) on OpenGL displays. */
+	default double getRimIntensity() { return 0d; }
+
+	/** Sets Fresnel rim highlight intensity ({@code 0.0} disables rim highlighting) on OpenGL displays. */
+	default void setRimIntensity(final double intensity) {}
+
+	/** Custom Fresnel rim highlight color, or {@code null} for white. */
+	default IColor getRimColor() { return null; }
+
+	/** Sets custom Fresnel rim highlight color ({@code null} defaults to white). */
+	default void setRimColor(final IColor color) {}
+
+	/** Viewport vignette darkening strength ({@code 0.0} disables vignette) on OpenGL displays. */
+	default double getVignette() { return 0d; }
+
+	/** Sets viewport vignette darkening strength ({@code 0.0} disables vignette) on OpenGL displays. */
+	default void setVignette(final double vignette) {}
 
 }

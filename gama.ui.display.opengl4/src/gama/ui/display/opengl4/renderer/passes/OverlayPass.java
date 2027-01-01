@@ -472,8 +472,8 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 		if (quad.rotAngleDeg() != 0f) {
 			rotateSafe(quadMat, quad.rotAngleDeg(), quad.rotAxisX(), quad.rotAxisY(), quad.rotAxisZ());
 		}
-		// Negate height to cancel modelMat's -sy flip so row 0 of BufferedImage/PixelDrawing maps to the top edge.
-		quadMat.scale(quad.width(), -quad.height(), 1f);
+		// Center the [0,1]x[0,1] unit quad around (quad.x, quad.y) and negate height to cancel modelMat's -sy flip.
+		quadMat.scale(quad.width(), -quad.height(), 1f).translate(-0.5f, -0.5f, 0f);
 
 		final TextureAtlasManager.TextureHandle tex = quad.textureAssetId() > 0 ? textures.get(quad.textureAssetId())
 				: null;
@@ -562,7 +562,9 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 				for (final MeshLibrary.MeshPart part : gpuMesh.parts()) {
 					if (part == null || part.slice() == null || part.slice().indexCount() <= 0) continue;
 					final GPUMemoryArena.ArenaSlice s = part.slice();
-					final int texId = inst.textureAssetId() > 0 ? inst.textureAssetId() : part.materialTextureAssetId();
+					final int texId = part.alternateTexture() && inst.altTextureAssetId() > 0
+							? inst.altTextureAssetId()
+							: inst.textureAssetId() > 0 ? inst.textureAssetId() : part.materialTextureAssetId();
 					final TextureAtlasManager.TextureHandle tex = texId > 0 ? textures.get(texId) : null;
 					final boolean useAtlas = tex != null && tex.isAtlas();
 					sceneInstancedProgram.setInt(gl, "uForceTextured", texId > 0 ? 1 : 0);

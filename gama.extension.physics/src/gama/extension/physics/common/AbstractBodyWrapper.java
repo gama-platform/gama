@@ -28,11 +28,10 @@ public abstract class AbstractBodyWrapper<WorldType, BodyType, ShapeType, Vector
 		implements IBody<WorldType, BodyType, ShapeType, VectorType> {
 	// Between GAMA coordinates and engines coordinates, some discrepancies may exist (esp. on spheres, for instance)
 	/** The aabb translation. */
-
-	protected final VectorType aabbTranslation = toVector(null);
+	protected final VectorType aabbTranslation;
 
 	/** The visual translation. */
-	protected final VectorType visualTranslation = toVector(null);
+	protected final VectorType visualTranslation;
 
 	/** The is static. */
 	public final boolean noNotification, isStatic;
@@ -43,6 +42,9 @@ public abstract class AbstractBodyWrapper<WorldType, BodyType, ShapeType, Vector
 	/** The agent. */
 	public final IAgent agent;
 
+	/** The owning physical world, assigned before {@link #toVector} and {@link #createAndInitializeBody}. */
+	protected final IPhysicalWorld<WorldType, ShapeType, VectorType> physicalWorld;
+
 	/**
 	 * Instantiates a new abstract body wrapper.
 	 *
@@ -52,6 +54,9 @@ public abstract class AbstractBodyWrapper<WorldType, BodyType, ShapeType, Vector
 	 *            the world
 	 */
 	public AbstractBodyWrapper(final IAgent agent, final IPhysicalWorld<WorldType, ShapeType, VectorType> world) {
+		this.physicalWorld = world;
+		this.aabbTranslation = toVector(null);
+		this.visualTranslation = toVector(null);
 		this.noNotification = this.noContactNotificationWanted(agent);
 		this.agent = agent;
 		isStatic = agent.getSpecies().implementsSkill(STATIC_BODY);

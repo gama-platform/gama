@@ -432,7 +432,8 @@ public final class OpaquePass {
 				layerUboUploaded = true;
 			}
 
-			final int texId = inst.textureAssetId() > 0 ? inst.textureAssetId() : part.materialTextureAssetId();
+			final int texId = part.alternateTexture() && inst.altTextureAssetId() > 0 ? inst.altTextureAssetId()
+					: inst.textureAssetId() > 0 ? inst.textureAssetId() : part.materialTextureAssetId();
 			final TextureAtlasManager.TextureHandle tex = texId > 0 ? textures.get(texId) : null;
 			final boolean useAtlas = tex != null && tex.isAtlas();
 
@@ -467,8 +468,8 @@ public final class OpaquePass {
 		if (quad.rotAngleDeg() != 0f) {
 			rotateSafe(quadModel, quad.rotAngleDeg(), quad.rotAxisX(), quad.rotAxisY(), quad.rotAxisZ());
 		}
-		// Negate height so BufferedImage row 0 (V=0) maps to the quad's top edge (y) and row H (V=1) to (y - h).
-		quadModel.scale(quad.width(), -quad.height(), 1f);
+		// Center the [0,1]x[0,1] unit quad around (quad.x, quad.y) and negate height so row 0 (V=0) maps to top (+h/2).
+		quadModel.scale(quad.width(), -quad.height(), 1f).translate(-0.5f, -0.5f, 0f);
 		computeSafeNormalMatrix(quadModel, quadNormalMat);
 
 		final int tint = quad.tintRgba();

@@ -69,8 +69,16 @@ public abstract class AbstractDefinition extends AttributeHolder {
 			super.refresh(scope);
 			this.update(scope);
 			initialized = true;
+		} else {
+			refreshAlways(scope);
 		}
 	}
+
+	/**
+	 * Hook invoked on refresh even when the definition is not dynamic (e.g. optical camera facets like exposure or
+	 * depth of field that should react to sliders without locking interactive mouse navigation).
+	 */
+	protected void refreshAlways(final IScope scope) {}
 
 	/**
 	 * Update.
@@ -87,6 +95,11 @@ public abstract class AbstractDefinition extends AttributeHolder {
 	 */
 	protected boolean shouldRefresh() {
 		return isDynamic() || !initialized;
+	}
+
+	/** Returns the raw GAML facet expression on the backing statement, or {@code null} if unavailable. */
+	public gama.api.gaml.expressions.IExpression<?> getFacetExpr(final String key) {
+		return symbol != null ? symbol.getFacet(key) : null;
 	}
 
 	/**

@@ -129,6 +129,24 @@ public interface IOutput extends ISymbol, IStepable, IScoped {
 		 */
 		void setSurface(IDisplaySurface swtOpenGLDisplaySurface);
 
+		/**
+		 * Re-evaluates dynamic display properties (effects, camera optics, lights, rotation, background) when an
+		 * interactive UI control or redraw runs outside a simulation step.
+		 */
+		default void refreshDynamicData() {}
+
+		/**
+		 * Attempts to propagate an interactive toolbar effect toggle back to a writable GAML variable bound on
+		 * {@code effects}, the active {@code camera}, or {@code light #ambient}.
+		 *
+		 * @param effectKey
+		 *            canonical keyword (e.g. {@code "shadows"}, {@code "ao"}, {@code "dof"}, {@code "ground"})
+		 * @param enabled
+		 *            requested toggle state
+		 * @return {@code true} if a GAML variable was updated so the display stays driven by the model
+		 */
+		default boolean syncEffectToggle(final String effectKey, final boolean enabled) { return false; }
+
 	}
 
 	/**

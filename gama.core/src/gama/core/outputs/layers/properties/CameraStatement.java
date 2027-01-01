@@ -85,7 +85,17 @@ import gama.core.outputs.layers.AbstractLayerStatement.OpenGLSpecificLayerValida
 						name = "locked",
 						type = IType.BOOL,
 						optional = true,
-						doc = @doc ("If true, the user cannot modify the camera location and target by interacting with the display. It is automatically set when the camera is dynamic, so that the display can 'follow' the coordinates; but it can also be used with fixed coordinates to 'focus' the display on a specific scene")), },
+						doc = @doc ("If true, the user cannot modify the camera location and target by interacting with the display. It is automatically set when the camera is dynamic, so that the display can 'follow' the coordinates; but it can also be used with fixed coordinates to 'focus' the display on a specific scene")),
+				@facet (
+						name = IKeyword.EXPOSURE,
+						type = { IType.FLOAT, IType.INT },
+						optional = true,
+						doc = @doc ("HDR exposure multiplier applied to the rendered scene on OpenGL displays (default: 1.0, clamped to [0.1, 8.0]). Works standalone or paired with `effects tonemap: true;`.")),
+				@facet (
+						name = IKeyword.DOF,
+						type = { IType.BOOL, IType.FLOAT },
+						optional = true,
+						doc = @doc ("Enables depth-of-field (tilt-shift) blur focused on this camera's target distance on OpenGL displays. `true` uses strength 0.5; a float sets strength in [0.0, 2.0]. Inactive when `map_order: true`.")), },
 		omissible = IKeyword.NAME)
 @doc (
 		value = "`" + IKeyword.CAMERA

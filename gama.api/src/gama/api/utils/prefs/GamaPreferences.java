@@ -1005,12 +1005,10 @@ public class GamaPreferences {
 				create("pref_display_show_rotation", "Draw rotation axes", true, IType.BOOL, true).in(NAME, RENDERING);
 
 		/**
-		 * The default line width (in pixels) used by the {@code width} facet of GAML {@code draw} statements. Note: not
-		 * all OpenGL implementations support widths other than 1.
+		 * The default line width (in pixels) used by the {@code width} facet of GAML {@code draw} statements.
 		 */
 		public static final Pref<Double> CORE_LINE_WIDTH = create("pref_display_line_width",
-				"Default line width (facet 'width' of 'draw'). Note that this attribute is not supported by all OpenGL implementations",
-				1d, IType.FLOAT, true).in(NAME, RENDERING).step(0.01);
+				"Default line width (facet 'width' of 'draw')", 1d, IType.FLOAT, true).in(NAME, RENDERING).step(0.01);
 
 		/**
 		 * Whether only the outward-facing faces of 3D objects should be rendered in OpenGL, hiding internal faces for a
@@ -1025,7 +1023,7 @@ public class GamaPreferences {
 		 * smoother circles but increase GPU load.
 		 */
 		public static final Pref<Integer> DISPLAY_SLICE_NUMBER = create("pref_display_slice_number",
-				"Number of slices of circular geometries in OpenGL (the higher the more resources consuming)", 16,
+				"Number of slices of circular geometries in OpenGL (the higher the more resources consuming)", 32,
 				IType.INT, true).in(NAME, OPENGL_PERFORMANCE).inPlayer(false);
 
 		/** Default painter ordering for OpenGL world layers; a display facet can override it. */
@@ -1049,18 +1047,21 @@ public class GamaPreferences {
 				create("pref_opengl_z_factor", "Increment factor (from 0, none, to 1, max)", 0.05, IType.FLOAT, true)
 						.in(NAME, RENDERING).inPlayer(false).between(0d, 1d).step(0.001);
 
-		/**
-		 * Whether textures in OpenGL should be oriented to match the geometry on which they are displayed. This can
-		 * produce visual oddities on some geometry types.
-		 */
-		public static final Pref<Boolean> OPENGL_TEXTURE_ORIENTATION = create("pref_texture_orientation",
-				"In OpenGL, orient the textures according to the geometry on which they are displayed (may create visual oddities)",
-				true, IType.BOOL, true).in(NAME, RENDERING).inPlayer(false);
-
 		/** The zoom speed factor for OpenGL displays, ranging from {@code 0} (slowest) to {@code 1} (fastest). */
 		public static final Pref<Double> OPENGL_ZOOM =
 				create("pref_display_zoom_factor", "Set the zoom factor (0 for slow, 1 fast)", 0.5, IType.FLOAT, true)
 						.in(NAME, RENDERING).between(0, 1).step(0.01);
+
+		/** Zoom target option keeping the camera target centered while zooming. */
+		public static final String ZOOM_TARGET_CAMERA = "Camera target";
+
+		/** Zoom target option zooming toward the world point under the mouse cursor. */
+		public static final String ZOOM_TARGET_CURSOR = "Mouse cursor";
+
+		/** The anchor point used when zooming with the mouse wheel or trackpad in OpenGL displays. */
+		public static final Pref<String> OPENGL_ZOOM_TARGET = create("pref_display_zoom_target",
+				"Zoom target in OpenGL displays", ZOOM_TARGET_CAMERA, IType.STRING, true)
+						.among(ZOOM_TARGET_CAMERA, ZOOM_TARGET_CURSOR).in(NAME, RENDERING);
 
 		/**
 		 * The keyboard movement sensitivity for OpenGL camera navigation, ranging from {@code 0.01} (slow) to {@code 1}
@@ -1107,12 +1108,12 @@ public class GamaPreferences {
 						IType.STRING, true).among(ICameraDefinition.PRESETS).in(NAME, RENDERING);
 
 		/**
-		 * Whether the GAMA internal image cache should be used when building OpenGL textures. This can speed up
-		 * simulations that reuse the same images across multiple replications but increases memory usage.
+		 * Whether the GAMA internal image cache should be used when building legacy OpenGL textures. Hidden from the
+		 * preferences UI now that OpenGL4 caches static textures directly on the GPU.
 		 */
 		public static final Pref<Boolean> OPENGL_USE_IMAGE_CACHE = create("pref_display_use_cache",
 				"Use GAMA image cache when building textures in OpenGL (potentially faster when running several simulations, but uses more memory)",
-				true, IType.BOOL, true).in(NAME, OPENGL_PERFORMANCE).inPlayer(false);
+				true, IType.BOOL, true).in(NAME, OPENGL_PERFORMANCE).inPlayer(false).hidden();
 
 		/**
 		 * The maximum number of cells of a field (mesh) drawn by OpenGL displays. Larger fields are downsampled (by
@@ -1131,36 +1132,36 @@ public class GamaPreferences {
 				"Set the default intensity of the lights (from 0, dark, to 255, light)", 180, IType.INT, true)
 						.in(NAME, RENDERING).between(0, 255);
 
-		/** Whether real-time shadow mapping is enabled by default in OpenGL4 displays. */
+		/** Whether real-time shadow mapping is enabled by default in OpenGL displays. */
 		public static final Pref<Boolean> OPENGL4_SHADOWS =
-				create("pref_display_opengl4_shadows", "Enable real-time shadows in OpenGL4", false, IType.BOOL, true)
+				create("pref_display_opengl4_shadows", "Enable real-time shadows in OpenGL", false, IType.BOOL, true)
 						.in(NAME, RENDERING);
 
-		/** Default shadow map resolution (in texels per side) for OpenGL4 displays. */
+		/** Default shadow map resolution (in texels per side) for OpenGL displays. */
 		public static final Pref<Integer> OPENGL4_SHADOW_RES =
-				create("pref_display_opengl4_shadow_res", "OpenGL4 shadow map resolution", 2048, IType.INT, true)
+				create("pref_display_opengl4_shadow_res", "OpenGL shadow map resolution", 2048, IType.INT, true)
 						.among(512, 1024, 2048, 4096).in(NAME, RENDERING);
 
-		/** Whether screen-space ambient occlusion (SSAO) is enabled by default in OpenGL4 displays. */
+		/** Whether screen-space ambient occlusion (SSAO) is enabled by default in OpenGL displays. */
 		public static final Pref<Boolean> OPENGL4_AO = create("pref_display_opengl4_ao",
-				"Enable screen-space ambient occlusion (SSAO) in OpenGL4", false, IType.BOOL, true).in(NAME, RENDERING);
+				"Enable screen-space ambient occlusion (SSAO) in OpenGL", false, IType.BOOL, true).in(NAME, RENDERING);
 
-		/** Whether emissive glow and bloom are enabled by default in OpenGL4 displays. */
+		/** Whether emissive glow and bloom are enabled by default in OpenGL displays. */
 		public static final Pref<Boolean> OPENGL4_BLOOM =
-				create("pref_display_opengl4_bloom", "Enable emissive glow and bloom in OpenGL4", false, IType.BOOL,
+				create("pref_display_opengl4_bloom", "Enable emissive glow and bloom in OpenGL", false, IType.BOOL,
 						true).in(NAME, RENDERING);
 
-		/** Whether order-independent transparency (WBOIT) is enabled by default in OpenGL4 displays. */
+		/** Whether order-independent transparency (WBOIT) is enabled by default in OpenGL displays. */
 		public static final Pref<Boolean> OPENGL4_OIT = create("pref_display_opengl4_oit",
-				"Enable order-independent transparency (WBOIT) in OpenGL4", false, IType.BOOL, true).in(NAME, RENDERING);
+				"Enable order-independent transparency (WBOIT) in OpenGL", false, IType.BOOL, true).in(NAME, RENDERING);
 
-		/** Whether subtle specular lighting highlights are enabled by default in OpenGL4 displays. */
+		/** Whether subtle specular lighting highlights are enabled by default in OpenGL displays. */
 		public static final Pref<Boolean> OPENGL4_SPECULAR = create("pref_display_opengl4_specular",
-				"Enable subtle specular lighting highlights in OpenGL4", false, IType.BOOL, true).in(NAME, RENDERING);
+				"Enable subtle specular lighting highlights in OpenGL", false, IType.BOOL, true).in(NAME, RENDERING);
 
-		/** Soft GPU memory budget (in MiB) tracked for OpenGL4 static geometry arenas. */
+		/** Soft GPU memory budget (in MiB) tracked for OpenGL static geometry arenas. */
 		public static final Pref<Integer> OPENGL4_VRAM_BUDGET_MB =
-				create("pref_display_opengl4_vram_budget_mb", "OpenGL4 GPU memory soft budget (MiB)", 128, IType.INT,
+				create("pref_display_opengl4_vram_budget_mb", "OpenGL GPU memory soft budget (MiB)", 128, IType.INT,
 						true).between(32, 2048).in(NAME, OPENGL_PERFORMANCE).inPlayer(false);
 
 		/**

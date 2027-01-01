@@ -54,9 +54,6 @@ public class Box2DBodyWrapper extends AbstractBodyWrapper<World, Body, Shape, Ve
 	/** The ms. */
 	MassData ms;
 
-	/** The scale. */
-	private final float scale;
-
 	/**
 	 * Instantiates a new box 2 D body wrapper.
 	 *
@@ -67,7 +64,6 @@ public class Box2DBodyWrapper extends AbstractBodyWrapper<World, Body, Shape, Ve
 	 */
 	public Box2DBodyWrapper(final IAgent agent, final Box2DPhysicalWorld world) {
 		super(agent, world);
-		scale = world.getScale();
 		if (agent instanceof PhysicalSimulationAgent) {
 			body.setAwake(false);
 			body.setActive(false);
@@ -244,6 +240,10 @@ public class Box2DBodyWrapper extends AbstractBodyWrapper<World, Body, Shape, Ve
 	}
 
 	@Override
-	public float getScale() { return scale; }
+	public float getScale() {
+		// Read from physicalWorld (initialized in AbstractBodyWrapper before toVector/createAndInitializeBody) so
+		// scaling is non-zero when transferring initial velocities during super(...) construction.
+		return physicalWorld != null ? ((Box2DPhysicalWorld) physicalWorld).getScale() : 1f;
+	}
 
 }

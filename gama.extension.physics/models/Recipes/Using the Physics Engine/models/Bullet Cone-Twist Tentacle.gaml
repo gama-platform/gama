@@ -50,7 +50,6 @@ global parent: physical_world {
 	}
 
 	init {
-		do register([self]);
 		create tentacle_base {
 			location <- {30, 40, 57};
 		}
@@ -116,6 +115,9 @@ experiment Tentacle mode: gui {
 
 	output {
 		display Tentacle renderer: 3d axes: false background: rgb(248, 246, 240) {
+			light #ambient intensity: rgb(195, 202, 212) ground: rgb(155, 148, 138);
+			light #default kind: #direction intensity: rgb(248, 245, 238) direction: {0.4, 0.5, -1.0} shadow: true;
+			effects shadows: true ao: 0.5 outlines: rgb(42, 46, 52) specular: true;
 			graphics "Floor grid" {
 				loop x from: 0 to: 160 step: 20 {
 					draw line([{x, 0, 0}, {x, 80, 0}]) color: rgb(224, 219, 210);

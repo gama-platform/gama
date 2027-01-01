@@ -61,6 +61,7 @@ import gama.core.outputs.LayeredDisplayOutput.DisplayValidator;
 import gama.core.outputs.layers.AbstractLayerStatement;
 import gama.core.outputs.layers.properties.CameraStatement;
 import gama.core.outputs.layers.properties.LightStatement;
+import gama.core.outputs.layers.properties.EffectsStatement;
 import gama.core.outputs.layers.properties.RotationStatement;
 import gama.dev.DEBUG;
 
@@ -158,26 +159,6 @@ import gama.dev.DEBUG;
 						optional = true,
 						doc = @doc ("Allows to enable/disable the light at once. Default is true")),
 				@facet (
-						name = IKeyword.SHADOWS,
-						type = IType.BOOL,
-						optional = true,
-						doc = @doc ("Enables real-time shadow mapping on OpenGL4 displays. Ignored safely on Java2D and legacy OpenGL renderers. Default is false.")),
-				@facet (
-						name = IKeyword.AO,
-						type = { IType.BOOL, IType.FLOAT },
-						optional = true,
-						doc = @doc ("Enables screen-space ambient occlusion on OpenGL4 displays. `true` uses intensity 0.65; a float sets intensity in [0.0, 1.0]. Ignored safely on other renderers. Default is false (0.0).")),
-				@facet (
-						name = IKeyword.BLOOM,
-						type = { IType.BOOL, IType.FLOAT },
-						optional = true,
-						doc = @doc ("Enables bloom post-processing on OpenGL4 displays. `true` uses intensity 0.5; a float sets intensity in [0.0, 4.0]. Ignored safely on other renderers. Default is false (0.0).")),
-				@facet (
-						name = IKeyword.OIT,
-						type = IType.BOOL,
-						optional = true,
-						doc = @doc ("Enables weighted blended order-independent transparency on OpenGL4 displays. Ignored safely on other renderers. Default is false.")),
-				@facet (
 						name = "locked",
 						type = IType.BOOL,
 						optional = true,
@@ -272,6 +253,9 @@ public class LayeredDisplayOutput extends AbstractOutput implements IOutput.Disp
 
 	/** The rotation. */
 	private RotationStatement rotation;
+
+	/** The visual effects options. */
+	private EffectsStatement effects;
 
 	/** The surface. */
 	protected IDisplaySurface surface;
@@ -450,6 +434,9 @@ public class LayeredDisplayOutput extends AbstractOutput implements IOutput.Disp
 			s.init(displayScope);
 		}
 		getData().initWith(getScope(), description);
+		if (effects != null) {
+			effects.apply(displayScope, getData(), true);
+		}
 
 		for (final ILayerStatement layer : getLayers()) {
 			layer.setDisplayOutput(this);
@@ -477,14 +464,77 @@ public class LayeredDisplayOutput extends AbstractOutput implements IOutput.Disp
 		return true;
 	}
 
+	@Override
+	public void refreshDynamicData() {
+		refreshDynamicDataIfNeeded();
+	}
+
+	@Override
+	public boolean syncEffectToggle(final String effectKey, final boolean enabled) {
+		if (effectKey == null) return false;
+		final IGraphicsScope source = getScope();
+		if (source == null || source.isClosed()) return false;
+		final var owner = source.getRoot();
+		if (owner == null || owner.dead()) return false;
+
+		gama.api.gaml.expressions.IExpression<?> expr = null;
+		Number numericDefault = null;
+		if (IKeyword.DOF.equals(effectKey)) {
+			final String camName = getData().getCameraName();
+			for (final CameraStatement cs : cameras) {
+				if (cs != null && java.util.Objects.equals(camName, cs.getDefinition().getName())) {
+					expr = cs.getDefinition().getFacetExpr(IKeyword.DOF);
+					break;
+				}
+			}
+			numericDefault = 0.5d;
+		} else if (IKeyword.GROUND.equals(effectKey)) {
+			for (final LightStatement ls : lights) {
+				if (ls != null && gama.api.ui.layers.ILightDefinition.ambient.equals(ls.getDefinition().getName())) {
+					expr = ls.getDefinition().getFacetExpr(IKeyword.GROUND);
+					break;
+				}
+			}
+		} else if (effects != null) {
+			expr = effects.getEffectFacetExpr(effectKey);
+			numericDefault = switch (effectKey) {
+				case IKeyword.AO -> 0.65d;
+				case IKeyword.BLOOM -> 0.5d;
+				case IKeyword.FOG -> 0.5d;
+				case IKeyword.TOON -> 4;
+				case IKeyword.RIM -> 0.45d;
+				case IKeyword.VIGNETTE -> 0.35d;
+				default -> null;
+			};
+		}
+
+		final var writer = EffectsStatement.buildToggleWriter(expr, enabled, numericDefault);
+		if (writer == null) return false;
+		owner.executeAction(ignored -> {
+			if (source.isClosed() || owner.dead()) return null;
+			try (IGraphicsScope callback = source.copyForGraphics("for effect toggle")) {
+				gama.api.GAMA.runAndUpdateAll(() -> callback.execute(s -> {
+					writer.accept(s);
+					return null;
+				}, owner, null));
+			}
+			return null;
+		});
+		return true;
+	}
+
 	private void refreshDynamicDataIfNeeded() {
 		final var facets = description == null ? null : description.getFacets();
-		if (!getData().hasDynamicData(facets)) return;
+		final boolean effectsDynamic = effects != null && effects.hasDynamicOptions();
+		if (!getData().hasDynamicData(facets) && !effectsDynamic) return;
 		final IGraphicsScope source = getScope();
 		// Input callbacks and simulation updates can refresh the same display concurrently.
 		try (IGraphicsScope refreshScope = source.copyForGraphics("for display update")) {
 			refreshScope.setGraphics(source.getGraphics());
 			getData().update(refreshScope, facets);
+			if (effectsDynamic) {
+				effects.apply(refreshScope, getData(), false);
+			}
 		}
 	}
 
@@ -539,10 +589,10 @@ public class LayeredDisplayOutput extends AbstractOutput implements IOutput.Disp
 	@Override
 	public String getViewId() {
 		if (getData().isWeb()) return IGui.GL_LAYER_VIEW_ID3;
-		if (getData().isOpenGL2()) return IGui.GL_LAYER_VIEW_ID2;
 		IDisplayCreator creator = GamaAdditionRegistry.getDisplay(getData().getDisplayType());
 		if (creator instanceof DisplayDescription dd && !dd.getViewId().isEmpty()) return dd.getViewId();
-		if (getData().is3D()) return IGui.GL_LAYER_VIEW_ID;
+		if (getData().isOpenGL2()) return IGui.GL_LAYER_VIEW_ID2;
+		if (getData().is3D()) return IGui.GL_LAYER_VIEW_ID2;
 		return IGui.LAYER_VIEW_ID;
 	}
 
@@ -568,6 +618,13 @@ public class LayeredDisplayOutput extends AbstractOutput implements IOutput.Disp
 	 */
 	@Override
 	protected int viewOpenMode() {
+		// Once the startup layout pass has already run, dynamically opened displays must activate immediately instead
+		// of staying hidden in VIEW_CREATE state.
+		final IScope scope = getScope();
+		if (scope != null && scope.getExperiment() != null
+				&& scope.getExperiment().getOutputManager() instanceof ExperimentOutputManager eom
+				&& eom.isLayoutApplied())
+			return 1;
 		return 2;
 	}
 
@@ -590,6 +647,7 @@ public class LayeredDisplayOutput extends AbstractOutput implements IOutput.Disp
 			switch (s) {
 				case CameraStatement cs -> cameras.add(cs);
 				case RotationStatement rs -> rotation = rs;
+				case EffectsStatement es -> effects = es;
 				case LightStatement ls -> lights.add(ls);
 				case null, default -> {
 					list.add((AbstractLayerStatement) s);

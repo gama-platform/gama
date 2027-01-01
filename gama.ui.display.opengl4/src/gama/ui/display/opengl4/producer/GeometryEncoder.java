@@ -49,6 +49,7 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 	private static final double EPS = 1e-9;
 
 	private final PolygonTriangulator triangulator = new PolygonTriangulator();
+	private final PolylineEncoder polylineEncoder = new PolylineEncoder();
 
 	// Producer-thread scratch math objects to keep steady-state encoding allocation-free.
 	private final Matrix4f scratchObjectXform = new Matrix4f();
@@ -62,6 +63,11 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 	private final Vector3f scratchNormal = new Vector3f();
 	private final Vector3f scratchTangent = new Vector3f();
 	private final Vector3f scratchBitangent = new Vector3f();
+	private final Vector3f scratchEdge0 = new Vector3f();
+	private final Vector3f scratchEdge1 = new Vector3f();
+	private final float[] scratchRingX = new float[32];
+	private final float[] scratchRingY = new float[32];
+	private final float[] scratchRingZ = new float[32];
 	private final Quaternionf scratchQuat = new Quaternionf();
 
 	/** Returns the underlying polygon triangulator cache. */
@@ -112,17 +118,17 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 			case SPHERE -> encodeSphere(builder, geom, depth, attributes, hasObjXform, empty, fillRgba, borderRgba,
 					lineWidthPx, primaryTexId, pickId);
 			case CUBE, BOX -> encodeBox(builder, geom, depth, attributes, hasObjXform, empty, fillRgba, borderRgba,
-					lineWidthPx, primaryTexId, pickId);
+					lineWidthPx, primaryTexId, altTexId, pickId);
 			case CYLINDER -> encodeCylinder(builder, geom, depth, attributes, hasObjXform, empty, fillRgba, borderRgba,
-					lineWidthPx, primaryTexId, pickId);
+					lineWidthPx, primaryTexId, altTexId, pickId);
 			case CONE -> encodeCone(builder, geom, depth, attributes, hasObjXform, empty, fillRgba, borderRgba,
-					lineWidthPx, primaryTexId, pickId);
+					lineWidthPx, primaryTexId, altTexId, pickId);
 			case PYRAMID -> encodePyramid(builder, geom, depth, attributes, hasObjXform, empty, fillRgba, borderRgba,
-					lineWidthPx, primaryTexId, pickId);
+					lineWidthPx, primaryTexId, altTexId, pickId);
 			case TEAPOT -> encodeTeapot(builder, geom, depth, attributes, hasObjXform, empty, fillRgba, borderRgba,
 					lineWidthPx, primaryTexId, pickId);
 			case LINECYLINDER -> encodeLineCylinder(builder, geom, depth, attributes, hasObjXform, empty, fillRgba,
-					borderRgba, lineWidthPx, primaryTexId, pickId);
+					borderRgba, lineWidthPx, primaryTexId, altTexId, pickId);
 			case POINT -> encodePoint(builder, geom, depth, attributes, hasObjXform, empty, fillRgba, borderRgba,
 					lineWidthPx, primaryTexId, outOfPlaneRot, maxEnvDim, pickId);
 			case CIRCLE -> encodeCircle(builder, geom, depth, attributes, hasObjXform, empty, fillRgba, borderRgba,
@@ -203,46 +209,60 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 	private void encodeSphere(final LayerBuilder builder, final Geometry geom, final double depth,
 			final IDrawingAttributes attributes, final boolean hasObjXform, final boolean empty, final int fillRgba,
 			final int borderRgba, final float lineWidthPx, final int texId, final int pickId) {
-		final double radius = depth > 0d ? depth : Math.max(geom.getEnvelopeInternal().getWidth() * 0.5d, 1e-4d);
-		computeRingFrame(geom, scratchCenter, scratchNormal, scratchTangent, false);
+		final double signedRadius = depth != 0d ? depth : Math.max(geom.getEnvelopeInternal().getWidth() * 0.5d, 1e-4d);
+		computeRingFrame(geom, scratchCenter, scratchNormal, scratchTangent);
+		if (signedRadius < 0d) {
+			// Negative depth is produced by GamaShape.withRotation when rotating past 90°: flip the frame axis
+			// while keeping positive scale so outward CCW winding and lighting normals are preserved.
+			scratchNormal.negate();
+		}
+		final float radius = (float) Math.abs(signedRadius);
+		computeAlignedInstanceModel(hasObjXform, scratchCenter, scratchNormal, scratchTangent, radius, radius, radius);
 		if (!empty && (fillRgba != 0 || texId > 0)) {
 			// MeshLibrary.MESH_SPHERE rests on z = 0 centered at (0, 0, 1); scale by radius matches GeometryDrawer.
-			emitAlignedInstance(builder, MeshLibrary.MESH_SPHERE, texId, hasObjXform, scratchCenter, scratchNormal,
-					scratchTangent, (float) radius, (float) radius, (float) radius, attributes, fillRgba, pickId);
+			emitPreparedInstance(builder, MeshLibrary.MESH_SPHERE, texId, 0, attributes, fillRgba, pickId);
 		}
-		if (borderRgba != 0) {
-			emitOutlineForPrimitive(builder, geom, attributes, hasObjXform, borderRgba, lineWidthPx, pickId);
+		// Never draw the hidden 2D JTS base circle stored inside sphere(); only emit 3D great circles in wireframe mode.
+		if (empty && borderRgba != 0) {
+			emitInstanceCircleRing(builder, 0, 1f, attributes, borderRgba, lineWidthPx, pickId);
+			emitInstanceCircleRing(builder, 1, 1f, attributes, borderRgba, lineWidthPx, pickId);
+			emitInstanceCircleRing(builder, 2, 1f, attributes, borderRgba, lineWidthPx, pickId);
 		}
 	}
 
 	private void encodeBox(final LayerBuilder builder, final Geometry geom, final double depth,
 			final IDrawingAttributes attributes, final boolean hasObjXform, final boolean empty, final int fillRgba,
-			final int borderRgba, final float lineWidthPx, final int texId, final int pickId) {
+			final int borderRgba, final float lineWidthPx, final int primaryTexId, final int altTexId,
+			final int pickId) {
 		final CoordinateSequence seq = primarySequence(geom);
 		final double sx;
 		final double sy;
-		final double sz;
+		final double signedSz;
 		if (seq != null && seq.size() >= 3) {
 			readYNegated(seq, 0, scratchVec0);
 			readYNegated(seq, 1, scratchVec1);
 			readYNegated(seq, 2, scratchVec2);
-			computeRingFrame(geom, scratchCenter, scratchNormal, scratchTangent, false);
+			computeRingFrame(geom, scratchCenter, scratchNormal, scratchTangent);
 			scratchTangent.set(scratchVec0).sub(scratchVec1);
 			sx = Math.max(scratchTangent.length(), 1e-5d);
 			sy = Math.max(scratchVec2.distance(scratchVec1), 1e-5d);
-			sz = depth > 0d ? depth : sy;
+			signedSz = depth != 0d ? depth : sy;
 		} else {
 			final Envelope env = geom.getEnvelopeInternal();
 			scratchCenter.set((float) env.centre().x, (float) -env.centre().y, (float) safeZ(geom));
 			scratchNormal.set(0f, 0f, 1f);
 			scratchTangent.set(1f, 0f, 0f);
-			sx = Math.max(env.getWidth(), depth > 0d ? depth : 1d);
-			sy = Math.max(env.getHeight(), depth > 0d ? depth : 1d);
-			sz = depth > 0d ? depth : 1d;
+			sx = Math.max(env.getWidth(), depth != 0d ? Math.abs(depth) : 1d);
+			sy = Math.max(env.getHeight(), depth != 0d ? Math.abs(depth) : 1d);
+			signedSz = depth != 0d ? depth : 1d;
 		}
-		if (!empty && (fillRgba != 0 || texId > 0)) {
-			emitAlignedInstance(builder, MeshLibrary.MESH_CUBE, texId, hasObjXform, scratchCenter, scratchNormal,
-					scratchTangent, (float) sx, (float) sy, (float) sz, attributes, fillRgba, pickId);
+		if (signedSz < 0d) {
+			scratchNormal.negate();
+		}
+		final double sz = Math.abs(signedSz);
+		if (!empty && (fillRgba != 0 || primaryTexId > 0 || altTexId > 0)) {
+			emitAlignedInstance(builder, MeshLibrary.MESH_CUBE, primaryTexId, altTexId, hasObjXform, scratchCenter,
+					scratchNormal, scratchTangent, (float) sx, (float) sy, (float) sz, attributes, fillRgba, pickId);
 		}
 		if (borderRgba != 0) {
 			if (geom instanceof Polygon poly) {
@@ -256,76 +276,109 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 
 	private void encodeCylinder(final LayerBuilder builder, final Geometry geom, final double depth,
 			final IDrawingAttributes attributes, final boolean hasObjXform, final boolean empty, final int fillRgba,
-			final int borderRgba, final float lineWidthPx, final int texId, final int pickId) {
+			final int borderRgba, final float lineWidthPx, final int primaryTexId, final int altTexId,
+			final int pickId) {
 		final double radius = geom instanceof Polygon poly ? ringPerimeterYNegated(poly.getExteriorRing()) / (2d * Math.PI)
-				: Math.max(depth, 1e-5d);
-		final double height = depth > 0d ? depth : radius;
-		computeRingFrame(geom, scratchCenter, scratchNormal, scratchTangent, true);
-		if (!empty && (fillRgba != 0 || texId > 0)) {
-			emitAlignedInstance(builder, MeshLibrary.MESH_CYLINDER, texId, hasObjXform, scratchCenter, scratchNormal,
-					scratchTangent, (float) radius, (float) radius, (float) height, attributes, fillRgba, pickId);
+				: Math.max(Math.abs(depth), 1e-5d);
+		final double signedHeight = depth != 0d ? depth : radius;
+		computeRingFrame(geom, scratchCenter, scratchNormal, scratchTangent);
+		if (signedHeight < 0d) {
+			scratchNormal.negate();
+		}
+		final float height = (float) Math.abs(signedHeight);
+		computeAlignedInstanceModel(hasObjXform, scratchCenter, scratchNormal, scratchTangent, (float) radius,
+				(float) radius, height);
+		if (!empty && (fillRgba != 0 || primaryTexId > 0 || altTexId > 0)) {
+			emitPreparedInstance(builder, MeshLibrary.MESH_CYLINDER, primaryTexId, altTexId, attributes, fillRgba,
+					pickId);
 		}
 		if (borderRgba != 0) {
-			if (geom instanceof Polygon poly) {
-				encodeExtrudedBorders(builder, poly, attributes, scratchNormal, height, hasObjXform, borderRgba,
-						lineWidthPx, pickId);
-			} else {
-				emitOutlineForPrimitive(builder, geom, attributes, hasObjXform, borderRgba, lineWidthPx, pickId);
+			emitInstanceCircleRing(builder, 0, 0f, attributes, borderRgba, lineWidthPx, pickId);
+			emitInstanceCircleRing(builder, 0, 1f, attributes, borderRgba, lineWidthPx, pickId);
+			if (empty) {
+				emitInstanceEdge(builder, 1f, 0f, 0f, 1f, 0f, 1f, attributes, borderRgba, lineWidthPx, pickId);
+				emitInstanceEdge(builder, -1f, 0f, 0f, -1f, 0f, 1f, attributes, borderRgba, lineWidthPx, pickId);
+				emitInstanceEdge(builder, 0f, 1f, 0f, 0f, 1f, 1f, attributes, borderRgba, lineWidthPx, pickId);
+				emitInstanceEdge(builder, 0f, -1f, 0f, 0f, -1f, 1f, attributes, borderRgba, lineWidthPx, pickId);
 			}
 		}
 	}
 
 	private void encodeCone(final LayerBuilder builder, final Geometry geom, final double depth,
 			final IDrawingAttributes attributes, final boolean hasObjXform, final boolean empty, final int fillRgba,
-			final int borderRgba, final float lineWidthPx, final int texId, final int pickId) {
+			final int borderRgba, final float lineWidthPx, final int primaryTexId, final int altTexId,
+			final int pickId) {
 		final double radius;
 		if (geom instanceof Polygon poly) {
 			radius = ringPerimeterYNegated(poly.getExteriorRing()) / (2d * Math.PI);
 		} else {
 			final CoordinateSequence seq = primarySequence(geom);
-			radius = seq != null ? sequenceLengthYNegated(seq) : Math.max(depth, 1e-5d);
+			radius = seq != null ? sequenceLengthYNegated(seq) : Math.max(Math.abs(depth), 1e-5d);
 		}
-		final double height = depth > 0d ? depth : radius;
-		computeRingFrame(geom, scratchCenter, scratchNormal, scratchTangent, true);
-		if (!empty && (fillRgba != 0 || texId > 0)) {
-			emitAlignedInstance(builder, MeshLibrary.MESH_CONE, texId, hasObjXform, scratchCenter, scratchNormal,
-					scratchTangent, (float) radius, (float) radius, (float) height, attributes, fillRgba, pickId);
+		// Keep negative depth from GamaShape.withRotation instead of falling back to radius (which shrunk the cone).
+		final double signedHeight = depth != 0d ? depth : radius;
+		computeRingFrame(geom, scratchCenter, scratchNormal, scratchTangent);
+		if (signedHeight < 0d) {
+			scratchNormal.negate();
+		}
+		final float height = (float) Math.abs(signedHeight);
+		computeAlignedInstanceModel(hasObjXform, scratchCenter, scratchNormal, scratchTangent, (float) radius,
+				(float) radius, height);
+		if (!empty && (fillRgba != 0 || primaryTexId > 0 || altTexId > 0)) {
+			emitPreparedInstance(builder, MeshLibrary.MESH_CONE, primaryTexId, altTexId, attributes, fillRgba, pickId);
 		}
 		if (borderRgba != 0) {
-			emitOutlineForPrimitive(builder, geom, attributes, hasObjXform, borderRgba, lineWidthPx, pickId);
+			emitInstanceCircleRing(builder, 0, 0f, attributes, borderRgba, lineWidthPx, pickId);
+			if (empty) {
+				emitInstanceEdge(builder, 1f, 0f, 0f, 0f, 0f, 1f, attributes, borderRgba, lineWidthPx, pickId);
+				emitInstanceEdge(builder, -1f, 0f, 0f, 0f, 0f, 1f, attributes, borderRgba, lineWidthPx, pickId);
+				emitInstanceEdge(builder, 0f, 1f, 0f, 0f, 0f, 1f, attributes, borderRgba, lineWidthPx, pickId);
+				emitInstanceEdge(builder, 0f, -1f, 0f, 0f, 0f, 1f, attributes, borderRgba, lineWidthPx, pickId);
+			}
 		}
 	}
 
 	private void encodePyramid(final LayerBuilder builder, final Geometry geom, final double depth,
 			final IDrawingAttributes attributes, final boolean hasObjXform, final boolean empty, final int fillRgba,
-			final int borderRgba, final float lineWidthPx, final int texId, final int pickId) {
-		final double size = depth > 0d ? depth : Math.max(geom.getEnvelopeInternal().getWidth(), 1e-5d);
-		computeRingFrame(geom, scratchCenter, scratchNormal, scratchTangent, false);
+			final int borderRgba, final float lineWidthPx, final int primaryTexId, final int altTexId,
+			final int pickId) {
+		final double signedSize = depth != 0d ? depth : Math.max(geom.getEnvelopeInternal().getWidth(), 1e-5d);
+		computeRingFrame(geom, scratchCenter, scratchNormal, scratchTangent);
 		final CoordinateSequence seq = primarySequence(geom);
 		if (seq != null && seq.size() >= 2) {
 			readYNegated(seq, 0, scratchVec0);
 			readYNegated(seq, 1, scratchVec1);
 			scratchTangent.set(scratchVec0).sub(scratchVec1);
 		}
-		if (!empty && (fillRgba != 0 || texId > 0)) {
-			emitAlignedInstance(builder, MeshLibrary.MESH_PYRAMID, texId, hasObjXform, scratchCenter, scratchNormal,
-					scratchTangent, (float) size, (float) size, (float) size, attributes, fillRgba, pickId);
+		if (signedSize < 0d) {
+			scratchNormal.negate();
+		}
+		final float size = (float) Math.abs(signedSize);
+		computeAlignedInstanceModel(hasObjXform, scratchCenter, scratchNormal, scratchTangent, size, size, size);
+		if (!empty && (fillRgba != 0 || primaryTexId > 0 || altTexId > 0)) {
+			emitPreparedInstance(builder, MeshLibrary.MESH_PYRAMID, primaryTexId, altTexId, attributes, fillRgba,
+					pickId);
 		}
 		if (borderRgba != 0) {
-			emitOutlineForPrimitive(builder, geom, attributes, hasObjXform, borderRgba, lineWidthPx, pickId);
+			emitInstanceSquareRing(builder, 0f, attributes, borderRgba, lineWidthPx, pickId);
+			emitInstanceEdge(builder, -0.5f, -0.5f, 0f, 0f, 0f, 1f, attributes, borderRgba, lineWidthPx, pickId);
+			emitInstanceEdge(builder, 0.5f, -0.5f, 0f, 0f, 0f, 1f, attributes, borderRgba, lineWidthPx, pickId);
+			emitInstanceEdge(builder, 0.5f, 0.5f, 0f, 0f, 0f, 1f, attributes, borderRgba, lineWidthPx, pickId);
+			emitInstanceEdge(builder, -0.5f, 0.5f, 0f, 0f, 0f, 1f, attributes, borderRgba, lineWidthPx, pickId);
 		}
 	}
 
 	private void encodeTeapot(final LayerBuilder builder, final Geometry geom, final double depth,
 			final IDrawingAttributes attributes, final boolean hasObjXform, final boolean empty, final int fillRgba,
 			final int borderRgba, final float lineWidthPx, final int texId, final int pickId) {
-		final double size = depth > 0d ? depth : Math.max(geom.getEnvelopeInternal().getWidth(), 1e-5d);
+		final double signedSize = depth != 0d ? depth : Math.max(geom.getEnvelopeInternal().getWidth(), 1e-5d);
 		computeCenter(geom, scratchCenter);
-		scratchNormal.set(0f, 0f, 1f);
+		scratchNormal.set(0f, 0f, signedSize < 0d ? -1f : 1f);
 		scratchTangent.set(1f, 0f, 0f);
+		final float size = (float) Math.abs(signedSize);
 		if (!empty && (fillRgba != 0 || texId > 0)) {
-			emitAlignedInstance(builder, MeshLibrary.MESH_TEAPOT, texId, hasObjXform, scratchCenter, scratchNormal,
-					scratchTangent, (float) size, (float) size, (float) size, attributes, fillRgba, pickId);
+			emitAlignedInstance(builder, MeshLibrary.MESH_TEAPOT, texId, 0, hasObjXform, scratchCenter, scratchNormal,
+					scratchTangent, size, size, size, attributes, fillRgba, pickId);
 		}
 		if (borderRgba != 0) {
 			emitOutlineForPrimitive(builder, geom, attributes, hasObjXform, borderRgba, lineWidthPx, pickId);
@@ -334,10 +387,11 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 
 	private void encodeLineCylinder(final LayerBuilder builder, final Geometry geom, final double depth,
 			final IDrawingAttributes attributes, final boolean hasObjXform, final boolean empty, final int fillRgba,
-			final int borderRgba, final float lineWidthPx, final int texId, final int pickId) {
+			final int borderRgba, final float lineWidthPx, final int primaryTexId, final int altTexId,
+			final int pickId) {
 		final CoordinateSequence seq = primarySequence(geom);
 		if (seq == null || seq.size() < 2) return;
-		final float radius = (float) (depth > 0d ? depth : 1d);
+		final float radius = (float) (depth != 0d ? Math.abs(depth) : 1d);
 		for (int i = 0, n = seq.size(); i < n - 1; i++) {
 			readYNegated(seq, i, scratchVec0);
 			readYNegated(seq, i + 1, scratchVec1);
@@ -346,9 +400,10 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 			if (segLen <= 1e-7f) continue;
 			scratchNormal.mul(1f / segLen);
 			computeOrthogonalTangent(scratchNormal, scratchTangent);
-			if (!empty && (fillRgba != 0 || texId > 0)) {
-				emitAlignedInstance(builder, MeshLibrary.MESH_CYLINDER, texId, hasObjXform, scratchVec0, scratchNormal,
-						scratchTangent, radius, radius, segLen, attributes, fillRgba, pickId);
+			if (!empty && (fillRgba != 0 || primaryTexId > 0 || altTexId > 0)) {
+				emitAlignedInstance(builder, MeshLibrary.MESH_CYLINDER, primaryTexId, altTexId, hasObjXform,
+						scratchVec0, scratchNormal, scratchTangent, radius, radius, segLen, attributes, fillRgba,
+						pickId);
 			}
 			if (borderRgba != 0) {
 				emitSegment(builder, attributes, hasObjXform, scratchVec0.x, scratchVec0.y, scratchVec0.z,
@@ -401,20 +456,35 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 			final IDrawingAttributes attributes, final boolean hasObjXform, final boolean empty, final int fillRgba,
 			final int borderRgba, final float lineWidthPx, final int primaryTexId, final int altTexId,
 			final boolean hasRot, final boolean outOfPlaneRot, final double maxEnvDim, final int pickId) {
-		if (depth == 0d && primaryTexId <= 0 && !outOfPlaneRot && geom instanceof Polygon p
-				&& p.getNumInteriorRing() == 0 && isFlatXY(p.getExteriorRing())) {
+		if (depth == 0d && geom instanceof Polygon p && p.getNumInteriorRing() == 0
+				&& isFlatXY(p.getExteriorRing())) {
 			final Envelope env = p.getEnvelopeInternal();
 			if (!env.isNull()) {
-				final float radius = (float) Math.max(env.getWidth(), env.getHeight()) * 0.5f;
-				scratchCenter.set((float) env.centre().x, (float) -env.centre().y, (float) safeZ(p));
-				float r = radius;
-				if (hasObjXform) {
-					scratchObjectXform.transformPosition(scratchCenter);
-					r *= extractUniformScale(scratchObjectXform);
-				}
-				if (r > 0f) {
-					emitSdf2D(builder, true, scratchCenter.x, scratchCenter.y, scratchCenter.z, r, r, 0f, empty,
-							fillRgba, borderRgba, lineWidthPx, attributes, pickId);
+				final float rx = (float) (env.getWidth() * 0.5d);
+				final float ry = (float) (env.getHeight() * 0.5d);
+				if (rx > 0f && ry > 0f) {
+					scratchCenter.set((float) env.centre().x, (float) -env.centre().y, (float) safeZ(p));
+					if (primaryTexId <= 0 && !outOfPlaneRot) {
+						float r = Math.max(rx, ry);
+						if (hasObjXform) {
+							scratchObjectXform.transformPosition(scratchCenter);
+							r *= extractUniformScale(scratchObjectXform);
+						}
+						emitSdf2D(builder, true, scratchCenter.x, scratchCenter.y, scratchCenter.z, r, r, 0f, empty,
+								fillRgba, borderRgba, lineWidthPx, attributes, pickId);
+						return;
+					}
+					// Use the built-in instanced circle mesh for 3D-rotated or textured flat circles instead of
+					// triangulating every polygon on the CPU.
+					if (!empty && (fillRgba != 0 || primaryTexId > 0)) {
+						scratchNormal.set(0f, 0f, 1f);
+						scratchTangent.set(1f, 0f, 0f);
+						emitAlignedInstance(builder, MeshLibrary.MESH_CIRCLE, primaryTexId, hasObjXform, scratchCenter,
+								scratchNormal, scratchTangent, rx, ry, 1f, attributes, fillRgba, pickId);
+					}
+					if (borderRgba != 0) {
+						encodePolygonBorders(builder, p, attributes, hasObjXform, borderRgba, lineWidthPx, pickId);
+					}
 					return;
 				}
 			}
@@ -578,17 +648,20 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 		if (res == null || res.triangulation().indexCount() < 3) return;
 		final PolygonTriangulator.Triangulation tri = res.triangulation();
 
-		final float ex = (float) (tri.nx() * depth);
-		final float ey = (float) (tri.ny() * depth);
-		final float ez = (float) (tri.nz() * depth);
+		// PolygonTriangulator flips tri.n whenever the dominant projection axis (X/Y/Z) is negative; align extrusion
+		// with GAMA's nz >= 0 normal convention (matching GamaShape.withRotation) so rotated polyhedra never jump at 45°/135°.
+		final double effectiveDepth = tri.nz() < 0f ? -depth : depth;
+		final float ex = (float) (tri.nx() * effectiveDepth);
+		final float ey = (float) (tri.ny() * effectiveDepth);
+		final float ez = (float) (tri.nz() * effectiveDepth);
 
-		// For negative depths, put bottom cap at +d and top cap at 0 so normals remain outward.
-		final float botOffX = depth >= 0d ? 0f : ex;
-		final float botOffY = depth >= 0d ? 0f : ey;
-		final float botOffZ = depth >= 0d ? 0f : ez;
-		final float topOffX = depth >= 0d ? ex : 0f;
-		final float topOffY = depth >= 0d ? ey : 0f;
-		final float topOffZ = depth >= 0d ? ez : 0f;
+		// For negative effectiveDepth, put bottom cap at +d and top cap at 0 so normals remain outward.
+		final float botOffX = effectiveDepth >= 0d ? 0f : ex;
+		final float botOffY = effectiveDepth >= 0d ? 0f : ey;
+		final float botOffZ = effectiveDepth >= 0d ? 0f : ez;
+		final float topOffX = effectiveDepth >= 0d ? ex : 0f;
+		final float topOffY = effectiveDepth >= 0d ? ey : 0f;
+		final float topOffZ = effectiveDepth >= 0d ? ez : 0f;
 
 		final boolean hasFill = !empty && (fillRgba != 0 || primaryTexId > 0 || altTexId > 0);
 		if (hasFill) {
@@ -678,8 +751,8 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 
 		if (borderRgba != 0) {
 			scratchNormal.set(tri.nx(), tri.ny(), tri.nz());
-			encodeExtrudedBorders(builder, poly, attributes, scratchNormal, depth, hasObjXform, borderRgba, lineWidthPx,
-					pickId);
+			encodeExtrudedBorders(builder, poly, attributes, scratchNormal, effectiveDepth, hasObjXform, borderRgba,
+					lineWidthPx, pickId);
 		}
 	}
 
@@ -740,13 +813,14 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 				fnx = scratchNormal.x; fny = scratchNormal.y; fnz = scratchNormal.z;
 			}
 
-			final int v0 = builder.addMeshVertex(sideKey, a0x, a0y, a0z, fnx, fny, fnz, colorRgba, 0f, 0f, pickId);
-			final int v1 = builder.addMeshVertex(sideKey, b0x, b0y, b0z, fnx, fny, fnz, colorRgba,
-					textured ? 1f : 0f, 0f, pickId);
-			final int v2 = builder.addMeshVertex(sideKey, b1x, b1y, b1z, fnx, fny, fnz, colorRgba,
-					textured ? 1f : 0f, textured ? 1f : 0f, pickId);
-			final int v3 = builder.addMeshVertex(sideKey, a1x, a1y, a1z, fnx, fny, fnz, colorRgba, 0f,
+			// Uploaded BufferedImages are top-down (v = 0 at top row, v = 1 at bottom row).
+			final int v0 = builder.addMeshVertex(sideKey, a0x, a0y, a0z, fnx, fny, fnz, colorRgba, 0f,
 					textured ? 1f : 0f, pickId);
+			final int v1 = builder.addMeshVertex(sideKey, b0x, b0y, b0z, fnx, fny, fnz, colorRgba,
+					textured ? 1f : 0f, textured ? 1f : 0f, pickId);
+			final int v2 = builder.addMeshVertex(sideKey, b1x, b1y, b1z, fnx, fny, fnz, colorRgba,
+					textured ? 1f : 0f, 0f, pickId);
+			final int v3 = builder.addMeshVertex(sideKey, a1x, a1y, a1z, fnx, fny, fnz, colorRgba, 0f, 0f, pickId);
 			builder.addMeshTriangle(sideKey, v0, v1, v2);
 			builder.addMeshTriangle(sideKey, v0, v2, v3);
 		}
@@ -890,40 +964,9 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 	private void encodeSequencePolyline(final LayerBuilder builder, final IDrawingAttributes attributes,
 			final CoordinateSequence seq, final boolean closed, final boolean hasObjXform, final float offX,
 			final float offY, final float offZ, final int rgba, final float widthPx, final int pickId) {
-		if (seq == null || rgba == 0) return;
-		final int n = seq.size();
-		if (n < 2) return;
-		final int segCount = closed && isClosedSequence(seq) ? n - 1 : (closed ? n : n - 1);
-		if (segCount <= 0) return;
-
-		final boolean wrap = closed && segCount > 1;
-		float dist = 0f;
-		for (int i = 0; i < segCount; i++) {
-			final int iA = i;
-			final int iB = (i + 1) % (closed && !isClosedSequence(seq) ? n : segCount);
-			final int iPrev = wrap ? (i - 1 + segCount) % segCount : Math.max(0, i - 1);
-			final int iNext = wrap ? (i + 2) % segCount : Math.min(n - 1, i + 2);
-
-			final boolean hasPrev = i > 0 || wrap;
-			final boolean hasNext = i + 1 < segCount || wrap;
-
-			final float ax = (float) seq.getX(iA) + offX;
-			final float ay = (float) -seq.getY(iA) + offY;
-			final float az = (float) safeZ(seq, iA) + offZ;
-			final float bx = (float) seq.getX(iB) + offX;
-			final float by = (float) -seq.getY(iB) + offY;
-			final float bz = (float) safeZ(seq, iB) + offZ;
-
-			final float px = hasPrev ? (float) seq.getX(iPrev) + offX : ax;
-			final float py = hasPrev ? (float) -seq.getY(iPrev) + offY : ay;
-			final float pz = hasPrev ? (float) safeZ(seq, iPrev) + offZ : az;
-			final float nx = hasNext ? (float) seq.getX(iNext) + offX : bx;
-			final float ny = hasNext ? (float) -seq.getY(iNext) + offY : by;
-			final float nz = hasNext ? (float) safeZ(seq, iNext) + offZ : bz;
-
-			dist += emitSegment(builder, attributes, hasObjXform, px, py, pz, ax, ay, az, bx, by, bz, nx, ny, nz, rgba,
-					widthPx, dist, hasPrev, hasNext, pickId);
-		}
+		polylineEncoder.encodeCoordinateSequence(builder, seq, closed, hasObjXform ? scratchObjectXform : null, offX,
+				offY, offZ, rgba, widthPx, PolylineEncoder.resolveCap(attributes),
+				PolylineEncoder.resolveJoin(attributes), PolylineEncoder.resolveStyle(attributes), pickId);
 	}
 
 	/** Emits a polyline segment and returns its transformed world-space length for dash distance accumulation. */
@@ -953,9 +996,10 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 			scratchObjectXform.transformPosition(scratchVec0);
 			nx = scratchVec0.x; ny = scratchVec0.y; nz = scratchVec0.z;
 		}
-		builder.addPolylineSegment(isAlphaTranslucent(rgba), false, px, py, pz, ax, ay, az, bx, by, bz, nx, ny, nz,
-				rgba, widthPx, distA, PolylineEncoder.resolveCap(attributes), PolylineEncoder.resolveJoin(attributes),
-				PolylineEncoder.resolveStyle(attributes), hasPrev, hasNext, pickId);
+		builder.addPolylineSegment(isAlphaTranslucent(rgba), widthPx < 0f, px, py, pz, ax, ay, az, bx, by, bz, nx, ny,
+				nz, rgba, widthPx, distA, PolylineEncoder.resolveCap(attributes),
+				PolylineEncoder.resolveJoin(attributes), PolylineEncoder.resolveStyle(attributes), hasPrev, hasNext,
+				pickId);
 		final float dx = bx - ax;
 		final float dy = by - ay;
 		final float dz = bz - az;
@@ -1023,20 +1067,113 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 			final boolean hasObjXform, final Vector3f center, final Vector3f normal, final Vector3f tangent,
 			final float sx, final float sy, final float sz, final IDrawingAttributes attributes, final int fillRgba,
 			final int pickId) {
+		emitAlignedInstance(builder, builtInMeshId, texId, 0, hasObjXform, center, normal, tangent, sx, sy, sz,
+				attributes, fillRgba, pickId);
+	}
+
+	private void computeAlignedInstanceModel(final boolean hasObjXform, final Vector3f center, final Vector3f normal,
+			final Vector3f tangent, final float sx, final float sy, final float sz) {
 		buildFrameOrientation(normal, tangent, scratchQuat);
 		if (hasObjXform) {
 			scratchInstanceModel.set(scratchObjectXform).translate(center).rotate(scratchQuat).scale(sx, sy, sz);
 		} else {
 			scratchInstanceModel.identity().translate(center).rotate(scratchQuat).scale(sx, sy, sz);
 		}
+	}
+
+	private void emitPreparedInstance(final LayerBuilder builder, final int builtInMeshId, final int texId,
+			final int altTexId, final IDrawingAttributes attributes, final int fillRgba, final int pickId) {
 		final int effectiveRgba = fillRgba != 0 ? fillRgba : WHITE_RGBA;
 		final boolean transparent = isAlphaTranslucent(effectiveRgba);
-		final int flags = GL4Graphics.buildInstanceFlags(attributes, texId, transparent);
+		final int flags = GL4Graphics.buildInstanceFlags(attributes, Math.max(texId, altTexId), transparent);
 		final int haloRgba = packHaloRgba(attributes);
 		final float haloWidthPx = haloRgba != 0 ? resolveHaloWidth(attributes) : 0f;
 		final float glow = resolveGlow(attributes);
-		builder.addInstance(MeshLibrary.MESH_NONE, builtInMeshId, texId, transparent, false, scratchInstanceModel,
-				effectiveRgba, haloRgba, haloWidthPx, glow, flags, pickId, 0f, 0f, 1f, 1f);
+		builder.addInstance(MeshLibrary.MESH_NONE, builtInMeshId, texId, altTexId, transparent, false,
+				scratchInstanceModel, effectiveRgba, haloRgba, haloWidthPx, glow, flags, pickId, 0f, 0f, 1f, 1f);
+	}
+
+	private void emitAlignedInstance(final LayerBuilder builder, final int builtInMeshId, final int texId,
+			final int altTexId, final boolean hasObjXform, final Vector3f center, final Vector3f normal,
+			final Vector3f tangent, final float sx, final float sy, final float sz, final IDrawingAttributes attributes,
+			final int fillRgba, final int pickId) {
+		computeAlignedInstanceModel(hasObjXform, center, normal, tangent, sx, sy, sz);
+		emitPreparedInstance(builder, builtInMeshId, texId, altTexId, attributes, fillRgba, pickId);
+	}
+
+	private void emitInstanceEdge(final LayerBuilder builder, final float x0, final float y0, final float z0,
+			final float x1, final float y1, final float z1, final IDrawingAttributes attributes, final int rgba,
+			final float widthPx, final int pickId) {
+		scratchInstanceModel.transformPosition(scratchEdge0.set(x0, y0, z0));
+		scratchInstanceModel.transformPosition(scratchEdge1.set(x1, y1, z1));
+		builder.addPolylineSegment(isAlphaTranslucent(rgba), widthPx < 0f, scratchEdge0.x, scratchEdge0.y,
+				scratchEdge0.z, scratchEdge0.x, scratchEdge0.y, scratchEdge0.z, scratchEdge1.x, scratchEdge1.y,
+				scratchEdge1.z, scratchEdge1.x, scratchEdge1.y, scratchEdge1.z, rgba, widthPx, 0f,
+				PolylineEncoder.resolveCap(attributes), PolylineEncoder.resolveJoin(attributes),
+				PolylineEncoder.resolveStyle(attributes), false, false, pickId);
+	}
+
+	private void emitInstanceSquareRing(final LayerBuilder builder, final float z, final IDrawingAttributes attributes,
+			final int rgba, final float widthPx, final int pickId) {
+		transformInstancePoint(-0.5f, -0.5f, z, 0);
+		transformInstancePoint(0.5f, -0.5f, z, 1);
+		transformInstancePoint(0.5f, 0.5f, z, 2);
+		transformInstancePoint(-0.5f, 0.5f, z, 3);
+		emitClosedInstanceRing(builder, 4, attributes, rgba, widthPx, pickId);
+	}
+
+	/** Emits a 32-segment unit circle in plane {@code 0=XY, 1=XZ, 2=YZ} centered at {@code (0, 0, centerZ)}. */
+	private void emitInstanceCircleRing(final LayerBuilder builder, final int plane, final float centerZ,
+			final IDrawingAttributes attributes, final int rgba, final float widthPx, final int pickId) {
+		final int n = scratchRingX.length;
+		final double step = Math.PI * 2.0 / n;
+		for (int i = 0; i < n; i++) {
+			final float c = (float) Math.cos(i * step);
+			final float s = (float) Math.sin(i * step);
+			if (plane == 0) {
+				transformInstancePoint(c, s, centerZ, i);
+			} else if (plane == 1) {
+				transformInstancePoint(c, 0f, centerZ + s, i);
+			} else {
+				transformInstancePoint(0f, c, centerZ + s, i);
+			}
+		}
+		emitClosedInstanceRing(builder, n, attributes, rgba, widthPx, pickId);
+	}
+
+	private void transformInstancePoint(final float lx, final float ly, final float lz, final int index) {
+		scratchInstanceModel.transformPosition(scratchEdge0.set(lx, ly, lz));
+		scratchRingX[index] = scratchEdge0.x;
+		scratchRingY[index] = scratchEdge0.y;
+		scratchRingZ[index] = scratchEdge0.z;
+	}
+
+	private void emitClosedInstanceRing(final LayerBuilder builder, final int count,
+			final IDrawingAttributes attributes, final int rgba, final float widthPx, final int pickId) {
+		final boolean transparent = isAlphaTranslucent(rgba);
+		final boolean worldWidth = widthPx < 0f;
+		final int cap = PolylineEncoder.resolveCap(attributes);
+		final int join = PolylineEncoder.resolveJoin(attributes);
+		final int style = PolylineEncoder.resolveStyle(attributes);
+		float dist = 0f;
+		for (int i = 0; i < count; i++) {
+			final int prev = (i - 1 + count) % count;
+			final int next = (i + 1) % count;
+			final int next2 = (i + 2) % count;
+			final float ax = scratchRingX[i];
+			final float ay = scratchRingY[i];
+			final float az = scratchRingZ[i];
+			final float bx = scratchRingX[next];
+			final float by = scratchRingY[next];
+			final float bz = scratchRingZ[next];
+			builder.addPolylineSegment(transparent, worldWidth, scratchRingX[prev], scratchRingY[prev],
+					scratchRingZ[prev], ax, ay, az, bx, by, bz, scratchRingX[next2], scratchRingY[next2],
+					scratchRingZ[next2], rgba, widthPx, dist, cap, join, style, true, true, pickId);
+			final float dx = bx - ax;
+			final float dy = by - ay;
+			final float dz = bz - az;
+			dist += (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+		}
 	}
 
 	static int packHaloRgba(final IDrawingAttributes attributes) {
@@ -1100,7 +1237,7 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 	}
 
 	private void computeRingFrame(final Geometry geom, final Vector3f centerOut, final Vector3f normalOut,
-			final Vector3f tangentOut, final boolean forcePositiveZIfFlat) {
+			final Vector3f tangentOut) {
 		computeCenter(geom, centerOut);
 		final CoordinateSequence seq = primarySequence(geom);
 		if (seq == null || seq.size() < 3) {
@@ -1123,7 +1260,8 @@ public final class GeometryEncoder implements GL4Graphics.GeometryEncoder {
 			normalOut.set(0f, 0f, 1f);
 		} else {
 			nx /= len; ny /= len; nz /= len;
-			if (nz < 0d && (forcePositiveZIfFlat || Math.abs(nz) >= Math.max(Math.abs(nx), Math.abs(ny)))) {
+			// Always normalize nz >= 0 to match GAMA's ensureClockwiseness() + GamaShape.withRotation depth-sign flip.
+			if (nz < 0d) {
 				nx = -nx; ny = -ny; nz = -nz;
 			}
 			normalOut.set((float) nx, (float) ny, (float) nz);

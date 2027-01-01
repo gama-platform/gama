@@ -88,9 +88,12 @@ species ball skills: [dynamic_body] {
 
 experiment Stairs mode: gui {
 	output of: simulation{
-		display "Climb" renderer: 3d axes: false {
+		display "Climb" renderer: opengl axes: false {
 	
 			camera 'default' location: {-47.816,165.8396,88.7059} target: {60.0,60.0,0.0};
+			light #ambient intensity: rgb(185, 205, 225) ground: rgb(132, 152, 130);
+			light #default kind: #direction intensity: rgb(255, 250, 238) direction: {0.4, 0.5, -1.0} shadow: true;
+			effects shadows: true specular: true outlines: rgb(35, 42, 48) toon: 4;
 			graphics ground refresh:false{
 				draw shape color: rgb(132, 172, 136, 255);
 				//draw aabb wireframe: true color: #blue;

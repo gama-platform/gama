@@ -81,13 +81,16 @@ experiment "Four different scales" mode: gui {
 	
 	output {
 		layout #split;
-		display "Flow" renderer: opengl4 background: #white   antialias: false {
+		display "Flow" renderer: 3d background: #white antialias: true {
 			camera #default location: experiment.camera_loc distance: experiment.distance dynamic: true;
+			light #ambient intensity: rgb(185, 205, 228) ground: rgb(135, 128, 118);
+			light #default kind: #direction intensity: rgb(250, 248, 240) direction: {0.5, 0.45, -1.0} shadow: true;
+			effects shadows: true ao: 0.55 specular: true;
 			graphics world {
 				draw "Scale: " + z_scale color: #cadetblue font: font("Helvetica", 18, #bold) at: {world.location.x, -10, 25} anchor: #center depth: 2 rotate: -90::{1,0,0};
 				draw aabb wireframe: true color: #lightblue;
 			}
-			mesh terrain grayscale: true triangulation: true refresh: false scale: z_scale smooth: 2;
+			mesh terrain grayscale: true triangulation: true refresh: false scale: z_scale smooth: 2 isolines: true;
 			species water;
 			event #mouse_down {
 				point p <- #user_location;
@@ -112,8 +115,11 @@ experiment "Largest scale" mode: gui {
 	
 	output {
 		layout #split;
-		display "Flow" renderer: opengl4 background: #white   antialias: false camera: #from_up_front{
-			mesh terrain grayscale: true triangulation: true refresh: false scale: z_scale;
+		display "Flow" renderer: 3d background: #white antialias: true camera: #from_up_front{
+			light #ambient intensity: rgb(185, 205, 228) ground: rgb(135, 128, 118);
+			light #default kind: #direction intensity: rgb(250, 248, 240) direction: {0.5, 0.45, -1.0} shadow: true;
+			effects shadows: true ao: 0.55 specular: true;
+			mesh terrain grayscale: true triangulation: true refresh: false scale: z_scale isolines: true;
 			species water;
 		}
 

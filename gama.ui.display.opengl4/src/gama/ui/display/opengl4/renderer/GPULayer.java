@@ -51,8 +51,9 @@ public final class GPULayer {
 	}
 
 	/** GPU-resident instanced mesh batch backed by an owned or layer-pooled VBO. */
-	public record UploadedInstances(int meshAssetId, int builtInMeshId, int textureAssetId, boolean transparent,
-			boolean usesAtlasUv, int instanceVbo, boolean ownsVbo, long byteOffset, int instanceCount) {
+	public record UploadedInstances(int meshAssetId, int builtInMeshId, int textureAssetId, int altTextureAssetId,
+			boolean transparent, boolean usesAtlasUv, int instanceVbo, boolean ownsVbo, long byteOffset,
+			int instanceCount) {
 	}
 
 	/** GPU-resident instanced polyline segment batch backed by an owned or layer-pooled VBO. */
@@ -340,8 +341,8 @@ public final class GPULayer {
 					}
 					final int vbo = uploadFloatStream(gl, data, floatCount, ownsVbo, borrowedVbos);
 					uploadedInstances.add(new UploadedInstances(bucket.meshAssetId(), bucket.builtInMeshId(),
-							bucket.textureAssetId(), bucket.transparent(), bucket.usesAtlasUv(), vbo, ownsVbo, 0L,
-							bucket.instanceCount()));
+							bucket.textureAssetId(), bucket.altTextureAssetId(), bucket.transparent(),
+							bucket.usesAtlasUv(), vbo, ownsVbo, 0L, bucket.instanceCount()));
 				}
 			}
 

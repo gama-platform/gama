@@ -67,6 +67,9 @@ public class LightDefinition extends AbstractDefinition implements ILightDefinit
 	/** Shadow depth bias attribute. */
 	final Attribute<Double> shadowBiasAttribute;
 
+	/** Optional ground-bounce color for hemisphere ambient lighting ({@code null} for uniform ambient). */
+	final Attribute<IColor> groundAttribute;
+
 	/** The id. */
 	int id;
 
@@ -91,6 +94,7 @@ public class LightDefinition extends AbstractDefinition implements ILightDefinit
 		activeAttribute = create("active", Types.BOOL, true);
 		shadowOverrideAttribute = create(IKeyword.SHADOW, Types.BOOL, (Boolean) null);
 		shadowBiasAttribute = create(IKeyword.SHADOW_BIAS, Types.FLOAT, 0.001d);
+		groundAttribute = create(IKeyword.GROUND, Types.COLOR, (IColor) null);
 		Integer i = GamaPreferences.Displays.OPENGL_DEFAULT_LIGHT_INTENSITY.getValue();
 		intensityAttribute = create(IKeyword.INTENSITY, (scope, exp) -> {
 			if (exp.getGamlType() == Types.INT) {
@@ -188,5 +192,8 @@ public class LightDefinition extends AbstractDefinition implements ILightDefinit
 		final Double bias = shadowBiasAttribute.get();
 		return bias != null && Double.isFinite(bias) ? Math.max(0d, bias) : 0.001d;
 	}
+
+	@Override
+	public IColor getGround() { return groundAttribute.get(); }
 
 }

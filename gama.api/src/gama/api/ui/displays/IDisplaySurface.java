@@ -178,10 +178,7 @@ public interface IDisplaySurface extends DisplayDataListener, IScoped, IDisposab
 	default ILayerManager getManager() { return ILayerManager.NULL; }
 
 	default IDisplayControlLayer getControlLayer() {
-		for (final ILayer layer : getManager().getItems()) {
-			if (layer instanceof IDisplayControlLayer controls) return controls;
-		}
-		return null;
+		return getManager().getControlLayer();
 	}
 
 	default boolean isOverDisplayControl(final int x, final int y) {

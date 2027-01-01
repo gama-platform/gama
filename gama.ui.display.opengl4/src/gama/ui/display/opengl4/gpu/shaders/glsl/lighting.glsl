@@ -86,9 +86,18 @@ vec3 computeFragmentLighting(vec3 baseRgb, vec3 worldPos, vec3 worldNormal, bool
         N = -N;
     }
 
-    vec3 illum = uAmbientFlags.rgb;
+    vec3 ambientCol = uAmbientFlags.rgb;
+    if (isHemisphereOn()) {
+        // Blend smoothly between ground-bounce (N.z = -1) and sky ambient (N.z = +1) along world +Z up.
+        float hemiT = clamp(N.z * 0.5 + 0.5, 0.0, 1.0);
+        ambientCol = mix(uGroundToon.rgb, uAmbientFlags.rgb, hemiT);
+    }
+
+    vec3 illum = ambientCol;
     vec3 spec = vec3(0.0);
     bool doSpec = isSpecularOn();
+    float toonBands = uGroundToon.w;
+    bool doToon = toonBands >= 2.0;
     vec3 V = vec3(0.0, 0.0, 1.0);
     if (doSpec) {
         vec3 toEye = uCameraPosTime.xyz - worldPos;
@@ -136,20 +145,31 @@ vec3 computeFragmentLighting(vec3 baseRgb, vec3 worldPos, vec3 worldNormal, bool
             int shadowIndex = light.shadowMeta.x < 0.0 ? -1 : int(round(light.shadowMeta.x));
             float shadow = sampleShadow(shadowIndex, worldPos, N, L, kind, lightDist, light.attenuation.w,
                     light.spotDirBias.w);
+            float diffuse = nDotL;
+            if (doToon) {
+                // Quantize diffuse intensity into clean toon bands with anti-aliased transitions.
+                float scaled = nDotL * toonBands;
+                float band = floor(scaled);
+                float frac = fract(scaled);
+                diffuse = (band + smoothstep(0.45, 0.55, frac)) / toonBands;
+                shadow = smoothstep(0.35, 0.65, shadow);
+            }
             float factor = atten * shadow;
-            illum += light.colorKind.rgb * (nDotL * factor);
+            illum += light.colorKind.rgb * (diffuse * factor);
 
             if (doSpec) {
                 vec3 hVec = L + V;
                 float hLenSq = dot(hVec, hVec);
                 if (hLenSq > 1e-12) {
                     vec3 H = hVec * inversesqrt(hLenSq);
-                    float s = pow(max(dot(N, H), 0.0), 32.0) * 0.25;
+                    float rawSpec = pow(max(dot(N, H), 0.0), 32.0);
+                    float s = doToon ? smoothstep(0.10, 0.14, rawSpec) * 0.30 : rawSpec * 0.25;
                     spec += light.colorKind.rgb * (s * factor);
                 }
             }
         }
     }
 
-    return clamp(baseRgb * illum + spec, 0.0, 1.0);
+    vec3 lit = baseRgb * illum + spec;
+    return isHdrUnclamped() ? max(lit, vec3(0.0)) : clamp(lit, 0.0, 1.0);
 }

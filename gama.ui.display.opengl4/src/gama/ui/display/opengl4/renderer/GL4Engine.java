@@ -27,6 +27,8 @@ import com.jogamp.opengl.GL4;
 import com.jogamp.opengl.GLAutoDrawable;
 import com.jogamp.opengl.GLEventListener;
 
+import gama.api.utils.prefs.GamaPreferences;
+import gama.api.utils.prefs.IPreferenceChangeListener.IPreferenceAfterChangeListener;
 import gama.ui.display.opengl4.gpu.FramebufferPool;
 import gama.ui.display.opengl4.gpu.GL4Diagnostics;
 import gama.ui.display.opengl4.gpu.GL4StateTracker;
@@ -112,16 +114,25 @@ public final class GL4Engine implements GLEventListener {
 	private final List<ViewportCommand.RequestPick> pendingPicks = new ArrayList<>();
 	private final List<ViewportCommand.RequestSnapshot> pendingSnapshots = new ArrayList<>();
 
+	private final IPreferenceAfterChangeListener<Integer> slicesChanged = newValue -> {
+		if (newValue != null) {
+			desiredSlices = Math.max(6, newValue);
+		}
+	};
+
 	private volatile CameraSnapshot cameraSnapshot;
 	private volatile Consumer<CameraSnapshot> cameraSnapshotListener;
+	private volatile Runnable onSceneConsumedListener;
 	private volatile CameraState cameraState;
 	private volatile int logicalW;
 	private volatile int logicalH;
+	private volatile int desiredSlices = resolveSlicePreference();
 	private volatile String displayName = "OpenGL4";
 	private volatile boolean initialized;
 	private volatile boolean hasDrawnOnce;
 	private volatile boolean disposed;
 
+	private int builtInSlices = -1;
 	private int physW = 1;
 	private int physH = 1;
 	private float effectiveZNear = 0.1f;
@@ -158,6 +169,7 @@ public final class GL4Engine implements GLEventListener {
 		this.renderGraph.setOverlayPass(this.overlayPass);
 		this.renderGraph.setCompositeKeystonePass(this.compositeKeystonePass);
 		this.renderGraph.setSnapshotPass(this.snapshotPass);
+		GamaPreferences.Displays.DISPLAY_SLICE_NUMBER.onChange(slicesChanged);
 	}
 
 	/** Enqueues a viewport command to be processed on the GL thread at the start of the next frame. */
@@ -177,6 +189,9 @@ public final class GL4Engine implements GLEventListener {
 	public void setCameraSnapshotListener(final Consumer<CameraSnapshot> listener) {
 		this.cameraSnapshotListener = listener;
 	}
+
+	/** Registers a lightweight hook invoked on the GL thread after a polled {@link SceneDelta} has been rendered. */
+	public void setOnSceneConsumedListener(final Runnable listener) { this.onSceneConsumedListener = listener; }
 
 	/** Updates logical viewport dimensions from the canvas on HiDPI reshape. */
 	public void setLogicalDimensions(final int logicalW, final int logicalH) {
@@ -212,12 +227,17 @@ public final class GL4Engine implements GLEventListener {
 	@Override
 	public void init(final GLAutoDrawable drawable) {
 		final GL4 gl = drawable.getGL().getGL4();
+		// Disable VSync blocking so frame pacing is governed solely by GL4Animator's OPENGL_FPS preference (matches legacy OpenGL).
+		gl.setSwapInterval(0);
 		stateTracker.initializeDefaults(gl);
 		uniformBuffers.initialize(gl);
 		ringBuffer.initialize(gl);
 		textureAtlas.initialize(gl);
 		framebufferPool.initialize(gl);
-		meshLibrary.initializeBuiltIns(gl, DEFAULT_SLICES);
+		final int slices = resolveSlicePreference();
+		desiredSlices = slices;
+		builtInSlices = slices;
+		meshLibrary.initializeBuiltIns(gl, slices);
 		renderGraph.initialize(gl, shaderLibrary, stateTracker);
 		polylinePass.initialize(gl, shaderLibrary, stateTracker);
 		sdf2DPass.initialize(gl, shaderLibrary, stateTracker);
@@ -276,13 +296,21 @@ public final class GL4Engine implements GLEventListener {
 		pendingPicks.clear();
 		pendingSnapshots.clear();
 		Runnable onRenderedCallback = null;
+		boolean consumedDelta = false;
 		boolean ringBegun = false;
 
 		try {
+			final int targetSlices = desiredSlices;
+			if (targetSlices != builtInSlices) {
+				builtInSlices = targetSlices;
+				meshLibrary.initializeBuiltIns(gl, targetSlices);
+			}
+
 			drainCommands();
 
 			final SceneDelta delta = mailbox.poll();
 			if (delta != null) {
+				consumedDelta = true;
 				onRenderedCallback = delta.onRenderedCallback();
 				sceneStore.apply(gl, delta, arena, ringBuffer, meshLibrary, textureAtlas);
 			}
@@ -325,6 +353,8 @@ public final class GL4Engine implements GLEventListener {
 			processPendingPicks();
 			processPendingSnapshots();
 
+			// Guarantee default framebuffer 0 is bound before JOGL swaps buffers (required by macOS CALayer FBOs).
+			stateTracker.bindFramebuffer(GL.GL_FRAMEBUFFER, 0);
 			ringBuffer.endFrame();
 			ringBegun = false;
 			gl.glFlush();
@@ -340,6 +370,12 @@ public final class GL4Engine implements GLEventListener {
 			if (onRenderedCallback != null) {
 				onRenderedCallback.run();
 			}
+			if (consumedDelta) {
+				final Runnable consumed = onSceneConsumedListener;
+				if (consumed != null) {
+					consumed.run();
+				}
+			}
 			diagnostics.endFrame(displayName);
 		}
 	}
@@ -347,6 +383,7 @@ public final class GL4Engine implements GLEventListener {
 	@Override
 	public void dispose(final GLAutoDrawable drawable) {
 		disposed = true;
+		GamaPreferences.Displays.DISPLAY_SLICE_NUMBER.removeChangeListener(slicesChanged);
 		final GL4 gl = drawable != null && drawable.getGL() != null ? drawable.getGL().getGL4() : null;
 		if (gl != null) {
 			stateTracker.attach(gl);
@@ -374,6 +411,11 @@ public final class GL4Engine implements GLEventListener {
 	// -------------------------------------------------------------------------
 	// Command processing
 	// -------------------------------------------------------------------------
+
+	private static int resolveSlicePreference() {
+		final Integer pref = GamaPreferences.Displays.DISPLAY_SLICE_NUMBER.getValue();
+		return Math.max(6, pref != null ? pref : DEFAULT_SLICES);
+	}
 
 	private void drainCommands() {
 		ViewportCommand cmd;

@@ -97,6 +97,7 @@ experiment "Gas Chamber" mode: gui {
 		display Cube renderer:3d background:#white axes:false camera: "1" {
 			camera "1" location: {236.9814,1275.9964,799.6291} target: {250.0,250.0,150.0};
 			camera "2" location: {236.9814,-1275.9964,799.6291} target: {250.0,250.0,150.0};
+			effects oit: true specular: true rim: (#lightsteelblue::0.35);
 			species wall;
 	    	species particles {draw shape color: color;}			
 		}
