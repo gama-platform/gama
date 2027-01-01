@@ -18,6 +18,7 @@ import static gama.api.utils.prefs.GamaPreferences.create;
 
 import java.awt.Font;
 
+import gama.api.GAMA;
 import gama.api.gaml.types.IType;
 import gama.api.types.color.GamaColorFactory;
 import gama.api.types.color.IColor;
@@ -44,6 +45,16 @@ public final class ChartPreferences {
 	public static final Pref<Boolean> CHART_MEMORIZE = create("pref_display_memorize_charts",
 			"Keep chart values in memory (to save them as CSV) or not (to lower memory usage)", true, IType.BOOL,
 			true).in(NAME, CHARTS_GROUP).inPlayer(false);
+
+	/**
+	 * Whether charts displayed on hardware-accelerated OpenGL4 surfaces render directly via GPU vector/SDF primitives
+	 * instead of rasterizing JFreeChart images on the CPU.
+	 */
+	public static final Pref<Boolean> CHART_NATIVE_OPENGL = create("pref_chart_native_opengl",
+			"Render charts natively on GPU in OpenGL displays", true, IType.BOOL, true).in(NAME, CHARTS_GROUP)
+					.inPlayer(true).onChange(v -> {
+						if (GAMA.getExperiment() != null) { GAMA.getExperiment().refreshAllOutputs(); }
+					});
 
 	/**
 	 * Raster scale relative to native device resolution: {@code 1.0} is native resolution, values above it

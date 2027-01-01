@@ -53,6 +53,7 @@ import gama.api.ui.layers.IDrawingAttributes;
 import gama.api.ui.layers.IEventLayerListener;
 import gama.api.ui.layers.ILayer;
 import gama.api.ui.layers.ILayerManager;
+import gama.api.ui.layers.LayerCoordinates;
 import gama.api.ui.layers.KeyCombination;
 import gama.api.ui.layers.UserInputEvent;
 import gama.api.utils.geometry.GamaEnvelopeFactory;
@@ -117,10 +118,13 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 	private final AtomicReference<GeneralSynchronizer> pendingRetrySynchronizer = new AtomicReference<>();
 	private final AtomicBoolean throttledUpdatePending = new AtomicBoolean();
 	private final AtomicBoolean throttledCatchupScheduled = new AtomicBoolean();
+	private final AtomicBoolean screenResizeRedrawScheduled = new AtomicBoolean();
 	private final AtomicBoolean visibleRegionsDirty = new AtomicBoolean();
 	private volatile long lastEncodeEndNanos;
 	private volatile long encodeEmaNanos;
 	private volatile CameraSnapshot lastCameraSnapshot;
+	private volatile int lastEncodedViewW;
+	private volatile int lastEncodedViewH;
 
 	private IGraphicsScope scope;
 	private volatile DisplaySurfaceMenu menuManager;
@@ -167,6 +171,12 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 			if (prev == null || snap == null || prev.visMinX() != snap.visMinX() || prev.visMinY() != snap.visMinY()
 					|| prev.visMaxX() != snap.visMaxX() || prev.visMaxY() != snap.visMaxY()) {
 				visibleRegionsDirty.set(true);
+			}
+			// Screen-coordinate layers (native vector charts, overlays) bake layout to logical viewport pixels at
+			// encode time; re-encode once on the UI thread when resized while paused (including post-init view layout).
+			if (snap != null && lastEncodedViewW > 0 && lastEncodedViewH > 0
+					&& (snap.logicalWidth() != lastEncodedViewW || snap.logicalHeight() != lastEncodedViewH)) {
+				schedulePausedScreenResizeRedraw();
 			}
 		});
 		this.engine.setOnSceneConsumedListener(this::onSceneConsumed);
@@ -310,6 +320,8 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 					cameraController.setResizeScaleFactor(getResizeScaleFactor(getWidth(), getHeight()));
 					cameraController.syncFromData();
 					graphics.setSynchronizer(currentSync);
+					lastEncodedViewW = graphics.getViewWidth();
+					lastEncodedViewH = graphics.getViewHeight();
 					final long encodeStart = System.nanoTime();
 					layerManager.drawLayersOn(graphics);
 					final long encodeEnd = System.nanoTime();
@@ -392,6 +404,38 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 	 * Schedules a single catch-up redraw on the UI thread if an update was throttled right before the simulation or
 	 * output paused, ensuring the final paused state is always displayed without running scene encoding on the GL thread.
 	 */
+	private void schedulePausedScreenResizeRedraw() {
+		if (disposed || (!GAMA.isPaused() && !output.isPaused()) || !hasScreenCoordinateLayer()) return;
+		if (!screenResizeRedrawScheduled.compareAndSet(false, true)) return;
+		WorkbenchHelper.asyncRun(() -> {
+			screenResizeRedrawScheduled.set(false);
+			if (disposed || (!GAMA.isPaused() && !output.isPaused()) || !hasScreenCoordinateLayer()) return;
+			final CameraSnapshot snap = lastCameraSnapshot;
+			if (snap != null && (snap.logicalWidth() != lastEncodedViewW || snap.logicalHeight() != lastEncodedViewH)) {
+				if (layerManager != null) {
+					for (final ILayer layer : layerManager.getItems()) {
+						if (layer != null && layer.getData() != null
+								&& layer.getData().getCoordinates() == LayerCoordinates.SCREEN) {
+							layer.forceRedrawingOnce();
+						}
+					}
+				}
+				updateDisplay(true);
+			}
+		});
+	}
+
+	private boolean hasScreenCoordinateLayer() {
+		if (layerManager == null) return false;
+		for (final ILayer layer : layerManager.getItems()) {
+			if (layer != null && layer.getData() != null
+					&& layer.getData().getCoordinates() == LayerCoordinates.SCREEN) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void onSceneConsumed() {
 		if (disposed || !throttledUpdatePending.get() || mailbox.hasPending() || engine.isDeltaInFlight()) return;
 		if (!GAMA.isPaused() && !output.isPaused()) return;

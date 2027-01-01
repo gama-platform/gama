@@ -52,11 +52,16 @@ import org.jfree.data.general.PieDataset;
 import org.jfree.data.xy.XYDataset;
 
 import gama.annotations.constants.IKeyword;
+import gama.api.GAMA;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.types.Cast;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.color.IColor;
+import gama.api.ui.IOutput;
+import gama.api.ui.displays.IChartPainter;
+import gama.api.ui.displays.IDisplayData;
 import gama.api.ui.displays.IDisplaySurface;
+import gama.core.outputs.LayeredDisplayOutput;
 import gama.gaml.operators.Colors;
 
 /**
@@ -104,6 +109,12 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 
 	/** The nbseries. */
 	protected int nbseries = 0;
+
+	/** Re-entrancy guard while lazily materializing {@link #chart} after native GPU deferral. */
+	private boolean jfreeMaterializing;
+
+	/** True when {@link #chartdataset} has advanced while JFreeChart dataset synchronization was bypassed. */
+	private boolean jfreeDirty;
 
 	/** The Constant STROKE_CACHE. */
 	private static final java.util.concurrent.ConcurrentHashMap<Float, java.awt.BasicStroke> STROKE_CACHE =
@@ -186,7 +197,102 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	}
 
 	@Override
-	public Object getNativeChart() { return chart; }
+	public Object getNativeChart() {
+		synchronized (lock) {
+			ensureJFreeChartReady(null);
+			return chart;
+		}
+	}
+
+	/**
+	 * Returns {@code true} when JFreeChart construction and per-step dataset copying can be skipped because the chart
+	 * renders natively through {@link IChartPainter} on an OpenGL 4 display surface.
+	 */
+	protected boolean shouldDeferJFreeChart(final IScope scope) {
+		if (jfreeMaterializing) return false;
+		if (!NativeChartRenderer.supportsKind(type)
+				|| !Boolean.TRUE.equals(ChartPreferences.CHART_NATIVE_OPENGL.getValue())) {
+			return false;
+		}
+		if (GAMA.isInHeadLessMode()
+				|| (scope != null && scope.getExperiment() != null && scope.getExperiment().isHeadless())) {
+			return false;
+		}
+		if (hostDisplayOutput instanceof IOutput.Display disp) {
+			final IDisplaySurface surface = disp instanceof LayeredDisplayOutput ldo ? ldo.getSurface()
+					: (disp.getView() != null ? disp.getView().getDisplaySurface() : null);
+			if (surface != null) return rendersNativelyOn(surface);
+			final IDisplayData data = disp.getData();
+			return data != null && data.is3D() && !data.isOpenGL2() && !data.isWeb()
+					&& !"opengl_legacy".equals(data.getDisplayType());
+		}
+		return false;
+	}
+
+	private IScope resolveFallbackScope(final IScope candidate) {
+		if (candidate != null) return candidate;
+		if (hostDisplayOutput != null && hostDisplayOutput.getScope() != null) return hostDisplayOutput.getScope();
+		return GAMA.getRuntimeScope();
+	}
+
+	/**
+	 * Lazily constructs {@link #chart} and synchronizes {@link #jfreedataset} from {@link #chartdataset} if raster
+	 * fallback, {@link #getNativeChart()}, or toggling off {@link ChartPreferences#CHART_NATIVE_OPENGL} requests it.
+	 * Must be called while holding {@link #lock}.
+	 */
+	private void ensureJFreeChartReady(final IScope candidateScope) {
+		if (chart != null && !jfreeDirty) return;
+		final IScope syncScope = resolveFallbackScope(candidateScope);
+		final boolean wasMaterializing = jfreeMaterializing;
+		jfreeMaterializing = true;
+		try {
+			if (chart == null) {
+				jfreedataset.clear();
+				idPosition.clear();
+				rendererSet.clear();
+				nbseries = 0;
+				createChart(syncScope);
+				initChart(syncScope, chname);
+				if (chartdataset != null && chartdataset.useXLabels) {
+					setUseXLabels(syncScope, chartdataset.xlabels);
+				}
+				if (chartdataset != null && chartdataset.useYLabels) {
+					setUseYLabels(syncScope, chartdataset.ylabels);
+				}
+				initChart_post_data_init(syncScope);
+				jfreeDirty = true;
+			}
+			if (jfreeDirty && chart != null && chartdataset != null) {
+				chart.setNotify(false);
+				try {
+					configureChartBackgrounds();
+					chartdataset.doResetAll(syncScope, lastUpdateCycle);
+					clearDataSet(syncScope);
+					for (final String serieid : chartdataset.getDataSeriesIds(syncScope)) {
+						createNewSerie(syncScope, serieid);
+					}
+					preResetSeries(syncScope);
+					for (final String serieid : chartdataset.getDataSeriesIds(syncScope)) {
+						resetSerie(syncScope, serieid);
+					}
+					for (final var entry : chartdataset.getSerieRemovalDate().entrySet()) {
+						if (entry.getValue() >= 0) { entry.setValue(-1); }
+					}
+					for (final var entry : chartdataset.getSerieCreationDate().entrySet()) {
+						if (entry.getValue() >= lastUpdateCycle) { entry.setValue(lastUpdateCycle - 1); }
+					}
+					resetAxes(syncScope);
+					updateLegendVisibility(syncScope);
+				} finally {
+					chart.setNotify(true);
+				}
+				jfreeDirty = false;
+				chartRevision.incrementAndGet();
+			}
+		} finally {
+			jfreeMaterializing = wasMaterializing;
+		}
+	}
 
 	@Override
 	public boolean drawsDirectly() {
@@ -264,6 +370,7 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 			final JFreeChart renderingChart;
 			final long revision;
 			synchronized (lock) {
+				ensureJFreeChartReady(null);
 				if (chart == null) return null;
 				revision = chartRevision.get();
 				if (frontImage != null && renderedRevision == revision
@@ -320,6 +427,7 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 		synchronized (renderLock) {
 			final JFreeChart renderingChart;
 			synchronized (lock) {
+				ensureJFreeChartReady(null);
 				if (chart == null) return;
 				renderingChart = supportsRenderingSnapshot() ? createRenderingSnapshot() : chart;
 				if (renderingChart == chart) {
@@ -383,10 +491,33 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 
 	@Override
 	public void updateOutput(final IScope scope) {
-		if (chart != null) {
-			chart.setNotify(false);
-			configureChartBackgrounds();
+		if (shouldDeferJFreeChart(scope)) {
+			jfreeDirty = true;
+			cachedPixels = null;
+			frontImage = null;
+			backImage = null;
+			renderedRevision = -1;
+			if (chartdataset != null) {
+				chartdataset.doResetAll(scope, lastUpdateCycle);
+				for (final var entry : chartdataset.getSerieRemovalDate().entrySet()) {
+					if (entry.getValue() >= 0) { entry.setValue(-1); }
+				}
+			}
+			if (scope != null && scope.getClock() != null) {
+				lastUpdateCycle = scope.getClock().getCycle();
+			}
+			chartRevision.incrementAndGet();
+			return;
 		}
+		if (chart == null || jfreeDirty) {
+			ensureJFreeChartReady(scope);
+			if (scope != null && scope.getClock() != null) {
+				lastUpdateCycle = scope.getClock().getCycle();
+			}
+			return;
+		}
+		chart.setNotify(false);
+		configureChartBackgrounds();
 		try {
 			super.updateOutput(scope);
 			updateLegendVisibility(scope);
@@ -685,8 +816,22 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	}
 
 	@Override
+	public boolean drawNative(final IScope scope, final IChartPainter painter, final int width, final int height,
+			final boolean antiAlias) {
+		synchronized (lock) {
+			return super.drawNative(scope, painter, width, height, antiAlias);
+		}
+	}
+
+	@Override
 	public void getModelCoordinatesInfo(final int xOnScreen, final int yOnScreen, final IDisplaySurface g,
 			final Point positionInPixels, final StringBuilder sb) {
+		if (rendersNativelyOn(g)) {
+			synchronized (lock) {
+				super.getModelCoordinatesInfo(xOnScreen, yOnScreen, g, positionInPixels, sb);
+			}
+			return;
+		}
 		if (info == null || info.getEntityCollection() == null) return;
 		final int x = xOnScreen - positionInPixels.x;
 		final int y = yOnScreen - positionInPixels.y;
@@ -742,9 +887,11 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 				frontImage = null;
 				cachedPixels = null;
 				renderedRevision = -1;
+				jfreeDirty = false;
 				clearDataSet(scope);
 				jfreedataset.clear();
 				chart = null;
+				super.dispose(scope);
 			}
 		}
 	}

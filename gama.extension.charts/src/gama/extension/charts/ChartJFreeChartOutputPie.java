@@ -37,6 +37,7 @@ public class ChartJFreeChartOutputPie extends ChartJFreeChartOutput {
 	@Override
 	public void createChart(final IScope scope) {
 		super.createChart(scope);
+		if (shouldDeferJFreeChart(scope)) return;
 		jfreedataset.add(0, new DefaultPieDataset<String>());
 		@SuppressWarnings("unchecked")
 		DefaultPieDataset<String> pieDataset = (DefaultPieDataset<String>) jfreedataset.get(0);

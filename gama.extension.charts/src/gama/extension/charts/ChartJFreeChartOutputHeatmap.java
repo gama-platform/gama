@@ -50,6 +50,7 @@ public class ChartJFreeChartOutputHeatmap extends ChartJFreeChartOutput {
 	@Override
 	public void createChart(final IScope scope) {
 		super.createChart(scope);
+		if (shouldDeferJFreeChart(scope)) return;
 		jfreedataset.add(0, new MatrixSeriesCollection());
 		PlotOrientation orientation = properties.isReverseAxes() ? PlotOrientation.HORIZONTAL : PlotOrientation.VERTICAL;
 		chart = ChartFactory.createXYLineChart(getName(), "", "", (MatrixSeriesCollection) jfreedataset.get(0),

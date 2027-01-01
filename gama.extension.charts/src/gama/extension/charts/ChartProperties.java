@@ -653,6 +653,19 @@ public class ChartProperties {
 		/** The gap. */
 		private double gap = -1;
 
+		/** Whether bars use flat modern styling rather than gradient shading. */
+		private boolean flatLook = true;
+
+		/**
+		 * Checks if is flat look.
+		 */
+		public boolean isFlatLook() { return flatLook; }
+
+		/**
+		 * Sets the flat look.
+		 */
+		public void setFlatLook(final boolean flat) { this.flatLook = flat; }
+
 		/**
 		 * Checks if is reverse axes.
 		 *
@@ -1596,6 +1609,16 @@ public class ChartProperties {
 	 * @return the style
 	 */
 	public String getStyle() { return displayOpts.getStyle(); }
+
+	/**
+	 * Checks whether flat bar styling is enabled on this chart.
+	 */
+	public boolean isFlatLook() { return displayOpts.isFlatLook(); }
+
+	/**
+	 * Sets whether flat bar styling is enabled on this chart.
+	 */
+	public void setFlatLook(final boolean flat) { displayOpts.setFlatLook(flat); }
 
 	/**
 	 * Sets the style.

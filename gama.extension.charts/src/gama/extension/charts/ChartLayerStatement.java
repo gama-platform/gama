@@ -598,11 +598,9 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 		if (expression != null) { chartOutput.setY2_LogScale(scope, Cast.asBool(scope, expression.value(scope))); }
 
 		expression = getFacet("flat");
-		if (expression != null) {
-			ChartJFreeChartOutputHistogram.enableFlatLook(Cast.asBool(scope, expression.value(scope)));
-		} else {
-			ChartJFreeChartOutputHistogram.enableFlatLook(true);
-		}
+		final boolean flat = expression == null || Cast.asBool(scope, expression.value(scope));
+		chartOutput.getProperties().setFlatLook(flat);
+		ChartJFreeChartOutputHistogram.enableFlatLook(flat);
 
 		chartOutput.createChart(scope);
 		updateValues(scope);
@@ -884,19 +882,22 @@ public class ChartLayerStatement extends AbstractLayerStatement implements ILaye
 	 *            the scope
 	 */
 	private void updateColorAndFontProperties(final IScope scope) {
-		IColor colorvalue = GamaColorFactory.BLACK;
+		// Fall back to ChartPreferences defaults when color facets are omitted so user preferences are honored and
+		// tick_line_color never leaks into omitted text color.
 		IExpression<?> color = getFacet(IKeyword.AXES);
-		if (color != null) { colorvalue = GamaColorFactory.castToColor(scope, color.value(scope)); }
-		chartOutput.setAxesColorValue(scope, colorvalue);
+		chartOutput.setAxesColorValue(scope, color != null
+				? GamaColorFactory.castToColor(scope, color.value(scope))
+				: ChartPreferences.CHART_GRID_COLOR.getValue());
 
-		colorvalue = GamaColorFactory.BLACK;
 		color = getFacet(ChartLayerStatement.TICKLINECOLOR);
-		if (color != null) { colorvalue = GamaColorFactory.castToColor(scope, color.value(scope)); }
-		chartOutput.setTickColorValue(scope, colorvalue);
+		chartOutput.setTickColorValue(scope, color != null
+				? GamaColorFactory.castToColor(scope, color.value(scope))
+				: ChartPreferences.CHART_GRID_COLOR.getValue());
 
 		color = getFacet(IKeyword.COLOR);
-		if (color != null) { colorvalue = GamaColorFactory.castToColor(scope, color.value(scope)); }
-		chartOutput.setColorValue(scope, colorvalue);
+		chartOutput.setColorValue(scope, color != null
+				? GamaColorFactory.castToColor(scope, color.value(scope))
+				: ChartPreferences.CHART_TEXT_COLOR.getValue());
 
 		color = getFacet(IKeyword.BACKGROUND);
 		if (color != null) {

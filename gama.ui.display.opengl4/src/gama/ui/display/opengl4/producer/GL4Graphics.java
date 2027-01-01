@@ -51,6 +51,7 @@ import gama.api.types.matrix.IField;
 import gama.api.ui.displays.GeometryDrawing;
 import gama.api.ui.displays.IAsset;
 import gama.api.ui.displays.IChart;
+import gama.api.ui.displays.IChartPainter;
 import gama.api.ui.displays.IDisplayData;
 import gama.api.ui.displays.IDisplaySurface;
 import gama.api.ui.displays.IGraphics;
@@ -158,6 +159,8 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	private final ConcurrentHashMap<Integer, PickTable.Snapshot> pickTables = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<Integer, Long> layerRevisions = new ConcurrentHashMap<>();
 	private final Set<Integer> invalidatedLayerIds = ConcurrentHashMap.newKeySet();
+	private final Set<Integer> nativeChartLayerIds = ConcurrentHashMap.newKeySet();
+	private final GL4ChartPainter chartPainter = new GL4ChartPainter(this);
 
 	private final Object lifecycleLock = new Object();
 	private final Map<ILayer, Integer> layerIds = new IdentityHashMap<>();
@@ -551,6 +554,7 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 			pickTables.clear();
 			layerRevisions.clear();
 			invalidatedLayerIds.clear();
+			nativeChartLayerIds.clear();
 			prevLayerIds.clear();
 			layerIds.clear();
 			builderPool.clear();
@@ -779,6 +783,7 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 			pickTables.clear();
 			layerRevisions.clear();
 			invalidatedLayerIds.clear();
+			nativeChartLayerIds.clear();
 			prevLayerIds.clear();
 			layerIds.clear();
 			builderPool.clear();
@@ -983,9 +988,13 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	}
 
 	@Override
+	public IChartPainter getChartPainter() { return chartPainter; }
+
+	@Override
 	public Rectangle2D drawChart(final BufferedImage chart) {
 		final LayerBuilder builder = currentBuilder;
 		if (builder == null || chart == null) return null;
+		nativeChartLayerIds.remove(currentLayerId);
 		final int texId = assetRegistry.registerBufferedImage(chart, true);
 		if (texId <= 0) return null;
 		emitChartQuad(builder, texId);
@@ -999,7 +1008,13 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		if (builder == null || chart == null) return null;
 		final int width = Math.max(1, Math.abs(getLayerWidth()));
 		final int height = Math.max(1, Math.abs(getLayerHeight()));
-		final boolean allowAsync = data != null && !data.isAutosave() && !GAMA.isInHeadLessMode();
+		if (chart.drawNative(getScope(), chartPainter, width, height, antiAlias)) {
+			nativeChartLayerIds.add(currentLayerId);
+			return rect;
+		}
+		nativeChartLayerIds.remove(currentLayerId);
+		final boolean allowAsync = data != null && !data.isAutosave() && !GAMA.isInHeadLessMode() && !GAMA.isPaused()
+				&& (surface == null || surface.getOutput() == null || !surface.getOutput().isPaused());
 		final PixelDrawing pixels = chart.getPixelDrawing(width, height, rasterWidth, rasterHeight, antiAlias,
 				allowAsync);
 		if (pixels == null) return null;
@@ -1342,7 +1357,9 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 
 			final ILayerData ld = layer.getData();
 			final boolean isScreen = ld.getCoordinates() == LayerCoordinates.SCREEN;
-			final boolean contentIsScreen = ld.getContentCoordinates() == LayerCoordinates.SCREEN;
+			// Native vector charts emit coordinates in 1:1 logical layer pixels, matching TextPass.renderScreenTexts.
+			final boolean contentIsScreen = ld.getContentCoordinates() == LayerCoordinates.SCREEN
+					|| (isScreen && nativeChartLayerIds.contains(id));
 			final boolean isStatic = !ld.isDynamic();
 			final boolean visible = Boolean.TRUE.equals(ld.isVisible());
 			final boolean selectable = Boolean.TRUE.equals(ld.isSelectable());
@@ -1428,6 +1445,7 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 			pickTables.remove(id);
 			layerRevisions.remove(id);
 			invalidatedLayerIds.remove(id);
+			nativeChartLayerIds.remove(id);
 			builderPool.removeLayer(id);
 			assetRegistry.removeLayer(id);
 		}

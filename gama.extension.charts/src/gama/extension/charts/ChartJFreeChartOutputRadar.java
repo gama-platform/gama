@@ -37,6 +37,7 @@ public class ChartJFreeChartOutputRadar extends ChartJFreeChartOutput {
 	@Override
 	public void createChart(final IScope scope) {
 		super.createChart(scope);
+		if (shouldDeferJFreeChart(scope)) return;
 		DefaultCategoryDataset dataset = new DefaultCategoryDataset();
 		jfreedataset.add(0, dataset);
 		final SpiderWebPlot plot = new SpiderWebPlot(dataset) {

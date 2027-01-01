@@ -178,6 +178,12 @@ public interface IGraphics {
 	Rectangle2D drawChart(BufferedImage chart);
 
 	/**
+	 * Returns the native vector {@link IChartPainter} for this graphics backend, or {@code null} if charts should use
+	 * direct {@link java.awt.Graphics2D} drawing or {@link BufferedImage} rasterization.
+	 */
+	default IChartPainter getChartPainter() { return null; }
+
+	/**
 	 * Draw chart content using the display's native rendering target when supported.
 	 * Implementations that require a raster retain the requested raster dimensions.
 	 */

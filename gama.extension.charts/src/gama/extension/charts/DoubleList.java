@@ -118,6 +118,11 @@ public class DoubleList implements Cloneable {
 		return Arrays.copyOf(elementData, size);
 	}
 
+	/** Package-private zero-copy access to the backing array (valid up to {@link #size()}). */
+	double[] rawArray() {
+		return elementData;
+	}
+
 	@Override
 	public DoubleList clone() {
 		DoubleList copy = new DoubleList(this.size);

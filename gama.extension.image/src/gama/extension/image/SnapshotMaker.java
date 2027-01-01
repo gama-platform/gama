@@ -154,8 +154,13 @@ public class SnapshotMaker implements ISnapshotMaker {
 		// in case it has not worked, snapshot is still null
 		if (image == null) {
 			DEBUG.OUT("Slow snapshot with dimensions " + width + " " + height);
-			// If the surface has only one chart, we ask it to draw itself (rather than asking the surface)
-			image = takeSnapshotOfChart(surface.getManager().getOnlyChart(), width, height);
+			// If the surface has only one chart, we ask it to draw itself (rather than asking the surface).
+			// Skip this shortcut when the chart renders natively on OpenGL4 so surface.getImage() captures the GPU
+			// vector/SDF framebuffer instead of forcing a CPU JFreeChart rasterization.
+			final ILayer.Chart onlyChart = surface.getManager().getOnlyChart();
+			if (onlyChart != null && (onlyChart.getChart() == null || !onlyChart.getChart().rendersNativelyOn(surface))) {
+				image = takeSnapshotOfChart(onlyChart, width, height);
+			}
 		}
 		if (image == null) { image = (GamaImage) surface.getImage(width, height); }
 		return image;

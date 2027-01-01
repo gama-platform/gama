@@ -590,6 +590,7 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 	@Override
 	public void createChart(final IScope scope) {
 		super.createChart(scope);
+		if (shouldDeferJFreeChart(scope)) return;
 
 		jfreedataset.add(0, new PrimitiveIntervalXYDataset());
 		PlotOrientation orientation = properties.isReverseAxes() ? PlotOrientation.HORIZONTAL : PlotOrientation.VERTICAL;
@@ -1118,6 +1119,7 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 	@Override
 	public void initChart(final IScope scope, final String chartname) {
 		super.initChart(scope, chartname);
+		if (type == ChartOutput.SERIES_CHART && properties.getXLabel() == null) { properties.setXLabel("time"); }
 		if (chart == null) return;
 		Color ac = IColor.toAWTColor(properties.getAxesColor());
 		final XYPlot pp = (XYPlot) chart.getPlot();
@@ -1148,7 +1150,6 @@ public class ChartJFreeChartOutputScatter extends ChartJFreeChartOutput {
 			pp.setRangeGridlinesVisible(properties.isGridLinesVisible());
 		}
 
-		if (type == ChartOutput.SERIES_CHART && properties.getXLabel() == null) { properties.setXLabel("time"); }
 		if (!properties.isXTickValueVisible()) {
 			pp.getDomainAxis().setTickMarksVisible(false);
 			pp.getDomainAxis().setTickLabelsVisible(false);

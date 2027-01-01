@@ -51,6 +51,7 @@ public class ChartJFreeChartOutputBoxAndWhiskerCategory extends ChartJFreeChartO
 	@Override
 	public void createChart(final IScope scope) {
 		super.createChart(scope);
+		if (shouldDeferJFreeChart(scope)) return;
 		jfreedataset.add(0, new DefaultBoxAndWhiskerCategoryDataset());
 		chart = ChartFactory.createBoxAndWhiskerChart(getName(), null, null,
 				(BoxAndWhiskerCategoryDataset) jfreedataset.get(0), true);

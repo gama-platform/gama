@@ -91,6 +91,35 @@ public interface IChart {
 	}
 
 	/**
+	 * Renders this chart natively into a GPU/vector {@link IChartPainter} when supported and enabled.
+	 *
+	 * @param scope
+	 *            active graphics scope
+	 * @param painter
+	 *            target vector primitive painter
+	 * @param width
+	 *            logical chart width in pixels
+	 * @param height
+	 *            logical chart height in pixels
+	 * @param antiAlias
+	 *            whether anti-aliasing is enabled on the host display
+	 * @return {@code true} if the chart was rendered natively through {@code painter}; {@code false} to fall back to
+	 *         rasterization via {@link #getPixelDrawing}
+	 */
+	default boolean drawNative(final IScope scope, final IChartPainter painter, final int width, final int height,
+			final boolean antiAlias) {
+		return false;
+	}
+
+	/**
+	 * Returns whether this chart renders natively through {@link IChartPainter} on the given display surface rather than
+	 * rasterizing through {@link #getImage}.
+	 */
+	default boolean rendersNativelyOn(final IDisplaySurface surface) {
+		return false;
+	}
+
+	/**
 	 * Obtains model coordinates info for screen coordinates and user interaction.
 	 */
 	void getModelCoordinatesInfo(int xOnScreen, int yOnScreen, IDisplaySurface g, Point positionInPixels,

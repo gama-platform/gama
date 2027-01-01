@@ -23,6 +23,7 @@ import gama.api.types.geometry.IPoint;
 import gama.api.ui.IOutput;
 import gama.api.ui.displays.IChart;
 import gama.api.ui.displays.IChartDataSource;
+import gama.api.ui.displays.IChartPainter;
 import gama.api.ui.displays.IDisplaySurface;
 
 /**
@@ -75,6 +76,9 @@ public abstract class ChartOutput implements IChart {
 	/** The properties. */
 	protected final ChartProperties properties = new ChartProperties();
 
+	/** Lazy coordinator for native GPU vector chart rendering. */
+	private final NativeChartRenderer nativeRenderer = new NativeChartRenderer();
+
 	/**
 	 * Gets the host display output.
 	 *
@@ -101,8 +105,11 @@ public abstract class ChartOutput implements IChart {
 		type = IKeyword.SERIES.equals(t) ? SERIES_CHART : IKeyword.HISTOGRAM.equals(t) ? HISTOGRAM_CHART
 				: IKeyword.RADAR.equals(t) ? RADAR_CHART : IKeyword.PIE.equals(t) ? PIE_CHART
 				: IKeyword.BOX_WHISKER.equals(t) ? BOX_WHISKER_CHART : IKeyword.SCATTER.equals(t) ? SCATTER_CHART
-				: XY_CHART;
+				: IKeyword.HEATMAP.equals(t) ? HEATMAP_CHART : XY_CHART;
 	}
+
+	/** Returns the chart kind constant ({@link #SERIES_CHART}, {@link #HISTOGRAM_CHART}, etc.). */
+	public int getChartType() { return type; }
 
 	/**
 	 * Gets the properties.
@@ -1140,8 +1147,21 @@ public abstract class ChartOutput implements IChart {
 	public void initChart_post_data_init(final IScope scope) {}
 
 	@Override
+	public boolean drawNative(final IScope scope, final IChartPainter painter, final int width, final int height,
+			final boolean antiAlias) {
+		return nativeRenderer.render(scope, painter, this, width, height);
+	}
+
+	@Override
+	public boolean rendersNativelyOn(final IDisplaySurface surface) {
+		return NativeChartRenderer.isEnabledOn(surface, type);
+	}
+
+	@Override
 	public void getModelCoordinatesInfo(final int xOnScreen, final int yOnScreen, final IDisplaySurface g,
-			final Point positionInPixels, final StringBuilder sb) {}
+			final Point positionInPixels, final StringBuilder sb) {
+		nativeRenderer.formatHover(xOnScreen, yOnScreen, positionInPixels, sb);
+	}
 
 	/**
 	 * Sets the reverse axis.
@@ -1410,7 +1430,9 @@ public abstract class ChartOutput implements IChart {
 	 * @param scope
 	 *            the scope
 	 */
-	public void dispose(final IScope scope) {}
+	public void dispose(final IScope scope) {
+		nativeRenderer.clear();
+	}
 
 	/**
 	 * Sets the series label anchor.
