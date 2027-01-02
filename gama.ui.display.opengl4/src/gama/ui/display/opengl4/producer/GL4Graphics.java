@@ -56,6 +56,7 @@ import gama.api.ui.displays.IDisplayData;
 import gama.api.ui.displays.IDisplaySurface;
 import gama.api.ui.displays.IGraphics;
 import gama.api.ui.displays.PixelDrawing;
+import gama.api.ui.layers.ICameraDefinition;
 import gama.api.ui.layers.IDrawingAttributes;
 import gama.api.ui.layers.ILayer;
 import gama.api.ui.layers.ILayerData;
@@ -69,6 +70,7 @@ import gama.api.utils.geometry.Scaling3D;
 import gama.api.utils.interfaces.IImageProvider;
 import gama.api.utils.prefs.GamaPreferences;
 import gama.core.outputs.display.AbstractDisplayGraphics;
+import gama.core.outputs.layers.AbstractLayer;
 import gama.core.outputs.layers.FramedLayerData;
 import gama.core.outputs.layers.LayerData;
 import gama.core.outputs.layers.OverlayLayer;
@@ -80,6 +82,7 @@ import gama.ui.display.opengl4.gpu.MeshLibrary;
 import gama.ui.display.opengl4.gpu.VertexLayouts;
 import gama.ui.display.opengl4.protocol.AssetUpload;
 import gama.ui.display.opengl4.protocol.CameraSnapshot;
+import gama.ui.display.opengl4.protocol.CameraState;
 import gama.ui.display.opengl4.protocol.EffectSettings;
 import gama.ui.display.opengl4.protocol.FrameDescriptor;
 import gama.ui.display.opengl4.protocol.LayerDescriptor;
@@ -1476,20 +1479,90 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 			int bgRgba = 0;
 			int borderRgba = 0;
 			boolean rounded = false;
+			CameraState pipCamera = null;
+			float pipExposure = 1f;
+			float pipDof = 0f;
 			if (ld instanceof FramedLayerData fld) {
 				bgRgba = packColor(fld.getBackgroundColor(), 1d);
 				borderRgba = packColor(fld.getBorderColor(), 1d);
 			}
 			if (ld instanceof OverlayLayerData old) {
 				rounded = old.isRounded();
+				if (isScreen) {
+					final String camName = old.getCamera();
+					if (camName != null && !camName.isBlank()) {
+						final IDisplayData dd = surface.getData();
+						final ICameraDefinition camDef = dd != null ? dd.getCameraDefinition(camName) : null;
+						if (camDef != null && dd != null) {
+							pipCamera = buildPipCameraState(camDef, dd, envW, envH);
+							pipExposure = (float) Math.clamp(camDef.getExposure(), 0.1d, 8d);
+							pipDof = (float) Math.clamp(camDef.getDof(), 0d, 4d);
+						}
+					}
+				}
 			}
 
+			final boolean showCornerAnchors = isScreen && layer instanceof AbstractLayer al
+					&& al.shouldDrawCornerAnchors();
+			final int activeCorner = showCornerAnchors && layer instanceof AbstractLayer al
+					? al.getHighlightedCorner() : -1;
 			final long revision = pendingLayerRevisions.getOrDefault(id, layerRevisions.getOrDefault(id, 0L));
 			descriptors[order] = new LayerDescriptor(id, order, visible, isStatic, isScreen, contentIsScreen,
 					selectable, fading, traceCap, alpha, offX, offY, offZ, scaleX, scaleY, scaleZ, rotAngleDeg, 0f, 0f,
-					1f, screenX, screenY, screenW, screenH, bgRgba, borderRgba, rounded, revision);
+					1f, screenX, screenY, screenW, screenH, bgRgba, borderRgba, rounded, revision, pipCamera,
+					pipExposure, pipDof, showCornerAnchors, activeCorner);
 		}
 		return descriptors;
+	}
+
+	private static CameraState buildPipCameraState(final ICameraDefinition camDef, final IDisplayData dd,
+			final double envW, final double envH) {
+		final IPoint pos = camDef.getLocation();
+		final IPoint target = camDef.getTarget();
+		final double maxEnvDim = Math.max(1e-6d, Math.max(envW, envH));
+		final float px = pos != null ? (float) pos.getX() : (float) (envW * 0.5d);
+		final float py = pos != null ? (float) pos.getY() : (float) (-envH * 0.5d);
+		final float pz = pos != null ? (float) pos.getZ() : (float) (maxEnvDim * 1.5d);
+		final float tx = target != null ? (float) target.getX() : (float) (envW * 0.5d);
+		final float ty = target != null ? (float) target.getY() : (float) (-envH * 0.5d);
+		final float tz = target != null ? (float) target.getZ() : 0f;
+
+		final double dx = px - tx;
+		final double dy = py - ty;
+		final double dz = pz - tz;
+		final double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+		float ux = 0f;
+		float uy = 1f;
+		float uz = 0f;
+		if (dist > 1e-6d) {
+			double thetaRad = Math.atan2(dy, dx);
+			if (thetaRad == 0d && Math.abs(dy) < 1e-9d && Math.abs(dx) < 1e-9d) {
+				thetaRad = -Math.PI * 0.5d;
+			}
+			final double cosPhi = Math.clamp(dz / dist, -1d, 1d);
+			final double phiRad = Math.acos(cosPhi);
+			final double cp = Math.cos(phiRad);
+			ux = (float) (-Math.cos(thetaRad) * cp);
+			uy = (float) (-Math.sin(thetaRad) * cp);
+			uz = (float) Math.sin(phiRad);
+		}
+
+		final boolean ortho = dd.isOrtho();
+		final double baseDist = Math.max(1e-6d, maxEnvDim * dd.getCameraDistanceCoefficient());
+		final float orthoZoom = ortho && dist > 0d ? (float) Math.max(1e-4d, dist / baseDist) : 1f;
+		final Double lensVal = camDef.getLens();
+		final float fov = lensVal != null && lensVal.doubleValue() > 0d ? lensVal.floatValue() : 45f;
+
+		final boolean hasRot = dd.hasRotation();
+		final IPoint rotAxis = hasRot ? dd.getRotationAxis() : null;
+		final IPoint rotCenter = hasRot ? dd.getRotationCenter() : null;
+		final float rotAngle = hasRot ? (float) dd.getRotationAngle() : 0f;
+
+		return new CameraState(px, py, pz, tx, ty, tz, ux, uy, uz, fov, (float) dd.getzNear(), (float) dd.getzFar(),
+				ortho, orthoZoom, 1f, hasRot, rotAngle, rotAxis != null ? (float) rotAxis.getX() : 0f,
+				rotAxis != null ? (float) rotAxis.getY() : 0f, rotAxis != null ? (float) rotAxis.getZ() : 1f,
+				rotCenter != null ? (float) rotCenter.getX() : 0f, rotCenter != null ? (float) rotCenter.getY() : 0f,
+				rotCenter != null ? (float) rotCenter.getZ() : 0f);
 	}
 
 	private int[] computeDeletedLayerIdsLocked(final Set<Integer> currLayerIds) {

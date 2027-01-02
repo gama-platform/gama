@@ -676,7 +676,15 @@ public class LayeredDisplayData implements IDisplayData {
 		final IExpression<?> locked = facets.getExpr("locked");
 		if (locked != null) { setCameraLocked(Cast.asBool(scope, locked.value(scope))); }
 
-		if (camera != null) { camera.refresh(scope); }
+		// Refresh all registered cameras so secondary dynamic cameras (e.g. picture-in-picture overlay camera:)
+		// stay up to date even while another camera is active on the main display.
+		if (!cameraDefinitions.isEmpty()) {
+			for (final ICameraDefinition camDef : cameraDefinitions.values()) {
+				if (camDef != null) { camDef.refresh(scope); }
+			}
+		} else if (camera != null) {
+			camera.refresh(scope);
+		}
 		if (rotation != null) { rotation.refresh(scope); }
 		lights.forEach((s, l) -> l.refresh(scope));
 	}
@@ -762,7 +770,15 @@ public class LayeredDisplayData implements IDisplayData {
 			}
 		}
 
-		if (camera != null) { camera.refresh(scope); }
+		// Refresh all registered cameras so secondary dynamic cameras (e.g. picture-in-picture overlay camera:)
+		// stay up to date even while another camera is active on the main display.
+		if (!cameraDefinitions.isEmpty()) {
+			for (final ICameraDefinition camDef : cameraDefinitions.values()) {
+				if (camDef != null) { camDef.refresh(scope); }
+			}
+		} else if (camera != null) {
+			camera.refresh(scope);
+		}
 		if (rotation != null) { rotation.refresh(scope); }
 		lights.forEach((s, l) -> l.refresh(scope));
 
@@ -974,6 +990,14 @@ public class LayeredDisplayData implements IDisplayData {
 	 */
 	@Override
 	public Collection<String> getCameraNames() { return cameraDefinitions.keySet(); }
+
+	@Override
+	public ICameraDefinition getCameraDefinition(final String name) {
+		if (name == null || name.isBlank()) return null;
+		final ICameraDefinition direct = cameraDefinitions.get(name);
+		if (direct != null) return direct;
+		return name.startsWith("#") ? cameraDefinitions.get(name.substring(1)) : null;
+	}
 
 	/**
 	 * Disable camera interactions.

@@ -6,7 +6,7 @@ layout(location = 3) in vec2 aTexCoord;
 
 uniform mat4 uViewProj;
 uniform mat4 uModel;
-uniform int uMode; // 0 = solid color, 1 = rounded-rect SDF panel, 2 = textured quad
+uniform int uMode; // 0 = solid color, 1 = rounded-rect SDF panel, 2 = textured quad, 3 = rounded-rect textured PiP
 uniform int uUseAtlas;
 uniform vec4 uAtlasUvRect;
 uniform vec2 uPanelSize;
@@ -24,7 +24,7 @@ const vec2 PANEL_CORNERS[6] = vec2[6](
 );
 
 void main() {
-    if (uMode == 1) {
+    if (uMode == 1 || uMode == 3) {
         // Vertex-pulled unit quad [0, 1]^2 for analytic rounded-rect panels (zero VBO needed).
         vec2 c = PANEL_CORNERS[gl_VertexID];
         vPanelPos = (c - 0.5) * uPanelSize;

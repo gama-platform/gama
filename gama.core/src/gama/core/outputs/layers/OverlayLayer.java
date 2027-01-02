@@ -38,7 +38,7 @@ import gama.gaml.statements.draw.UiControlStatement;
  */
 public class OverlayLayer extends GraphicLayer implements IDisplayControlLayer {
 
-	private record Control(UiControlStatement statement, Rectangle2D bounds, Object value, boolean enabled,
+	private record Control(UiControlStatement statement, Rectangle2D localBounds, Object value, boolean enabled,
 			double min, double max, double step, boolean continuous, String group) {}
 
 	private record Interaction(Control control, Object preview) {}
@@ -46,6 +46,7 @@ public class OverlayLayer extends GraphicLayer implements IDisplayControlLayer {
 	private volatile List<Control> controls = List.of();
 	private final List<Control> drawingControls = new ArrayList<>();
 	private final AtomicReference<Interaction> interaction = new AtomicReference<>();
+	private final ScreenLayerDragController panelDrag = new ScreenLayerDragController(this);
 	private volatile IDisplaySurface controlSurface;
 	private volatile UiControlStatement hovered;
 
@@ -64,11 +65,9 @@ public class OverlayLayer extends GraphicLayer implements IDisplayControlLayer {
 	public Object registerControl(final UiControlStatement statement, final Rectangle2D localBounds,
 			final Object value, final boolean enabled, final double min, final double max, final double step,
 			final boolean continuous, final String group) {
-		final Rectangle2D screenBounds = new Rectangle2D.Double(
-				localBounds.getX() + getData().getPositionInPixels().getX(),
-				localBounds.getY() + getData().getPositionInPixels().getY(),
+		final Rectangle2D copiedLocal = new Rectangle2D.Double(localBounds.getX(), localBounds.getY(),
 				localBounds.getWidth(), localBounds.getHeight());
-		final Control current = new Control(statement, screenBounds, value, enabled, min, max, step, continuous, group);
+		final Control current = new Control(statement, copiedLocal, value, enabled, min, max, step, continuous, group);
 		drawingControls.add(current);
 		final Interaction active = interaction.get();
 		if (active == null || active.control().statement() != statement) return value;
@@ -115,6 +114,7 @@ public class OverlayLayer extends GraphicLayer implements IDisplayControlLayer {
 			return;
 		}
 		controlSurface = g.getSurface();
+		panelDrag.attachSurface(controlSurface);
 		drawingControls.clear();
 		final Object previous = scope.getData(UiControlStatement.OVERLAY_SCOPE_KEY);
 		scope.setData(UiControlStatement.OVERLAY_SCOPE_KEY, this);
@@ -140,46 +140,86 @@ public class OverlayLayer extends GraphicLayer implements IDisplayControlLayer {
 
 	private Control controlAt(final int x, final int y) {
 		if (!getData().isVisible()) return null;
+		final double lx = x - getData().getPositionInPixels().getX();
+		final double ly = y - getData().getPositionInPixels().getY();
 		final List<Control> current = controls;
 		for (int i = current.size() - 1; i >= 0; i--) {
 			final Control c = current.get(i);
-			if (c.enabled() && c.bounds().contains(x, y)) return c;
+			if (c.enabled() && c.localBounds().contains(lx, ly)) return c;
 		}
 		return null;
 	}
 
 	@Override
-	public boolean containsControl(final int x, final int y) { return controlAt(x, y) != null; }
+	public boolean shouldDrawCornerAnchors() {
+		return isOverlay() && panelDrag.isAnchorsVisible();
+	}
 
 	@Override
-	public boolean isControlCaptured() { return interaction.get() != null; }
+	public int getHighlightedCorner() {
+		return isOverlay() ? panelDrag.getHighlightedCorner() : ScreenLayerDragController.CORNER_NONE;
+	}
+
+	private boolean prefersCornerResizeOverControl(final int x, final int y, final Control hitControl) {
+		if (!isOverlay()) return false;
+		if (hitControl == null) return panelDrag.hitCorner(x, y) != ScreenLayerDragController.CORNER_NONE;
+		return panelDrag.hitCorner(x, y, ScreenLayerDragController.CORNER_OUTER_TIP_PX)
+				!= ScreenLayerDragController.CORNER_NONE;
+	}
+
+	@Override
+	public boolean containsControl(final int x, final int y) {
+		return controlAt(x, y) != null || (isOverlay() && panelDrag.containsDraggableFrame(x, y));
+	}
+
+	@Override
+	public boolean isControlCaptured() {
+		return interaction.get() != null || panelDrag.isDragging();
+	}
 
 	@Override
 	public boolean controlMouseDown(final int x, final int y, final int button) {
 		if (button != 1) return false;
 		final Control control = controlAt(x, y);
-		if (control == null) return false;
-		if (!interaction.compareAndSet(null, new Interaction(control, control.value()))) return true;
-		controlMouseMove(x, y);
-		if (!control.statement().isSlider()) refreshControls();
-		return true;
+		if (prefersCornerResizeOverControl(x, y, control)) return panelDrag.mouseDown(x, y, button);
+		if (control != null) {
+			panelDrag.cancel();
+			if (!interaction.compareAndSet(null, new Interaction(control, control.value()))) return true;
+			controlMouseMove(x, y);
+			if (!control.statement().isSlider()) refreshControls();
+			return true;
+		}
+		return isOverlay() && panelDrag.mouseDown(x, y, button);
 	}
 
 	@Override
 	public boolean controlMouseMove(final int x, final int y) {
+		if (panelDrag.isDragging()) {
+			if (hovered != null) {
+				hovered = null;
+			}
+			return panelDrag.mouseMove(x, y);
+		}
 		final Control hit = controlAt(x, y);
-		final UiControlStatement previousHover = hovered;
-		hovered = hit == null ? null : hit.statement();
 		final Interaction current = interaction.get();
 		if (current == null) {
+			final boolean onCornerAnchor = prefersCornerResizeOverControl(x, y, hit);
+			final UiControlStatement previousHover = hovered;
+			hovered = (onCornerAnchor || hit == null) ? null : hit.statement();
+			if (isOverlay()) {
+				panelDrag.updateHover(x, y, hit != null && !onCornerAnchor);
+			}
 			if (previousHover != hovered) refreshControls();
 			return false;
 		}
+		final UiControlStatement previousHover = hovered;
+		hovered = hit == null ? null : hit.statement();
 		final Control active = current.control();
 		if (active.statement().isSlider()) {
-			final double width = active.bounds().getWidth();
-			final double inset = UiControlStatement.getSliderTrackInset(width, active.bounds().getHeight());
-			final double fraction = Math.clamp((x - active.bounds().getX() - inset) / (width - 2 * inset), 0, 1);
+			final double lx = x - getData().getPositionInPixels().getX();
+			final double width = active.localBounds().getWidth();
+			final double inset = UiControlStatement.getSliderTrackInset(width, active.localBounds().getHeight());
+			final double fraction = Math.clamp((lx - active.localBounds().getX() - inset) / (width - 2 * inset), 0, 1);
 			double next = active.min() + fraction * (active.max() - active.min());
 			if (active.step() > 0 && fraction > 0 && fraction < 1) {
 				next -= Math.IEEEremainder(next - active.min(), active.step());
@@ -197,15 +237,18 @@ public class OverlayLayer extends GraphicLayer implements IDisplayControlLayer {
 
 	@Override
 	public boolean controlMouseUp(final int x, final int y, final int button) {
+		if (panelDrag.isDragging()) return panelDrag.mouseUp(x, y, button);
 		if (interaction.get() == null || button != 1) return false;
 		controlMouseMove(x, y);
 		final Interaction current = interaction.getAndSet(null);
 		if (current == null) return true;
 		final Control active = current.control();
 		final Object next = active.statement().isSlider() ? current.preview() : active.statement().changedValue(active.value());
+		final double lx = x - getData().getPositionInPixels().getX();
+		final double ly = y - getData().getPositionInPixels().getY();
 		final boolean commit = getData().isVisible()
 				&& controls.stream().anyMatch(c -> sameControl(c, active))
-				&& (active.statement().isSlider() || active.bounds().contains(x, y));
+				&& (active.statement().isSlider() || active.localBounds().contains(lx, ly));
 		if (commit && !active.continuous()
 				&& (!active.statement().isSlider() || !sameValue(next, active.value()))) {
 			activateControl(active, next);
@@ -252,6 +295,7 @@ public class OverlayLayer extends GraphicLayer implements IDisplayControlLayer {
 
 	@Override
 	public void cancelControlInteraction() {
+		panelDrag.cancel();
 		final Interaction previous = interaction.getAndSet(null);
 		final UiControlStatement previousHover = hovered;
 		hovered = null;
@@ -265,7 +309,8 @@ public class OverlayLayer extends GraphicLayer implements IDisplayControlLayer {
 
 	private static boolean sameControl(final Control first, final Control second) {
 		// Continuous commits change the binding without ending pointer capture.
-		return first.statement() == second.statement() && first.enabled() && first.bounds().equals(second.bounds())
+		return first.statement() == second.statement() && first.enabled()
+				&& first.localBounds().equals(second.localBounds())
 				&& (first.continuous() || sameValue(first.value(), second.value())) && first.min() == second.min()
 				&& first.max() == second.max() && first.step() == second.step() && first.continuous() == second.continuous()
 				&& Objects.equals(first.group(), second.group());
@@ -273,6 +318,7 @@ public class OverlayLayer extends GraphicLayer implements IDisplayControlLayer {
 
 	@Override
 	public void disableOn(final IDisplaySurface surface) {
+		panelDrag.dispose();
 		interaction.set(null);
 		hovered = null;
 		controls = List.of();
@@ -282,6 +328,7 @@ public class OverlayLayer extends GraphicLayer implements IDisplayControlLayer {
 
 	@Override
 	public void dispose() {
+		panelDrag.dispose();
 		interaction.set(null);
 		hovered = null;
 		controls = List.of();

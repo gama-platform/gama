@@ -319,6 +319,11 @@ import gama.core.outputs.layers.LayerData;
 						optional = true,
 						doc = @doc ("Defines whether this layer is visible or not")),
 				@facet (
+						name = LayerData.FIXED,
+						type = IType.BOOL,
+						optional = true,
+						doc = @doc (LayerData.FIXED_DOC)),
+				@facet (
 						name = ChartLayerStatement.LEGENDFONTFACE,
 						type = { IType.STRING, IType.FONT },
 						optional = true,

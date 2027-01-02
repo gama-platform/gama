@@ -3,7 +3,7 @@
 uniform sampler2D uTexture;
 uniform sampler2DArray uAtlasTexture;
 
-uniform int uMode; // 0 = solid color, 1 = rounded-rect SDF panel, 2 = textured quad
+uniform int uMode; // 0 = solid color, 1 = rounded-rect SDF panel, 2 = textured quad, 3 = rounded-rect textured PiP
 uniform int uUseAtlas;
 uniform float uAtlasLayer;
 uniform vec4 uColor;
@@ -26,7 +26,7 @@ void main() {
         return;
     }
 
-    if (uMode == 1) {
+    if (uMode == 1 || uMode == 3) {
         vec2 halfSize = max(uPanelSize * 0.5, vec2(0.5));
         float r = clamp(uCornerRadius, 0.0, min(halfSize.x, halfSize.y));
         vec2 q = abs(vPanelPos) - (halfSize - vec2(r));
@@ -42,13 +42,16 @@ void main() {
             borderCov = 1.0 - smoothstep(-halfPx, halfPx, abs(d + halfBorder) - halfBorder);
         }
 
+        vec3 fillRgb = (uMode == 3)
+            ? texture(uTexture, vec2(vUv.x, 1.0 - vUv.y)).rgb
+            : uColor.rgb;
         float fa = uColor.a * fillCov;
         float ba = uBorderColor.a * borderCov;
         float outA = ba + fa * (1.0 - ba);
         if (outA <= 0.004) {
             discard;
         }
-        vec3 outRgb = (uBorderColor.rgb * ba + uColor.rgb * fa * (1.0 - ba)) / max(outA, 1e-6);
+        vec3 outRgb = (uBorderColor.rgb * ba + fillRgb * fa * (1.0 - ba)) / max(outA, 1e-6);
         oColor = vec4(outRgb, outA);
         return;
     }

@@ -65,6 +65,9 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 	private static final int KS_SELECTED_RGBA = VertexLayouts.packRgba8(217, 64, 64, 210);
 	private static final int KS_HOVERED_RGBA = VertexLayouts.packRgba8(51, 128, 217, 210);
 	private static final int KS_IDLE_RGBA = VertexLayouts.packRgba8(20, 20, 20, 185);
+	private static final int ANCHOR_HALO_RGBA = VertexLayouts.packRgba8(16, 24, 38, 178);
+	private static final int ANCHOR_IDLE_RGBA = VertexLayouts.packRgba8(244, 249, 255, 238);
+	private static final int ANCHOR_ACTIVE_RGBA = VertexLayouts.packRgba8(32, 206, 232, 255);
 	private static final int AXIS_X_RGBA = VertexLayouts.packRgba8(217, 72, 33, 255);
 	private static final int AXIS_Y_RGBA = VertexLayouts.packRgba8(244, 165, 40, 255);
 	private static final int AXIS_Z_RGBA = VertexLayouts.packRgba8(22, 94, 147, 255);
@@ -224,7 +227,15 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 				final LayerDescriptor desc = layer.getDescriptor();
 				if (!desc.visible() || desc.alpha() <= 0.01f) continue;
 
-				if ((desc.bgRgba() != 0 || desc.borderRgba() != 0) && desc.screenW() > 0 && desc.screenH() > 0) {
+				final int pipTex = ctx.getPipTexture(desc.layerId());
+				if (pipTex != 0 && desc.screenW() > 0 && desc.screenH() > 0) {
+					final float cornerRadius = desc.rounded()
+							? Math.min(12f, Math.min(desc.screenW(), desc.screenH()) * 0.25f) : 0f;
+					final float borderPx = ((desc.borderRgba() >>> 24) & 0xFF) > 0 ? dpiScale * 1.5f : 0f;
+					drawRoundedPipPanel(ctx, pipTex, desc.screenX(), desc.screenY(), desc.screenW(), desc.screenH(),
+							applyAlpha(WHITE_RGBA, desc.alpha()), applyAlpha(desc.borderRgba(), desc.alpha()),
+							cornerRadius, borderPx);
+				} else if ((desc.bgRgba() != 0 || desc.borderRgba() != 0) && desc.screenW() > 0 && desc.screenH() > 0) {
 					final float cornerRadius = desc.rounded()
 							? Math.min(12f, Math.min(desc.screenW(), desc.screenH()) * 0.25f) : 0f;
 					final float borderPx = ((desc.borderRgba() >>> 24) & 0xFF) > 0 ? dpiScale : 0f;
@@ -271,6 +282,11 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 					state.setCull(false, GL.GL_BACK, GL.GL_CCW);
 					state.setBlend(true, GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA, GL.GL_SRC_ALPHA,
 							GL.GL_ONE_MINUS_SRC_ALPHA);
+				}
+
+				if (desc.showCornerAnchors() && desc.screenW() > 0 && desc.screenH() > 0) {
+					drawCornerResizeAnchors(ctx, desc.screenX(), desc.screenY(), desc.screenW(), desc.screenH(),
+							desc.activeCorner(), desc.alpha());
 				}
 			}
 		} finally {
@@ -457,6 +473,29 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 		gl.glDrawArrays(GL.GL_TRIANGLES, 0, QUAD_VERTEX_COUNT);
 	}
 
+	private void drawRoundedPipPanel(final GL4RenderGraph.RenderContext ctx, final int pipColorTex, final float x,
+			final float y, final float w, final float h, final int tintRgba, final int borderRgba,
+			final float cornerRadius, final float borderWidthPx) {
+		final GL4 gl = ctx.gl();
+		final GL4StateTracker state = ctx.state();
+		modelMat.identity().translate(x, y, 0f);
+
+		bindOverlayDefaultTextures(state, ctx.textures());
+		state.bindTexture(TEX_UNIT_DIFFUSE, GL.GL_TEXTURE_2D, pipColorTex);
+		state.bindProgram(overlayProgram.id());
+		overlayProgram.setMat4(gl, "uViewProj", screenOrtho);
+		overlayProgram.setMat4(gl, "uModel", modelMat);
+		overlayProgram.setInt(gl, "uMode", 3);
+		overlayProgram.setVec2(gl, "uPanelSize", w, h);
+		overlayProgram.setFloat(gl, "uCornerRadius", cornerRadius);
+		overlayProgram.setFloat(gl, "uBorderWidthPx", borderWidthPx);
+		setColorUniform(gl, overlayProgram, "uColor", tintRgba);
+		setColorUniform(gl, overlayProgram, "uBorderColor", borderRgba);
+
+		state.bindVao(emptyVao);
+		gl.glDrawArrays(GL.GL_TRIANGLES, 0, QUAD_VERTEX_COUNT);
+	}
+
 	private void drawScreenImageQuad(final GL4RenderGraph.RenderContext ctx, final LayerPacket.ImageQuad quad,
 			final float effectiveAlpha) {
 		final MeshLibrary.GPUMesh unitQuad = ctx.meshes().getBuiltIn(MeshLibrary.MESH_UNIT_QUAD);
@@ -618,6 +657,32 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 				VertexLayouts.configureSdf2DVao(gl, batch.quadVbo());
 				gl.glDrawArraysInstanced(GL.GL_TRIANGLES, 0, QUAD_VERTEX_COUNT, batch.quadCount());
 			}
+		}
+	}
+
+	private void drawCornerResizeAnchors(final GL4RenderGraph.RenderContext ctx, final float x, final float y,
+			final float w, final float h, final int activeCorner, final float alpha) {
+		final int haloRgba = applyAlpha(ANCHOR_HALO_RGBA, alpha);
+		final float inset = 2f;
+		final float baseArm = Math.min(13f, Math.max(6f, Math.min(w, h) * 0.2f));
+		for (int c = 0; c < 4; c++) {
+			final boolean active = c == activeCorner;
+			final float arm = baseArm + (active ? 2f : 0f);
+			final float thick = active ? 3.2f : 2.4f;
+			final boolean left = c == 0 || c == 3;
+			final boolean top = c == 0 || c == 1;
+			final float hx = left ? (x + inset) : (x + w - inset - arm);
+			final float hy = top ? (y + inset) : (y + h - inset - thick);
+			final float vx = left ? (x + inset) : (x + w - inset - thick);
+			final float vy = top ? (y + inset) : (y + h - inset - arm);
+			final int fgRgba = applyAlpha(active ? ANCHOR_ACTIVE_RGBA : ANCHOR_IDLE_RGBA, alpha);
+
+			// Contrast halo backing so the L-brackets remain legible on both bright charts and dark 3D feeds.
+			drawRoundedPanel(ctx, hx - 1f, hy - 1f, arm + 2f, thick + 2f, haloRgba, 0, 1.6f, 0f);
+			drawRoundedPanel(ctx, vx - 1f, vy - 1f, thick + 2f, arm + 2f, haloRgba, 0, 1.6f, 0f);
+
+			drawRoundedPanel(ctx, hx, hy, arm, thick, fgRgba, 0, 1.2f, 0f);
+			drawRoundedPanel(ctx, vx, vy, thick, arm, fgRgba, 0, 1.2f, 0f);
 		}
 	}
 

@@ -414,6 +414,10 @@ public class LayerObject {
 		}
 		try {
 			doDrawing(gl);
+			if (isScreenLayer() && !renderer.getPickingHelper().isPicking()
+					&& layer instanceof gama.core.outputs.layers.AbstractLayer al && al.shouldDrawCornerAnchors()) {
+				drawScreenCornerAnchors(gl, al.getHighlightedCorner());
+			}
 		} finally {
 			try {
 				stopDrawing(gl);
@@ -579,6 +583,70 @@ public class LayerObject {
 	 * @param gl
 	 *            the gl
 	 */
+	private void drawScreenCornerAnchors(final IOpenGL gl, final int activeCorner) {
+		if (layer == null) return;
+		final java.awt.Point pos = layer.getData().getPositionInPixels();
+		final java.awt.Point sz = layer.getData().getSizeInPixels();
+		if (pos == null || sz == null || sz.x <= 0 || sz.y <= 0) return;
+		final double x = pos.x;
+		final double y = pos.y;
+		final double w = sz.x;
+		final double h = sz.y;
+		final boolean previousWire = gl.setObjectWireframe(false);
+		final double previousAlpha = gl.getCurrentObjectAlpha();
+		gl.pushIdentity(GLMatrixFunc.GL_MODELVIEW);
+		try {
+			gl.setCurrentObjectAlpha(1);
+			final double inset = 2.0;
+			final double baseArm = Math.min(13.0, Math.max(6.0, Math.min(w, h) * 0.2));
+			for (int c = 0; c < 4; c++) {
+				final boolean active = c == activeCorner;
+				final double arm = baseArm + (active ? 2.0 : 0.0);
+				final double thick = active ? 3.2 : 2.4;
+				final boolean left = c == 0 || c == 3;
+				final boolean top = c == 0 || c == 1;
+				final double hx = left ? (x + inset) : (x + w - inset - arm);
+				final double hy = top ? (y + inset) : (y + h - inset - thick);
+				final double vx = left ? (x + inset) : (x + w - inset - thick);
+				final double vy = top ? (y + inset) : (y + h - inset - arm);
+
+				gl.setCurrentColor(16.0 / 255.0, 24.0 / 255.0, 38.0 / 255.0, 0.70 * alpha);
+				gl.beginDrawing(GL.GL_TRIANGLES);
+				outputScreenQuad(gl, hx - 1.0, hy - 1.0, arm + 2.0, thick + 2.0);
+				outputScreenQuad(gl, vx - 1.0, vy - 1.0, thick + 2.0, arm + 2.0);
+				gl.endDrawing();
+
+				if (active) {
+					gl.setCurrentColor(32.0 / 255.0, 206.0 / 255.0, 232.0 / 255.0, alpha);
+				} else {
+					gl.setCurrentColor(244.0 / 255.0, 249.0 / 255.0, 1.0, 0.93 * alpha);
+				}
+				gl.beginDrawing(GL.GL_TRIANGLES);
+				outputScreenQuad(gl, hx, hy, arm, thick);
+				outputScreenQuad(gl, vx, vy, thick, arm);
+				gl.endDrawing();
+			}
+		} finally {
+			gl.setCurrentObjectAlpha(previousAlpha);
+			gl.setObjectWireframe(previousWire);
+			gl.pop(GLMatrixFunc.GL_MODELVIEW);
+		}
+	}
+
+	private static void outputScreenQuad(final IOpenGL gl, final double rx, final double ry, final double rw,
+			final double rh) {
+		final double left = rx;
+		final double right = rx + rw;
+		final double top = -ry;
+		final double bottom = -(ry + rh);
+		gl.outputVertex(left, bottom, 0);
+		gl.outputVertex(right, bottom, 0);
+		gl.outputVertex(right, top, 0);
+		gl.outputVertex(left, bottom, 0);
+		gl.outputVertex(right, top, 0);
+		gl.outputVertex(left, top, 0);
+	}
+
 	protected void stopDrawing(final IOpenGL gl) {
 		if (isScreenLayer()) {
 			gl.resumeZTranslation();

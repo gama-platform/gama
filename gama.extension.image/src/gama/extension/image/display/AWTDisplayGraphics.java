@@ -264,8 +264,58 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 		}
 	}
 
+	private static final Color CORNER_ANCHOR_HALO = new Color(16, 24, 38, 178);
+	private static final Color CORNER_ANCHOR_IDLE = new Color(244, 249, 255, 238);
+	private static final Color CORNER_ANCHOR_ACTIVE = new Color(32, 206, 232, 255);
+	private final Path2D.Float cornerAnchorPath = new Path2D.Float();
+
+	private void drawScreenCornerAnchors(final int x, final int y, final int w, final int h, final int activeCorner) {
+		if (w <= 0 || h <= 0 || currentRenderer == null) return;
+		final var prevComposite = currentRenderer.getComposite();
+		final Stroke prevStroke = currentRenderer.getStroke();
+		final Color prevColor = currentRenderer.getColor();
+		final Object prevAA = currentRenderer.getRenderingHint(KEY_ANTIALIASING);
+		try {
+			currentRenderer.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_ON);
+			currentRenderer.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) currentLayerAlpha));
+			final float inset = 3.2f;
+			final float baseArm = Math.min(12f, Math.max(6f, Math.min(w, h) * 0.2f));
+			for (int c = 0; c < 4; c++) {
+				final boolean active = c == activeCorner;
+				final float arm = baseArm + (active ? 2f : 0f);
+				final float thick = active ? 3.2f : 2.4f;
+				final boolean left = c == 0 || c == 3;
+				final boolean top = c == 0 || c == 1;
+				final float cx = left ? (x + inset) : (x + w - inset);
+				final float cy = top ? (y + inset) : (y + h - inset);
+				final float hx = left ? (cx + arm) : (cx - arm);
+				final float vy = top ? (cy + arm) : (cy - arm);
+				cornerAnchorPath.reset();
+				cornerAnchorPath.moveTo(hx, cy);
+				cornerAnchorPath.lineTo(cx, cy);
+				cornerAnchorPath.lineTo(cx, vy);
+				currentRenderer.setStroke(new BasicStroke(thick + 2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+				currentRenderer.setColor(CORNER_ANCHOR_HALO);
+				currentRenderer.draw(cornerAnchorPath);
+				currentRenderer.setStroke(new BasicStroke(thick, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+				currentRenderer.setColor(active ? CORNER_ANCHOR_ACTIVE : CORNER_ANCHOR_IDLE);
+				currentRenderer.draw(cornerAnchorPath);
+			}
+		} finally {
+			if (prevAA != null) { currentRenderer.setRenderingHint(KEY_ANTIALIASING, prevAA); }
+			currentRenderer.setStroke(prevStroke);
+			currentRenderer.setColor(prevColor);
+			currentRenderer.setComposite(prevComposite);
+		}
+	}
+
 	@Override
 	public void endDrawingLayer(final ILayer layer) {
+		if (layer != null && layer.getData().getCoordinates() == LayerCoordinates.SCREEN
+				&& layer instanceof gama.core.outputs.layers.AbstractLayer al && al.shouldDrawCornerAnchors()) {
+			drawScreenCornerAnchors((int) getXOffsetInPixels(), (int) getYOffsetInPixels(), getLayerWidth(),
+					getLayerHeight(), al.getHighlightedCorner());
+		}
 		super.endDrawingLayer(layer);
 		currentRenderer = normalRenderer;
 	}

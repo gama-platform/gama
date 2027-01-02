@@ -149,10 +149,20 @@ import gama.api.annotations.validator;
 						optional = true,
 						doc = @doc ("Defines whether this layer is visible or not")),
 				@facet (
+						name = LayerData.FIXED,
+						type = IType.BOOL,
+						optional = true,
+						doc = @doc (LayerData.FIXED_DOC)),
+				@facet (
 						name = IKeyword.BACKGROUND,
 						type = IType.COLOR,
 						optional = true,
 						doc = @doc ("The background color of the overlay displayed inside the view. Its alpha is preserved and combined with the layer transparency. Nil by default, so only its contents are drawn (the bottom overlay remains black).")),
+				@facet (
+						name = IKeyword.CAMERA,
+						type = IType.STRING,
+						optional = true,
+						doc = @doc ("Optional name of a camera (defined with `camera` or a preset such as `#from_above`) to render as a live 3D picture-in-picture inset inside this screen overlay on OpenGL4 displays. Any overlay drawings or UI controls (`draw`, `ui_button`, ...) render crisply on top of the live camera feed.")),
 				@facet (
 						name = IKeyword.COLOR,
 						type = { IType.LIST, IType.COLOR },
@@ -172,6 +182,12 @@ public class OverlayStatement extends GraphicLayerStatement {
 		@Override
 		public void validate(final IStatementDescription description) {
 			super.validate(description);
+			if (description.hasFacet(IKeyword.CAMERA)) {
+				final IExpression<?> coords = description.getFacetExpr(LayerData.COORDINATES);
+				if (coords != null && coords.isConst() && "world".equals(String.valueOf(coords.getConstValue()))) {
+					description.error("camera: picture-in-picture requires a screen overlay (coordinates: #screen).");
+				}
+			}
 			final String existing = description.getLitteral(IKeyword.NAME);
 			if (existing != null && !existing.isBlank() && !existing.startsWith(IInternalFacets.INTERNAL)) return;
 			final String baseId = computeAutomaticId(description);

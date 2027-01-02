@@ -10,7 +10,10 @@
  ********************************************************************************************************/
 package gama.ui.display.opengl4.renderer;
 
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 import org.joml.Matrix4f;
 
@@ -30,6 +33,7 @@ import gama.ui.display.opengl4.gpu.UniformBuffers;
 import gama.ui.display.opengl4.protocol.CameraState;
 import gama.ui.display.opengl4.protocol.EffectSettings;
 import gama.ui.display.opengl4.protocol.FrameDescriptor;
+import gama.ui.display.opengl4.protocol.LayerDescriptor;
 import gama.ui.display.opengl4.protocol.PickResult;
 import gama.ui.display.opengl4.renderer.passes.FieldPass;
 import gama.ui.display.opengl4.renderer.passes.OpaquePass;
@@ -84,6 +88,7 @@ public final class GL4RenderGraph {
 		private boolean keystoneShowHelper;
 		private int keystoneSelectedCorner = -1;
 		private int keystoneHoveredCorner = -1;
+		private final Map<Integer, Integer> pipTextures = new HashMap<>();
 
 		/** Updates all context fields in place to avoid per-frame allocations. */
 		public void set(final GL4 gl, final GL4StateTracker state, final GL4Diagnostics diagnostics,
@@ -126,6 +131,7 @@ public final class GL4RenderGraph {
 			this.keystoneShowHelper = false;
 			this.keystoneSelectedCorner = -1;
 			this.keystoneHoveredCorner = -1;
+			this.pipTextures.clear();
 		}
 
 		public GL4 gl() { return gl; }
@@ -213,6 +219,17 @@ public final class GL4RenderGraph {
 			this.keystoneSelectedCorner = selectedCorner;
 			this.keystoneHoveredCorner = hoveredCorner;
 		}
+
+		public void putPipTexture(final int layerId, final int textureId) {
+			if (textureId != 0) {
+				pipTextures.put(layerId, textureId);
+			}
+		}
+
+		public int getPipTexture(final int layerId) {
+			final Integer tex = pipTextures.get(layerId);
+			return tex != null ? tex.intValue() : 0;
+		}
 	}
 
 	/** Single-phase render-graph hook (SSAO, WBOIT, Halo/Bloom, Overlay, Composite/Keystone). */
@@ -258,6 +275,7 @@ public final class GL4RenderGraph {
 		default void dispose(final GL4 gl) {}
 	}
 
+	private static final double MAX_DEPTH_RANGE_RATIO = 1e5;
 	private static final int[] MAIN_DRAW_BUFFERS = { GL.GL_COLOR_ATTACHMENT0, GL2ES3.GL_COLOR_ATTACHMENT1,
 			GL2ES3.GL_COLOR_ATTACHMENT2 };
 	private static final float[] NORMAL_CLEAR = { 0.5f, 0.5f, 1.0f, 1.0f };
@@ -271,6 +289,14 @@ public final class GL4RenderGraph {
 	private final OpaquePass opaquePass = new OpaquePass();
 	private final float[] bgClear = new float[4];
 	private final Matrix4f[] shadowMatrices = new Matrix4f[UniformBuffers.MAX_SHADOWS];
+
+	// Lazy picture-in-picture (overlay camera:) framebuffer pools keyed by overlay layerId.
+	private final Map<Integer, FramebufferPool> pipPools = new HashMap<>();
+	private final RenderContext pipContext = new RenderContext();
+	private final Matrix4f pipView = new Matrix4f();
+	private final Matrix4f pipProj = new Matrix4f();
+	private final Matrix4f pipViewProj = new Matrix4f();
+	private final Matrix4f pipInvViewProj = new Matrix4f();
 
 	private ShadowPass shadowPass;
 	private LayeredPass polylinePass;
@@ -325,6 +351,45 @@ public final class GL4RenderGraph {
 			}
 		}
 
+		// 1b. Optional live 3D picture-in-picture overlay camera passes (share primary LightsUBO + shadow maps).
+		renderPipOverlays(ctx, frame, effects);
+
+		// 2..8. Render world scene passes for the main camera.
+		renderWorldScenePasses(ctx, fbos, frame, effects, mainW, mainH);
+
+		// 9. Final composite/keystone + crisp post-composite screen-space overlays (Task 12).
+		final float[] effectiveKeystone = resolveKeystoneCorners(frame);
+		ctx.setKeystoneState(effectiveKeystone, showKeystoneHelper, keystoneSelectedCorner, keystoneHoveredCorner);
+
+		if (compositeKeystonePass instanceof gama.ui.display.opengl4.renderer.passes.CompositeKeystonePass ckp) {
+			ckp.setPostCompositeOverlay(overlayPass);
+			ckp.renderToFramebuffer(ctx, 0, ctx.physW(), ctx.physH(), overlayPass);
+		} else {
+			if (overlayPass != null) {
+				state.bindFramebuffer(GL.GL_FRAMEBUFFER, fbos.getResolvedFbo());
+				state.setViewport(0, 0, mainW, mainH);
+				state.disableScissor();
+				gl.glDrawBuffer(GL.GL_COLOR_ATTACHMENT0);
+				try {
+					overlayPass.render(ctx);
+				} finally {
+					state.bindFramebuffer(GL.GL_FRAMEBUFFER, fbos.getResolvedFbo());
+					gl.glDrawBuffers(MAIN_DRAW_BUFFERS.length, MAIN_DRAW_BUFFERS, 0);
+				}
+			}
+			if (compositeKeystonePass != null) {
+				compositeKeystonePass.render(ctx);
+			} else {
+				blitResolvedToDefault(gl, state, fbos, ctx.physW(), ctx.physH());
+			}
+		}
+	}
+
+	private void renderWorldScenePasses(final RenderContext ctx, final FramebufferPool fbos,
+			final FrameDescriptor frame, final EffectSettings effects, final int mainW, final int mainH) {
+		final GL4 gl = ctx.gl();
+		final GL4StateTracker state = ctx.state();
+
 		// 2. Bind and clear the 3-attachment MRT main framebuffer.
 		state.bindFramebuffer(GL.GL_FRAMEBUFFER, fbos.getMainFbo());
 		state.setViewport(0, 0, mainW, mainH);
@@ -343,8 +408,6 @@ public final class GL4RenderGraph {
 
 		// 3. Opaque / map-order geometry passes.
 		if (mapOrder) {
-			// True painter's order: render every geometry primitive of layer i before layer i+1 so later polygon
-			// layers (e.g. buffered trip lines) are never buried under earlier polyline layers (e.g. roads).
 			opaquePass.renderWorldEnvMapOrder(ctx);
 			if (fieldPass instanceof FieldPass fp) {
 				fp.beginMapOrderFrame();
@@ -371,8 +434,6 @@ public final class GL4RenderGraph {
 			if (sdf2DPass != null) sdf2DPass.render(ctx, false);
 
 			// 4. Standard-blended transparent passes when OIT is inactive and not in map-order mode.
-			// Pre-populate depth with front-most translucent meshes/instances so back faces, farther translucent shapes,
-			// and borders behind them are occluded while still blending cleanly over opaque geometry underneath.
 			if (!useOit) {
 				opaquePass.renderTransparentDepthPrepass(ctx);
 				opaquePass.render(ctx, true);
@@ -422,33 +483,168 @@ public final class GL4RenderGraph {
 		if (haloBloomPass != null) {
 			haloBloomPass.render(ctx);
 		}
+	}
 
-		// 9. Final composite/keystone + crisp post-composite screen-space overlays (Task 12).
-		final float[] effectiveKeystone = resolveKeystoneCorners(frame);
-		ctx.setKeystoneState(effectiveKeystone, showKeystoneHelper, keystoneSelectedCorner, keystoneHoveredCorner);
-
-		if (compositeKeystonePass instanceof gama.ui.display.opengl4.renderer.passes.CompositeKeystonePass ckp) {
-			ckp.setPostCompositeOverlay(overlayPass);
-			ckp.renderToFramebuffer(ctx, 0, ctx.physW(), ctx.physH(), overlayPass);
-		} else {
-			if (overlayPass != null) {
-				state.bindFramebuffer(GL.GL_FRAMEBUFFER, fbos.getResolvedFbo());
-				state.setViewport(0, 0, mainW, mainH);
-				state.disableScissor();
-				gl.glDrawBuffer(GL.GL_COLOR_ATTACHMENT0);
-				try {
-					overlayPass.render(ctx);
-				} finally {
-					state.bindFramebuffer(GL.GL_FRAMEBUFFER, fbos.getResolvedFbo());
-					gl.glDrawBuffers(MAIN_DRAW_BUFFERS.length, MAIN_DRAW_BUFFERS, 0);
-				}
-			}
-			if (compositeKeystonePass != null) {
-				compositeKeystonePass.render(ctx);
-			} else {
-				blitResolvedToDefault(gl, state, fbos, ctx.physW(), ctx.physH());
+	private void renderPipOverlays(final RenderContext ctx, final FrameDescriptor frame,
+			final EffectSettings baseEffects) {
+		if (!(compositeKeystonePass instanceof gama.ui.display.opengl4.renderer.passes.CompositeKeystonePass ckp)) {
+			return;
+		}
+		final List<GPULayer> screenLayers = ctx.scene().getVisibleScreenLayers();
+		boolean anyPip = false;
+		for (int i = 0; i < screenLayers.size(); i++) {
+			final LayerDescriptor d = screenLayers.get(i).getDescriptor();
+			if (d.visible() && d.alpha() > 0.01f && d.pipCamera() != null && d.screenW() > 0 && d.screenH() > 0) {
+				anyPip = true;
+				break;
 			}
 		}
+		final GL4 gl = ctx.gl();
+		if (!anyPip) {
+			if (!pipPools.isEmpty()) {
+				for (final FramebufferPool p : pipPools.values()) {
+					p.dispose(gl);
+				}
+				pipPools.clear();
+			}
+			return;
+		}
+
+		final GL4StateTracker state = ctx.state();
+		final FramebufferPool mainFbos = ctx.framebuffers();
+		final float dpi = Math.max(1f, ctx.dpiScale());
+
+		try {
+			for (int i = 0; i < screenLayers.size(); i++) {
+				final LayerDescriptor desc = screenLayers.get(i).getDescriptor();
+				final CameraState pipCam = desc.pipCamera();
+				if (!desc.visible() || desc.alpha() <= 0.01f || pipCam == null || desc.screenW() <= 0
+						|| desc.screenH() <= 0) {
+					continue;
+				}
+				final int lw = desc.screenW();
+				final int lh = desc.screenH();
+				final int pw = Math.max(1, Math.round(lw * dpi));
+				final int ph = Math.max(1, Math.round(lh * dpi));
+
+				final FramebufferPool pipPool = pipPools.computeIfAbsent(desc.layerId(),
+						_ -> new FramebufferPool(state));
+				pipPool.setSharedShadow(mainFbos.getShadowTex(), mainFbos.getShadowResolution());
+				pipPool.ensureMainBuffers(gl, pw, ph, frame.antialias());
+				pipPool.ensureSnapshotBuffers(gl, pw, ph);
+				final int snapFbo = pipPool.getSnapshotFbo();
+				final int snapTex = pipPool.getSnapshotColorTex();
+				if (snapFbo == 0 || snapTex == 0) continue;
+
+				final float pipZNear = computePipMatrices(pipCam, frame, lw, lh);
+				final EffectSettings pipEffects = baseEffects.withExposure(desc.pipExposure())
+						.withDofStrength(desc.pipDof());
+				final FrameDescriptor pipFrame = new FrameDescriptor(frame.bgRgba(), frame.ambientR(),
+						frame.ambientG(), frame.ambientB(), frame.worldWidth(), frame.worldHeight(),
+						frame.maxEnvDim(), frame.lightingEnabled(), frame.wireframe(), frame.mapOrder(),
+						frame.ortho(), frame.antialias(), false, frame.drawEnv(), frame.zFactor(),
+						frame.zFightingEnabled(), frame.lights(), pipEffects, false, IDENTITY_KEYSTONE, false, 0f, 0f,
+						0f, 0f, 0f, false, 0f, 0f, 0f, 0f);
+
+				final int effPw = pipPool.getMainWidth();
+				final int effPh = pipPool.getMainHeight();
+				ctx.uniformBuffers().uploadFrame(gl, pipView, pipProj, pipViewProj, pipInvViewProj, pipCam, pipFrame,
+						effPw, effPh, lw, lh, dpi, ctx.timeSeconds(), pipZNear, false);
+				if (mainFbos.getShadowTex() != 0 && mainFbos.getShadowResolution() > 0) {
+					ctx.uniformBuffers().updateShadowResolution(gl, mainFbos.getShadowResolution());
+				}
+
+				pipContext.set(gl, state, ctx.diagnostics(), ctx.arena(), ctx.ring(), ctx.uniformBuffers(),
+						ctx.shaders(), ctx.meshes(), ctx.textures(), pipPool, ctx.scene(), pipFrame, pipCam, pipView,
+						pipProj, pipViewProj, pipInvViewProj, effPw, effPh, lw, lh, dpi, ctx.timeSeconds());
+				pipContext.setEffectiveZNear(pipZNear);
+
+				renderWorldScenePasses(pipContext, pipPool, pipFrame, pipEffects, effPw, effPh);
+				ckp.renderToFramebuffer(pipContext, snapFbo, pipPool.getSnapshotWidth(), pipPool.getSnapshotHeight(),
+						null);
+				ctx.putPipTexture(desc.layerId(), snapTex);
+			}
+		} finally {
+			// Dispose pools for overlays that are no longer active PiP layers.
+			final Iterator<Map.Entry<Integer, FramebufferPool>> it = pipPools.entrySet().iterator();
+			while (it.hasNext()) {
+				final Map.Entry<Integer, FramebufferPool> entry = it.next();
+				if (ctx.getPipTexture(entry.getKey()) == 0) {
+					entry.getValue().dispose(gl);
+					it.remove();
+				}
+			}
+			// Restore primary camera FrameUBO before rendering the main display.
+			ctx.uniformBuffers().uploadFrame(gl, ctx.view(), ctx.projection(), ctx.viewProj(), ctx.invViewProj(),
+					ctx.camera(), frame, ctx.physW(), ctx.physH(), ctx.logicalW(), ctx.logicalH(), ctx.dpiScale(),
+					ctx.timeSeconds(), ctx.effectiveZNear(), false);
+			if (mainFbos.getShadowTex() != 0 && mainFbos.getShadowResolution() > 0) {
+				ctx.uniformBuffers().updateShadowResolution(gl, mainFbos.getShadowResolution());
+			}
+		}
+	}
+
+	private float computePipMatrices(final CameraState cam, final FrameDescriptor frame, final int lw, final int lh) {
+		final double aspect = (double) Math.max(1, lw) / Math.max(1, lh);
+		final float maxDim = frame != null && frame.maxEnvDim() > 0f ? frame.maxEnvDim() : 100f;
+		final float resizeScale = cam.resizeScaleFactor() > 0f ? cam.resizeScaleFactor() : 1f;
+
+		double zNear = cam.zNear() > 0f ? cam.zNear() : maxDim / 100.0;
+		double zFar = cam.zFar() > 0f ? cam.zFar() : maxDim * 100.0;
+		if (zFar <= zNear) {
+			zFar = zNear + maxDim * 10.0;
+		}
+		zNear = Math.max(zNear, zFar / MAX_DEPTH_RANGE_RATIO);
+
+		final boolean ortho = cam.ortho() || (frame != null && frame.ortho());
+		if (!ortho) {
+			final double fovY = cam.fovDeg() > 0f ? cam.fovDeg() : 45.0;
+			double fW;
+			double fH;
+			if (aspect > 1.0) {
+				fH = Math.tan(fovY / 360.0 * Math.PI) * zNear;
+				fW = fH * aspect;
+			} else {
+				fW = Math.tan(fovY / 360.0 * Math.PI) * zNear;
+				fH = fW / aspect;
+			}
+			fW *= resizeScale;
+			fH *= resizeScale;
+			pipProj.setFrustum((float) -fW, (float) fW, (float) -fH, (float) fH, (float) zNear, (float) zFar);
+		} else {
+			final double orthoScale = resizeScale * (cam.orthoZoom() > 0f ? cam.orthoZoom() : 1f);
+			if (aspect >= 1.0) {
+				pipProj.setOrtho((float) (-maxDim * aspect * orthoScale), (float) (maxDim * aspect * orthoScale),
+						(float) (-maxDim * orthoScale), (float) (maxDim * orthoScale), -maxDim * 10f, maxDim * 10f);
+			} else {
+				pipProj.setOrtho((float) (-maxDim * orthoScale), (float) (maxDim * orthoScale),
+						(float) (-maxDim / aspect * orthoScale), (float) (maxDim / aspect * orthoScale),
+						-maxDim * 10f, maxDim * 10f);
+			}
+		}
+
+		pipView.setLookAt(cam.eyeX(), cam.eyeY(), cam.eyeZ(), cam.targetX(), cam.targetY(), cam.targetZ(), cam.upX(),
+				cam.upY(), cam.upZ());
+		if (cam.hasModelRotation() && cam.rotAngleDeg() != 0f) {
+			pipView.translate(cam.rotCenterX(), cam.rotCenterY(), cam.rotCenterZ());
+			final float ax = cam.rotAxisX();
+			final float ay = cam.rotAxisY();
+			final float az = cam.rotAxisZ();
+			final float lenSq = ax * ax + ay * ay + az * az;
+			if (lenSq > 1e-12f && Float.isFinite(lenSq)) {
+				final float inv = (float) (1.0 / Math.sqrt(lenSq));
+				pipView.rotate((float) Math.toRadians(cam.rotAngleDeg()), ax * inv, ay * inv, az * inv);
+			}
+			pipView.translate(-cam.rotCenterX(), -cam.rotCenterY(), -cam.rotCenterZ());
+		}
+
+		pipViewProj.set(pipProj).mul(pipView);
+		if (Math.abs(pipViewProj.determinant()) > 1e-18f) {
+			pipInvViewProj.set(pipViewProj).invert();
+		} else {
+			pipInvViewProj.identity();
+		}
+		return (float) zNear;
 	}
 
 	/** Dispatches a pick request to Task 12's {@link PickingPass}, or returns a miss when unregistered. */
@@ -543,8 +739,12 @@ public final class GL4RenderGraph {
 
 	public void setSnapshotPass(final SnapshotPass snapshotPass) { this.snapshotPass = snapshotPass; }
 
-	/** Disposes {@link OpaquePass} and every registered optional pass. */
+	/** Disposes {@link OpaquePass}, picture-in-picture pools, and every registered optional pass. */
 	public void dispose(final GL4 gl) {
+		for (final FramebufferPool p : pipPools.values()) {
+			p.dispose(gl);
+		}
+		pipPools.clear();
 		opaquePass.dispose(gl);
 		if (shadowPass != null) shadowPass.dispose(gl);
 		if (polylinePass != null) polylinePass.dispose(gl);

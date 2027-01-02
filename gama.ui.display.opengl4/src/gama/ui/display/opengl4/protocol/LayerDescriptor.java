@@ -69,12 +69,46 @@ package gama.ui.display.opengl4.protocol;
  *            whether overlay corners are rounded
  * @param revision
  *            layer content revision number
+ * @param pipCamera
+ *            optional secondary 3D camera rendered as a live picture-in-picture view inside this screen overlay
+ * @param pipExposure
+ *            HDR exposure multiplier of {@code pipCamera}
+ * @param pipDof
+ *            depth-of-field blur strength of {@code pipCamera}
+ * @param showCornerAnchors
+ *            whether interactive 4-corner resize anchors should be rendered on top of this screen layer
+ * @param activeCorner
+ *            highlighted corner index ({@code 0}=TL, {@code 1}=TR, {@code 2}=BR, {@code 3}=BL) or {@code -1}
  */
 public record LayerDescriptor(int layerId, int order, boolean visible, boolean isStatic, boolean isScreen,
 		boolean contentIsScreen, boolean selectable, boolean fading, int traceCapacity, float alpha, float offX,
 		float offY, float offZ, float scaleX, float scaleY, float scaleZ, float rotAngleDeg, float rotAxisX,
 		float rotAxisY, float rotAxisZ, int screenX, int screenY, int screenW, int screenH, int bgRgba, int borderRgba,
-		boolean rounded, long revision) {
+		boolean rounded, long revision, CameraState pipCamera, float pipExposure, float pipDof,
+		boolean showCornerAnchors, int activeCorner) {
+
+	public LayerDescriptor(final int layerId, final int order, final boolean visible, final boolean isStatic,
+			final boolean isScreen, final boolean contentIsScreen, final boolean selectable, final boolean fading,
+			final int traceCapacity, final float alpha, final float offX, final float offY, final float offZ,
+			final float scaleX, final float scaleY, final float scaleZ, final float rotAngleDeg, final float rotAxisX,
+			final float rotAxisY, final float rotAxisZ, final int screenX, final int screenY, final int screenW,
+			final int screenH, final int bgRgba, final int borderRgba, final boolean rounded, final long revision,
+			final CameraState pipCamera, final float pipExposure, final float pipDof) {
+		this(layerId, order, visible, isStatic, isScreen, contentIsScreen, selectable, fading, traceCapacity, alpha,
+				offX, offY, offZ, scaleX, scaleY, scaleZ, rotAngleDeg, rotAxisX, rotAxisY, rotAxisZ, screenX, screenY,
+				screenW, screenH, bgRgba, borderRgba, rounded, revision, pipCamera, pipExposure, pipDof, false, -1);
+	}
+
+	public LayerDescriptor(final int layerId, final int order, final boolean visible, final boolean isStatic,
+			final boolean isScreen, final boolean contentIsScreen, final boolean selectable, final boolean fading,
+			final int traceCapacity, final float alpha, final float offX, final float offY, final float offZ,
+			final float scaleX, final float scaleY, final float scaleZ, final float rotAngleDeg, final float rotAxisX,
+			final float rotAxisY, final float rotAxisZ, final int screenX, final int screenY, final int screenW,
+			final int screenH, final int bgRgba, final int borderRgba, final boolean rounded, final long revision) {
+		this(layerId, order, visible, isStatic, isScreen, contentIsScreen, selectable, fading, traceCapacity, alpha,
+				offX, offY, offZ, scaleX, scaleY, scaleZ, rotAngleDeg, rotAxisX, rotAxisY, rotAxisZ, screenX, screenY,
+				screenW, screenH, bgRgba, borderRgba, rounded, revision, null, 1f, 0f, false, -1);
+	}
 
 	/** Reserved layer ID for the world environment frame. */
 	public static final int ID_WORLD_FRAME = -2;

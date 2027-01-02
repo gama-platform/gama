@@ -559,11 +559,23 @@ public final class FramebufferPool {
 
 	public int getBloomHeight(final int level) { return bloomHeights[level]; }
 
-	public int getShadowResolution() { return shadowRes; }
+	public int getShadowResolution() { return sharedShadowTex != 0 ? sharedShadowRes : shadowRes; }
 
 	public int getShadowFbo() { return shadowFbo; }
 
-	public int getShadowTex() { return shadowTex; }
+	public int getShadowTex() { return sharedShadowTex != 0 ? sharedShadowTex : shadowTex; }
+
+	private int sharedShadowTex;
+	private int sharedShadowRes;
+
+	/**
+	 * Shares an already-rendered shadow map texture array from the primary {@link FramebufferPool} so secondary
+	 * picture-in-picture views receive full shadows without re-running {@code ShadowPass} or allocating shadow VRAM.
+	 */
+	public void setSharedShadow(final int shadowArrayTex, final int resolution) {
+		this.sharedShadowTex = shadowArrayTex;
+		this.sharedShadowRes = resolution;
+	}
 
 	public int getPickingFbo() { return pickingFbo; }
 

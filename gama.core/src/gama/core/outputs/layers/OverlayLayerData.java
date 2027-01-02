@@ -22,12 +22,14 @@ import gama.api.ui.layers.LayerCoordinates;
 public class OverlayLayerData extends FramedLayerData {
 
 	final Attribute<Boolean> rounded;
+	final Attribute<String> camera;
 
 	private double contentRatio = 1d;
 
 	public OverlayLayerData(final ILayerStatement def) throws GamaRuntimeException {
 		super(def);
 		rounded = create(IKeyword.ROUNDED, Types.BOOL, true);
+		camera = create(IKeyword.CAMERA, Types.STRING, null);
 	}
 
 	@Override
@@ -44,4 +46,7 @@ public class OverlayLayerData extends FramedLayerData {
 	public double getContentRatio() { return contentRatio; }
 
 	public boolean isRounded() { return rounded.get(); }
+
+	/** Optional camera name rendered as a live 3D picture-in-picture feed inside this overlay, or {@code null}. */
+	public String getCamera() { return camera.get(); }
 }

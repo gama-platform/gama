@@ -721,6 +721,11 @@ public interface IDisplayData {
 	/** Viewport vignette darkening strength ({@code 0.0} disables vignette) on OpenGL displays. */
 	default double getVignette() { return 0d; }
 
+	/**
+	 * Returns the registered camera definition with the given name (or preset name), or {@code null} if unknown.
+	 */
+	default ICameraDefinition getCameraDefinition(final String name) { return null; }
+
 	/** Sets viewport vignette darkening strength ({@code 0.0} disables vignette) on OpenGL displays. */
 	default void setVignette(final double vignette) {}
 

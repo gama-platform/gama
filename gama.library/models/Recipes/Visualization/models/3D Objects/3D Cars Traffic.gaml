@@ -1,20 +1,18 @@
 /**
 * Name: 3D Cars Traffic
 * Author: Alexis Drogoul
-* Description: Demonstrates loading and rendering multiple animated glTF 2.0 (.glb) 3D vehicle models
-*   (sedan, SUV, delivery van, and city bus) moving along a GIS road network between 3D extruded buildings.
-*   Each .glb vehicle is automatically converted from glTF Y-up space to GAMA Z-up space with its tires
-*   resting directly on z = 0 (no manual vertical offset needed). A shared neutral-white body material in
-*   each .glb allows every vehicle instance to be tinted individually via 'color:' while keeping tires dark,
-*   cabin windows translucent (WBOIT), and headlights/taillights self-illuminated. Each .glb also embeds a
-*   360-degree wheel-rotation animation controlled per agent via the 'animation:' facet of 'draw', so wheels
-*   spin while driving and freeze automatically whenever a vehicle stops at an intersection.
-*   On-display overlay UI controls let you switch live between four visual styles:
-*     - Architect: white-card & timber urban maquette with adaptive ink outlines and SSAO
-*     - Toon: 3-band cel-shaded comic illustration with bold ink outlines and white Fresnel rim
-*     - Tilt-Shift: golden-hour miniature diorama with macro Depth of Field and low sun shadows
-*     - Neon Night: nocturnal streets showcasing HDR bloom on vehicle headlights/taillights and cyan rim light
-* Tags: 3d, gltf, glb, traffic, car, vehicle, animation, effects, toon, outlines, bloom, dof, overlay, ui_radio, ui_switch, ui_button, opengl4
+* Description: Single-view, chrome-free 3D urban traffic showcase demonstrating multiple animated glTF 2.0 (.glb)
+*   vehicle models (sedan, SUV, delivery van, and city bus) moving along a GIS road network between 3D extruded
+*   buildings, together with a live 3D Picture-in-Picture chase-camera mini-view (`overlay ... camera: "chase"`).
+*   Each .glb vehicle is converted from glTF Y-up space to GAMA Z-up space with its tires resting directly on z = 0,
+*   tinted per agent via 'color:', with translucent cabin glass (WBOIT), self-illuminated headlights/taillights,
+*   and a 360-degree wheel-rotation animation controlled per vehicle via 'animation:' on 'draw' so wheels spin
+*   while driving and freeze automatically at intersections.
+*   All simulation and visual controls live directly on the display as movable and corner-resizable screen panels:
+*     - Four visual styles: Architect, Toon, Tilt-Shift, and Neon Night + live Effect intensity slider
+*     - Live traffic controls: Vehicles count, Vehicle scale, Wheel animation, HUD visibility, and Lock HUD panels (`fixed:`)
+*     - Live 3D Chase Cam inset overlay with Next Vehicle and Swap View buttons, plus a live Traffic Flow inset chart
+* Tags: 3d, gltf, glb, traffic, car, vehicle, animation, effects, toon, outlines, bloom, dof, overlay, camera, minimap, pip, fixed, resize, ui_radio, ui_slider, ui_switch, ui_button, opengl4
 */
 model Cars3DTraffic
 
@@ -47,9 +45,14 @@ global {
 		rgb(122, 52, 148)   // Plum
 	];
 
+	// --- On-display Traffic & Mini-View state ---
 	int nb_vehicles <- 90;
-	bool animate_wheels <- true;
 	float vehicle_scale <- 1.4;
+	bool animate_wheels <- true;
+	bool show_chase_pip <- true;
+	bool show_traffic_chart <- true;
+	bool lock_hud_panels <- false;
+	bool swap_cameras <- false;
 
 	// --- On-display Visual Style radio bindings ---
 	string active_style <- "Architect";
@@ -100,7 +103,7 @@ global {
 	float rim_strength <- 0.45;
 	rgb rim_col <- #white;
 	bool use_vignette <- true;
-	float vignette_strength <- 0.25;
+	float vignette_strength <- 0.22;
 
 	// --- Dynamic overlay HUD card styling ---
 	rgb panel_bg <- rgb(248, 250, 253, 224);
@@ -131,11 +134,30 @@ global {
 		tracked_vehicle <- first(vehicle);
 	}
 
+	action sync_vehicle_count() {
+		int cur <- length(vehicle);
+		if (nb_vehicles > cur) {
+			create vehicle number: nb_vehicles - cur;
+		} else if (nb_vehicles < cur) {
+			ask (cur - nb_vehicles) among vehicle {
+				do die();
+			}
+			if ((tracked_vehicle = nil or dead(tracked_vehicle)) and !empty(vehicle)) {
+				tracked_index <- 0;
+				tracked_vehicle <- first(vehicle);
+			}
+		}
+	}
+
 	action track_next_vehicle() {
 		if (!empty(vehicle)) {
 			tracked_index <- (tracked_index + 1) mod length(vehicle);
 			tracked_vehicle <- vehicle[tracked_index];
 		}
+	}
+
+	action toggle_swap_cameras() {
+		swap_cameras <- !swap_cameras;
 	}
 
 	action set_light_overlay(rgb accent) {
@@ -185,10 +207,10 @@ global {
 		do set_light_overlay(rgb(24, 128, 138));
 	}
 
-	// Style 2: 3-band cel-shaded comic / ligne-claire illustration
+	// Style 2: Cel-shaded comic / ligne-claire illustration
 	action apply_style_toon() {
 		active_style <- "Toon";
-		style_caption <- "3-band cel shading + comic ink";
+		style_caption <- "4-band cel shading + comic ink";
 		style_architect <- false; style_toon <- true; style_tilt_shift <- false; style_neon_night <- false;
 
 		bg_color <- rgb(248, 243, 228);
@@ -368,88 +390,14 @@ species vehicle skills: [moving] {
 	}
 }
 
-experiment "3D Traffic" mode: gui {
-	parameter "Number of vehicles" var: nb_vehicles category: "Traffic" min: 10 max: 350 {
-		int cur <- length(vehicle);
-		if (nb_vehicles > cur) {
-			create vehicle number: nb_vehicles - cur;
-		} else if (nb_vehicles < cur) {
-			ask (cur - nb_vehicles) among vehicle {
-				do die();
-			}
-		}
-	}
-	parameter "Vehicle scale" var: vehicle_scale category: "Visualization" min: 1.0 max: 3.0;
+experiment "3D Traffic" mode: gui autorun: true {
+	output synchronized: true {
+		layout #none parameters: false consoles: false toolbars: false tabs: false tray: false navigator: false editors: false;
 
-	output synchronized: false {
-		layout #split parameters: true consoles: false;
-
-		display "City Traffic Overview" renderer: 3d background: bg_color axes: false {
-			camera #default location: {445.0, 745.0, 145.0} target: {430.0, 560.0, 0.0}
+		display "City Traffic" renderer: 3d background: bg_color camera: (swap_cameras ? "chase" : "overview") axes: false {
+			camera "overview" location: {445.0, 745.0, 145.0} target: {430.0, 560.0, 0.0}
 				exposure: cam_exposure dof: (use_dof ? dof_strength * style_intensity : 0.0);
-			light #ambient intensity: sky_ambient ground: (use_hemisphere ? ground_ambient : nil) dynamic: true;
-			light #default kind: #direction intensity: sun_color direction: sun_dir shadow: true dynamic: true;
-			effects dynamic: true
-				shadows: use_shadows
-				ao: (use_ao ? ao_strength * style_intensity : 0.0)
-				bloom: (use_bloom ? bloom_strength * style_intensity : 0.0)
-				oit: use_oit
-				specular: use_specular
-				outlines: (use_outlines ? (outline_col with_alpha min(1.0, (outline_col.alpha / 255.0) * style_intensity)) : rgb(0, 0, 0, 0))
-				fog: (fog_col::(use_fog ? fog_density * style_intensity : 0.0))
-				tonemap: use_tonemap
-				toon: (use_toon ? toon_bands : 0)
-				rim: (rim_col::(use_rim ? rim_strength * style_intensity : 0.0))
-				vignette: (use_vignette ? vignette_strength * style_intensity : 0.0);
-
-			graphics "ground" {
-				draw world.shape at: {world.shape.width / 2, world.shape.height / 2, -0.3} color: ground_color;
-			}
-			species building aspect: three_d;
-			species road aspect: three_d;
-			species vehicle aspect: three_d;
-
-			overlay position: {14, 14} size: {232, 268}
-				background: panel_bg border: panel_border rounded: true {
-				draw ("Style: " + active_style) at: {12, 11} anchor: #top_left
-					font: font("Helvetica", 13, #bold) color: panel_text;
-
-				ui_radio "Architect" var: style_architect group: "style"
-					at: {12, 34} size: {208, 26} background: control_bg
-					color: panel_text accent: style_accent font: font("Helvetica", 12, #bold) {
-					if ui_value { do apply_style_architect(); }
-				}
-				ui_radio "Toon" var: style_toon group: "style"
-					at: {12, 64} size: {208, 26} background: control_bg
-					color: panel_text accent: style_accent font: font("Helvetica", 12, #bold) {
-					if ui_value { do apply_style_toon(); }
-				}
-				ui_radio "Tilt-Shift" var: style_tilt_shift group: "style"
-					at: {12, 94} size: {208, 26} background: control_bg
-					color: panel_text accent: style_accent font: font("Helvetica", 12, #bold) {
-					if ui_value { do apply_style_tilt_shift(); }
-				}
-				ui_radio "Neon Night" var: style_neon_night group: "style"
-					at: {12, 124} size: {208, 26} background: control_bg
-					color: panel_text accent: style_accent font: font("Helvetica", 12, #bold) {
-					if ui_value { do apply_style_neon_night(); }
-				}
-
-				ui_slider "Effect intensity" var: style_intensity min: 0.0 max: 3.0 step: 0.05 continuous: true
-					at: {12, 156} size: {208, 40} background: control_bg
-					color: panel_text accent: style_accent font: font("Helvetica", 11);
-
-				ui_switch "Wheel animation" var: animate_wheels
-					at: {12, 202} size: {208, 26} background: control_bg
-					color: panel_text accent: style_accent font: font("Helvetica", 12);
-
-				draw style_caption at: {12, 240} anchor: #top_left
-					font: font("Helvetica", 10) color: panel_subtext;
-			}
-		}
-
-		display "Follow Vehicle (Wheel Animation)" renderer: 3d background: bg_color axes: false {
-			camera #default dynamic: true
+			camera "chase" dynamic: true
 				location: (tracked_vehicle != nil)
 					? ({tracked_vehicle.location.x - 16.0 * cos(tracked_vehicle.heading),
 						tracked_vehicle.location.y - 16.0 * sin(tracked_vehicle.heading), 7.5})
@@ -458,7 +406,8 @@ experiment "3D Traffic" mode: gui {
 					? ({tracked_vehicle.location.x, tracked_vehicle.location.y, 1.5})
 					: {430.0, 560.0, 1.5}
 				exposure: cam_exposure
-				dof: (use_dof ? dof_strength * style_intensity : 0.0);
+				dof: (use_dof ? dof_strength * 0.55 * style_intensity : 0.0);
+
 			light #ambient intensity: sky_ambient ground: (use_hemisphere ? ground_ambient : nil) dynamic: true;
 			light #default kind: #direction intensity: sun_color direction: sun_dir shadow: true dynamic: true;
 			effects dynamic: true
@@ -481,43 +430,94 @@ experiment "3D Traffic" mode: gui {
 			species road aspect: three_d;
 			species vehicle aspect: three_d;
 
-			overlay position: {14, 14} size: {232, 268}
+			// Top-left HUD: Visual Styles & Traffic Controls (drag frame to move, drag 4 corners to resize, double-click to reset)
+			overlay "Controls" position: {16, 16} size: {240, 446} fixed: lock_hud_panels
 				background: panel_bg border: panel_border rounded: true {
-				draw ("Chase Cam — " + ((tracked_vehicle != nil) ? vehicle_types[tracked_vehicle.kind] : "Vehicle"))
-					at: {12, 11} anchor: #top_left font: font("Helvetica", 13, #bold) color: panel_text;
+				draw ("Style: " + active_style) at: {0.05, 11} anchor: #top_left
+					font: font("Helvetica", 13, #bold) color: panel_text;
 
 				ui_radio "Architect" var: style_architect group: "style"
-					at: {12, 34} size: {208, 26} background: control_bg
+					at: {0.05, 34} size: {0.90, 26} background: control_bg
 					color: panel_text accent: style_accent font: font("Helvetica", 12, #bold) {
 					if ui_value { do apply_style_architect(); }
 				}
 				ui_radio "Toon" var: style_toon group: "style"
-					at: {12, 64} size: {208, 26} background: control_bg
+					at: {0.05, 64} size: {0.90, 26} background: control_bg
 					color: panel_text accent: style_accent font: font("Helvetica", 12, #bold) {
 					if ui_value { do apply_style_toon(); }
 				}
 				ui_radio "Tilt-Shift" var: style_tilt_shift group: "style"
-					at: {12, 94} size: {208, 26} background: control_bg
+					at: {0.05, 94} size: {0.90, 26} background: control_bg
 					color: panel_text accent: style_accent font: font("Helvetica", 12, #bold) {
 					if ui_value { do apply_style_tilt_shift(); }
 				}
 				ui_radio "Neon Night" var: style_neon_night group: "style"
-					at: {12, 124} size: {208, 26} background: control_bg
+					at: {0.05, 124} size: {0.90, 26} background: control_bg
 					color: panel_text accent: style_accent font: font("Helvetica", 12, #bold) {
 					if ui_value { do apply_style_neon_night(); }
 				}
 
 				ui_slider "Effect intensity" var: style_intensity min: 0.0 max: 3.0 step: 0.05 continuous: true
-					at: {12, 156} size: {208, 40} background: control_bg
+					at: {0.05, 156} size: {0.90, 38} background: control_bg
 					color: panel_text accent: style_accent font: font("Helvetica", 11);
 
-				ui_button "Track Next Vehicle" action: track_next_vehicle
-					at: {12, 202} size: {208, 26} background: control_bg
-					color: panel_text border: style_accent accent: style_accent
-					font: font("Helvetica", 12, #bold);
+				ui_slider "Vehicles" var: nb_vehicles min: 10 max: 350 step: 5 continuous: true
+					at: {0.05, 198} size: {0.90, 38} background: control_bg
+					color: panel_text accent: style_accent font: font("Helvetica", 11) {
+					do sync_vehicle_count();
+				}
 
-				draw style_caption at: {12, 240} anchor: #top_left
+				ui_slider "Vehicle scale" var: vehicle_scale min: 1.0 max: 3.0 step: 0.05 continuous: true
+					at: {0.05, 240} size: {0.90, 38} background: control_bg
+					color: panel_text accent: style_accent font: font("Helvetica", 11);
+
+				ui_switch "Wheel animation" var: animate_wheels
+					at: {0.05, 284} size: {0.90, 26} background: control_bg
+					color: panel_text accent: style_accent font: font("Helvetica", 12);
+
+				ui_switch "Chase mini-view" var: show_chase_pip
+					at: {0.05, 314} size: {0.90, 26} background: control_bg
+					color: panel_text accent: style_accent font: font("Helvetica", 12);
+
+				ui_switch "Traffic chart" var: show_traffic_chart
+					at: {0.05, 344} size: {0.90, 26} background: control_bg
+					color: panel_text accent: style_accent font: font("Helvetica", 12);
+
+				ui_switch "Lock HUD panels" var: lock_hud_panels
+					at: {0.05, 374} size: {0.90, 26} background: control_bg
+					color: panel_text accent: style_accent font: font("Helvetica", 12);
+
+				draw style_caption at: {0.05, 414} anchor: #top_left
 					font: font("Helvetica", 10) color: panel_subtext;
+			}
+
+			// Bottom-left live inset chart (freely movable and 4-corner resizable unless locked via fixed:)
+			chart "Traffic Flow" kind: series visible: show_traffic_chart fixed: lock_hud_panels
+				position: {16, -212} size: {300, 196}
+				background: panel_bg color: panel_text axes: panel_subtext x_range: 150 {
+				data "Driving" value: vehicle count (each.is_moving) color: style_accent marker: false;
+				data "Stopped" value: vehicle count (!each.is_moving) color: rgb(214, 92, 72) marker: false;
+			}
+
+			// Bottom-right live 3D Picture-in-Picture mini-view (renders the secondary camera directly on GPU)
+			overlay "Chase Mini-View" camera: (swap_cameras ? "overview" : "chase")
+				visible: show_chase_pip fixed: lock_hud_panels
+				position: {-384, -260} size: {368, 244}
+				border: panel_border rounded: true {
+				draw (swap_cameras
+						? "City Overview"
+						: ("Chase Cam — " + ((tracked_vehicle != nil) ? vehicle_types[tracked_vehicle.kind] : "Vehicle")))
+					at: {14, 14} anchor: #top_left font: font("Helvetica", 12, #bold) color: panel_text;
+
+				ui_button "Next Car" action: track_next_vehicle
+					at: {-174, 12} size: {84, 24} background: panel_bg
+					color: panel_text border: style_accent accent: style_accent
+					font: font("Helvetica", 11, #bold);
+
+				ui_button "Swap" action: toggle_swap_cameras
+					at: {-82, 12} size: {68, 24} background: panel_bg
+					color: panel_text border: style_accent accent: style_accent
+					font: font("Helvetica", 11, #bold);
 			}
 		}
 	}

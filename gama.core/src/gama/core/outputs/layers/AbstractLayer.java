@@ -179,4 +179,20 @@ public abstract class AbstractLayer implements ILayer {
 		return GamaListFactory.getEmptyList(); // by default
 	}
 
+	/**
+	 * Returns {@code true} when interactive 4-corner resize anchors should be rendered on this screen layer (hovered or
+	 * actively dragged/resized, and not {@code fixed: true}).
+	 */
+	public boolean shouldDrawCornerAnchors() {
+		return false;
+	}
+
+	/**
+	 * Returns the highlighted corner index ({@code 0}=TL, {@code 1}=TR, {@code 2}=BR, {@code 3}=BL) when hovering or
+	 * actively resizing a corner, or {@code -1} otherwise.
+	 */
+	public int getHighlightedCorner() {
+		return ScreenLayerDragController.CORNER_NONE;
+	}
+
 }
