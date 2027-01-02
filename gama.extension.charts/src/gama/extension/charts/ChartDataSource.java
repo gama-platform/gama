@@ -1028,6 +1028,26 @@ public class ChartDataSource implements IChartDataSource {
 					break;
 
 				}
+				case IChartDataSource.DATA_TYPE_MATRIX_DOUBLE: {
+					// Unpack 2D numeric matrices directly into heatmap (x=col, y=row, s=value) cells.
+					final IMatrix mvalue = GamaMatrixFactory.castToMatrix(scope, newValue);
+					final int cols = mvalue.getCols(scope);
+					final int rows = mvalue.getRows(scope);
+					for (int c = 0; c < cols; c++) {
+						while (c >= getDataset().getXSeriesValues().size()) {
+							getDataset().updateXValues(scope, chartCycle, cols);
+						}
+						for (int r = 0; r < rows; r++) {
+							while (r >= getDataset().getYSeriesValues().size()) {
+								getDataset().updateYValues(scope, chartCycle, rows);
+							}
+							myserie.addxysvalue(scope, getDataset().getXSeriesValues().get(c),
+									getDataset().getYSeriesValues().get(r), asDouble(scope, mvalue.get(scope, c, r)),
+									chartCycle, barvalues, listvalue);
+						}
+					}
+					break;
+				}
 				case IChartDataSource.DATA_TYPE_NULL: {
 					// last value?
 					break;

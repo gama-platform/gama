@@ -103,7 +103,7 @@ experiment "Dark Dashboard & Multi-Backend" mode: gui {
 
 		display "Dark Java2D Mirror (AWTChartPainter)" renderer: 2d background: rgb(15, 23, 42) {
 			chart "Live Walker Telemetry (Java2D)" kind: series
-				position: {0, 0} size: {1.0, 0.5}
+				position: {0, 0} size: {#display_width, 0.5}
 				background: rgb(22, 32, 52) color: rgb(226, 232, 240)
 				axes: rgb(100, 116, 139) tick_line_color: rgb(71, 85, 105)
 				x_label: "Cycle" y_label: "Value" x_range: 100
@@ -113,7 +113,7 @@ experiment "Dark Dashboard & Multi-Backend" mode: gui {
 			}
 
 			chart "Activity Heatmap (Java2D)" kind: heatmap
-				position: {0, 0.5} size: {1.0, 0.5}
+				position: {0, 0.5} size: {#display_width, 0.5}
 				background: rgb(22, 32, 52) color: rgb(226, 232, 240)
 				axes: rgb(100, 116, 139)
 				x_label: "X" y_label: "Y" {

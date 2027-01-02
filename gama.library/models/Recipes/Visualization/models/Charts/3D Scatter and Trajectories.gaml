@@ -71,7 +71,7 @@ experiment "Interactive 3D Scatter & Trajectories" mode: gui {
 			}
 
 			chart "3D Parallel Time-Series Ribbons" kind: series style: 3d
-				position: {0, 0.55} size: {1.0, 0.45}
+				position: {0, 0.55} size: {#display_width, 0.45}
 				x_label: "Cycle" y_label: "Amplitude" x_range: 100 {
 				data "Alpha" value: 30.0 + 18.0 * sin(cycle * 6.0) color: #royalblue;
 				data "Beta"  value: 24.0 + 15.0 * cos(cycle * 5.0 + 30.0) color: #mediumseagreen;

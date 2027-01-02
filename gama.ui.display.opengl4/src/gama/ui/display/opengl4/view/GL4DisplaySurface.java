@@ -686,6 +686,48 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 	public IPoint getWindowCoordinates() { return windowPosition; }
 
 	@Override
+	public gama.api.ui.layers.IDisplayControlLayer getControlLayer() {
+		final gama.api.ui.layers.IDisplayControlLayer delegate = layerManager.getControlLayer();
+		if (delegate == null || chart3DController == null) return delegate;
+		// Yield 3D chart plot interiors to GL4Chart3DController so orbit drags and view-preset toolbar clicks are not
+		// stolen by ScreenLayerDragController, while keeping title-bar dragging and corner resizing active outside.
+		return new gama.api.ui.layers.IDisplayControlLayer() {
+
+			@Override
+			public boolean containsControl(final int x, final int y) {
+				if (!delegate.isControlCaptured() && chart3DController.isPointInChart3D(x, y)) return false;
+				return delegate.containsControl(x, y);
+			}
+
+			@Override
+			public boolean isControlCaptured() {
+				return delegate.isControlCaptured();
+			}
+
+			@Override
+			public boolean controlMouseDown(final int x, final int y, final int button) {
+				if (!delegate.isControlCaptured() && chart3DController.isPointInChart3D(x, y)) return false;
+				return delegate.controlMouseDown(x, y, button);
+			}
+
+			@Override
+			public boolean controlMouseMove(final int x, final int y) {
+				return delegate.controlMouseMove(x, y);
+			}
+
+			@Override
+			public boolean controlMouseUp(final int x, final int y, final int button) {
+				return delegate.controlMouseUp(x, y, button);
+			}
+
+			@Override
+			public void cancelControlInteraction() {
+				delegate.cancelControlInteraction();
+			}
+		};
+	}
+
+	@Override
 	public void getModelCoordinatesInfo(final StringBuilder sb) {
 		final String hover3D = chart3DController != null ? chart3DController.getLatestHoverText() : "";
 		if (hover3D != null && !hover3D.isEmpty()) {

@@ -51,13 +51,13 @@ experiment "Interactive 3D Surfaces" mode: gui {
 	output {
 		display "OpenGL4 — Interactive 3D Surfaces (Drag to Orbit)" renderer: 3d {
 			chart "Radial Wave Interference — 3D Surface" kind: heatmap style: 3d
-				position: {0, 0} size: {0.5, 1.0}
+				position: {0, 0} size: {0.5, #display_height}
 				x_label: "X" y_label: "Y" {
 				data "Wave Z" value: wave_surface color: brewer_colors("Spectral", 11);
 			}
 
 			chart "Multi-Peak Potential Landscape — 3D Surface" kind: heatmap style: 3d
-				position: {0.5, 0} size: {0.5, 1.0}
+				position: {0.5, 0} size: {0.5, #display_height}
 				x_label: "Longitude" y_label: "Latitude" {
 				data "Elevation" value: peaks_surface color: brewer_colors("RdYlBu", 11);
 			}

@@ -85,7 +85,7 @@ experiment "Series & XY Showcase" mode: gui {
 
 		display "Java2D — AWTChartPainter Comparison" renderer: 2d {
 			chart "Spline & Zero-Crossing Area (Java2D)" kind: series
-				position: {0, 0} size: {1.0, 0.5}
+				position: {0, 0} size: {#display_width, 0.5}
 				x_label: "Cycle" y_label: "Amplitude" x_range: 120
 				series_label_position: onchart anchor: #top_right {
 				data "Damped Wave (Area)" value: damped_wave style: area color: #cornflowerblue marker: false;
@@ -94,7 +94,7 @@ experiment "Series & XY Showcase" mode: gui {
 			}
 
 			chart "Multi-Decade Log Scale + Dual Y-Axis (Java2D)" kind: series
-				position: {0, 0.5} size: {1.0, 0.5}
+				position: {0, 0.5} size: {#display_width, 0.5}
 				x_label: "Cycle" y_label: "Log Power" y2_label: "Temp (°C)"
 				y_log_scale: true y2_range: {10, 35} x_range: 120 {
 				data "Signal (Log Y1)" value: log_signal style: spline color: #crimson thickness: 2.2 marker: false;

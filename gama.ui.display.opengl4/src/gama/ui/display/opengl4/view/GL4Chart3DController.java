@@ -405,8 +405,8 @@ public final class GL4Chart3DController {
 	}
 
 	private float[] toLogical(final MouseEvent e) {
-		if (canvas != null && canvas.getNEWTWindow() != null && canvas.getNEWTWindow().isNativeValid()) {
-			final int[] l = canvas.getNEWTWindow().convertToWindowUnits(new int[] { e.getX(), e.getY() });
+		if (canvas != null) {
+			final int[] l = canvas.toLogicalUnits(e.getX(), e.getY());
 			if (l != null && l.length >= 2) return new float[] { l[0], l[1] };
 		}
 		return new float[] { e.getX(), e.getY() };

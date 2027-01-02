@@ -656,8 +656,9 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 
 	@Override
 	public void mouseClicked(final MouseEvent e) {
-		if (disposed || isOverDisplayControl(e)) return;
+		if (disposed) return;
 		if (chart3DController != null && chart3DController.handleMouseClicked(e)) return;
+		if (isOverDisplayControl(e)) return;
 		if (e.getClickCount() == 2) {
 			if (keystoneMode) {
 				final int corner = hitTestKeystoneCorner(e.getX(), e.getY());
@@ -673,11 +674,12 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	@Override
 	public void mousePressed(final MouseEvent e) {
 		if (disposed) return;
+		// Give 3D chart plot interiors (orbit drag + hover toolbar buttons) priority over screen-frame panel dragging.
+		if (chart3DController != null && chart3DController.handleMousePressed(e)) return;
 		if (e.getButton() == 1 && isOverDisplayControl(e)) {
 			controlGesture = true;
 			return;
 		}
-		if (chart3DController != null && chart3DController.handleMousePressed(e)) return;
 		internalMouseDown(e.getX(), e.getY(), e.getButton(), isControlDown(e), e.isShiftDown());
 	}
 

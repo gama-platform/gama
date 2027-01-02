@@ -29,7 +29,7 @@ experiment "Interactive 3D Bar Grid & 3D Pie" mode: gui {
 	output {
 		display "3D Bars & 3D Pie (Drag Each Panel)" renderer: 3d {
 			chart "Quarterly Sector Output — 3D Bar Grid" kind: histogram style: 3d
-				position: {0, 0} size: {0.55, 1.0}
+				position: {0, 0} size: {0.55, #display_height}
 				x_label: "Quarter" y_label: "Output"
 				x_serie_labels: quarters {
 				data "Energy"    value: s_energy    color: #goldenrod;
@@ -39,7 +39,7 @@ experiment "Interactive 3D Bar Grid & 3D Pie" mode: gui {
 			}
 
 			chart "Total Sector Share — Rotatable 3D Pie" kind: pie style: 3d
-				position: {0.55, 0} size: {0.45, 1.0} {
+				position: {0.55, 0} size: {0.45, #display_height} {
 				data "Energy"    value: sum(s_energy)    color: #goldenrod;
 				data "Transport" value: sum(s_transport) color: #cornflowerblue;
 				data "Industry"  value: sum(s_industry)  color: #coral;

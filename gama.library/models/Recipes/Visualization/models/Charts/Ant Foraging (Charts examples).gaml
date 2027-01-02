@@ -25,7 +25,7 @@ global {
 	int gridsize <- 75 ;
 	//Center of the grid to put the location of the nest
 	point center const: true <- { (gridsize / 2),  (gridsize / 2)} ;
-	file types const: true <- (pgm_file('../images/environment75x75.pgm')) ;
+	file types const: true <- (pgm_file('../../includes/environment75x75.pgm')) ;
 	int food_gathered <- 0 ;   
 	geometry shape <- square(gridsize);
 	init{  
