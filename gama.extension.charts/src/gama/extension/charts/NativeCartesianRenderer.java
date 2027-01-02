@@ -565,32 +565,57 @@ final class NativeCartesianRenderer {
 			return out;
 		}
 
-		// Verify monotonic primary coordinate before applying column-bucket M4 decimation; otherwise use uniform stride.
-		boolean monotonic = true;
+		// Column-bucket M4 decimation works cleanly for monotonic and piecewise-monotonic series (e.g. series with
+		// leading axis-anchor prefixes or daily wrap-arounds), preserving exact reversal vertices without skipping
+		// turning points. Only dense oscillating 2D XY loops (>16 x-reversals) fall back to uniform stride decimation.
+		int reversals = 0;
 		double prevX = Double.NEGATIVE_INFINITY;
 		for (int i = 0; i < n; i++) {
 			if (!Double.isFinite(xa[i])) continue;
 			if (xa[i] < prevX) {
-				monotonic = false;
-				break;
+				if (++reversals > 16) break;
 			}
 			prevX = xa[i];
 		}
 
-		if (!monotonic) {
+		if (reversals > 16) {
 			final int stride = Math.max(1, n / threshold);
-			ensurePathCapacity((n / stride + 4) * 2);
+			ensurePathCapacity((n / stride + 16) * 2);
 			int out = 0;
-			for (int i = 0; i < n; i += stride) {
-				if (!Double.isFinite(xa[i]) || !Double.isFinite(ya[i])) continue;
-				pathXY[out * 2] = horizontal ? yScale.valueToPixel(ya[i]) : xScale.valueToPixel(xa[i]);
-				pathXY[out * 2 + 1] = horizontal ? xScale.valueToPixel(xa[i]) : yScale.valueToPixel(ya[i]);
-				out++;
-			}
-			if ((n - 1) % stride != 0 && Double.isFinite(xa[n - 1]) && Double.isFinite(ya[n - 1])) {
-				pathXY[out * 2] = horizontal ? yScale.valueToPixel(ya[n - 1]) : xScale.valueToPixel(xa[n - 1]);
-				pathXY[out * 2 + 1] = horizontal ? xScale.valueToPixel(xa[n - 1]) : yScale.valueToPixel(ya[n - 1]);
-				out++;
+			int runStart = -1;
+			for (int i = 0; i < n; i++) {
+				final boolean finite = Double.isFinite(xa[i]) && Double.isFinite(ya[i]);
+				if (!finite) {
+					if (runStart >= 0) {
+						// Emit the final point of the finite run if stride did not land on it, then break the polyline.
+						final int lastIdx = i - 1;
+						if (lastIdx > runStart && (lastIdx - runStart) % stride != 0) {
+							ensurePathCapacity((out + 3) * 2);
+							pathXY[out * 2] = horizontal ? yScale.valueToPixel(ya[lastIdx])
+									: xScale.valueToPixel(xa[lastIdx]);
+							pathXY[out * 2 + 1] = horizontal ? xScale.valueToPixel(xa[lastIdx])
+									: yScale.valueToPixel(ya[lastIdx]);
+							out++;
+						}
+						if (out > 0 && Float.isFinite(pathXY[(out - 1) * 2])) {
+							ensurePathCapacity((out + 2) * 2);
+							pathXY[out * 2] = Float.NaN;
+							pathXY[out * 2 + 1] = Float.NaN;
+							out++;
+						}
+						runStart = -1;
+					}
+					continue;
+				}
+				if (runStart < 0) {
+					runStart = i;
+				}
+				if ((i - runStart) % stride == 0 || i == n - 1) {
+					ensurePathCapacity((out + 2) * 2);
+					pathXY[out * 2] = horizontal ? yScale.valueToPixel(ya[i]) : xScale.valueToPixel(xa[i]);
+					pathXY[out * 2 + 1] = horizontal ? xScale.valueToPixel(xa[i]) : yScale.valueToPixel(ya[i]);
+					out++;
+				}
 			}
 			return out;
 		}

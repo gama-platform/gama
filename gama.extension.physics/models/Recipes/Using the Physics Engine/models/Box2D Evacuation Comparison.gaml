@@ -17,6 +17,9 @@ global parent: physical_world {
 	int max_substeps <- 1;
 	point gravity <- {0, 0, 0};
 	geometry shape <- rectangle(room_width, room_height);
+	
+		
+	float seed <- 11.0;
 
 	bool pillar_in_front <- false;
 	float door_width <- 2.0;
@@ -181,6 +184,7 @@ experiment "Box2D Evacuation Comparison" mode: gui {
 		create simulation(seed: 1.0, pillar_in_front: true);
 		gama.pref_append_simulation_name <- previous_append_name;
 	}
+
 
 	parameter "Walking speed" var: walking_speed min: 1.0 max: 8.0;
 	parameter "People per room" var: people_per_room min: 50 max: 600;

@@ -315,7 +315,7 @@ species wall {
 }
 
 
-experiment corridor_xp mode: gui {
+experiment "Corridor Experiment" mode: gui {
 	
 	parameter var:display_field_vision;
 	parameter "desired speed mean" var:P_v0_mean unit: #km/#h;

@@ -75,8 +75,8 @@ experiment "Box2D Articulated Arm" mode: gui {
 			species arm_link;
 			overlay coordinates: #screen position: {5, 5} size: {250, 90} background: rgb(248, 246, 240) transparency: 0.1 border: rgb(156, 151, 142) {
 				draw "ARTICULATED ARM" at: {10 #px, 16 #px} color: rgb(112, 111, 103) font: font("SansSerif", 10, #bold);
-				draw "Shoulder angle : " + (shoulder_joint.angle * 180 / #pi with_precision 0) + " deg  (limit +/-69)" at: {10 #px, 34 #px} color: rgb(64, 104, 132);
-				draw "Elbow angle : " + (elbow_joint.angle * 180 / #pi with_precision 0) + " deg  (limit +/-69)" at: {10 #px, 50 #px} color: rgb(153, 83, 96);
+				draw "Shoulder angle : " + ((shoulder_joint.angle * 180 / #pi) with_precision 2) + " deg  (limit +/-69)" at: {10 #px, 34 #px} color: rgb(64, 104, 132);
+				draw "Elbow angle : " + ((elbow_joint.angle * 180 / #pi) with_precision 2) + " deg  (limit +/-69)" at: {10 #px, 50 #px} color: rgb(153, 83, 96);
 				draw "Shoulder motor : " + (shoulder_joint.motor_speed with_precision 2) + " rad/s" at: {10 #px, 66 #px} color: rgb(112, 111, 103);
 				draw "Elbow motor : " + (elbow_joint.motor_speed with_precision 2) + " rad/s" at: {10 #px, 82 #px} color: rgb(112, 111, 103);
 			}

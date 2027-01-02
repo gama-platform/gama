@@ -31,8 +31,8 @@ global {
 
 experiment "Quad HUD Shared Zoom" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.04;
-	float cam_distance -> 500.0 / zoom_factor;
-
+	float cam_distance -> 500.0 / simulation.zoom_factor;
+ 
 	output synchronized: false {
 		layout #split parameters: false consoles: false toolbars: false tabs: false;
 
