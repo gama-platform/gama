@@ -226,6 +226,7 @@ species catastrophe{
 experiment main mode: gui {
 	float minimum_cycle_duration <- 0.02;
 	output {
+		layout consoles: false parameters: false;
 		display map renderer: 3d{
 			species shelter refresh: false;
 			species road refresh: false;

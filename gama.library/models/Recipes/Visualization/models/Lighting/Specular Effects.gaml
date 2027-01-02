@@ -103,7 +103,7 @@ experiment "Specular Effects" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.03;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false toolbars: false tabs: false tray: false;
+		layout #none parameters: false consoles: false toolbars: false tabs: false;
 
 		display "Specular Studio" renderer: 3d background: rgb(14, 18, 26) axes: false {
 			camera #default location: {-42.0, 114.0, 72.0} target: {54.0, 48.0, 8.0} lens: 42.0;

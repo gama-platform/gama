@@ -173,6 +173,7 @@ experiment topology_test mode: gui {
 	/** Insert here the definition of the input and output of the model */
 	parameter "Operator" var: parameter_operator;
 	output {
+		layout consoles: false;
 		
 		display Continuous_Environment  
 		{

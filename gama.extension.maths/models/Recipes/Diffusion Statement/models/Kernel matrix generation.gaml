@@ -113,6 +113,7 @@ experiment my_experiment mode:gui {
 		minimum_cycle_duration <- 200#ms;
 	}
 	output {
+		layout consoles: false;
 		display my_display renderer: 3d {
 			species cells aspect:base;
 		}

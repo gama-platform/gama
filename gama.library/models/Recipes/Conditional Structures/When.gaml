@@ -65,6 +65,7 @@ species dummy {
 
 experiment my_xp {
 	output {
+		layout parameters: false;
 		display my_display renderer:3d{
 			graphics area transparency:0.3{
 				draw cr2_area color:#darkblue;

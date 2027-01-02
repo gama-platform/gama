@@ -44,6 +44,7 @@ grid plotGrow height: grid_size width: grid_size neighbors: 8 {
 
 experiment "Plant Growth" mode: gui {
 	output {
+		layout parameters: false;
 		display d renderer:2d antialias:false{
 			grid plotGrow border: #black;
 		}

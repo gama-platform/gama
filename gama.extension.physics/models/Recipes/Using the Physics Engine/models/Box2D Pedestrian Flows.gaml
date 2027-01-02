@@ -190,6 +190,7 @@ experiment "Crossing pedestrian flows" mode: gui {
 	parameter "Velocity arrow scale" var: velocity_arrow_scale min: 0.5 max: 4.0;
 
 	output {
+		layout consoles: false;
 		display "Box2D pedestrian flows" renderer: 2d axes: false background: rgb(248, 246, 240) {
 			graphics "Crossing routes" {
 				draw line([{0, size / 2}, {size, size / 2}]) color: rgb(224, 219, 210) width: 1;

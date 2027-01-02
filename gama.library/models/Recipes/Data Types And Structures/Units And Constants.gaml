@@ -177,7 +177,7 @@ experiment exp {
 		// GAML provides several ways to split the various displays (at the launch of the simulation).
 		// Each of them can be set using the one of the following constants:
 		// #horizontal, #vertical, #stack, #split (displays split in a grid-like structure) or #none (no split).	
-		layout #split;
+		layout #split parameters: false;
 		display "Strings 2D" renderer: 2d {
 			graphics Strings {
 				draw world.shape wireframe: true color: #black;

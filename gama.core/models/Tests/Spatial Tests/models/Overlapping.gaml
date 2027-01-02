@@ -45,6 +45,7 @@ experiment "Overlapping" mode: test;
 
 experiment "With Visualization" mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display map {
 			
 			grid cell border: #black;

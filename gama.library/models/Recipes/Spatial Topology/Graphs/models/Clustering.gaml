@@ -77,7 +77,7 @@ species node_agent {
 experiment clustering mode: gui {
 	
 	output {
-		layout #split;
+		layout #split consoles: false parameters: false;
 		display general_graph renderer: 3d axes: false map_order: true{
 			species edge_agent ;
 			species node_agent ;

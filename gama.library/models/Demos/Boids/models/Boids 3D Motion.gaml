@@ -173,6 +173,7 @@ experiment "3D" mode: gui {
 	float minimum_cycle_duration <- 0.05#s;
 	
 	output synchronized: true {
+		layout consoles: false;
 		
 		display Sky1 renderer:3d {
 			camera 'default' location: {555.5176,1479.257,750.4308} target: {442.2293,184.3665,0.0};

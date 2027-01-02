@@ -70,7 +70,7 @@ experiment Simple_exp mode: gui
 {
 	output
 	{
-	 	layout horizontal([0::5000,vertical([1::5000,2::5000])::5000]) tabs:true editors: false;
+	 	layout horizontal([0::5000,vertical([1::5000,2::5000])::5000]) tabs:true editors: false consoles: false parameters: false;
 		display "Switch_SIR chart" renderer: 3d 
 		{
 			chart "SIR_agent" kind: series background: # white

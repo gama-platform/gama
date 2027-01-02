@@ -98,6 +98,7 @@ experiment TopologyTests mode: test {}
 
 experiment with_visualization mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display map {
 			graphics "view" {
 				draw poly_square color: #red border: #black;

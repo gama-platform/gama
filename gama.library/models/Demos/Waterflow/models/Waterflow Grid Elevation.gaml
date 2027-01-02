@@ -139,6 +139,7 @@ species river;
 experiment hydro mode: gui {
 	parameter "input water" var: input_water <- 1.0;
 	output {
+		layout consoles: false;
 		display d renderer:2d antialias:true{
 			grid cell  transparency: 0;
 		}

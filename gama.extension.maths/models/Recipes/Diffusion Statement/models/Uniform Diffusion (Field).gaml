@@ -27,6 +27,7 @@ global {
 
 experiment diffusion mode: gui autorun:true {
 	output  synchronized: true {
+		layout consoles: false parameters: false;
 		display uniform_diffusion_in_8_neighbors_grid renderer: 3d camera:#from_up_front axes: false {
 			mesh cells color: #green triangulation: true scale: 1 smooth: true ;
 		}

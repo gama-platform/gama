@@ -64,7 +64,7 @@ experiment "Repeated Simulations" mode: gui {
 	}
 
 	output {
-		layout #split;
+		layout #split parameters: false;
 		display d {
 			species people aspect: default;
 			species other aspect: default;

@@ -153,6 +153,7 @@ experiment "Prey Predator Exp" mode: gui
 {
 	output
 	{
+		layout consoles: false parameters: false;
 		display main_display
 		{
 			species prey;

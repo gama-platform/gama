@@ -44,6 +44,7 @@ experiment BrewerPalette mode: gui {
     text "Try: resize the display; no simulation steps are needed. Columns adapt to the viewport. Borders make very pale colours visible against white. The final three rows are labelled Vintage and use vintage_colors(name), not brewer_colors(name). Use the second experiment to assign colour classes to agents." category: "What this demonstrates";
 
     output {
+        layout consoles: false;
         display "All palettes" renderer: java2D background: #white {
             graphics "Catalogue" coordinates: #screen {
                 int columns <- min([3, max([1, int(#display_width / 360)])]);
@@ -78,6 +79,7 @@ experiment BrewerColoredAgent mode: gui {
     parameter "Number of data classes" var: nb_classes category: "Brewer";
     text "Purpose: assign palette colours to grid agents. Each row is a ColorBrewer palette and each column is one class.<br/>Try: choose the number of classes before initialization, then initialize; no simulation steps are needed.<br/>Expected: only palettes with at least that many native colours are included. Increasing the count can exclude qualitative palettes; it does not interpolate missing colours. Vintage inks are shown in the catalogue experiment." category: "What this demonstrates";
     output {
+        layout consoles: false;
         display "Palette classes" renderer: java2D {
             grid cell border: #black;
             graphics "Names" coordinates: #world {

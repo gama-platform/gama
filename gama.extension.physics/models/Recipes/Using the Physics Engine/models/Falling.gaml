@@ -62,7 +62,8 @@ species ball skills: [dynamic_body] {
 }
 
 experiment Display mode: gui {
-	output {	
+	output {
+		layout consoles: false parameters: false;	
 		display Falling  renderer: 3d background:rgb(128,128,128) axes:false{
 			camera 'default' location: {177.8131,883.5764,615.7961} target: {250.0,250.0,0.0};
 			light #ambient intensity: rgb(185, 200, 220) ground: rgb(140, 136, 130);

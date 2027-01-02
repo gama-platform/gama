@@ -183,6 +183,7 @@ experiment "Play !" mode: gui autorun: true   {
 	}
 	
 	output {
+		layout consoles: false;
 		display Pool renderer: 3d antialias: true axes: false {
 			camera #default location: {100.0,400.0,300.0} target: {width/2,height/2,-20.0};
 			light #ambient intensity: rgb(165, 175, 185) ground: rgb(60, 115, 78);

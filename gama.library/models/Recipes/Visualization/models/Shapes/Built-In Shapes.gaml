@@ -115,6 +115,7 @@ experiment "3D Shapes"  mode: gui {
 	
 
 	output synchronized:true{
+		layout consoles: false;
 		display View1 renderer:3d background:rgb(10,40,55)   {
 			species Geometry2D aspect:default;
 			species TexturedGeometry2D aspect:default;

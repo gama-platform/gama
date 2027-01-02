@@ -36,6 +36,7 @@ experiment hexagonal mode: gui{
 	parameter var:orientation;
 	float minimum_cycle_duration <- 0.5#s;
 	output  synchronized:true{
+		layout consoles: false;
 		display view renderer: 2d{
 			grid cell border: #black ;
 		}

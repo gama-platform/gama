@@ -509,6 +509,7 @@ experiment downloadGISdata mode: gui autorun: true{
 		gama.pref_gis_default_crs <- crs;
 	}
 	output {
+		layout parameters: false;
 		display map renderer: 3d axes: false{
 			graphics "Esri imagery (Esri, Maxar, Earthstar Geographics)" {
 				if (esri_image != nil) {

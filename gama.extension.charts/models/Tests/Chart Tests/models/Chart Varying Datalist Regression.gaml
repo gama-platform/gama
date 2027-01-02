@@ -18,6 +18,7 @@ global {
 
 experiment "Varying datalist" mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display "Histogram" renderer: 2d {
 			chart "Histogram: all bars must be green" kind: histogram {
 				datalist value: values legend:labels  color: colors;

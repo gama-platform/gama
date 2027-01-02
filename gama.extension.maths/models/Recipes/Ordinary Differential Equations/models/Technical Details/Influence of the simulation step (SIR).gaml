@@ -56,7 +56,7 @@ experiment examples mode: gui {
 	}
 	
 	output {
-		layout #split tabs: true;	
+		layout #split tabs: true parameters: false;	
 		display SIR toolbar: false  renderer: 2d {
 			chart 'Time Teries ('+step_string+' per cycle)' kind: series 
 			background: rgb(47,47,47) color: #white y_label: "pop" x_tick_line_visible: false{

@@ -109,6 +109,7 @@ experiment Run mode: gui {
 	parameter "nb people" var: nb_people min: 1 max: 1000;
 	float minimum_cycle_duration <- 0.04; 
 	output {
+		layout consoles: false;
 		display map renderer: 3d    {
 			species building refresh: false;
 			species people;

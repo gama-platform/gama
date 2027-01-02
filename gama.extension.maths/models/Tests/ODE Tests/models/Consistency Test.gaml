@@ -126,6 +126,7 @@ experiment with_visualization mode: gui {
 		create consistencyTest_model(with_viz:true);
 	}
 	output {
+		layout parameters: false;
 		display "Numerical solutions" refresh: every(1 #cycle)  renderer: 2d {
 			chart 'Comparision between the numerical solutions provided by EDO solvers' kind: series background:  #white  { 
 				loop m over: EDO_model{

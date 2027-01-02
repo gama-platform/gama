@@ -55,7 +55,7 @@ grid the_grid cell_width: cell_dimension cell_height: cell_dimension*2;
 experiment Emojis {
 	
 	output {
-		layout #split consoles: false toolbars: false tabs: false background: #black controls: true;
+		layout #split consoles: false toolbars: false tabs: false background: #black controls: true parameters: false;
 		display "Show vector emojis" renderer: 3d axes: false{
 			species emoji aspect: shape_aspect;
 		}

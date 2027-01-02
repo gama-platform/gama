@@ -47,6 +47,7 @@ draw string(self as int) color: #black font: font("Helvetica", 14 , #bold) at: l
 experiment loadgraph mode: gui {
 	
 	output {
+		layout consoles: false parameters: false;
 		display map renderer: 3d{
 			species edge_agent ;
 			species node_agent ;

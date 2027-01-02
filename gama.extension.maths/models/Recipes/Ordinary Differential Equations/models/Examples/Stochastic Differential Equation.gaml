@@ -81,7 +81,7 @@ experiment mysimulation mode: gui {
 	//parameter "Window" var: time_window_size category: 'Choix';
 	parameter "Window" var: view category: 'Choix';
 	output {
-		layout 	#split tabs: true;
+		layout 	#split tabs: true consoles: false;
 		display display_charts  renderer: 2d  {
 			chart 'BTC price' kind: series  
 				x_range: min(elapsed_steps,time_window_size*nb_steps) background: #white 

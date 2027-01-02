@@ -75,7 +75,7 @@ grid quick_cells height: size width: size {
 
 experiment diffusion mode: gui {
 	output {
-		layout #horizontal;
+		layout #horizontal consoles: false parameters: false;
 		display a renderer: 3d antialias:false{
 			camera 'default' location: {54.9788,112.1365,32.8371} target: {32.0,32.0,0.0};
 			// Display the grid with elevation

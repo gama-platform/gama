@@ -128,7 +128,7 @@ experiment "Test it !" mode: gui {
 	}
 
 	output of: simulation {
-		layout #split;
+		layout #split consoles: false;
 		display "Restitution" renderer: 2d axes: false background: rgb(248, 246, 240) {
 			graphics "Grid" refresh: false {
 				loop x from: 0 to: 100 step: 10 {

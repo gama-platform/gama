@@ -137,6 +137,7 @@ species dummy skills:[moving] control:fsm {
 experiment dummy_xp {
 	parameter var:number_of_dummy;
 	output {
+		layout consoles: false;
 		display friendship {
 			species dummy;
 		}

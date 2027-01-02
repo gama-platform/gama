@@ -37,6 +37,7 @@ species river {
 
 experiment testStrahler mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display map renderer:2d {
 			species river;
 		}

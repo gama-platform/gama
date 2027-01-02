@@ -40,7 +40,7 @@ species userLV {
 experiment examples mode: gui {
 	float minimum_cycle_duration <- 0.05#s;
 	output {	
-		layout horizontal([vertical([0::100,1::100])::100,2::100]) tabs: true;	
+		layout horizontal([vertical([0::100,1::100])::100,2::100]) tabs: true consoles: false parameters: false;	
 		display "h=0.01"  toolbar: false  renderer: 2d {
 			chart 'Lotka-Voltera dynamics (time series)' kind: series 
 				background: rgb(47,47,47) color: #white

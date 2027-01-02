@@ -42,6 +42,7 @@ grid cell width: 5 height: 5 parallel: true {
 }
 experiment multithread mode: gui {
 	output {
+		layout parameters: false;
 		display map renderer:2d antialias:false{
 			grid cell border: #black;
 		}

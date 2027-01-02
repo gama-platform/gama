@@ -47,7 +47,7 @@ species agent_with_SIR_dynamic {
 experiment Simulation mode: gui {
 	float minimum_cycle_duration <- 0.1#s;
 	output { 
-		layout #vertical tabs: true;
+		layout #vertical tabs: true consoles: false parameters: false;
 		display display_charts toolbar: false  renderer: 2d {
 			chart "Time series" kind: series background: rgb(47,47,47) color: #white {
 				data 'S' value: first(agent_with_SIR_dynamic).S color: rgb(46,204,113) ;				

@@ -223,6 +223,7 @@ species car skills: [driving] {
 experiment simple_intersection  mode: gui {
 
 	output synchronized: true {
+		layout consoles: false parameters: false;
 		display city renderer: 3d background: #black axes: false{
 			species road aspect: base_ligne;
 			species intersection aspect: base;

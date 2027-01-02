@@ -105,6 +105,7 @@ experiment SIR_gui mode: gui {
     parameter "Recovery time"       var: recovery_time unit: "cycles";
 
     output {
+        layout consoles: false;
         display "Population" renderer: java2D {
             species person aspect: base;
         }

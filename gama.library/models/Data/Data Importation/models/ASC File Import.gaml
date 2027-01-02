@@ -36,6 +36,7 @@ grid cell file: grid_data{
 
 experiment gridloading mode: gui {
 	output {
+		layout parameters: false;
 		display "As DEM" renderer: 3d axes:false{
 			grid cell border: #gray elevation: self.grid_value * 300 ;
 		}

@@ -16,6 +16,7 @@ global {
 
 experiment "Dynamic body" mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display "Conditional series" renderer: 2d {
 			chart "Conditional series" kind: series {
 				data "Always" value: cycle color: #black;

@@ -42,6 +42,7 @@ species edge_agent {
 }
 experiment main mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display map map_order: true {
 			species node_agent;
 			species edge_agent;

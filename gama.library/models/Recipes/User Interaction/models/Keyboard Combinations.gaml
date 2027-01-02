@@ -27,6 +27,7 @@ global {
 
 experiment Keyboard_2D mode: gui {
 	output {
+		layout parameters: false;
 		display Keyboard renderer: 2d {
 			graphics {
 				draw circle(3) at: cursor color: #blue;
@@ -72,6 +73,7 @@ experiment Keyboard_2D mode: gui {
 
 experiment Keyboard_3D mode: gui {
 	output {
+		layout parameters: false;
 		display Keyboard renderer: 3d {
 			graphics { draw sphere(3) at: cursor color: #blue; }
 			// CTRL warnings apply on Windows; camera and display shortcuts remain active on every platform.

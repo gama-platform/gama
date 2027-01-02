@@ -60,6 +60,7 @@ experiment "Box2D Articulated Arm" mode: gui {
 	float minimum_cycle_duration <- 30#ms;
 
 	output {
+		layout consoles: false parameters: false;
 		display Arm renderer: 2d axes: false background: rgb(248, 246, 240) {
 			graphics grid {
 				loop x from: 0 to: 200 step: 20 {

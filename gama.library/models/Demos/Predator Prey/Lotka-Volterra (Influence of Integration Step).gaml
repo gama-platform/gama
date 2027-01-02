@@ -71,7 +71,8 @@ experiment maths mode: gui {
 	parameter "Integration time step of the second chart " var:  integration_time_step2 <- 0.1  min: 0.0 max: 1.0 category: "Integration time steps"; 	// the user defines the value of the second integration step he wants to compare, the default value is 0.1 and this value must be between 0 and 1
 	parameter "Integration time step of the third chart " var:  integration_time_step3 <- 0.01  min: 0.0 max: 1.0 category: "Integration time steps"; 	// the user defines the value of the third integration step he wants to compare, the default value is 0.01 and this value must be between 0 and 1
 		
-	output {		
+	output {
+		layout consoles: false;		
  		display TimeSeries renderer: 3d {	// creation of a display to show time series of the model, values are plotted at every step. Since there is more than one chart plotted in one display, every chart has a position and a size
 			chart "Lotka-Volterra Time Series (dt = 1.0)" coordinates: #screen kind: series background: #white
 				position: {0, 0} size: {#display_width, 0.33} x_range: 1000

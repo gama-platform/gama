@@ -70,6 +70,7 @@ experiment main mode: gui
 {   float minimum_cycle_duration <- 0.05;
 	output synchronized: true
 	{
+		layout consoles: false parameters: false;
 		display "Comodel Display" camera:#isometric renderer:3d background:rgb(10,40,55)
 		{
 			agents "Building" value: (City.citycomodel accumulate each.get_building()) aspect:textured;		

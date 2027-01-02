@@ -85,7 +85,7 @@ experiment Fields mode: gui {
 
 experiment Field_view mode:gui{
 	output {
-		layout #split;
+		layout #split parameters: false;
 		display "field through mesh" renderer:3d {
 			mesh field_display grayscale:true scale: 0.05 triangulation: true smooth: true refresh: false;
 		}

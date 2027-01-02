@@ -62,6 +62,7 @@ species water skills: [moving] {
 
 experiment flow mode: gui {
 	output {
+		layout consoles: false parameters: false;
 	 	display "Water Unit" renderer:2d{ 
 			species river ; 
 			species water;	

@@ -24,7 +24,7 @@ experiment Strings {
 
 
 	output synchronized: true of: experiment{
-		layout #split;
+		layout #split consoles: false parameters: false;
 		display "Strings" renderer: 3d  axes: false {
 			graphics Strings {
 				int y <- 4;

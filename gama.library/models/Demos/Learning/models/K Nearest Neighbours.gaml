@@ -93,6 +93,7 @@ experiment KNearestNeighbors {
 	parameter "Generate points automatically" var: automatic category: "Interaction";
 	parameter "Show neighbors of last clicked point" var: show_neighbors category: "Appearance";
 	output {
+		layout consoles: false;
 		display main renderer:2d background:backdrop {
 			graphics classification {
 				if (show_neighbors and last_query != nil) {

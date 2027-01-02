@@ -65,6 +65,7 @@ experiment Display
 
 	output
 	{
+		layout consoles: false;
 		display "Esri World Imagery (Esri, Maxar, Earthstar Geographics)" renderer: 2d axes: false
 		{
 			picture static_map_request refresh: true;

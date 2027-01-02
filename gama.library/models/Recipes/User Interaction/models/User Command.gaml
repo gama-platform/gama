@@ -65,6 +65,7 @@ species cell {
 
 experiment Displays mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display map { 
 			species cell;
 		}

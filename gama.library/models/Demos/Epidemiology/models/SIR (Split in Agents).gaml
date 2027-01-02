@@ -124,7 +124,7 @@ experiment Simulation mode: gui {
 	parameter 'Delta (I->R)' type: float var: delta <- 0.01 category: "Parameters";
 	
 	output {
-		layout #split;
+		layout #split consoles: false;
 		display "split system"  renderer: 3d {
 			chart 'Susceptible' kind: series background: #white {
 				data 'susceptible' value: first ( S_agt ) . Ssize color: rgb(46,204,113) ;

@@ -98,6 +98,7 @@ experiment main_experiment mode:gui{
 	parameter "Proba infection" var: proba_infection min: 0.0 max: 1.0;
 	parameter "Nb people infected at init" var: nb_infected_init ;
 	output {
+		layout consoles: false;
 		monitor "Current hour" value: current_date.hour;
 		monitor "Infected people rate" value: infected_rate;
 		display map_3D renderer: 3d {

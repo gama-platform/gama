@@ -54,6 +54,7 @@ species building {
 
 experiment exp {
 	output {
+		layout parameters: false;
 		display main renderer: 3d {
 			picture static_map_request;
 			species building;

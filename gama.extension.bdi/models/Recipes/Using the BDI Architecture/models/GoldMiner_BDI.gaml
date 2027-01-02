@@ -161,6 +161,7 @@ species base {
 experiment GoldBdi mode: gui {
 	float minimum_cycle_duration <- 0.05;
 	output {
+		layout consoles: false parameters: false;
 		display map background:#gamablue renderer:3d
 		{
 			species base ;

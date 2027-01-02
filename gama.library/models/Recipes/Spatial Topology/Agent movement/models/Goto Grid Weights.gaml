@@ -84,6 +84,7 @@ experiment goto_grid mode: gui {
 	float minimum_cycle_duration <- 0.1;
 	
 	output {
+		layout consoles: false;
 		display objects_display renderer:2d antialias:false{
 			grid cell border: #black;
 			species goal aspect: default ;

@@ -82,6 +82,7 @@ experiment goto_grid mode: gui {
 	
 	
 	output {
+		layout consoles: false;
 		display objects_display renderer: 2d antialias:false{
 			grid cell border: #black;
 			graphics "elements" {

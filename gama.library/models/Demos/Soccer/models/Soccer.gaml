@@ -518,6 +518,7 @@ experiment "Match" mode:gui {
 	// play with or without the "offside" rule.
 	
 	output {
+		layout consoles: false;
 		display "soccer_field" renderer:2d{
 			// display the field.
 			picture "../images/soccer_field.png";

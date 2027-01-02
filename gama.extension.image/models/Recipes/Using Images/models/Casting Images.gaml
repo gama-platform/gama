@@ -25,7 +25,7 @@ global {
 experiment Show {
 	
 	output {
-		layout #split;
+		layout #split consoles: false parameters: false;
 		display im renderer: 3d {
 			picture im;
 		}

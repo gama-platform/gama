@@ -41,6 +41,7 @@ species market {
 experiment GoldBdi mode: gui {
 
 	output {
+		layout consoles: false parameters: false;
 		display map renderer: 3d {
 			species market ;
 			species gold_mine ;

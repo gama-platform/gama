@@ -69,7 +69,7 @@ species LVEuler {
 experiment examples mode: gui {
 	float minimum_cycle_duration <- 0.1#s;
 	output {
-		layout #split tabs: true;
+		layout #split tabs: true consoles: false parameters: false;
 		display LV_series title: "Time series" toolbar: false  renderer: 2d {
 			chart 'Comparison Euler - RK4 (RK4 is more accurate)' kind: series 
 			x_serie: first(LVRK4).t[] y_label: "pop" background: rgb(47,47,47) color: #white x_tick_line_visible: false {

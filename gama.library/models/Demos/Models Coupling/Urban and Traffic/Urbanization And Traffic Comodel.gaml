@@ -145,6 +145,7 @@ experiment main mode: gui
 {
 	output synchronized: true
 	{
+		layout parameters: false;
 		display "Comodel Display" renderer:2d antialias:false
 		{
 			agents "cell" value: (Urbanization.urbancomodel[0]).get_plot() transparency:0.75;

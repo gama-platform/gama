@@ -47,6 +47,7 @@ species NetworkingAgent skills:[network] {
 experiment Client_testdd mode: gui {
 
 	output {
+		layout parameters: false;
 		display "My display" { 
 			species NetworkingAgent;
 		}

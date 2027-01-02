@@ -151,7 +151,7 @@ species people {
 experiment Aspects mode: gui {
 	float minimum_cycle_duration <- 0.01;
 	output {
-		layout #split;
+		layout #split parameters: false;
 		
 		display abstract_display virtual: true {
 			species people aspect: big_circle_with_transparency;

@@ -45,6 +45,7 @@ species observedAgents {
 
 experiment Server_testdd mode: gui {
 	output {
+		layout parameters: false;
 		display d renderer: 3d {
 			camera #default target: cam_loc dynamic: true;
 			species observedAgents;

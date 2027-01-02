@@ -135,6 +135,7 @@ species miner skills: [moving] control:simple_bdi {
 experiment GoldBdi mode: gui {
 
     output {
+        layout parameters: false;
         display map renderer: 3d {
             species market ;
             species gold_mine ;

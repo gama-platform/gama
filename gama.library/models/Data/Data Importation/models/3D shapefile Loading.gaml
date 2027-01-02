@@ -29,6 +29,7 @@ species gis_3d_object {
 experiment display_shape mode: gui {
 
 	output {
+		layout consoles: false parameters: false;
 		display city_display renderer: 3d axes:false background: #black{
 			species gis_3d_object aspect: base;
 		}

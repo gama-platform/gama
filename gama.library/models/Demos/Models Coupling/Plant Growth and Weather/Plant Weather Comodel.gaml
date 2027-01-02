@@ -56,6 +56,7 @@ global {
 
 experiment "CoModel" mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display w renderer:2d antialias:false{
 			agents "weather" value: weather_simu.plotWeather ;
 		}

@@ -102,6 +102,7 @@ experiment "3D view" mode: gui {
 	parameter "Enable erosion" var: erosion <- false;
 	parameter "Show legend" var: show_legend <- true;
 	output {
+		layout consoles: false;
 		font title  <- font("Helvetica", 12, #bold);
 		display "3D" renderer: 3d axes: false background: rgb(16, 12, 12) camera:#from_up_front antialias: true {
 			light #ambient intensity: rgb(95, 78, 72) ground: rgb(65, 28, 18);

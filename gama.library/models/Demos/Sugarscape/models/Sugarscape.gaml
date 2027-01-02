@@ -148,6 +148,7 @@ experiment sugarscape mode: gui{
 	parameter "Show vision ranges" var: show_vision category: "Appearance";
 	
 	output {
+		layout consoles: false;
 		display grille renderer: 2d background: backdrop {
 			grid sugar_cell;
 			species animal;

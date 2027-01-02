@@ -17,6 +17,7 @@ experiment "Overlay controls" mode: gui {
 	}
 
 	output of: experiment {
+		layout consoles: false parameters: false;
 		display "Controls" renderer: java2D {
 			overlay position: {16, 16} size: {240, 300} background: rgb(242, 247, 255, 190)
 				border: rgb(255, 255, 255, 225) rounded: true {

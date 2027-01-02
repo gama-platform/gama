@@ -150,7 +150,7 @@ experiment "Test Restitution !" mode: gui {
 	}
 
 	output {
-		layout #split;
+		layout #split consoles: false;
 		display "Restitution" renderer: 3d axes: false background: rgb(248, 246, 240) {
 			light #ambient intensity: rgb(195, 202, 212) ground: rgb(155, 148, 138);
 			light #default kind: #direction intensity: rgb(245, 242, 236) direction: {0.4, 0.5, -1.0} shadow: true;

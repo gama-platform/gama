@@ -202,6 +202,7 @@ experiment big_crowd mode: gui {
 		create simulation (scenario : "big crowd", nb_people:500);
 	}
 	output {
+		layout consoles: false;
 		display map  {
 			species obstacle;
 			species people;
@@ -215,6 +216,7 @@ experiment frontal_crossing mode: gui {
 		create simulation (scenario : "frontal crossing", nb_people:100);
 	}
 	output {
+		layout consoles: false parameters: false;
 		display map  {
 			graphics "areas" transparency: 0.5{
 				draw right_space color: #green border: #black;
@@ -232,6 +234,7 @@ experiment perpendicular_crossing mode: gui {
 	}
 	
 	output {
+		layout consoles: false parameters: false;
 		display map  {
 			graphics "areas" transparency: 0.7{
 				draw right_space color: #green border: #black;

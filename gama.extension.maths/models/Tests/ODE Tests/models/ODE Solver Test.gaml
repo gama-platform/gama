@@ -228,6 +228,7 @@ experiment simulation mode: gui {
 	}
 	
 	output {
+		layout parameters: false;
 		display "Equation Tests" refresh: every(1 #cycle)  renderer: 2d {
 			chart 'Comparision rk4 from Gama (lines) with rk4 from Maple (markers)' coordinates: #screen kind: series background: #white size:{0.5,0.5} position:{0.0,0.0} {
 				data "S" value: (first(SIR_model).Sm) color: #green marker: false; 

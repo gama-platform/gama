@@ -239,6 +239,7 @@ global {
 experiment "Explore Listings" mode: gui {
 
 	output {
+		layout parameters: false;
 
 		// Chart 1 — Listings by city (top 10, bar)
 //		display "Listings by City" type: 2d {

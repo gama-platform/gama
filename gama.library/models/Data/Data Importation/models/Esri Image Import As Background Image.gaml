@@ -57,6 +57,7 @@ species building {
 
 experiment exp {
 	output {
+		layout parameters: false;
 		display "Esri World Imagery (Esri, Maxar, Earthstar Geographics)" renderer: 3d {
 			picture static_map_request;
 			species building;

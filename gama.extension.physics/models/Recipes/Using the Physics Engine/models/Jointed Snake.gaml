@@ -83,6 +83,7 @@ experiment Snake mode: gui {
 	parameter "Thrust" var: thrust min: 0.0 max: 20.0 category: "Swimming";
 
 	output {
+		layout consoles: false;
 		display Snake renderer: 3d axes: false background: rgb(248, 246, 240) {
 			light #ambient intensity: rgb(195, 202, 212) ground: rgb(155, 148, 138);
 			light #default kind: #direction intensity: rgb(248, 245, 238) direction: {0.4, 0.5, -1.0} shadow: true;

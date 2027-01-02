@@ -58,5 +58,6 @@ species NetworkingAgent skills:[network]{
 
 experiment Network_sender mode: gui {
 	output {
+		layout parameters: false;
 	}
 }

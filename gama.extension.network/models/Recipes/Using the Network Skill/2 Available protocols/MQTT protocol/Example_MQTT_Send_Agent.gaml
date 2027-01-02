@@ -50,6 +50,7 @@ species NetworkingAgent skills:[moving]{
 
 experiment Network_sender mode: gui {
 	output {
+		layout parameters: false;
 		display view renderer:3d{
 			species NetworkingAgent aspect:base;
 		}

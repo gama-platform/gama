@@ -21,6 +21,7 @@ global
 
 experiment to_squares mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		//Display that will show a circle converted in squares
 		display decretization_squares renderer: 2d{
 			graphics "init_geom" {draw init_geom color: #black;}
@@ -56,6 +57,7 @@ experiment to_squares mode: gui {
 	
 experiment to_rectangles mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		//Display that will show a circle converted in rectangles with a size of 10.0 and 5.0
 		display decretization_rectangles renderer: 2d{
 			graphics "init_geom" {draw init_geom color: #black;}
@@ -100,6 +102,7 @@ experiment to_rectangles mode: gui {
 
 experiment point_on_contours mode: gui {
 	output{
+		layout consoles: false parameters: false;
 		//Display that will show a circle with points on its perimeter every 10.0
 		display points_on_contours renderer: 2d{
 			graphics "init_geom" {draw init_geom color: #black;}
@@ -113,6 +116,7 @@ experiment point_on_contours mode: gui {
 }
 experiment triangles_voronoi mode: gui {
 	output{
+		layout consoles: false parameters: false;
 		//Display that will show a circle triangulated
 		display triangles renderer: 2d{
 			graphics "init_geom" {draw init_geom color: #black;}
@@ -142,6 +146,7 @@ experiment triangles_voronoi mode: gui {
 }	
 experiment to_sub_geometries mode: gui {
 	output{
+		layout consoles: false parameters: false;
 		display to_sub_geometries_polygon renderer: 3d map_order: true{
 			graphics "init_geom" {draw init_geom color: #black;}
 			graphics "geoms" transparency: 0.5{

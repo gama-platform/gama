@@ -88,6 +88,7 @@ species ball skills: [dynamic_body] {
 
 experiment Stairs mode: gui {
 	output of: simulation{
+		layout consoles: false parameters: false;
 		display "Climb" renderer: opengl axes: false {
 	
 			camera 'default' location: {-47.816,165.8396,88.7059} target: {60.0,60.0,0.0};

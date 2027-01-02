@@ -68,7 +68,6 @@ experiment "Different heatmaps" mode: gui
 		editors: false 
 		consoles: false 
 		toolbars: false 
-		tray: false 
 		tabs: false
 		;	
 		

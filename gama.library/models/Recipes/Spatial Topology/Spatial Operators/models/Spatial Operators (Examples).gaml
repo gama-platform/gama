@@ -106,6 +106,7 @@ experiment example_spatial_operators mode: gui {
 	parameter 'Size background side:' var: background_size_side category: 'Population' ;
 
 	output {
+		layout consoles: false;
 		display space_display {
 			species objects aspect: geometry;
 		}

@@ -190,6 +190,7 @@ experiment QueryTests mode: test;
 
 experiment with_visualization mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display map {
 			species cell;
 			species dummy;

@@ -93,6 +93,7 @@ experiment "Load OSM" mode: gui
 	parameter "File:" var: osmfile <- file<geometry> (osm_file("../includes/rouen.gz", filtering));
 	output
 	{
+		layout consoles: false;
 		display map renderer: 3d
 		{
 			species building refresh: false;

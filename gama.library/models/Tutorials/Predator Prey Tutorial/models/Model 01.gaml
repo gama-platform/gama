@@ -28,6 +28,7 @@ species prey {
 experiment prey_predator mode: gui {
 	parameter "Initial number of preys: " var: nb_preys_init min: 1 max: 1000 category: "Prey";
 	output {
+		layout consoles: false;
 		display main_display {
 			species prey aspect: base;
 		}

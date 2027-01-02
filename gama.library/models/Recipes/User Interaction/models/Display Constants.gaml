@@ -15,6 +15,7 @@ model DisplayConstants
 experiment "Run" {
 
 	output {
+		layout consoles: false parameters: false;
 		display "Display2d" background: #black renderer: 2d {
 			graphics back {
 				draw rectangle(shape.width, shape.height) color: #blue;

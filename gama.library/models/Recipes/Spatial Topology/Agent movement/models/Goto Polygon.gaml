@@ -96,6 +96,7 @@ experiment goto_polygon mode: gui {
 	float minimum_cycle_duration <- 0.1;
 	
 	output {
+		layout consoles: false parameters: false;
 		display objects_display map_order: true {
 			species objects aspect: default ;
 			species triangle_obj aspect: default ;

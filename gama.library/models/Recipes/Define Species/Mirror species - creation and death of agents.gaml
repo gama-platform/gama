@@ -75,6 +75,7 @@ experiment mirroExp mode: gui {
 	parameter "Macimum number of agents" var: nb_agent;
 	
     output {
+        layout consoles: false;
         display superposedView renderer: 3d map_order: true{
           	species A aspect: base ;
           	species B aspect: base ;

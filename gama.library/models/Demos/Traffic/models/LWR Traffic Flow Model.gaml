@@ -172,7 +172,7 @@ experiment TraficGroup mode: gui {
 		// A monitor can give the number of cars on the road at every time step.
 		
 		//monitor "Sum Concentrations" value: sum(section collect each.current_concentration);
-		 layout vertical([0::3472,horizontal([1::5000,2::5000])::6528]) tabs:true editors: false;
+		 layout vertical([0::3472,horizontal([1::5000,2::5000])::6528]) tabs:true editors: false consoles: false;
 		
 		// A display shows the road. Section width depend on their concentration.
 		display TheRoad renderer:3d axes:false{

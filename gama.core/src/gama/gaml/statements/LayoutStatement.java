@@ -44,7 +44,7 @@ import gama.annotations.support.ISymbolKind;
 	@facet(name = "parameters", type = IType.BOOL, optional = true, doc = @doc("Whether the parameters view is visible or not (true by default)")),
 	@facet(name = "navigator", type = IType.BOOL, optional = true, doc = @doc("Whether the navigator view is visible or not (false by default)")),
 	@facet(name = "consoles", type = IType.BOOL, optional = true, doc = @doc("Whether the consoles, including the server console, are visible or not (true by default)")),
-	@facet(name = "tray", type = IType.BOOL, optional = true, doc = @doc("Whether the bottom tray is visible or not (true by default)")),
+	@facet(name = "tray", type = IType.BOOL, optional = true, doc = @doc(value = "Whether the bottom tray is visible or not (true by default)", deprecated = "GAMA no longer displays a bottom tray; this facet has no effect and can be removed.")),
 	@facet(name = "background", type = IType.COLOR, optional = true, doc = @doc("Whether the whole interface of GAMA should be colored or not (nil by default)")),
 	@facet(name = "tabs", type = IType.BOOL, optional = true, doc = @doc("Whether the displays should show their tab or not")) })
 

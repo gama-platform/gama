@@ -128,6 +128,7 @@ experiment road_traffic mode: gui {
 	parameter "Value of destruction when a people agent takes a road" var: destroy category: "Road" min: 0.0 step:0.01 ;
 	
 	output {
+		layout consoles: false;
 		display city_display renderer:3d map_order: true {
 			species building aspect: base ;
 			species road aspect: base ;

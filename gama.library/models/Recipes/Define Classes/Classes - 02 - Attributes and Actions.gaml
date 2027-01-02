@@ -311,6 +311,7 @@ global {
  */
 experiment "Attributes and Actions" mode: gui {
 	output {
+		layout parameters: false;
 		// No display needed; all output goes to the console via write
 	}
 }

@@ -62,6 +62,7 @@ experiment "Game of Life" mode: gui {
 	parameter 'Initial density of live cells:' var: density category: 'Cells' unit: "%";
 	
 	output {
+		layout consoles: false;
 		display "Game of Life" renderer: 3d axes: false antialias: false {
 			grid life_cell;
 		}

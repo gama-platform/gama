@@ -37,6 +37,7 @@ species road {
 
 experiment Run mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display city_display  {
 			species road;
 		}

@@ -18,7 +18,7 @@ experiment "Multiple displays" mode: gui {
 	float minimum_cycle_duration <- 0.3#s;
 	
 	output synchronized: false {
-		layout #split parameters: false navigator: false editors: false consoles: false toolbars: false tray: false tabs: false;	
+		layout #split parameters: false navigator: false editors: false consoles: false toolbars: false tabs: false;	
 		display "nice_bar_chart"  renderer: 3d {
 			chart "Nice Cumulative Bar Chart" kind: histogram 
 			 	background: #darkblue

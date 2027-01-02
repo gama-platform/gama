@@ -70,6 +70,7 @@ species dummy { aspect default {draw shape color:#grey;} }
 
 experiment visu mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display map4 {
 			grid cell4 border:#grey;
 			species dummy;

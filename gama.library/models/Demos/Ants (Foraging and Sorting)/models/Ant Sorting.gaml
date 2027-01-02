@@ -87,6 +87,7 @@ experiment "Color sort" mode: gui {
 	parameter "Width and height of the grid:" var: width_and_height_of_grid category: "Environment";
 	parameter "Number of agents:" var: ants category: "Agents";
 	output synchronized: false {
+		layout consoles: false;
 		display view renderer: opengl4 antialias: false map_order: true fullscreen: true{
 			grid ant_grid;
 			species ant transparency: 0.05;

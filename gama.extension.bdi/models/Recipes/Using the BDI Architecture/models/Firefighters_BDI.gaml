@@ -164,7 +164,8 @@ grid grille width: 25 height: 25 neighbors:4 {
 
 experiment fight_fire mode: gui {
 	float minimum_cycle_duration <- 0.05;
-	output {					
+	output {
+		layout consoles: false parameters: false;					
 		display view1 { 
 			grid grille border: #darkgreen;
 			species fireArea aspect:base;

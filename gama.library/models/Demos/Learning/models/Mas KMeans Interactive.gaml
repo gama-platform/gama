@@ -130,7 +130,7 @@ experiment clustering3D mode: gui virtual: true;
 experiment SelectPoints2Cluster2D mode: gui autorun: true{
 	parameter "Show assignment links" var: show_links category: "Appearance";
 	output {
-		layout horizontal([0.0::8000,1::2000]) tabs:true;
+		layout horizontal([0.0::8000,1::2000]) tabs:true consoles: false;
 		
 		display map renderer:2d background:backdrop {
 			event #mouse_down {do register_click();}

@@ -103,7 +103,7 @@ experiment Displays mode: gui
 	parameter "Radius of selection" var: radius unit: "m";	// The radius of the disk around the click 
 	output synchronized:true
 	{    
-		layout horizontal([0::5000,1::5000]) tabs:true editors: false;
+		layout horizontal([0::5000,1::5000]) tabs:true editors: false consoles: false;
 		display View_change_color renderer: 2d
 		{
 			species cell;

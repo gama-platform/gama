@@ -115,6 +115,7 @@ experiment MondrianGenerator mode: gui {
 	parameter "Nb max of columns: " var: nb_max_columns;
 	
 	output {
+		layout consoles: false;
 		display map renderer: 3d axes:false map_order: true{
 			species lines ;											
 			species squares ;	

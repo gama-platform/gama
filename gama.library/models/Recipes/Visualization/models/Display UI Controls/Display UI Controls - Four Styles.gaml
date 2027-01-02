@@ -99,7 +99,7 @@ experiment "Four styles together" mode: gui {
 	}
 
 	output {
-		layout #split tabs: false;
+		layout #split tabs: false consoles: false parameters: false;
 		// Each simulation instantiates this output using its own facet attributes.
 		display "Styled controls" renderer: 3d background: scene_color axes: false{
 			species particle;

@@ -11,6 +11,7 @@ experiment "Chart legend regression" mode: gui {
 		gama.pref_cast_container_contents <- true;
 	}
 	output {
+		layout consoles: false parameters: false;
 		display "Legend cases" {
 			chart "Initial data enabled by default" kind: histogram {
 				datalist [1, 2, 3, 4] legend: "initial values";

@@ -104,7 +104,8 @@ species water skills: [dynamic_body] {
 }  
 
 experiment "3D View" mode: gui {
-	output { 
+	output {
+		layout consoles: false parameters: false; 
 		//The initial orientation of the display makes water drops 'fall' slightly towards the user... calling (hopefully) from immediate action!
 		display Flow renderer: 3d background: #black axes: false  {
 			camera #default location: {50,300,150} target: {dim/2,dim/2,10};

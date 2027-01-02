@@ -48,6 +48,7 @@ species sign skills: [moving] {
 
 experiment 'Try Me !' {
 	output synchronized:true{
+		layout consoles: false parameters: false;
 		display Interaction renderer: 3D axes: false{
 			species sign;
 			event #mouse_down {

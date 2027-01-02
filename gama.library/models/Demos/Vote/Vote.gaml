@@ -402,7 +402,7 @@ experiment "Vote" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.06;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false toolbars: false tabs: false tray: false;
+		layout #none parameters: false consoles: false toolbars: false tabs: false;
 
 		display "Opinion Space" renderer: 3d background: rgb(14, 20, 32) axes: false {
 			camera #default location: {100.0, 295.0, 175.0} target: {100.0, 100.0, 4.0} lens: 42.0;

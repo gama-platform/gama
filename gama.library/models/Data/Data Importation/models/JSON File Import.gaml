@@ -35,6 +35,7 @@ grid cityMatrix width:16  height:16{
 
 experiment Display  mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display cityMatrixView renderer: 3d{	
 			species cityMatrix aspect:base;			
 		}

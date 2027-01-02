@@ -73,6 +73,7 @@ species vehicle_following_path parent: base_vehicle {
 
 experiment city mode: gui {
 	output synchronized: true {
+		layout consoles: false parameters: false;
 		display map renderer: 3d background: #gray {
 			species road aspect: base;
 			species vehicle_following_path aspect: base;

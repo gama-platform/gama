@@ -46,6 +46,7 @@ species building {
 
 experiment ProjectionManagement mode: gui {
 	output {
+		layout parameters: false;
 		display map map_order: true {
 			species building;
 			species poi;

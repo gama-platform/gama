@@ -223,6 +223,7 @@ experiment normal_sim mode: gui {
 	
 	float minimum_cycle_duration <- 0.02;
 	output {
+		layout consoles: false;
 		display map renderer: 3d{
 			species wall refresh: false;
 			species pedestrian_path aspect:free_area_aspect transparency: 0.5 ;

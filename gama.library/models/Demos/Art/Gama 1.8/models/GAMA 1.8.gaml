@@ -214,6 +214,7 @@ species runner skills: [moving] {
 
 experiment "Run me !" mode: gui autorun: true {
 	output {
+		layout consoles: false parameters: false;
 		display "1.8" renderer: 3d fullscreen: true toolbar: #black background: #black axes: false {
 			camera #default location: {1298.0375, 3277.2938, 2177.5545} target: {1261.3366, 1174.7007, 0.0};
 			species roads;

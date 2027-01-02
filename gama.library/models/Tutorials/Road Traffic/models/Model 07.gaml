@@ -137,6 +137,7 @@ experiment road_traffic mode: gui {
 	parameter "Number of hours between two road repairs" var: repair_time category: "Road" unit: "h";
 	
 	output {
+		layout consoles: false;
 		display city_display renderer:3d map_order: true {
 			species building aspect: base ;
 			species road aspect: base ;

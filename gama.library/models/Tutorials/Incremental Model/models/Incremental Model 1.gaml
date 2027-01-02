@@ -58,6 +58,7 @@ experiment main_experiment mode: gui {
 	parameter "Nb people infected at init" var: nb_infected_init;
 	
 	output {
+		layout consoles: false;
 		display map {
 			species people; // 'default' aspect is used automatically			
 		}

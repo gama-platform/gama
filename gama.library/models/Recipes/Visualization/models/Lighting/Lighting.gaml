@@ -41,7 +41,7 @@ species lightMoving skills: [moving] {
 experiment Display mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.01;
 	output {
-		layout #split;
+		layout #split consoles: false parameters: false;
 		// display using spot lights
 		// we set the ambient light to 0 to see better the directional lights (as if we were at night time)
 		display SpotLights renderer: 3d background: rgb(10, 40, 55) {

@@ -42,6 +42,7 @@ species Host skills:[moving]{
 }
 experiment SIR_ABM_exp mode:gui{
 	output {
+		layout consoles: false parameters: false;
 		display "HostDisp" {
 			species Host aspect:base;
 		}

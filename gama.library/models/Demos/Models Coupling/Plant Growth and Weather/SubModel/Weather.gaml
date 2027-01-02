@@ -35,6 +35,7 @@ grid plotWeather height: grid_size width: grid_size {
 
 experiment "Weather" mode: gui {
 	output {
+		layout parameters: false;
 		display d renderer:2d antialias:false{
 			grid plotWeather border: #black;
 		}

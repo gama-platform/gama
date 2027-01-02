@@ -198,6 +198,7 @@ experiment prey_predator mode: gui {
 	parameter 'Predator energy reproduce: ' var: predator_energy_reproduce category: 'Predator';
 
 	output {
+		layout consoles: false;
 		display main_display renderer:2d antialias:false {
 			grid vegetation_cell border: #black;
 			species prey aspect: icon;

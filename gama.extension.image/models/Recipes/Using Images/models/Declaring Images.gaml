@@ -55,6 +55,7 @@ global {
 experiment name mode: gui {
 
 	output {
+		layout consoles: false parameters: false;
 		display Images renderer:2d{
 			picture from_terrain;
 		}

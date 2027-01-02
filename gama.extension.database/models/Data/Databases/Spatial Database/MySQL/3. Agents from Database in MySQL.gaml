@@ -55,6 +55,7 @@ species buildings {
 
 experiment DB2agentMySQL mode: gui {
 	output {
+		layout parameters: false;
 		display fullView {
 			species buildings aspect: default;
 		}

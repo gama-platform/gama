@@ -199,7 +199,7 @@ experiment main {
 	output synchronized:true{
 		bool has_started <- false;
 		
-		layout consoles:false editors:false navigator:false parameters:false toolbars:false tray:false;
+		layout consoles:false editors:false navigator:false parameters:false toolbars:false;
 	
 		
 		display main fullscreen:true renderer:2d {

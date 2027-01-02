@@ -62,6 +62,7 @@ species buildings {
 
 experiment default_expr mode: gui {
 	output {
+		layout parameters: false;
 		
 		display GlobalView {
 			species buildings aspect: default;

@@ -62,6 +62,7 @@ species bug skills: [moving] {
 
 experiment main mode: gui {
 	output {
+		layout parameters: false;
 		display map {
 			species bug;
 		}

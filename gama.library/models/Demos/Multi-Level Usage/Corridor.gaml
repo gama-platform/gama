@@ -136,6 +136,7 @@ experiment "Corridor" mode: gui autorun: true {
 			simulation.environment_height - simulation.corridor_wall_height / 2};
 	}
 	output {
+		layout consoles: false parameters: false;
 		display defaut_display renderer: 3d background: backdrop axes: false map_order: true {
 			camera 'default' location: {4000.0,1500.1331,7628.0284} target: {4000.0,1500.0,0.0};
 			graphics back {

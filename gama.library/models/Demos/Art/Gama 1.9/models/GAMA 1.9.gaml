@@ -205,6 +205,7 @@ experiment "Run me !"   mode: gui autorun:false{
 	parameter 'Mode' var: mode   category: "Preferences";
 	parameter 'Inner rings' var: inner_rings   category: "Preferences";
 	output {
+		layout consoles: false;
 		display "1.9"  background: world.changeColor(cycle) renderer: opengl axes:true autosave:false fullscreen:false toolbar:false{
 		  species objects aspect:obj;			
 		}

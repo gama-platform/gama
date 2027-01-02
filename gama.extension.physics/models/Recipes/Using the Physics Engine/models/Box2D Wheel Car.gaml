@@ -147,6 +147,7 @@ experiment "Box2D Wheel Car" mode: gui {
 	float minimum_cycle_duration <- 10#ms;
 
 	output {
+		layout consoles: false parameters: false;
 		display Car renderer: 2d axes: false background: rgb(248, 246, 240) {
 			graphics grid {
 				loop x from: 0 to: 300 step: 20 {

@@ -26,7 +26,7 @@ global {
 
 experiment Palettes mode: gui {
 	output synchronized: true {
-		layout #split;
+		layout #split parameters: false;
 		display "Brewer" renderer: 3d {
 			mesh cells  color:(brewer_colors("Set3")) triangulation: true smooth: true;
 		}

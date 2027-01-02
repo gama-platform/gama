@@ -70,7 +70,8 @@ species user control:user_only {
 
 experiment Displays mode: gui {
 	parameter "advanced user control" var: advanced_user_control <- false;
-	output { 
+	output {
+		layout consoles: false; 
 		display map { 
 			species cell;
 		}

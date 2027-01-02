@@ -99,6 +99,7 @@ species road_of_graph {
 experiment main mode: gui {
 	float minimum_cycle_duration <- 0.10;
 	output {
+		layout consoles: false parameters: false;
 		display myView { 
 			species myCircle aspect:base; 
 		}

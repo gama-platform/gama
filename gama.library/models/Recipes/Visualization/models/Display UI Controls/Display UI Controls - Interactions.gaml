@@ -57,6 +57,7 @@ species particle skills: [moving] {
 experiment "Control interactions" mode: gui {
 	float minimum_cycle_duration <- 0.05;
 	output {
+		layout consoles: false parameters: false;
 		display "Interaction playground" renderer: java2D background: #white {
 			species particle;
 			overlay position: {16, 16} size: {360, 450}

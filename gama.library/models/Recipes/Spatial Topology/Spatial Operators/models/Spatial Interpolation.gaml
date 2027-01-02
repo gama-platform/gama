@@ -71,6 +71,7 @@ experiment spatialinterpolation mode: gui {
 	parameter "nb of rows" var: nb_rows;
 	parameter "power parameter" var: power;
 	output {
+		layout consoles: false;
 		display map_shape renderer:3d map_order: true{
 			grid cell_shape;
 			graphics "points" {

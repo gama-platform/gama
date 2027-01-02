@@ -25,6 +25,7 @@ global {
 
 experiment urlImage {
 	output {
+		layout consoles: false parameters: false;
 		display 'Original' background: #white {
 			picture im ;
 		}

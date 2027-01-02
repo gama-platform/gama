@@ -74,7 +74,7 @@ experiment clean_network mode: gui {
 		create clean_road_network_model(split_lines:true,reduce_to_main_connected_components:false); 
 	}
 	output {
-		layout #split;
+		layout #split consoles: false;
 		display network renderer: 3d map_order: true {
 	
 			 // Text intentionally extends beyond this small screen frame.

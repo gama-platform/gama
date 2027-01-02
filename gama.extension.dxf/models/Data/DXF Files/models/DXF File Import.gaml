@@ -52,7 +52,7 @@ species house_element
 experiment DXFAgents mode: gui
 {   
 	output
-	{	layout #split;
+	{	layout #split consoles: false parameters: false;
 		display map type: 3d
 		{
 			species house_element;

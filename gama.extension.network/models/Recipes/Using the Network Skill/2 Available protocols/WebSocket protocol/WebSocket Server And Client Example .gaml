@@ -101,6 +101,7 @@ experiment "WebSocket Server and Client" mode: gui {
 	}
 
 	output {
+		layout parameters: false;
 	}
 
 }

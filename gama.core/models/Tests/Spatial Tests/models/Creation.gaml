@@ -33,6 +33,7 @@ global {
 
 experiment Visualisation mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display "Geometries" {
 			graphics my_geoms {
 				draw l_ellipse color:#blue;

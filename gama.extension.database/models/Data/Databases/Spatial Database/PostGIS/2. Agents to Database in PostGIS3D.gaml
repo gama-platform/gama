@@ -54,6 +54,7 @@ species district {
 
 experiment default_expr mode: gui {
 	output {
+		layout parameters: false;
 		
 		display GlobalView {
 			species district aspect: default;

@@ -34,6 +34,7 @@ species countries {
 
 experiment Display  mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display Countries renderer: 3d{	
 			species countries;			
 		}

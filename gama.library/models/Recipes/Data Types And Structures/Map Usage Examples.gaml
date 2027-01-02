@@ -139,6 +139,7 @@ species person {
 
 experiment RunExamples mode: gui {
 	output {
+		layout parameters: false;
 		display View {
 			graphics "text" {
 				draw "Check the console for output" at: {50, 50} color: #black font: font("Arial", 20, #bold);

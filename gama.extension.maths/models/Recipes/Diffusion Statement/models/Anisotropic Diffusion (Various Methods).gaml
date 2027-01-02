@@ -65,6 +65,7 @@ grid cells_convol height: size width: size {
 
 experiment diffusion mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display dot renderer: 3d antialias:false{
 			camera 'default' location: {-241.1855,1167.8588,390.2962} target: {320.0,320.0,0.0};
 			// Display the grid with elevation

@@ -115,7 +115,7 @@ experiment clustering mode: gui {
 	parameter "Maximum radius of the neighborhood to be considered" var: eps category: "DBSCAN";
 	parameter "Minimum number of points needed for a cluster " var: minPoints category: "DBSCAN";
 	output {
-		layout horizontal([1::5000,0::5000]) tabs:true editors: false;
+		layout horizontal([1::5000,0::5000]) tabs:true editors: false consoles: false;
 		display map_dbscan renderer:2d{
             // Center the heading in the viewport, independently of world size and zoom.
             overlay coordinates: #screen position: {0, 0} size: {#display_width, 50} background: #black transparency: 0.2 border: #black rounded: true

@@ -142,7 +142,8 @@ experiment base virtual:true{
 
 experiment Moving  mode: gui parent:base{
 	parameter "Movement" var:movingType <- "move";
-	output {	
+	output {
+		layout consoles: false;	
 		display MovingAgent renderer:3d  background:rgb(10,40,55) {
 			camera 'default' location: {55.5312,184.9648,188.2995} target: {55.5312,18.3657,0.0};
 			species movingAgent trace:trace;
@@ -152,7 +153,8 @@ experiment Moving  mode: gui parent:base{
 
 experiment Wandering  mode: gui parent:base{
 	parameter "Movement" var:movingType <- "wander";
-	output {	
+	output {
+		layout consoles: false;	
 		display WanderingAgent renderer:3d  background:rgb(10,40,55) {
 			camera 'default' location: {55.5312,184.9648,188.2995} target: {55.5312,18.3657,0.0};
 			species wanderAgent trace:trace;
@@ -162,7 +164,8 @@ experiment Wandering  mode: gui parent:base{
 
 experiment Goto  mode: gui parent:base{
 	parameter "Movement" var:movingType <- "goto";
-	output {	
+	output {
+		layout consoles: false;	
 		display GotoAgent renderer:3d  background:rgb(10,40,55) {
 			camera 'default' location: {55.5312,184.9648,188.2995} target: {55.5312,18.3657,0.0};
 			species gotoAgent trace:trace;
@@ -173,6 +176,7 @@ experiment Goto  mode: gui parent:base{
 experiment GotoOnNetwork  mode: gui parent:base{
 	parameter "Movement" var:movingType <- "gotoOnNetwork";
 	output {
+		layout consoles: false;
 			
 		display GotoOnNetworkAgent renderer:3d background:rgb(10,40,55) {
 			camera 'default' location: {-149.2264,96.1645,136.3544} target: {115.5586,27.6864,0.0};
@@ -186,6 +190,7 @@ experiment GotoOnNetwork  mode: gui parent:base{
 experiment Complete  mode: gui parent:base{
 	parameter "Movement" var:movingType <- "complete";
 	output {
+		layout consoles: false;
 			
 		display GotoOnNetworkAgent renderer:3d background:rgb(10,40,55) {
 			camera 'default' location: {-51.3023,242.3741,147.6937} target: {153.2868,19.1041,0.0};

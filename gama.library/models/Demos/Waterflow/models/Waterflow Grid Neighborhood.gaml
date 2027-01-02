@@ -63,6 +63,7 @@ grid cell  width: image_size height: image_size schedules: reverse(river sort_by
 
 experiment Waterflowgridneighborhood mode: gui {
 	output synchronized: true{
+		layout consoles: false parameters: false;
 		display flow renderer:2d{
 			species cell;
 		}		

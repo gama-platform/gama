@@ -32,6 +32,7 @@ species objects {
 
 experiment Display  mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display complex  background:#gray renderer: 3d{
 		  species objects;				
 		}

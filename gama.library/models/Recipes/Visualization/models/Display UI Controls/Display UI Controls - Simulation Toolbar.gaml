@@ -49,6 +49,7 @@ experiment "Simulation toolbar in the display" mode: gui {
 	image sync_icon <- image(svg_file("../../images/ui-toolbar/experiment.sync.svg"), 32,32);
 
 	output of: experiment {
+		layout consoles: false parameters: false;
 		display "Native experiment controls" renderer: opengl background: #white axes: false {
 			
 			agents "Agents" value:simulation.particle;

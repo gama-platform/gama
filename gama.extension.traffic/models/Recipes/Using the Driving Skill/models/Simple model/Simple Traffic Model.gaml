@@ -72,6 +72,7 @@ species vehicle skills: [driving] {
 
 experiment city mode: gui {
 	output synchronized: true {
+		layout consoles: false parameters: false;
 		display map renderer: 2d background: #gray {
 			species road aspect: base;
 			species vehicle aspect: base;		}

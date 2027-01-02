@@ -129,6 +129,7 @@ experiment ring mode: gui {
 	}
 
 	output synchronized: true {
+		layout consoles: false;
 		display map renderer: 3d background: #gray {
 			species road aspect: base;
 			species car_random aspect: base;
@@ -149,6 +150,7 @@ experiment city mode: gui {
 	}
 
 	output synchronized: true {
+		layout consoles: false parameters: false;
 		display map renderer: 3d background: #gray axes: false{
 			species road aspect: base;
 			species car_random aspect: base;

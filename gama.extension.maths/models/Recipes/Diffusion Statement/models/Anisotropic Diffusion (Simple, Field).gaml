@@ -46,7 +46,7 @@ global {
 
 experiment diffusion mode: gui autorun: true {
 	output synchronized: true {
-		layout #split;
+		layout #split consoles: false parameters: false;
 		display "Brewer" renderer: 3d  background: #black antialias:true  {
 			camera 'default' location: {-36.7763,-33.4928,81.1831} target: {30.905,35.6694,0.0};
 			light #default intensity: 60;

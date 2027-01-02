@@ -31,6 +31,7 @@ global {
 experiment "Ripples and Fish" mode: gui {
 	
 	output synchronized: true{
+		layout consoles: false parameters: false;
 		display Ripples  renderer: 3d camera: #from_up_front
 		{
 			species fish coordinates: #world position: {0,0,0.05};

@@ -45,7 +45,7 @@ experiment main mode: gui {
 		
 	}
 	output {
-		layout horizontal([0::5000,1::4000]) tabs:true editors: false;
+		layout horizontal([0::5000,1::4000]) tabs:true editors: false consoles: false parameters: false;
 		display map {
 			//we use an overlay to display the speed of the agents in the simulation
 			overlay coordinates: #screen position: { 5, 5 } size: { 180, 30 } background: # black transparency: 0.5 border: #black rounded: true

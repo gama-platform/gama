@@ -97,7 +97,7 @@ species areaclc {
 
 experiment "Compare" mode: gui {
 	output {
-		layout #split consoles: false editors: false navigator: false parameters: false tabs: true toolbars: false tray: false ;
+		layout #split consoles: false editors: false navigator: false parameters: false tabs: true toolbars: false;
 		display "Simulated Map" renderer: 3d{
 			species areaclc aspect: simulation;
 		}

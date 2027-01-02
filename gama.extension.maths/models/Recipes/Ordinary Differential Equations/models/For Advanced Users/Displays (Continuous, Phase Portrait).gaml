@@ -41,7 +41,7 @@ species LV_model {
 experiment Displays mode: gui {
 	float minimum_cycle_duration <- 0.1#s;
 	output {
-		layout #split tabs: true;
+		layout #split tabs: true consoles: false parameters: false;
 		display D1 toolbar: false renderer: 2d {
 			chart 'Time series' kind: series background: rgb(47,47,47) color: #white y_label:"pop" x_tick_line_visible: false{
 				data "x" value: first(LV_model).x color: rgb(52,152,219);

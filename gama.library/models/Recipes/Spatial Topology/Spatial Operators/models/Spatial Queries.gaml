@@ -123,6 +123,7 @@ species point_agent parent:agent_base {
 experiment Spatialqueries mode: gui {
 	parameter "Query" var: type_query on_change: {do apply_query(); experiment. update_outputs();};
 	output {
+		layout consoles: false;
 		display map map_order: true {
 			species polygon_agent;
 			species point_agent;

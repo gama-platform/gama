@@ -90,7 +90,7 @@ grid cell width: 50 height: 50 {
 
 experiment mapcomparison mode: gui {
 	output {
-		layout #split;
+		layout #split parameters: false;
 		display map_sim renderer: 3d antialias:false{
 			grid cell;
 		}

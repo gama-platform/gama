@@ -127,7 +127,7 @@ experiment start
 		}
 	}
 	output{
-		layout horizontal([0::5000, 1::5000, 2::5000]) tabs: true editors: false;
+		layout horizontal([0::5000, 1::5000, 2::5000]) tabs: true editors: false parameters: false;
 		
 		display map{
 			species Pong;

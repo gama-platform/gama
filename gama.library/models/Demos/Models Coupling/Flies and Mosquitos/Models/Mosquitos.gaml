@@ -41,6 +41,7 @@ experiment Generic mode: gui
 { 
 	output
 	{
+		layout parameters: false;
 		display "Mosquitos display"
 		{
 			species Mosquito aspect: default;

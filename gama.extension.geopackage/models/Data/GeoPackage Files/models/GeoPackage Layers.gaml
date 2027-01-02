@@ -56,6 +56,7 @@ species people skills: [moving] {
 
 experiment Display mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display City renderer: 2d {
 			species building;
 			species road;

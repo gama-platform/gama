@@ -61,6 +61,7 @@ experiment maths mode: gui {
 	parameter "Integration time step" var: integration_time_step <- 0.01 min: 0.0 max:0.1 category: "Integration method";  // the user defines the value of the integration step, the default value is 0.01 and this value must be between 0 and 1
 
 	output {
+		layout consoles: false;
  		display TimeSeries renderer: 3d background: paper {																	// creation of a display to show time series of the model, values are plotted at every step
 			chart "Lotka-Volterra Time Series" kind: series background: paper axes: ink
 				x_label: "Cycle" y_label: "Population" series_label_position: onchart {

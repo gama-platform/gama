@@ -87,6 +87,7 @@ experiment Display mode: gui {
 	parameter 'distance ' var:distance unit: "m";
 	
 	output {
+		layout consoles: false;
 		display WanderingSphere renderer: 3d { 
 			camera 'default' location: {-528.0266,911.2309,549.1574} target: {572.0892,-62.0693,0.0};			
 			species node_agent aspect: dynamic;

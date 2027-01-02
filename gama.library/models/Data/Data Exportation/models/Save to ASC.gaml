@@ -26,6 +26,7 @@ grid cell width: 50 height: 50 {
 
 experiment main mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display map renderer:2d antialias:false{
 			grid cell border: #black;
 		}

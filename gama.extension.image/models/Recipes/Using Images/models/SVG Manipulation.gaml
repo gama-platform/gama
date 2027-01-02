@@ -50,6 +50,7 @@ experiment "Open me" mode: gui {
 	
 	
 	output {
+		layout consoles: false parameters: false;
 	
 		display "Loop on geometries" renderer: 3d {
 			graphics g {

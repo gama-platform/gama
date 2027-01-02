@@ -60,6 +60,7 @@ species watershed schedules: [] {
 
 experiment waterFlow mode: gui {
 	output {
+		layout parameters: false;
 	 	display "My display Abs" renderer:2d{ 
 			species watershed aspect: blueFlow;
 		}

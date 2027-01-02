@@ -19,6 +19,7 @@ experiment "Mouse in three referentials" mode: gui {
     text "Purpose: compare viewport pixels, world coordinates and coordinates local to a screen overlay.<br/>Try: run, move the pointer and left-click inside any display, then zoom and pan.<br/>Expected: each click records world and screen positions from the same event and places a red world marker. The marker follows the world; the saved screen position remains the recorded pixel value." category: "What this demonstrates";
     text "The live overlay-local value simply subtracts its {16,16}-pixel origin from #mouse_location_in_display. It is not a new mouse unit. Each display supplies its own live pointer values; the last-click values and click count are shared simulation state." category: "What this demonstrates";
     output {
+        layout consoles: false;
         display "Java2D" renderer: java2D {
             graphics "World" coordinates: #world {
                 draw world.shape color: #lightgray border: #gray;

@@ -31,6 +31,7 @@ experiment Simple mode: gui actions_context: simulation
 	//if we redefine the output, i.e, a blank output, the displays in parent experiment don't show.
 	output
 	{
+		layout consoles: false parameters: false;
 	}
 
 }

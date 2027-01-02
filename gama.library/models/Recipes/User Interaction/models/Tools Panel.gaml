@@ -83,7 +83,7 @@ grid button width:2 height:2
 
 experiment ToolsPanel mode: gui {
 	output {
-			layout horizontal([0.0::7285,1::2715]) tabs:true;
+			layout horizontal([0.0::7285,1::2715]) tabs:true consoles: false parameters: false;
 		display map renderer:2d antialias:false{
 			grid cell border: #white;
 			species cell;

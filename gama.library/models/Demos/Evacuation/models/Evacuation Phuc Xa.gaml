@@ -524,7 +524,7 @@ experiment main mode: gui {
 	}
 	
 	output {
-		layout  tabs:false editors: false consoles: false navigator: false;
+		layout  tabs:false editors: false consoles: false navigator: false parameters: false;
 		display map renderer: opengl axes: false background: #black{
 			species road refresh: false;
 			species intersection;

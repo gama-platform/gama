@@ -208,6 +208,7 @@ experiment default_experiment mode: gui autorun: true
 	float minimum_cycle_duration <- 10 #msec;
 	output 
 	{
+		layout consoles: false parameters: false;
 		display default_display background: backdrop renderer: 2d
 		{
 			graphics direction {

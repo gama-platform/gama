@@ -188,7 +188,7 @@ experiment "Box2D Evacuation Comparison" mode: gui {
 	parameter "Obstacle avoidance distance" var: obstacle_avoidance_distance min: 1.0 max: 15.0;
 
 	output {
-		layout #split;
+		layout #split consoles: false;
 		display "Evacuation" renderer: 2d axes: false background: rgb(248, 246, 240) {
 			graphics "Door" {
 				draw line([{room_width + 0.2, room_height / 2},

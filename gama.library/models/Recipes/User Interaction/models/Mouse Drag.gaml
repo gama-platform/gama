@@ -56,6 +56,7 @@ species DraggedAgent {
 experiment "Mouse Drag" mode: gui {
 	/** Insert here the definition of the input and output of the model */
 	output {
+		layout consoles: false parameters: false;
 		display "Mouse Drag [in OpenGL]" renderer:opengl map_order: true {
 			camera #from_above locked:true;
 			event #mouse_down {do mouse_down();}

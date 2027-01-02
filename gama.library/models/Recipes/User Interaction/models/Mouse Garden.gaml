@@ -57,6 +57,7 @@ species blossom {
 
 experiment Garden mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display "Garden Java2D" renderer: 2d background: #black locked: true {
 			graphics "grass" { draw world color: rgb(18, 45, 37); }
 			species blossom;

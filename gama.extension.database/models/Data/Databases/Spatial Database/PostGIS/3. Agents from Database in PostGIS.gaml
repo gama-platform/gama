@@ -55,6 +55,7 @@ species buildings {
 
 experiment DB2agentPOSTGIS mode: gui {
 	output {
+		layout parameters: false;
 		display fullView renderer:3d{
 			species buildings aspect: default;
 		}

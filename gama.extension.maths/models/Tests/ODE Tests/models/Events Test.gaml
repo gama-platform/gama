@@ -167,6 +167,7 @@ global{
 
 experiment normal mode: gui {
 	output {
+		layout parameters: false;
 		display "Equation Tests" refresh: every(1 #cycle)  renderer: 2d {
 			chart '5 infected added at cycle=5, all infected at cycle=1' kind: series background: #white y_range: {0,500} {
 				data "S" value: (first(SIR_model).Sm) color: #green marker: true line_visible: false; 
@@ -188,6 +189,7 @@ experiment dynamical_creation mode: gui {
 	}
 	
 	output {
+		layout parameters: false;
 		display "Equation Tests" refresh: every(1 #cycle)  renderer: 2d  {
 			chart '5 infected added at cycle=5, all infected at cycle=1' kind: series background: #white y_range: {0,500} {
 				data "S" value: (first(SIR_model).Sm) color: #green marker: true line_visible: false; 

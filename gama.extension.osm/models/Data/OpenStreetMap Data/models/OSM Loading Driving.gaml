@@ -108,6 +108,7 @@ species intersection {
 
 experiment fromOSMtoShapefiles mode: gui {
 	output {
+		layout parameters: false;
 		display map renderer: 2d {
 			graphics "world" {
 				draw world.shape.contour color:#black;

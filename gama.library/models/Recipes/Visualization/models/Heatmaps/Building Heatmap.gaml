@@ -27,7 +27,7 @@ global {
 
 experiment "Show heatmap" mode: gui {
 	output synchronized:true{
-		layout #split;
+		layout #split consoles: false parameters: false;
 		
 		display city_display renderer: 3d {
 			camera 'default' location: {1318.6512,3.5713,945.6612} target: {431.7016,495.2155,0.0};

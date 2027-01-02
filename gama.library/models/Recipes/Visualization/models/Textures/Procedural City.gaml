@@ -193,7 +193,7 @@ experiment "Procedural City" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.03;
 
 	output synchronized: false {
-		layout #split parameters: false consoles: false toolbars: false tabs: false tray: false;
+		layout #split parameters: false consoles: false toolbars: false tabs: false;
 
 		display "City Skyline" renderer: 3d background: bg_col axes: false {
 			camera #default location: {250.0, 760.0, 310.0} target: {250.0, 250.0, 35.0} lens: 42.0;

@@ -169,7 +169,7 @@ experiment "Full-Window HUD Dashboard" mode: gui autorun: true {
 
 	output synchronized: true {
 		// Hide surrounding views, tabs, and display toolbars for a clean full-window presentation.
-		layout #split parameters: false consoles: false toolbars: false tabs: false tray: false;
+		layout #split parameters: false consoles: false toolbars: false tabs: false;
 
 		display "Dashboard" renderer: 3d background: bg_col axes: false {
 			camera "main" location: {50.0, 148.0, 88.0} target: {50.0, 50.0, 5.0};

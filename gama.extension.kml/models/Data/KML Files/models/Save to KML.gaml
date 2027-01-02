@@ -71,6 +71,7 @@ species building {
 
 experiment exportkml mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display map {
 			species building;
 			species bug;

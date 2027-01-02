@@ -46,6 +46,7 @@ species node_agent {
 experiment create_graph mode: gui {
 	
 	output {
+		layout consoles: false parameters: false;
 		display graph1 renderer: 3d map_order: true{
 			graphics "the graph 1" {
 				loop e over: the_graph1.edges {

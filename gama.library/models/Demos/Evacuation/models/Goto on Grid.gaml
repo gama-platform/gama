@@ -86,6 +86,7 @@ species people skills: [moving]{
 experiment evacuationgoto mode: gui {
 	float minimum_cycle_duration <- 0.04; 
 	output {
+		layout consoles: false parameters: false;
 		display map renderer: 3d axes:false{
 			picture "../images/floor.jpg";
 			species wall refresh: false;

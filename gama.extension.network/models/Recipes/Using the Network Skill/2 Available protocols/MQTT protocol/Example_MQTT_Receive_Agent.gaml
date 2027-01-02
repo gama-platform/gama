@@ -48,6 +48,7 @@ species NetworkingAgent{
 
 experiment Network_receiver mode: gui {
 	output {
+		layout parameters: false;
 		display view renderer: opengl {
 			species NetworkingAgent aspect:base;
 		}

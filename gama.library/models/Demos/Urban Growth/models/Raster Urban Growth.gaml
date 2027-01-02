@@ -172,6 +172,7 @@ experiment raster mode: gui {
 	parameter "Show road network" var: show_roads category: "Appearance";
 	parameter "Show city centers" var: show_centers category: "Appearance";
 	output synchronized: true {
+		layout consoles: false;
 		display map renderer: 2d background: backdrop axes: false antialias: false {
 			grid plot;
 			species roads visible: show_roads;

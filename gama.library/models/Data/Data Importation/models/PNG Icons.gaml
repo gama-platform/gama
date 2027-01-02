@@ -90,7 +90,7 @@ experiment Icons
 
 	output synchronized: true
 	{
-		layout #split;
+		layout #split consoles: false parameters: false;
 		
 		display "Colorful in 3D" renderer: 3d axes:false
 		{

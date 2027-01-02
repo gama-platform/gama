@@ -69,7 +69,7 @@ experiment main mode: gui {
 	// 1. with the original MNT image as background + izard agents
 	// 2. with the grid + izard agents 
 	output {
-		layout #split;
+		layout #split consoles: false parameters: false;
 		display Image renderer:2d antialias:false{
 	       picture mntImageRaster.path;
 	       species izard aspect: image; 

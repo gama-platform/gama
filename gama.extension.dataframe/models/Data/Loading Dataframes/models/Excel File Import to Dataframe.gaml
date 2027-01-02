@@ -154,6 +154,7 @@ global {
 experiment "Explore Coffee Sales" mode: gui {
 
 	output {
+		layout parameters: false;
 
 		display "Revenue by Store" renderer: 2d {
 			chart "Revenue by Store Location" kind: pie {

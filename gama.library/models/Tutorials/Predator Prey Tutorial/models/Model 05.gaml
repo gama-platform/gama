@@ -115,6 +115,7 @@ experiment prey_predator mode: gui {
 	parameter "Predator energy consumption: " var: predator_energy_consum category: "Predator";
 	
 	output {
+		layout consoles: false;
 		display main_display map_order: true {
 			grid vegetation_cell border: #black;
 			species prey aspect: base;

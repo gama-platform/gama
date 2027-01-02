@@ -92,6 +92,7 @@ experiment simple mode: gui
 {
 	output synchronized: true
 	{
+		layout consoles: false parameters: false;
 		display "Comodel Display"  renderer:3d
 		{
 			agents "building" value: Evacuation.movecomodel  accumulate each.get_building();

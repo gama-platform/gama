@@ -439,6 +439,7 @@ species fruit parallel: true{
 
 experiment "Random" mode: gui autorun: true {
 	output {
+		layout parameters: false;
 		display 'Tree' renderer: 3d background: season.sky_color axes: false toolbar: false fullscreen: true {
 			light #ambient intensity: season.ambient_sky ground: season.ambient_ground dynamic: true;
 			light #default kind: #direction intensity: season.sun_color direction: season.sun_dir shadow: true dynamic: true;
@@ -478,7 +479,7 @@ experiment "4 simulations" mode: gui autorun: true {
 			species fruit aspect: default;
 		}
 
-		layout #split toolbars: false tabs: false parameters: false consoles: false navigator: false controls: false tray: false;
+		layout #split toolbars: false tabs: false parameters: false consoles: false navigator: false controls: false;
 	}
 
 }
@@ -487,6 +488,7 @@ experiment L_Tri mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.0009;
 	float seed <- 0.05387546426306633;
 	output {
+		layout parameters: false;
 		display 'Tree' renderer: 3d background: season.sky_color axes: false toolbar: false {
 			light #ambient intensity: season.ambient_sky ground: season.ambient_ground dynamic: true;
 			light #default kind: #direction intensity: season.sun_color direction: season.sun_dir shadow: true dynamic: true;

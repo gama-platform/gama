@@ -44,6 +44,7 @@ experiment "Snapshot Depth" mode: gui {
 	
 	
 	output synchronized: true {
+		layout parameters: false;
 		display "My Display" renderer:3d axes: false{
 			picture background refresh: true;
 			species bug;
@@ -66,6 +67,7 @@ experiment "Save Snapshots" mode: gui {
 	
 	
 	output synchronized: true {
+		layout parameters: false;
 		display "My Display" renderer:3d axes: false{
 			species bug;
 		}
@@ -82,6 +84,7 @@ experiment "Copy Snapshot to Clipboard" mode: gui {
 	}
 	
 	output synchronized: true {
+		layout parameters: false;
 		display "My Display" renderer:3d axes: false{
 			species bug;
 			event "c" {if (copy_to_clipboard(snapshot(self, "My Display"))) {write "Snapshot copied to the clipboard !" ;}}

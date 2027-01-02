@@ -76,6 +76,7 @@ experiment Gray_Scott mode: gui autorun: true {
 	parameter 'Color palette' var: color_palette_name among: brewer_palettes(2) category: "Color"
 		on_change: {palette1 <- brewer_colors(color_palette_name); nb_colors <- length(palette1);};
 	output {
+		layout consoles: false;
 		display Patterns renderer: opengl4 axes: false
 		background: #black toolbar: false fullscreen: false {
 			grid env;

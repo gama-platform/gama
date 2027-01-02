@@ -49,6 +49,7 @@ global torus: true{
 experiment "Show" {
 
 	output {
+		layout consoles: false parameters: false;
 		list<rgb> palette <- brewer_colors(any(brewer_palettes(0)));
 		display Field renderer: 3d {
 			mesh terrain color: palette triangulation: true smooth: 4;

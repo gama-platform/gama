@@ -80,7 +80,7 @@ experiment "Four different scales" mode: gui {
  	parameter "Number of water agents per cycle" var: number_of_water_units;
 	
 	output {
-		layout #split;
+		layout #split consoles: false;
 		display "Flow" renderer: 3d background: #white antialias: true {
 			camera #default location: experiment.camera_loc distance: experiment.distance dynamic: true;
 			light #ambient intensity: rgb(185, 205, 228) ground: rgb(135, 128, 118);
@@ -114,7 +114,7 @@ experiment "Largest scale" mode: gui {
 	} 
 	
 	output {
-		layout #split;
+		layout #split consoles: false parameters: false;
 		display "Flow" renderer: 3d background: #white antialias: true camera: #from_up_front{
 			light #ambient intensity: rgb(185, 205, 228) ground: rgb(135, 128, 118);
 			light #default kind: #direction intensity: rgb(250, 248, 240) direction: {0.5, 0.45, -1.0} shadow: true;

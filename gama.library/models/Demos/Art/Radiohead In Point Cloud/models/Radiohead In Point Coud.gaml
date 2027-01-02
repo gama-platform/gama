@@ -50,6 +50,7 @@ species paranoid_android skills:[moving]{
 
 experiment OK_Computer mode:gui autorun:true{
 	output synchronized:true{
+		layout consoles: false parameters: false;
 		display videotape renderer:3d background:rgb(0,0,15) axes:false fullscreen:true toolbar:false{
 	    species paranoid_android aspect:house_of_cards;
 	    	event "r"  {pyramid_song<-!pyramid_song;}

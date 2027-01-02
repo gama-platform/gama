@@ -102,6 +102,7 @@ experiment "TCP Server Test" mode: gui {
 	}
 
 	output {
+		layout parameters: false;
 	}
 
 }

@@ -116,6 +116,7 @@ species cells{
 
 experiment Display mode: gui autorun:true{
 	output {
+		layout consoles: false parameters: false;
 		display View1 renderer:3d axes:false background:#black {
 			camera 'default' location: {26.889,23.7693,37.0687} target: {2.2036,3.0558,0.0};
 			species cells transparency:0.3;

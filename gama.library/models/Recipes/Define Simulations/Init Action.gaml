@@ -46,6 +46,7 @@ experiment InitAction mode: gui {
 	}
 	
 	output {
+		layout consoles: false parameters: false;
 		display Simple renderer:3d{
 			species my_agents aspect:default;			 
 		}

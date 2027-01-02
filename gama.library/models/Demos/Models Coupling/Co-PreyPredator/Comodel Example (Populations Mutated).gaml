@@ -86,6 +86,7 @@ experiment main mode: gui
 {
     output synchronized:true
     {
+        layout consoles: false parameters: false;
         //a mixing display of all agents from all populations
         display "Comodel display"
         {

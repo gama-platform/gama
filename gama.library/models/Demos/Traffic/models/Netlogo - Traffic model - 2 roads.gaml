@@ -151,7 +151,7 @@ experiment NetlogoTrafficmodel mode: gui {
 	float minimum_cycle_duration <- 0.01;
 	
 	output {
-		layout #vertical;
+		layout #vertical consoles: false;
 		display road renderer:2d antialias:false{
 			grid pavement /*border: #black*/;
 			species car aspect: icon;

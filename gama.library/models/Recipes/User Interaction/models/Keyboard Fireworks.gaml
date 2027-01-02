@@ -61,6 +61,7 @@ experiment Fireworks mode: gui {
 	float minimum_cycle_duration <- 0.04;
 
 	output {
+		layout consoles: false parameters: false;
 		display "Fireworks Java2D" renderer: 2d background: #black {
 			graphics "night" { draw world color: rgb(8, 10, 28); }
 			species spark;

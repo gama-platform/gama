@@ -90,6 +90,7 @@ species animal skills: [moving] {
 
 experiment "Load XML" mode: gui {
 	output {
+		layout parameters: false;
 		display "Ecosystem" {
 			species animal;
 		}

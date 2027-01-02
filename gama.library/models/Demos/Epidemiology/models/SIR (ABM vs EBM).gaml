@@ -134,7 +134,7 @@ experiment Simulation_ABM_EBM mode: gui {
 	parameter 'Gamma (I->R)' type: float var: gamma <- 0.01 category: "Parameters";
 	parameter 'Size of the neighbours' type: int var: neighbours_size <- 1 min: 1 max: 5 category: "Infection" unit: "cells";
 	output {
-		layout #split;
+		layout #split consoles: false;
 		display sir_display renderer:2d antialias:false { 
 			grid sir_grid border: #lightgray;
 			species Host aspect: basic;	

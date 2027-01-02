@@ -66,7 +66,7 @@ grid cells_diffuse_on_mask height: grid_size width: grid_size {
 
 experiment diffusion mode: gui {
 	output {
-		layout #split;
+		layout #split consoles: false parameters: false;
 		display diffusion_avoiding_mask renderer: 3d antialias:false{
 			camera 'default' location: {-237.5703,1046.6397,370.0514} target: {320.0,320.0,0.0};
 			// Display the grid with elevation

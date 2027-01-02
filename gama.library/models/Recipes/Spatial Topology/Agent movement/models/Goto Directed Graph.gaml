@@ -77,6 +77,7 @@ species people skills: [moving] {
 experiment simplemodel mode: gui {
 	float minimum_cycle_duration <- 0.01;
 	output {
+		layout consoles: false parameters: false;
 		display map map_order: true {
 			species road aspect: geom;
 			species people aspect: circle;

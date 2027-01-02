@@ -45,6 +45,7 @@ experiment "Record and keep same seed" record: true keep_seed: true {
 	float seed <- 0.0;
 	
 	output {
+		layout consoles: false parameters: false;
 		display main_display antialias:false{
 			grid vegetation_cell border: #black ;
 			species prey aspect: base;
@@ -60,6 +61,7 @@ experiment "Record and keep same seed" record: true keep_seed: true {
 
 experiment "Record without keeping seed" record: true keep_seed: false {
 	output {
+		layout consoles: false parameters: false;
 		display main_display antialias:false{
 			grid vegetation_cell border: #black ;
 			species prey aspect: base;

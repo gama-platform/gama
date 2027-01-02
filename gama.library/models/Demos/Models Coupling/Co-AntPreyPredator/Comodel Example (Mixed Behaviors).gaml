@@ -93,6 +93,7 @@ experiment coupling_ant_pp
 {
 	output
 	{
+		layout consoles: false parameters: false;
 		display "Comodel display"
 		{
 			// Render the grid and pheromones from the Ant Model

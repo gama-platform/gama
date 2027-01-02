@@ -34,6 +34,7 @@ species objects skills: [moving]{
 
 experiment Display  mode: gui {
 	output synchronized: true{
+		layout consoles: false parameters: false;
 		display ComplexObject renderer: 3d background:#orange{
 			species objects aspect:obj;				
 		}

@@ -185,6 +185,7 @@ experiment default_experiment mode: gui {
 	parameter "Show sheltered prey" var: show_sheltered_preys category: "Appearance";
 	parameter "Show prey perception" var: show_perception category: "Appearance";
 	output {
+		layout consoles: false;
 		display default_display background: backdrop renderer: 3d axes: false camera: #from_above map_order: true {
 			species shelter coordinates: #world aspect: default {
 				// Nested species inherit the host's world context; only the historical Z offset is set here.

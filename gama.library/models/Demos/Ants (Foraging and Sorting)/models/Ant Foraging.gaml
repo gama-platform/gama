@@ -201,7 +201,7 @@ experiment "With Inspector" mode: gui parent:base{
 	
 	parameter 'Number of food depots:' var: number_of_food_places init: 5 min: 1 category: 'Environment and Population';
 	output {
-		layout #split editors: false;
+		layout #split editors: false consoles: false;
 		display Ants renderer: opengl axes:false map_order: true{
 			// This inset belongs to the world and must keep following the 3D camera.
 			picture terrain coordinates: #world position: {0.05 * world.shape.width, 0.05 * world.shape.height} size: {0.9 * world.shape.width, 0.9 * world.shape.height} refresh: false;
@@ -252,6 +252,7 @@ experiment "3D View" mode: gui parent:base{
 	parameter 'Grid dimension:' var: gridsize <- 100 category: 'Environment and Population';
 	parameter 'Number of food depots:' var: number_of_food_places <- 5 min: 1 category: 'Environment and Population';
 	output synchronized: false {
+		layout consoles: false;
 		display "Ants3D" renderer: opengl4 show_fps: true antialias: false{
 			camera 'default' location: {50.0,134.8682,105.6514} target: {50.0,59.403,0.0};
 			grid ant_grid elevation: grid_values triangulation: true texture: terrain refresh: false;
@@ -291,7 +292,7 @@ experiment "3 Simulations" mode: gui  parent:base{
 	}
 
 	output {
-		layout #split editors: false consoles: false toolbars: true tabs: true tray: false parameters: true ;
+		layout #split editors: false consoles: false toolbars: true tabs: true parameters: true;
 		display Ants background: color renderer: opengl4 toolbar: color axes: false map_order: true{
 			picture terrain coordinates: #world refresh: false;
 			agents "agents" coordinates: #world transparency: 0.5 value: (ant_grid as list) where ((each.food > 0) or (each.road > 0) or (each.is_nest));

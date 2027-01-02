@@ -126,6 +126,7 @@ experiment fieldofvision mode: gui {
 	
 	float minimum_cycle_duration <- 0.05;
 	output synchronized: true {
+		layout consoles: false;
 		display view renderer: 3d background: ground axes: false camera: #from_up_front {
 			light #ambient intensity: 170;
 			species people aspect: perception;

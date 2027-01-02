@@ -37,6 +37,7 @@ species building {
 
 experiment GIS_agentification mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display city_display renderer: 3d axes:false{
 			species building;
 		}

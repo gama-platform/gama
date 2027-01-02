@@ -49,7 +49,7 @@ experiment base virtual:true {
 
 experiment Comparison mode: gui parent:base{
 	output {
-		layout #split;
+		layout #split consoles: false;
 
 		//Display the grid triangulated in 3D with the cell altitude corresponding to its grid_value and the color cells (if defined otherwise in black)
  		display "Grid with triangles" renderer: 3d {
@@ -87,7 +87,7 @@ experiment Comparison mode: gui parent:base{
 
 experiment "Grids" mode: gui parent:base{
 	output {
-		layout #split toolbars: false;
+		layout #split toolbars: false consoles: false;
 
 		//Display the grid on a plan with cell color (if defined otherwise in black)
  		display grid renderer: 3d { //Same as in 2d
@@ -133,7 +133,7 @@ experiment "Grids" mode: gui parent:base{
 
 experiment "Meshes" mode: gui parent:base{
 	output {
-		layout #split toolbars: false;
+		layout #split toolbars: false consoles: false;
 		display "Large file, rectangles, wireframe and scaled" renderer: 3d axes: false {
 			camera "default" location: {100.0, 269.7056, 169.7056} target: {100.0, 100.0, 0.0};
 			mesh europe coordinates: #world wireframe: true border: #green refresh: false size: {world.shape.width, world.shape.height, 0.2};

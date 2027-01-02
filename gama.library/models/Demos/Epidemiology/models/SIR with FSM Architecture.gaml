@@ -64,6 +64,7 @@ experiment FirstModel mode: gui {
 	parameter "Contact radius" var: contact_distance min: 1.0 max: 10.0 unit: #m;
 	
 	output {
+		layout consoles: false;
 		map<string, rgb> colors <- ["S"::#green,"I"::#red,"R"::#blue];
 		display "My Display" renderer:2d{
 			species people {

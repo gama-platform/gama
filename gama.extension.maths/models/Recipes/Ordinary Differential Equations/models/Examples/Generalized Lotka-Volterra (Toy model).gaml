@@ -466,7 +466,7 @@ experiment Simulation mode: gui autorun: true  {
  			
 	output { 
 		
-		layout value: horizontal([0::50,vertical([1::50,2::50])::50]) tabs:false;
+		layout value: horizontal([0::50,vertical([1::50,2::50])::50]) tabs:false consoles: false;
 		
 		// left display: interaction matrix
 		display action_button title:"Species interactions" toolbar: false renderer:3d axes: false{

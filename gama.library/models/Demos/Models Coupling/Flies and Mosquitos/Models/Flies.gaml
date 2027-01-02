@@ -41,6 +41,7 @@ experiment Simple mode: gui
 { 
 	output
 	{
+		layout parameters: false;
 		display "Flies display"
 		{
 			species Fly aspect: default;

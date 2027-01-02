@@ -65,6 +65,7 @@ species people skills: [moving]{
 experiment WanderonGraph mode: gui {
 	float minimum_cycle_duration <- 0.05;
 	output {
+		layout consoles: false parameters: false;
 		display map renderer:2d{
 			species road;
 			species people;

@@ -165,6 +165,7 @@ experiment "Clustering 2D" mode: gui
 	parameter "Show assignment links" var: show_links category: "Appearance";
 	output
 	{
+		layout consoles: false;
 		
 		display map_kmeans renderer:2d background:backdrop {
 			species centroids aspect: kmeans_aspect2D;
@@ -192,6 +193,7 @@ experiment "Clustering 3D" mode: gui
 	// The display is explicitly synchronized to avoid concurrency issues (if the points are changed in the simulation while being displayed)
 	output synchronized: true
 	{
+		layout consoles: false;
 		display map_kmeans renderer: 3d background:backdrop axes:false
 		{
 			species centroids aspect: kmeans_aspect3D;

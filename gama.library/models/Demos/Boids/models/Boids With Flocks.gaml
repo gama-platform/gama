@@ -212,6 +212,7 @@ experiment boids_flocks mode: gui {
 	parameter "Moving obstacles?" var: moving_obstacles <- true;
 	parameter "Number of obstacles" var: number_of_obstacles <- 5;
 	output {
+		layout consoles: false;
 		display default_display {
 			species boids_goal;
 			species boids aspect: image;

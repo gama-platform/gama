@@ -36,6 +36,7 @@ species road {
 
 experiment Display mode: gui {
 	output {
+		layout parameters: false;
 		display City renderer: 2d {
 			species building;
 			species road;

@@ -145,7 +145,7 @@ experiment clustering mode: gui {
 	
 	//permanent layout: horizontal([vertical([0::5000,1::5000])::5000,2::5000]) tabs:true;
 	output {
-		layout horizontal([vertical([0::5000,1::5000])::5000,2::5000]) tabs:true editors: false;
+		layout horizontal([vertical([0::5000,1::5000])::5000,2::5000]) tabs:true editors: false consoles: false;
 		display map_people_clusters {
 			species people aspect: cluster;
 		}

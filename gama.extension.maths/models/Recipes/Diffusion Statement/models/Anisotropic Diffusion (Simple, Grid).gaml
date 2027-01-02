@@ -50,6 +50,7 @@ grid cells height: size width: size neighbors: 8 {
 
 experiment diffusion mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display a renderer: 3d antialias:false{
 			camera 'default' location: {311.2555,820.9735,742.8089} target: {320.0,320.0,0.0};
 			// Display the grid with elevation

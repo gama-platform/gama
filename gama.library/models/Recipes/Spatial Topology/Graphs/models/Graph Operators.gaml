@@ -56,6 +56,7 @@ species people {
 
 experiment graphoperators mode: gui {
 	output {
+		layout parameters: false;
 		display map background:#lightgray map_order: true{
 			graphics "edges" {
 				loop edge over: the_graph.edges {

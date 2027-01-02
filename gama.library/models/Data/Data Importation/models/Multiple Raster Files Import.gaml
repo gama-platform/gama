@@ -48,6 +48,7 @@ grid cell files: [dem_file,land_cover_file] {
 
 experiment importationraster mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display map renderer: 3d axes:false antialias:false{
 			grid cell elevation: true  triangulation: true refresh: false;	
 		}

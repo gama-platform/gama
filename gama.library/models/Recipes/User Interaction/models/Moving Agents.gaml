@@ -109,7 +109,7 @@ experiment "Click and Move" mode: gui
 		font regular <- font("Helvetica", 14, # bold);
 		rgb c1 <- rgb(#darkseagreen, 120);
 		rgb c2 <- rgb(#firebrick, 120);
-		layout #split;
+		layout #split consoles: false parameters: false;
 		display "Click and Move [JAVA3D]" renderer: 3d  axes: false parent: "Click and Move [JAVA2D]"
 		{
 			light #ambient intensity: 100;

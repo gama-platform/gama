@@ -34,7 +34,7 @@ experiment "Quad HUD Shared Zoom" mode: gui autorun: true {
 	float cam_distance -> 500.0 / zoom_factor;
 
 	output synchronized: false {
-		layout #split parameters: false consoles: false toolbars: false tabs: false tray: false;
+		layout #split parameters: false consoles: false toolbars: false tabs: false;
 
 		display "Quad Camera Wall" renderer: 3d background: rgb(22, 28, 38) axes: false {
 			// Primary background camera (quiet backdrop behind the 4 fixed camera quadrants)

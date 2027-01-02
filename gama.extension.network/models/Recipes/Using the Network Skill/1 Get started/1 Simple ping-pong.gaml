@@ -58,5 +58,6 @@ experiment start mode: gui {
 	float minimum_cycle_duration <- 0.5 #s;
 	
 	output {
+		layout parameters: false;
 	}
 }

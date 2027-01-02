@@ -94,6 +94,7 @@ species people skills: [moving] {
 experiment weightperagents mode: gui {
 	float minimum_cycle_duration <- 0.1;
 	output {
+		layout consoles: false parameters: false;
 		display map renderer:2d{
 			species road aspect: geom;
 			species people aspect: base;

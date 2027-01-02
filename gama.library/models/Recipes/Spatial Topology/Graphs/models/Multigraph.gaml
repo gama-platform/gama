@@ -96,6 +96,7 @@ species road  {
 experiment multigraph mode: gui {
 	float minimum_cycle_duration <- 0.05;
 	output {
+		layout consoles: false parameters: false;
 		display friendship renderer: 3d map_order: true{
 			species road ;
 			species friendship_link ;

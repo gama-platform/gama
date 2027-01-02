@@ -14,6 +14,7 @@ global {
 experiment "1 - Viewport placement" mode: gui {
     text "Purpose: compare pixel positions, viewport fractions and negative offsets in screen layers.<br/>Try: resize, zoom and pan each display; no simulation steps are needed.<br/>Expected: the blue panel keeps its pixel size and top-left margin, the green panel scales with the viewport, and the red panel keeps a 16-pixel bottom/right margin. Only the grey world follows the camera." category: "What this demonstrates";
     output {
+        layout consoles: false;
         display "Java2D" renderer: java2D {
             graphics "World" coordinates: #world {
                 draw world.shape color: #lightgray border: #gray;
@@ -45,7 +46,7 @@ experiment "2 - Defaults versus explicit modes" mode: gui {
     text "Purpose: compare identical position {0.5,0.5} and size {0.4,0.4} values under different defaults.<br/>Expected: default graphics and explicit world graphics match: their frames are only 0.4 world units wide/high and can look almost invisible. Explicit screen graphics and default overlays instead occupy 40 percent of the viewport, starting at its center." category: "What this demonstrates";
     text "Try: resize, zoom and pan the views.<br/>In the last view, referential: #world changes only the overlay contents: the world circle is uniformly fitted into the screen frame. This differs from the 10-pixel circle in the screen-content views. Drawings may overflow their frames; there is no implicit clipping." category: "What this demonstrates";
     output {
-        layout #horizontal;
+        layout #horizontal consoles: false;
         // Omitting coordinates on graphics is exactly equivalent to coordinates: #world.
         display "Default graphics - world units" renderer: java2D {
             graphics "Same numbers" position: {0.5, 0.5} size: {0.4, 0.4}
@@ -86,6 +87,7 @@ experiment "2 - Defaults versus explicit modes" mode: gui {
 experiment "3 - Full frames by default" mode: gui {
     text "Purpose: demonstrate omitted coordinates and size facets. Graphics default to world placement; overlays and charts default to screen placement. An omitted size fills the reference extent, unlike size: {1,1}.<br/>Try: resize, zoom and pan, then run to populate the chart.<br/>Expected: the grey world follows the camera, while the overlay caption and red bottom-right dot stay on screen. The separate chart fills its viewport." category: "What this demonstrates";
     output {
+        layout consoles: false;
         display "Full world and screen frames" renderer: java2D {
             graphics "Default world" {
                 draw world.shape color: #lightgray border: #gray;

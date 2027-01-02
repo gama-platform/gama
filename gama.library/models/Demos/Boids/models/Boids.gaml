@@ -216,6 +216,7 @@ experiment "Basic" mode: gui {
 	float minimum_cycle_duration <- 0.01;
 
 	output synchronized: true {
+		layout consoles: false;
 		display Sky renderer: 3d axes:false{ 
 			picture '../images/sky.jpg' refresh: false;
 			species boids aspect: image;
@@ -246,6 +247,7 @@ experiment "Interactive" mode: gui autorun: true{
 	float minimum_cycle_duration <- 0.01;
 
 	output synchronized: true {
+		layout consoles: false;
 		display Sky  background: #blue renderer: 3d fullscreen: 0 toolbar: false axes:false{ 
 			picture '../images/sky.jpg' refresh: false;
 			species boids aspect: image trace: 10 fading: true ;

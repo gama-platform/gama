@@ -109,7 +109,7 @@ experiment voronoi mode: gui autorun: true {
 	parameter "Show exact partition" var: show_partition category: "Geometry" <- true;
 
 	output synchronized: true {
-		layout #split navigator: false tray: false consoles: false editors: false;
+		layout #split navigator: false consoles: false editors: false;
 		display "Voronoi - glass islands" background: backdrop renderer: 3d axes: false {
 			//camera 'default' location: {120.848,142.658,66.9886} target: {51.4698,55.4377,0.0};
 			light #ambient intensity: 165;

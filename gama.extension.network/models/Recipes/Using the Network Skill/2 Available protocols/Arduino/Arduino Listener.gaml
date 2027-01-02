@@ -32,6 +32,7 @@ species NetworkingAgent skills:[network] {
 
 experiment test_Arduino mode: gui {
 	output {
+		layout parameters: false;
 		display d {
 			species NetworkingAgent;	
 		}

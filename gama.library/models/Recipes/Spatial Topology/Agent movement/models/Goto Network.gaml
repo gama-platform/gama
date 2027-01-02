@@ -100,7 +100,8 @@ experiment goto_network mode: gui {
 	parameter "Load the shortest paths from the file" var: load_shortest_paths;
 	float minimum_cycle_duration <- 0.01;
 	
-	output {	
+	output {
+		layout consoles: false;	
 		display objects_display map_order: true {
 			species road aspect: default ;
 			species people aspect: default ;

@@ -14,6 +14,7 @@ global {
 
 experiment "Duplicate names" mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display "Series" renderer: 2d {
 			chart "Series: two lines named data1" kind: series {
 				data "data1" value: cycle color: #red;

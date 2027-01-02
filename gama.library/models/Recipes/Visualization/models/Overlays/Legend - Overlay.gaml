@@ -31,6 +31,7 @@ grid cell width: 12 height: 12 {
 
 experiment "Overlay" mode: gui {
 	output {
+		layout consoles: false parameters: false;
 		display "Land-Use Map" renderer: 3d background: rgb(236, 240, 246) axes: false {
 			grid cell border: rgb(30, 38, 50);
 

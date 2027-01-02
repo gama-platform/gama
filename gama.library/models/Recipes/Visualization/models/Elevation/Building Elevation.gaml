@@ -129,6 +129,7 @@ experiment "Road Traffic" mode: gui {
 	}
 
 	output synchronized: false {
+		layout consoles: false;
 		display city_display renderer: 3d {
 			graphics "ground" refresh: false {
 				draw world.shape at: {world.shape.width / 2, world.shape.height / 2, -0.5} color: rgb(232, 229, 220);

@@ -118,7 +118,7 @@ experiment Simulation mode: gui {
 	parameter "Size of the neighbours" var:neighbours_size unit: "cells";
 	
  	output {
- 		layout #split; 
+ 		layout #split consoles: false; 
 	    display si_display  renderer:2d antialias:false{
 	        grid si_grid border: #lightgray;
 	        species Host aspect: basic;

@@ -37,6 +37,7 @@ global
 
 experiment Complex mode: gui{
 	output{
+		layout parameters: false;
 		display "Comodel Display" {
 			//to display the agents of micro-models, we use the agent layer with the values from the coupling.
 			agents "agentB" value:(Mosquitos.Generic accumulate each.get_mosquitos());

@@ -78,6 +78,7 @@ experiment normal_sim mode: gui {
 	parameter var:P_shoulder_length;
 	
 	output {
+		layout consoles: false;
 		display map renderer: 3d axes:false{
 			species wall refresh: false;
 			graphics "open_area" {

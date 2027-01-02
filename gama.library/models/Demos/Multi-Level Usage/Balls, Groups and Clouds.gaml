@@ -477,7 +477,7 @@ experiment group_experiment mode: gui {
 	parameter 'Create groups?' var: create_group <- true;
 	parameter 'Create clouds?' var: create_cloud <- false;
 	output {
-		layout horizontal([vertical([1::5000, 0::5000])::5000, 2::5000]) tabs: true editors: false;
+		layout horizontal([vertical([1::5000, 0::5000])::5000, 2::5000]) tabs: true editors: false consoles: false;
 		display 'Standard display' renderer: 2d background: backdrop {
 			species group aspect: default {
 				species ball_in_group;
@@ -515,7 +515,7 @@ experiment cloud_experiment mode: gui {
 	parameter 'Create groups?' var: create_group <- true;
 	parameter 'Create clouds?' var: create_cloud <- true;
 	output {
-		layout vertical([horizontal([0::5000, 1::5000])::5000, horizontal([2::5000, 3::5000])::5000]) tabs: true toolbars: true editors: false;
+		layout vertical([horizontal([0::5000, 1::5000])::5000, horizontal([2::5000, 3::5000])::5000]) tabs: true toolbars: true editors: false consoles: false;
 		display 'Standard display' renderer: 2d background: backdrop {
 			species cloud aspect: default {
 				species group_delegation {
