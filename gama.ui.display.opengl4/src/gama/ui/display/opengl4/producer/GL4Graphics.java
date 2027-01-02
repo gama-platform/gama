@@ -83,6 +83,7 @@ import gama.ui.display.opengl4.gpu.VertexLayouts;
 import gama.ui.display.opengl4.protocol.AssetUpload;
 import gama.ui.display.opengl4.protocol.CameraSnapshot;
 import gama.ui.display.opengl4.protocol.CameraState;
+import gama.ui.display.opengl4.protocol.Chart3DScene;
 import gama.ui.display.opengl4.protocol.EffectSettings;
 import gama.ui.display.opengl4.protocol.FrameDescriptor;
 import gama.ui.display.opengl4.protocol.LayerDescriptor;
@@ -163,6 +164,27 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	private final ConcurrentHashMap<Integer, Long> layerRevisions = new ConcurrentHashMap<>();
 	private final Set<Integer> invalidatedLayerIds = ConcurrentHashMap.newKeySet();
 	private final Set<Integer> nativeChartLayerIds = ConcurrentHashMap.newKeySet();
+	private final Map<Integer, gama.ui.display.opengl4.view.GL4Chart3DController.Chart3DRegion> activeChart3DRegions =
+			new ConcurrentHashMap<>();
+	private volatile gama.ui.display.opengl4.view.GL4Chart3DController chart3DController;
+
+	/** Attaches the per-chart 3D manipulation controller so encoded 3D chart viewports register automatically. */
+	public void setChart3DController(final gama.ui.display.opengl4.view.GL4Chart3DController controller) {
+		this.chart3DController = controller;
+	}
+
+	/** Registers an active 3D chart sub-viewport on the current layer for interactive mouse orbit/zoom/pan. */
+	void registerChart3DScene(final Chart3DScene scene) {
+		if (currentBuilder == null || scene == null) return;
+		currentBuilder.setChart3D(scene);
+		final Point posPx = currentLayer != null && currentLayer.getData() != null
+				? currentLayer.getData().getPositionInPixels() : null;
+		final float sx = (posPx != null ? posPx.x : 0f) + scene.plotX();
+		final float sy = (posPx != null ? posPx.y : 0f) + scene.plotY();
+		activeChart3DRegions.put(currentLayerId, new gama.ui.display.opengl4.view.GL4Chart3DController.Chart3DRegion(
+				currentLayerId, sx, sy, scene.plotW(), scene.plotH(), scene.isPie(), scene.pickCenters4(),
+				scene.pickLabels()));
+	}
 	private final GL4ChartPainter chartPainter = new GL4ChartPainter(this);
 
 	private final Object lifecycleLock = new Object();
@@ -445,7 +467,8 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 				ov.aoIntensity() != null ? ov.aoIntensity() : gaml.aoIntensity(),
 				ov.bloomIntensity() != null ? ov.bloomIntensity() : gaml.bloomIntensity(),
 				ov.oit() != null ? ov.oit() : gaml.oit(),
-				ov.specular() != null ? ov.specular() : gaml.specular(),
+				ov.specular() != null ? (ov.specular() ? Math.max(gaml.specularIntensity(), 1f) : 0f)
+						: gaml.specularIntensity(),
 				gaml.shadowResolution(),
 				ov.outlineRgba() != null ? ov.outlineRgba() : gaml.outlineRgba(),
 				gaml.outlineWidthPx(),
@@ -468,8 +491,8 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 				? (float) Math.clamp(lineWidthPref, 0.5d, 8d) : 1f;
 		final int shadowRes = Math.clamp(GamaPreferences.Displays.OPENGL4_SHADOW_RES.getValue(), 256, 4096);
 		if (displayData == null) {
-			final boolean specular = Boolean.TRUE.equals(GamaPreferences.Displays.OPENGL4_SPECULAR.getValue());
-			return !specular && shadowRes == EffectSettings.DEFAULT.shadowResolution()
+			final float specular = Boolean.TRUE.equals(GamaPreferences.Displays.OPENGL4_SPECULAR.getValue()) ? 1f : 0f;
+			return specular == 0f && shadowRes == EffectSettings.DEFAULT.shadowResolution()
 					&& Math.abs(outlineWidthPx - 1f) < 1e-4f ? EffectSettings.DEFAULT
 					: new EffectSettings(false, 0f, 0f, false, specular, shadowRes, 0, outlineWidthPx, 0f, 0, false, 0,
 							0f, 0, 0f, 1f, 0f, false, EffectSettings.DEFAULT_GROUND_AMBIENT_RGBA);
@@ -478,7 +501,7 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		final float ao = (float) displayData.getAoIntensity();
 		final float bloom = (float) displayData.getBloomIntensity();
 		final boolean oit = displayData.isOit();
-		final boolean specular = displayData.isSpecular();
+		final float specular = (float) Math.clamp(displayData.getSpecularIntensity(), 0d, 4d);
 		final int outlineRgba = packColor(displayData.getOutlineColor(), 1d);
 		final float fogDensity = (float) displayData.getFogDensity();
 		final int fogRgba = packColor(displayData.getFogColor(), 1d);
@@ -501,7 +524,7 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 			}
 		}
 
-		if (!shadows && ao == 0f && bloom == 0f && !oit && !specular && outlineRgba == 0 && fogDensity == 0f
+		if (!shadows && ao == 0f && bloom == 0f && !oit && specular == 0f && outlineRgba == 0 && fogDensity == 0f
 				&& !tonemap && toonBands == 0 && rimIntensity == 0f && vignette == 0f && Math.abs(exposure - 1f) < 1e-4f
 				&& dofStrength == 0f && !hemisphere && shadowRes == EffectSettings.DEFAULT.shadowResolution()
 				&& Math.abs(outlineWidthPx - 1f) < 1e-4f) {
@@ -541,6 +564,18 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	public int layerIdOf(final ILayer layer) {
 		synchronized (lifecycleLock) {
 			return layerIds.computeIfAbsent(layer, _ -> nextLayerId.getAndIncrement());
+		}
+	}
+
+	/** Resolves a numeric {@code layerId} back to its live {@link ILayer}, or {@code null} if unknown. */
+	public ILayer resolveLayer(final int layerId) {
+		if (layerId <= 0) return null;
+		synchronized (lifecycleLock) {
+			for (final Map.Entry<ILayer, Integer> entry : layerIds.entrySet()) {
+				final Integer id = entry.getValue();
+				if (id != null && id.intValue() == layerId) return entry.getKey();
+			}
+			return null;
 		}
 	}
 
@@ -722,6 +757,11 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 			final Set<Integer> currLayerIds = new HashSet<>();
 			final LayerDescriptor[] layers = buildLayerDescriptors(currLayerIds);
 			final FrameDescriptor frame = buildFrameDescriptor();
+			activeChart3DRegions.keySet().removeIf(id -> !currLayerIds.contains(id));
+			final var c3dCtrl = chart3DController;
+			if (c3dCtrl != null) {
+				c3dCtrl.updateRegions(activeChart3DRegions);
+			}
 
 			synchronized (lifecycleLock) {
 				if (!disposed) {
@@ -1021,6 +1061,7 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 			nativeChartLayerIds.add(currentLayerId);
 			return rect;
 		}
+		activeChart3DRegions.remove(currentLayerId);
 		nativeChartLayerIds.remove(currentLayerId);
 		final boolean allowAsync = data != null && !data.isAutosave() && !GAMA.isInHeadLessMode() && !GAMA.isPaused()
 				&& (surface == null || surface.getOutput() == null || !surface.getOutput().isPaused());

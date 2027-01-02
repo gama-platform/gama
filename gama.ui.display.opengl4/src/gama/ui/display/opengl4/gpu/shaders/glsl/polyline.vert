@@ -9,7 +9,8 @@ layout(location = 3) in vec3 aNext;
 layout(location = 4) in uvec4 aMeta; // (.x = rgba8, .y = floatBits(widthPx), .z = floatBits(distA), .w = flags|pickId)
 
 const float W_CLIP = 1e-4;
-const float AA_PAD = 1.5;
+const float AA_PAD = 1.85;
+const float MIN_AA_WIDTH_PX = 1.25;
 const float MITER_LIMIT_RATIO = 4.0;
 const float MIN_MITER_COS = 1.0 / MITER_LIMIT_RATIO; // 0.25 => miter distance <= 4.0 * halfWidth
 
@@ -140,9 +141,9 @@ void main() {
 
     float widthPx = widthRaw > 0.0 ? (widthRaw * dpiScale) : ((-widthRaw) * pxPerWorld);
     float widthAlpha = 1.0;
-    if (widthPx < 1.0) {
-        widthAlpha = clamp(widthPx, 0.0, 1.0);
-        widthPx = 1.0;
+    if (widthPx < MIN_AA_WIDTH_PX) {
+        widthAlpha = clamp(widthPx / MIN_AA_WIDTH_PX, 0.0, 1.0);
+        widthPx = MIN_AA_WIDTH_PX;
     }
     float halfW = widthPx * 0.5;
 
@@ -304,6 +305,18 @@ void main() {
     float invW = mix(invWA, invWB, sParam);
     float outW = 1.0 / max(invW, 1e-8);
     float ndcZ = mix(ndcA.z, ndcB.z, sParam);
+    // Pull 3D world polylines slightly toward the eye by the world-space half-width of their screen-expanded AA
+    // ribbon so coplanar 3D mesh borders and road markings never lose their inner AA feather to host-face z-fighting.
+    if (!isMapOrder()) {
+        float ribbonWorldSpan = (halfW + AA_PAD) * 2.2 / pxPerWorld;
+        if (isOrtho()) {
+            ndcZ = clamp(ndcZ + uProjection[2][2] * ribbonWorldSpan - 4e-5, -1.0, 1.0);
+        } else {
+            float biasWorld = min(ribbonWorldSpan + outW * 0.0015, outW * 0.025);
+            float biasedEyeZ = max(max(uWorldDims.w * 0.5, W_CLIP), outW - biasWorld);
+            ndcZ = clamp(ndcZ + uProjection[3][2] * (1.0 / biasedEyeZ - 1.0 / outW), -1.0, 1.0);
+        }
+    }
     float tWorld = segLenPx > 1e-6 ? clamp((sParam * invWB) / max(invW, 1e-8), 0.0, 1.0) : 0.0;
 
     vLocalPos = vec2(alongPx, acrossPx);

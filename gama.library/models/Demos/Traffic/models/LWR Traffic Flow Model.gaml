@@ -183,22 +183,24 @@ experiment TraficGroup mode: gui {
 		// The greeen time series correspond to the middle section (on which concentration and maximum speed are lower).
 		// The red time series correspond to the section just before the middle one.
 				
-		display Concentrations  renderer: 3d {
-			chart "Concentrations" kind: series  {
-				loop i from: 0 to: length(section) -1 {
-					data 'Section '+i value: section[i].current_concentration color: section[i].color marker: false ;		
+		display Concentrations renderer: 3d {
+			chart "Road Section Concentrations" kind: series background: #white
+				x_label: "Cycle" y_label: "Concentration" series_label_position: onchart {
+				loop i from: 0 to: length(section) - 1 {
+					data 'Section ' + i value: section[i].current_concentration color: section[i].color
+						style: spline marker: false thickness: 2.2;
 				}
-						
 			}
 		}
 			
-			display Flows  renderer: 3d {
-			    chart "Flows" kind: series  {
-			    	loop i from: 0 to: length(section) -1 {
-						data 'Section '+i value: section[i].current_flow color: section[i].color marker: false ;		
-			   		}
-			
+		display Flows renderer: 3d {
+			chart "Road Section Flows" kind: series background: #white
+				x_label: "Cycle" y_label: "Flow" series_label_position: onchart {
+				loop i from: 0 to: length(section) - 1 {
+					data 'Section ' + i value: section[i].current_flow color: section[i].color
+						style: spline marker: false thickness: 2.2;
 				}
 			}
+		}
 	}
 }

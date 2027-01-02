@@ -61,16 +61,22 @@ experiment maths mode: gui {
 	parameter "Integration time step" var: integration_time_step <- 0.01 min: 0.0 max:0.1 category: "Integration method";  // the user defines the value of the integration step, the default value is 0.01 and this value must be between 0 and 1
 
 	output {
- 		display TimeSeries  renderer: 3d  {																	// creation of a display to show time series of the model, values are plotted at every step
-			chart "Lotka Volterra Time Series" kind: series background: paper axes: ink {
-				data 'Number of preys' value: first(LotkaVolterra_agent).nb_prey color: inks[0];
-				data 'Number of predators' value: first(LotkaVolterra_agent).nb_predator color: inks[1];
+ 		display TimeSeries renderer: 3d background: paper {																	// creation of a display to show time series of the model, values are plotted at every step
+			chart "Lotka-Volterra Time Series" kind: series background: paper axes: ink
+				x_label: "Cycle" y_label: "Population" series_label_position: onchart {
+				data 'Prey' value: first(LotkaVolterra_agent).nb_prey color: inks[0]
+					style: spline marker: false thickness: 2.4;
+				data 'Predators' value: first(LotkaVolterra_agent).nb_predator color: inks[1]
+					style: spline marker: false thickness: 2.4;
 			}
 		}
-		display PhasePortrait  renderer: 3d  {																// creation of a display to show the phase portait, values are plotted at every time step
-			chart "Lotka Volterra Phase Portrait" kind: xy background: paper axes: ink {
-			data ' ' value: {predator_death_rate / predation_efficiency, prey_birth_rate/predation_rate} color: inks[1]; // equilibrium point
-			data 'Number of preys according to number of predators' value:{first(LotkaVolterra_agent).nb_prey, first(LotkaVolterra_agent).nb_predator} color: inks[0];
+		display PhasePortrait renderer: 3d background: paper {																// creation of a display to show the phase portrait, values are plotted at every time step
+			chart "Lotka-Volterra Phase Portrait" kind: xy background: paper axes: ink
+				x_label: "Prey" y_label: "Predators" series_label_position: onchart {
+				data 'Equilibrium' value: {predator_death_rate / predation_efficiency, prey_birth_rate / predation_rate}
+					color: inks[1] line_visible: false marker: true marker_shape: marker_diamond marker_size: 2.2;
+				data 'Orbit (Prey vs Predators)' value: {first(LotkaVolterra_agent).nb_prey, first(LotkaVolterra_agent).nb_predator}
+					color: inks[0] style: spline marker: false thickness: 2.2;
 			}
 		}
 	}

@@ -676,6 +676,12 @@ public interface IDisplayData {
 	/** Enables or disables subtle specular highlights on OpenGL displays. */
 	default void setSpecular(final boolean specular) {}
 
+	/** Returns the specular highlight intensity on OpenGL displays ({@code 0} disables specular; {@code 1} is default). */
+	default double getSpecularIntensity() { return isSpecular() ? 1.0d : 0.0d; }
+
+	/** Sets the specular highlight intensity on OpenGL displays (clamped to {@code [0, 4]}). */
+	default void setSpecularIntensity(final double intensity) { setSpecular(intensity > 0d); }
+
 	/** Screen-space architectural outline color on OpenGL displays, or {@code null} when disabled. */
 	default IColor getOutlineColor() { return null; }
 

@@ -17,6 +17,11 @@ import java.awt.font.LineMetrics;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -25,6 +30,7 @@ import gama.api.ui.displays.IChartPainter;
 import gama.api.ui.layers.ILayer;
 import gama.api.ui.layers.LayerCoordinates;
 import gama.ui.display.opengl4.gpu.VertexLayouts;
+import gama.ui.display.opengl4.protocol.Chart3DScene;
 import gama.ui.display.opengl4.protocol.LayerPacket;
 import gama.ui.display.opengl4.renderer.passes.TextPass;
 
@@ -38,7 +44,7 @@ import gama.ui.display.opengl4.renderer.passes.TextPass;
  * progressive sub-layer depth bias and perspective SDF text so charts embed cleanly inside 3D scenes).
  * </p>
  */
-public final class GL4ChartPainter implements IChartPainter {
+public final class GL4ChartPainter implements IChartPainter, IChartPainter.ThreeD {
 
 	private static final float RASTER_PX = 48f;
 	private static final float INV_RASTER_PX = 1f / RASTER_PX;
@@ -75,6 +81,23 @@ public final class GL4ChartPainter implements IChartPainter {
 	// Scratch buffer for deduplicating consecutive polyline points without per-series allocations.
 	private float[] dedupX = new float[256];
 	private float[] dedupY = new float[256];
+
+	// Reusable 3D chart encoding buffers (only populated when begin3DPlot() is called).
+	private boolean in3DPlot;
+	private float c3dPlotX, c3dPlotY, c3dPlotW, c3dPlotH;
+	private int c3dBgRgba, c3dAxisRgba, c3dGridRgba, c3dTextRgba;
+	private boolean c3dShowBox, c3dShowGrid, c3dIsPie;
+	private String c3dXTitle, c3dYTitle, c3dZTitle;
+	private float[] c3dXTickPos, c3dYTickPos, c3dZTickPos;
+	private String[] c3dXTickLabels, c3dYTickLabels, c3dZTickLabels;
+	private ByteBuffer c3dSolidBuf = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN);
+	private int c3dSolidVertCount;
+	private int[] c3dSolidIndices = new int[2048];
+	private int c3dSolidIndexCount;
+	private ByteBuffer c3dLineBuf = ByteBuffer.allocate(4096).order(ByteOrder.LITTLE_ENDIAN);
+	private int c3dLineVertCount;
+	private float[] c3dPickCenters = new float[256];
+	private final List<String> c3dPickLabels = new ArrayList<>();
 
 	public GL4ChartPainter(final GL4Graphics graphics) {
 		this.graphics = graphics;
@@ -452,6 +475,137 @@ public final class GL4ChartPainter implements IChartPainter {
 			case LINE_DOTTED -> VertexLayouts.POLYLINE_STYLE_DOTTED;
 			default -> VertexLayouts.POLYLINE_STYLE_SOLID;
 		};
+	}
+
+	@Override
+	public ThreeD as3D() {
+		return screenLayer ? this : null;
+	}
+
+	@Override
+	public void begin3DPlot(final float plotX, final float plotY, final float plotW, final float plotH,
+			final int bgRgba, final int axisRgba, final int gridRgba, final int textRgba, final boolean showBox,
+			final boolean showGrid, final boolean isPie) {
+		in3DPlot = true;
+		c3dPlotX = plotX;
+		c3dPlotY = plotY;
+		c3dPlotW = plotW;
+		c3dPlotH = plotH;
+		c3dBgRgba = bgRgba;
+		c3dAxisRgba = axisRgba;
+		c3dGridRgba = gridRgba;
+		c3dTextRgba = textRgba;
+		c3dShowBox = showBox;
+		c3dShowGrid = showGrid;
+		c3dIsPie = isPie;
+		c3dXTitle = c3dYTitle = c3dZTitle = null;
+		c3dXTickPos = c3dYTickPos = c3dZTickPos = null;
+		c3dXTickLabels = c3dYTickLabels = c3dZTickLabels = null;
+		c3dSolidBuf.clear();
+		c3dSolidVertCount = 0;
+		c3dSolidIndexCount = 0;
+		c3dLineBuf.clear();
+		c3dLineVertCount = 0;
+		c3dPickLabels.clear();
+	}
+
+	@Override
+	public void set3DAxes(final String xTitle, final float[] xTickPos, final String[] xTickLabels, final String yTitle,
+			final float[] yTickPos, final String[] yTickLabels, final String zTitle, final float[] zTickPos,
+			final String[] zTickLabels) {
+		c3dXTitle = xTitle;
+		c3dXTickPos = xTickPos;
+		c3dXTickLabels = xTickLabels;
+		c3dYTitle = yTitle;
+		c3dYTickPos = yTickPos;
+		c3dYTickLabels = yTickLabels;
+		c3dZTitle = zTitle;
+		c3dZTickPos = zTickPos;
+		c3dZTickLabels = zTickLabels;
+	}
+
+	@Override
+	public void addTriangle3D(final float x0, final float y0, final float z0, final float nx0, final float ny0,
+			final float nz0, final int rgba0, final float x1, final float y1, final float z1, final float nx1,
+			final float ny1, final float nz1, final int rgba1, final float x2, final float y2, final float z2,
+			final float nx2, final float ny2, final float nz2, final int rgba2) {
+		if (!in3DPlot) return;
+		ensure3DSolidCapacity(3, 3);
+		final int base = c3dSolidVertCount;
+		c3dSolidBuf.putFloat(x0).putFloat(y0).putFloat(z0).putFloat(nx0).putFloat(ny0).putFloat(nz0).putInt(rgba0);
+		c3dSolidBuf.putFloat(x1).putFloat(y1).putFloat(z1).putFloat(nx1).putFloat(ny1).putFloat(nz1).putInt(rgba1);
+		c3dSolidBuf.putFloat(x2).putFloat(y2).putFloat(z2).putFloat(nx2).putFloat(ny2).putFloat(nz2).putInt(rgba2);
+		c3dSolidVertCount += 3;
+		c3dSolidIndices[c3dSolidIndexCount++] = base;
+		c3dSolidIndices[c3dSolidIndexCount++] = base + 1;
+		c3dSolidIndices[c3dSolidIndexCount++] = base + 2;
+	}
+
+	@Override
+	public void drawLine3D(final float x0, final float y0, final float z0, final float x1, final float y1,
+			final float z1, final int rgba) {
+		if (!in3DPlot || ((rgba >>> 24) & 0xFF) == 0) return;
+		final int needed = (c3dLineVertCount + 2) * Chart3DScene.LINE_VERTEX_STRIDE;
+		if (c3dLineBuf.capacity() < needed) {
+			final ByteBuffer grown = ByteBuffer.allocate(Math.max(needed, c3dLineBuf.capacity() * 2))
+					.order(ByteOrder.LITTLE_ENDIAN);
+			c3dLineBuf.flip();
+			grown.put(c3dLineBuf);
+			c3dLineBuf = grown;
+		}
+		c3dLineBuf.putFloat(x0).putFloat(y0).putFloat(z0).putInt(rgba);
+		c3dLineBuf.putFloat(x1).putFloat(y1).putFloat(z1).putInt(rgba);
+		c3dLineVertCount += 2;
+	}
+
+	@Override
+	public void addPickTarget3D(final float x, final float y, final float z, final float radiusPx,
+			final String label) {
+		if (!in3DPlot || label == null || label.isEmpty() || c3dPickLabels.size() >= 4096) return;
+		final int idx = c3dPickLabels.size();
+		if ((idx + 1) * 4 > c3dPickCenters.length) {
+			c3dPickCenters = Arrays.copyOf(c3dPickCenters, c3dPickCenters.length * 2);
+		}
+		c3dPickCenters[idx * 4] = x;
+		c3dPickCenters[idx * 4 + 1] = y;
+		c3dPickCenters[idx * 4 + 2] = z;
+		c3dPickCenters[idx * 4 + 3] = radiusPx;
+		c3dPickLabels.add(label);
+	}
+
+	@Override
+	public void end3DPlot() {
+		if (!in3DPlot) return;
+		in3DPlot = false;
+		final byte[] solidBytes = c3dSolidVertCount > 0
+				? Arrays.copyOf(c3dSolidBuf.array(), c3dSolidVertCount * Chart3DScene.SOLID_VERTEX_STRIDE) : null;
+		final int[] solidIdx = c3dSolidIndexCount > 0 ? Arrays.copyOf(c3dSolidIndices, c3dSolidIndexCount) : null;
+		final byte[] lineBytes = c3dLineVertCount > 0
+				? Arrays.copyOf(c3dLineBuf.array(), c3dLineVertCount * Chart3DScene.LINE_VERTEX_STRIDE) : null;
+		final int pickCount = c3dPickLabels.size();
+		final float[] pickCenters = pickCount > 0 ? Arrays.copyOf(c3dPickCenters, pickCount * 4) : null;
+		final String[] pickLabels = pickCount > 0 ? c3dPickLabels.toArray(String[]::new) : null;
+
+		final Chart3DScene scene = new Chart3DScene(c3dPlotX, c3dPlotY, c3dPlotW, c3dPlotH, c3dBgRgba, c3dAxisRgba,
+				c3dGridRgba, c3dTextRgba, c3dShowBox, c3dShowGrid, c3dIsPie, c3dXTitle, c3dYTitle, c3dZTitle,
+				c3dXTickPos, c3dXTickLabels, c3dYTickPos, c3dYTickLabels, c3dZTickPos, c3dZTickLabels, solidBytes,
+				c3dSolidVertCount, solidIdx, c3dSolidIndexCount, lineBytes, c3dLineVertCount, pickCenters, pickLabels);
+		graphics.registerChart3DScene(scene);
+	}
+
+	private void ensure3DSolidCapacity(final int extraVerts, final int extraIndices) {
+		final int neededBytes = (c3dSolidVertCount + extraVerts) * Chart3DScene.SOLID_VERTEX_STRIDE;
+		if (c3dSolidBuf.capacity() < neededBytes) {
+			final ByteBuffer grown = ByteBuffer.allocate(Math.max(neededBytes, c3dSolidBuf.capacity() * 2))
+					.order(ByteOrder.LITTLE_ENDIAN);
+			c3dSolidBuf.flip();
+			grown.put(c3dSolidBuf);
+			c3dSolidBuf = grown;
+		}
+		final int neededIdx = c3dSolidIndexCount + extraIndices;
+		if (c3dSolidIndices.length < neededIdx) {
+			c3dSolidIndices = Arrays.copyOf(c3dSolidIndices, Math.max(neededIdx, c3dSolidIndices.length * 2));
+		}
 	}
 
 	private void ensureDedupCapacity(final int needed) {

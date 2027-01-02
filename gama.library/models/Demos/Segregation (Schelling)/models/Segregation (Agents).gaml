@@ -92,9 +92,10 @@ experiment schelling mode: gui parent:base_exp{
 				data "Happy" value: sum_happy_people color: happy_color;
 			}
 			chart "Happiness and neighborhood similarity" coordinates: #screen kind: series background: backdrop color: lettering axes: lettering
-				position: {0,0.5} size: {#display_width,0.5} y_range: {0,100} x_label: "Cycle" y_label: "Percent" {
-				data "Happy (%)" color: happy_color value: 100.0 * sum_happy_people / max(1, number_of_people) style: line;
-				data "Similar neighbors (%)" color: similarity_color value: 100.0 * sum_similar_neighbours / max(1, sum_total_neighbours) style: step;
+				position: {0,0.5} size: {#display_width,0.5} y_range: {0,100} x_label: "Cycle" y_label: "Percent"
+				series_label_position: onchart {
+				data "Happy (%)" color: happy_color value: 100.0 * sum_happy_people / max(1, number_of_people) style: spline marker: false thickness: 2.2;
+				data "Similar neighbors (%)" color: similarity_color value: 100.0 * sum_similar_neighbours / max(1, sum_total_neighbours) style: step marker: false thickness: 2.0;
 			}
 		}
 	}

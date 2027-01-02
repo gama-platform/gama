@@ -31,6 +31,7 @@ import gama.ui.display.opengl4.gpu.StreamingRingBuffer;
 import gama.ui.display.opengl4.gpu.TextureAtlasManager;
 import gama.ui.display.opengl4.gpu.UniformBuffers;
 import gama.ui.display.opengl4.protocol.CameraState;
+import gama.ui.display.opengl4.protocol.Chart3DViewState;
 import gama.ui.display.opengl4.protocol.EffectSettings;
 import gama.ui.display.opengl4.protocol.FrameDescriptor;
 import gama.ui.display.opengl4.protocol.LayerDescriptor;
@@ -89,6 +90,7 @@ public final class GL4RenderGraph {
 		private int keystoneSelectedCorner = -1;
 		private int keystoneHoveredCorner = -1;
 		private final Map<Integer, Integer> pipTextures = new HashMap<>();
+		private Map<Integer, Chart3DViewState> chart3DViews;
 
 		/** Updates all context fields in place to avoid per-frame allocations. */
 		public void set(final GL4 gl, final GL4StateTracker state, final GL4Diagnostics diagnostics,
@@ -229,6 +231,15 @@ public final class GL4RenderGraph {
 		public int getPipTexture(final int layerId) {
 			final Integer tex = pipTextures.get(layerId);
 			return tex != null ? tex.intValue() : 0;
+		}
+
+		public void setChart3DViews(final Map<Integer, Chart3DViewState> views) {
+			this.chart3DViews = views;
+		}
+
+		public Chart3DViewState getChart3DView(final int layerId, final boolean isPie) {
+			final Chart3DViewState vs = chart3DViews != null ? chart3DViews.get(layerId) : null;
+			return vs != null ? vs : Chart3DViewState.defaultFor(layerId, isPie);
 		}
 	}
 

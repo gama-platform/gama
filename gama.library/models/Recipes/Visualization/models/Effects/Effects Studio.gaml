@@ -39,7 +39,7 @@ global {
 	// --- Camera optics ---
 	float cam_exposure <- 1.05;
 	bool use_dof <- false;
-	float dof_strength <- 0.6;
+	float dof_strength <- 1.4;
 
 	// --- Lighting & atmosphere ---
 	rgb bg_color <- rgb(232, 238, 245);
@@ -182,7 +182,7 @@ global {
 		use_rim <- false;
 		use_vignette <- true; vignette_strength <- 0.35;
 		cam_exposure <- 1.1;
-		use_dof <- true; dof_strength <- 1.1;
+		use_dof <- true; dof_strength <- 1.6;
 		use_hemisphere <- true;
 		sky_ambient <- rgb(195, 215, 238);
 		ground_ambient <- rgb(145, 128, 105);

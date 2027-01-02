@@ -32,6 +32,9 @@ import gama.api.ui.displays.IChartPainter;
  */
 final class NativeCartesianRenderer {
 
+	private final NativeChartLayout.StableExtent leftTickExtent = new NativeChartLayout.StableExtent();
+	private final NativeChartLayout.StableExtent rightTickExtent = new NativeChartLayout.StableExtent();
+
 	// Reusable per-chart scratch buffers to keep steady-state frames allocation-free.
 	private float[] pathXY = new float[1024];
 	private float[] clipRunXY = new float[1024];
@@ -215,9 +218,10 @@ final class NativeCartesianRenderer {
 						estYTicks, null, null)
 				: null;
 
-		final float maxLeftTickW = NativeChartLayout.measureMaxTickWidth(painter, horizontal ? xTicks : y1Ticks, props);
-		final float maxRightTickW = (!horizontal && anySecondAxis)
-				? NativeChartLayout.measureMaxTickWidth(painter, y2Ticks, props) : 0f;
+		final float maxLeftTickW = leftTickExtent.update(
+				NativeChartLayout.measureMaxTickWidth(painter, horizontal ? xTicks : y1Ticks, props), width, height);
+		final float maxRightTickW = rightTickExtent.update((!horizontal && anySecondAxis)
+				? NativeChartLayout.measureMaxTickWidth(painter, y2Ticks, props) : 0f, width, height);
 
 		final boolean leftVals = horizontal ? props.isXTickValueVisible() : props.isYTickValueVisible();
 		final boolean bottomVals = horizontal ? props.isYTickValueVisible() : props.isXTickValueVisible();

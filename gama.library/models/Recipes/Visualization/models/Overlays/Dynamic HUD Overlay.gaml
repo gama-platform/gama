@@ -1,23 +1,37 @@
 /**
 * Name: Dynamic HUD Overlay
 * Author: Alexis Drogoul
-* Description: Demonstrates multi-panel screen-anchored heads-up display (HUD) overlays on a live 3D simulation.
-*   Three rounded translucent panels are anchored to different corners using positive and negative pixel offsets
-*   (`position: {16, 16}`, `{-236, 16}`, `{16, -96}`), showing live agent counts, proportional bar gauges, and a
-*   compact status ribbon that stays pinned while orbiting or zooming the 3D scene.
-* Tags: 3d, overlay, hud, legend, dashboard, screen_coordinates, visualization
+* Description: Demonstrates multi-panel screen-anchored heads-up display (HUD) overlays combined with a floating
+*   screen-space `chart` layer on a live 3D epidemic simulation:
+*     - Top-left HUD (`position: {16, 16}`): live proportional S/I/R bar gauges whose widths use fractional panel
+*       coordinates (`0.54`), so resizing the panel via its 4 corner anchors stretches the gauges smoothly, plus
+*       embedded `ui_button` and `ui_switch` controls (`fixed: lock_panels` locks or unlocks all panels at once).
+*     - Top-right Legend (`position: {-186, 16}`): pinned to the right edge using a negative X pixel offset.
+*     - Bottom-left Floating Chart (`chart ... position: {16, -210} size: {310, 194}`): shares the exact same
+*       mouse drag-to-move, 4-corner live resize, double-click reset, `fixed:`, and right-click `Layers` controls.
+* Tags: 3d, overlay, chart, hud, legend, dashboard, fixed, resize, ui_switch, ui_button, screen_coordinates, visualization
 */
 model DynamicHUDOverlay
 
 global {
 	geometry shape <- square(100);
-	int nb_susceptible -> length(agent_dot where (each.state = "S"));
-	int nb_infected -> length(agent_dot where (each.state = "I"));
-	int nb_recovered -> length(agent_dot where (each.state = "R"));
+	bool lock_panels <- false;
+
+	int nb_susceptible -> agent_dot count (each.state = "S");
+	int nb_infected -> agent_dot count (each.state = "I");
+	int nb_recovered -> agent_dot count (each.state = "R");
 
 	init {
 		create agent_dot number: 120;
-		ask 6 among agent_dot {
+		do reseed_infection();
+	}
+
+	action reseed_infection() {
+		ask agent_dot {
+			state <- "S";
+			infected_time <- 0;
+		}
+		ask 8 among agent_dot {
 			state <- "I";
 		}
 	}
@@ -66,38 +80,48 @@ experiment "Dynamic HUD Overlay" mode: gui autorun: true {
 			light #default kind: #direction intensity: rgb(245, 242, 232) direction: {0.4, 0.5, -1.0} shadow: true;
 			effects shadows: true specular: true;
 
-			graphics "arena" {
+			graphics "arena" refresh: false {
 				draw square(100) at: {50, 50, 0} color: rgb(36, 44, 60) border: rgb(80, 98, 128);
 			}
 			species agent_dot;
 
-			// Top-left HUD: live proportional bar gauges
-			overlay coordinates: #screen position: {16, 16} size: {230, 134}
-				background: rgb(18, 24, 36, 210) border: rgb(90, 120, 165, 200) rounded: true {
+			// 1. Top-left HUD: live responsive bar gauges + embedded UI controls.
+			//    Binding `fixed: lock_panels` lets the switch below lock/unlock every HUD & chart frame live.
+			overlay "SIR Gauges" coordinates: #screen position: {16, 16} size: {252, 206} fixed: lock_panels
+				background: rgb(18, 24, 36, 215) border: rgb(90, 120, 165, 205) rounded: true {
 				draw ("Live SIR — Cycle " + string(cycle)) at: {14, 12} anchor: #top_left
 					font: font("Helvetica", 13, #bold) color: #white;
 
 				float total <- float(max(1, nb_susceptible + nb_infected + nb_recovered));
-				float w_s <- 130.0 * (nb_susceptible / total);
-				float w_i <- 130.0 * (nb_infected / total);
-				float w_r <- 130.0 * (nb_recovered / total);
+				// Fractional bar widths (0.01 .. 0.56 of panel width) scale automatically when corner-resizing!
+				float f_s <- max(0.01, 0.56 * (nb_susceptible / total));
+				float f_i <- max(0.01, 0.56 * (nb_infected / total));
+				float f_r <- max(0.01, 0.56 * (nb_recovered / total));
 
-				draw "S" at: {14, 42} anchor: #left_center color: #deepskyblue font: font("Helvetica", 12, #bold);
-				draw rectangle(max(2.0, w_s), 12) at: {34 + max(2.0, w_s) / 2, 42} color: #deepskyblue;
-				draw string(nb_susceptible) at: {214, 42} anchor: #right_center color: #white font: font("Monospaced", 12);
+				draw "S" at: {14, 44} anchor: #left_center color: #deepskyblue font: font("Helvetica", 12, #bold);
+				draw square(1) size: {f_s, 12} at: {0.15 + f_s / 2.0, 44} color: #deepskyblue;
+				draw string(nb_susceptible) at: {-14, 44} anchor: #right_center color: #white font: font("Monospaced", 12);
 
 				draw "I" at: {14, 72} anchor: #left_center color: #coral font: font("Helvetica", 12, #bold);
-				draw rectangle(max(2.0, w_i), 12) at: {34 + max(2.0, w_i) / 2, 72} color: #coral;
-				draw string(nb_infected) at: {214, 72} anchor: #right_center color: #white font: font("Monospaced", 12);
+				draw square(1) size: {f_i, 12} at: {0.15 + f_i / 2.0, 72} color: #coral;
+				draw string(nb_infected) at: {-14, 72} anchor: #right_center color: #white font: font("Monospaced", 12);
 
-				draw "R" at: {14, 102} anchor: #left_center color: #mediumseagreen font: font("Helvetica", 12, #bold);
-				draw rectangle(max(2.0, w_r), 12) at: {34 + max(2.0, w_r) / 2, 102} color: #mediumseagreen;
-				draw string(nb_recovered) at: {214, 102} anchor: #right_center color: #white font: font("Monospaced", 12);
+				draw "R" at: {14, 100} anchor: #left_center color: #mediumseagreen font: font("Helvetica", 12, #bold);
+				draw square(1) size: {f_r, 12} at: {0.15 + f_r / 2.0, 100} color: #mediumseagreen;
+				draw string(nb_recovered) at: {-14, 100} anchor: #right_center color: #white font: font("Monospaced", 12);
+
+				ui_button "Re-seed Infection" action: reseed_infection
+					at: {0.06, 124} size: {0.88, 28} background: rgb(36, 48, 68, 220)
+					color: #white border: #coral accent: #coral font: font("Helvetica", 11, #bold);
+
+				ui_switch "Lock HUD & Chart" var: lock_panels
+					at: {0.06, 160} size: {0.88, 28} background: rgb(36, 48, 68, 200)
+					color: #white accent: #deepskyblue font: font("Helvetica", 11);
 			}
 
-			// Top-right HUD: pinned legend using negative X screen offset
-			overlay coordinates: #screen position: {-186, 16} size: {170, 96}
-				background: rgb(18, 24, 36, 210) border: rgb(90, 120, 165, 200) rounded: true {
+			// 2. Top-right Legend anchored 16 px from the right viewport edge via negative X (`-186`).
+			overlay "Legend" coordinates: #screen position: {-186, 16} size: {170, 96} fixed: lock_panels
+				background: rgb(18, 24, 36, 215) border: rgb(90, 120, 165, 205) rounded: true {
 				draw circle(5) at: {20, 22} color: #deepskyblue;
 				draw "Susceptible" at: {34, 22} anchor: #left_center color: #white font: font("Helvetica", 12);
 				draw circle(5) at: {20, 48} color: #coral;
@@ -106,11 +130,13 @@ experiment "Dynamic HUD Overlay" mode: gui autorun: true {
 				draw "Recovered" at: {34, 74} anchor: #left_center color: #white font: font("Helvetica", 12);
 			}
 
-			// Bottom-left status ribbon using negative Y screen offset
-			overlay coordinates: #screen position: {16, -54} size: {330, 38}
-				background: rgb(18, 24, 36, 195) border: rgb(90, 120, 165, 180) rounded: true {
-				draw "Orbit or zoom the 3D scene — overlays stay anchored." at: {14, 19} anchor: #left_center
-					color: #lightgray font: font("Helvetica", 11);
+			// 3. Bottom-left floating screen-space Chart: draggable and 4-corner resizable just like an overlay!
+			chart "Epidemic Curve" kind: series fixed: lock_panels
+				position: {16, -210} size: {310, 194}
+				background: rgb(18, 24, 36, 220) color: #white axes: rgb(150, 168, 196) x_range: 160 {
+				data "Susceptible" value: nb_susceptible color: #deepskyblue marker: false;
+				data "Infected" value: nb_infected color: #coral marker: false;
+				data "Recovered" value: nb_recovered color: #mediumseagreen marker: false;
 			}
 		}
 	}

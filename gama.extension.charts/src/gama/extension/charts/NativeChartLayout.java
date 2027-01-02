@@ -473,6 +473,28 @@ final class NativeChartLayout {
 		}
 	}
 
+	/**
+	 * Per-chart extent that never shrinks while the chart keeps the same pixel size. Tick-label widths change as data
+	 * evolves (e.g. "90" -> "100" -> "95"); feeding them directly into plot margins makes the plot area jump back and
+	 * forth every step. Growing only (and resetting on resize) keeps the plot stable.
+	 */
+	static final class StableExtent {
+
+		private float value;
+		private int width = -1, height = -1;
+
+		float update(final float measured, final int chartW, final int chartH) {
+			if (chartW != width || chartH != height) {
+				width = chartW;
+				height = chartH;
+				value = measured;
+			} else if (measured > value) {
+				value = measured;
+			}
+			return value;
+		}
+	}
+
 	static float measureMaxTickWidth(final IChartPainter painter, final List<NativeChartScale.Tick> ticks,
 			final ChartProperties props) {
 		if (ticks == null || ticks.isEmpty()) return 0f;

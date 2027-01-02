@@ -169,8 +169,8 @@ public class LayeredDisplayData implements IDisplayData {
 	/** Whether order-independent transparency is enabled on OpenGL displays. */
 	private boolean oit = GamaPreferences.Displays.OPENGL4_OIT.getValue();
 
-	/** Whether subtle specular highlights are enabled on OpenGL displays. */
-	private boolean specular = GamaPreferences.Displays.OPENGL4_SPECULAR.getValue();
+	/** Specular highlight intensity on OpenGL displays (0 disables specular; 1.0 is default when enabled). */
+	private double specularIntensity = Boolean.TRUE.equals(GamaPreferences.Displays.OPENGL4_SPECULAR.getValue()) ? 1.0d : 0.0d;
 
 	/** Screen-space architectural outline color on OpenGL displays ({@code null} disables outlines). */
 	private IColor outlineColor = null;
@@ -1219,10 +1219,18 @@ public class LayeredDisplayData implements IDisplayData {
 	public void setOit(final boolean oit) { this.oit = oit; }
 
 	@Override
-	public boolean isSpecular() { return specular; }
+	public boolean isSpecular() { return specularIntensity > 0d; }
 
 	@Override
-	public void setSpecular(final boolean specular) { this.specular = specular; }
+	public void setSpecular(final boolean specular) { this.specularIntensity = specular ? 1.0d : 0.0d; }
+
+	@Override
+	public double getSpecularIntensity() { return specularIntensity; }
+
+	@Override
+	public void setSpecularIntensity(final double intensity) {
+		this.specularIntensity = Double.isFinite(intensity) ? Math.clamp(intensity, 0d, 4d) : 0d;
+	}
 
 	@Override
 	public IColor getOutlineColor() { return outlineColor; }

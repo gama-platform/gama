@@ -63,6 +63,22 @@ vec3 decodeNormal(vec2 uv) {
     return lenSq > 1e-6 ? n * inversesqrt(lenSq) : vec3(0.0, 0.0, 1.0);
 }
 
+bool sameNormal(vec3 a, vec3 b) {
+    return dot(a, b) > 0.985;
+}
+
+// True when neighbour pixel `q` (normal nQ, reached from the centre by `step`) belongs to a band at most ~2 px thick
+// whose far side returns to the centre's orientation nRef, either along `step` or across it.
+bool isThinBand(vec2 q, vec2 step, vec3 nRef, vec3 nQ) {
+    vec3 n1 = decodeNormal(clamp(q + step, vec2(0.0), vec2(1.0)));
+    if (sameNormal(n1, nRef)) return true;
+    if (sameNormal(n1, nQ) && sameNormal(decodeNormal(clamp(q + 2.0 * step, vec2(0.0), vec2(1.0))), nRef)) return true;
+    vec2 perp = vec2(-step.y, step.x);
+    vec3 nA = decodeNormal(clamp(q + perp, vec2(0.0), vec2(1.0)));
+    vec3 nB = decodeNormal(clamp(q - perp, vec2(0.0), vec2(1.0)));
+    return sameNormal(nA, nB) && !sameNormal(nA, nQ);
+}
+
 float outlineDepthThreshold(float refZ, float grazing, float ringRadiusPx) {
     float baseThresh = isOrtho() ? max(uWorldDims.z * 0.008, 0.35) : max(refZ * 0.025, 0.04);
     return baseThresh * max(ringRadiusPx, 1.0) * (1.0 + grazing * 6.0);
@@ -126,7 +142,7 @@ float computeScreenOutline(vec2 uv, float dC, bool bgC, float zC, vec3 nC) {
     float silEdge = 0.0;
     for (int ri = 1; ri <= 5; ri++) {
         float r = float(ri);
-        if (r > maxRadiusPx + 0.5) {
+        if (r > maxRadiusPx + 0.75) {
             break;
         }
         bool foundFg = false;
@@ -135,9 +151,11 @@ float computeScreenOutline(vec2 uv, float dC, bool bgC, float zC, vec3 nC) {
         vec2 bestFgUv = uv;
         vec2 bestDir = vec2(1.0, 0.0);
         float bestStrength = 0.0;
+        float neighborWeightSum = 0.0;
 
         for (int i = 0; i < 8; i++) {
-            float stepLen = (i < 4 || ri == 1) ? r : r * 0.70710678;
+            float isCard = (i < 4) ? 1.0 : 0.70710678;
+            float stepLen = (ri == 1) ? 1.0 : (r * isCard);
             vec2 nbUv = clamp(uv + OUTLINE_OFFSETS_8[i] * stepLen * texel, vec2(0.0), vec2(1.0));
             float dNb = texture(uDepthTex, nbUv).r;
             if (dNb >= 0.99999) {
@@ -158,6 +176,7 @@ float computeScreenOutline(vec2 uv, float dC, bool bgC, float zC, vec3 nC) {
                 if (i < 4) {
                     cardinalHit = true;
                 }
+                neighborWeightSum += strength * isCard;
                 if (!foundFg || zNb < bestFgZ) {
                     foundFg = true;
                     bestFgZ = zNb;
@@ -174,11 +193,13 @@ float computeScreenOutline(vec2 uv, float dC, bool bgC, float zC, vec3 nC) {
             vec2 distParams = adaptiveDistanceParams(bestFgZ, maxRadiusPx);
             float sizeFactor = probeSilhouetteSize(bestFgUv, bestDir, bestFgZ, bgC, zC, texel, dpi);
             float effRadiusPx = mix(1.0, distParams.x, sizeFactor);
-            float coverage = clamp(effRadiusPx - (r - 1.0), 0.0, 1.0);
-            if (!cardinalHit && effRadiusPx < r + 0.35) {
-                // Soften diagonal-only corners on 1 px hairlines for smoother silhouettes around small curves.
-                coverage *= 0.72;
-            }
+            float radialCov = clamp(effRadiusPx - (r - 1.0), 0.0, 1.0);
+            // Keep cardinal ring-1 silhouette spine at full ink density while feathering diagonal staircase corners
+            // and outer rings smoothly via neighborWeightSum.
+            float subpixelRamp = (ri == 1 && cardinalHit)
+                    ? 1.0
+                    : smoothstep(0.0, 2.1, neighborWeightSum);
+            float coverage = radialCov * subpixelRamp;
             float sizeAlpha = mix(0.35, 1.0, sizeFactor);
             silEdge = bestStrength * coverage * distParams.y * sizeAlpha;
             break;
@@ -189,48 +210,80 @@ float computeScreenOutline(vec2 uv, float dC, bool bgC, float zC, vec3 nC) {
         return silEdge;
     }
 
-    // 2) Interior sharp normal creases (1 px forward difference minus smooth curvature continuation,
-    //    preventing small spheres and cylinders from turning dark while keeping architectural corners crisp).
-    float creaseThresh = outlineDepthThreshold(zC, grazingC, 1.0) * 1.4;
-    vec2 uvR = clamp(uv + vec2( 1.0,  0.0) * texel, vec2(0.0), vec2(1.0));
-    vec2 uvL = clamp(uv + vec2(-1.0,  0.0) * texel, vec2(0.0), vec2(1.0));
-    vec2 uvU = clamp(uv + vec2( 0.0,  1.0) * texel, vec2(0.0), vec2(1.0));
-    vec2 uvD = clamp(uv + vec2( 0.0, -1.0) * texel, vec2(0.0), vec2(1.0));
-
-    float dR = texture(uDepthTex, uvR).r;
-    float dL = texture(uDepthTex, uvL).r;
-    float dU = texture(uDepthTex, uvU).r;
-    float dD = texture(uDepthTex, uvD).r;
-
+    // 2) Symmetric 4-axis interior sharp normal creases (horizontal, vertical, and both diagonals, each minus
+    //    smooth curvature continuation so spheres/cylinders stay clean while angled building creases anti-alias smoothly).
+    float creaseThresh = outlineDepthThreshold(zC, grazingC, 1.0) * 1.5;
     float creaseRaw = 0.0;
-    if (dR < 0.99999 && abs(linearViewZ(uvR, dR) - zC) < creaseThresh) {
-        vec3 df = decodeNormal(uvR) - nC;
-        float lenDf = length(df);
-        float smoothCont = 0.0;
-        if (dL < 0.99999 && abs(linearViewZ(uvL, dL) - zC) < creaseThresh && lenDf > 1e-4) {
-            vec3 db = nC - decodeNormal(uvL);
-            smoothCont = max(0.0, dot(df, db) / lenDf);
+    const vec2 CREASE_AXES[4] = vec2[4](
+        vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0)
+    );
+    // Sub-pixel bands: a surface at most ~2 px thick whose two sides share one orientation (e.g. the 0.2-unit side wall
+    // of a road slab, or a building wall seen from above) only rasterizes in some runs, so inking its creases yields
+    // dashed lines. Creases on or against such bands are skipped; real silhouettes and drawn borders still outline them.
+    vec3 nPosA[4];
+    vec3 nNegA[4];
+    bool okPosA[4];
+    bool okNegA[4];
+    for (int a = 0; a < 4; a++) {
+        vec2 axis = CREASE_AXES[a];
+        vec2 uvPos = clamp(uv + axis * texel, vec2(0.0), vec2(1.0));
+        vec2 uvNeg = clamp(uv - axis * texel, vec2(0.0), vec2(1.0));
+        float dPos = texture(uDepthTex, uvPos).r;
+        float dNeg = texture(uDepthTex, uvNeg).r;
+        okPosA[a] = dPos < 0.99999 && abs(linearViewZ(uvPos, dPos) - zC) < creaseThresh;
+        okNegA[a] = dNeg < 0.99999 && abs(linearViewZ(uvNeg, dNeg) - zC) < creaseThresh;
+        nPosA[a] = okPosA[a] ? decodeNormal(uvPos) : nC;
+        nNegA[a] = okNegA[a] ? decodeNormal(uvNeg) : nC;
+        if (!sameNormal(nC, nPosA[a]) && !sameNormal(nC, nNegA[a]) && sameNormal(nPosA[a], nNegA[a])) {
+            return silEdge; // the centre pixel is itself a 1-px band
         }
-        creaseRaw = max(creaseRaw, max(0.0, lenDf - smoothCont));
     }
-    if (dU < 0.99999 && abs(linearViewZ(uvU, dU) - zC) < creaseThresh) {
-        vec3 df = decodeNormal(uvU) - nC;
-        float lenDf = length(df);
-        float smoothCont = 0.0;
-        if (dD < 0.99999 && abs(linearViewZ(uvD, dD) - zC) < creaseThresh && lenDf > 1e-4) {
-            vec3 db = nC - decodeNormal(uvD);
-            smoothCont = max(0.0, dot(df, db) / lenDf);
+    for (int a = 0; a < 2; a++) {
+        vec2 axis = CREASE_AXES[a];
+        vec3 nPos2 = decodeNormal(clamp(uv + axis * (2.0 * texel), vec2(0.0), vec2(1.0)));
+        vec3 nNeg2 = decodeNormal(clamp(uv - axis * (2.0 * texel), vec2(0.0), vec2(1.0)));
+        bool firstOfTwo = sameNormal(nC, nPosA[a]) && !sameNormal(nC, nNegA[a]) && !sameNormal(nC, nPos2)
+                && sameNormal(nNegA[a], nPos2);
+        bool secondOfTwo = sameNormal(nC, nNegA[a]) && !sameNormal(nC, nPosA[a]) && !sameNormal(nC, nNeg2)
+                && sameNormal(nPosA[a], nNeg2);
+        if (firstOfTwo || secondOfTwo) {
+            return silEdge; // the centre pixel belongs to a 2-px band
         }
-        creaseRaw = max(creaseRaw, max(0.0, lenDf - smoothCont));
     }
 
-    float creaseEdge = smoothstep(0.48, 0.82, creaseRaw);
+    for (int a = 0; a < 4; a++) {
+        vec2 axis = CREASE_AXES[a];
+        float axisWeight = (a < 2) ? 1.0 : 0.78;
+        vec3 nPos = nPosA[a];
+        vec3 nNeg = nNegA[a];
+        bool okPos = okPosA[a];
+        bool okNeg = okNegA[a];
+        if (okPos) {
+            vec3 df = nPos - nC;
+            float lenDf = length(df);
+            float cont = (okNeg && lenDf > 1e-4) ? max(0.0, dot(df, nC - nNeg) / lenDf) : 0.0;
+            float c = max(0.0, lenDf - cont) * axisWeight;
+            if (c > creaseRaw && (c < 0.36 || !isThinBand(uv + axis * texel, axis * texel, nC, nPos))) {
+                creaseRaw = c;
+            }
+        }
+        if (okNeg) {
+            vec3 db = nC - nNeg;
+            float lenDb = length(db);
+            float cont = (okPos && lenDb > 1e-4) ? max(0.0, dot(nPos - nC, db) / lenDb) : 0.0;
+            float c = max(0.0, lenDb - cont) * axisWeight;
+            if (c > creaseRaw && (c < 0.36 || !isThinBand(uv - axis * texel, -axis * texel, nC, nNeg))) {
+                creaseRaw = c;
+            }
+        }
+    }
+
+    float creaseEdge = smoothstep(0.36, 0.84, creaseRaw);
     if (creaseEdge > 0.001) {
         vec2 distParams = adaptiveDistanceParams(zC, maxRadiusPx);
         float interiorSize = probeInteriorSize(uv, zC, creaseThresh * 2.5, texel, dpi);
         float sizeAlpha = mix(0.40, 1.0, interiorSize);
-        // Keep interior creases lighter than outer silhouettes for cleaner technical linework on small 3D objects.
-        creaseEdge *= 0.72 * distParams.y * sizeAlpha;
+        creaseEdge *= 0.78 * distParams.y * sizeAlpha;
     }
 
     return max(silEdge, creaseEdge);
@@ -276,11 +329,13 @@ float computeContactShadow(vec2 uv, float dC, float zC, vec3 nC) {
     return mix(1.0, 0.76, occ * fade);
 }
 
-// Compute focal depth half-span around uFocusDistance; widens at gentle uDofStrength and narrows gradually toward 4.0.
+// Compute focal depth half-span around uFocusDistance; widens at gentle uDofStrength and narrows smoothly toward 4.0.
+// Do not floor against uWorldDims.z: on large city maps where focusDist << world size, that kept the whole scene sharp.
 float computeDofFocusRange(float focusDist) {
     float normDof = clamp(uDofStrength / 4.0, 0.0, 1.0);
-    float apertureSpan = mix(0.85, 0.24, normDof);
-    return max(focusDist * apertureSpan, max(uWorldDims.z * (0.35 * apertureSpan), 2.0));
+    float curve = pow(normDof, 0.65);
+    float apertureSpan = mix(0.62, 0.12, curve);
+    return max(focusDist * apertureSpan, 1.0);
 }
 
 // Compute circle of confusion in [0, 1] around the active camera's target focus distance.
@@ -288,14 +343,14 @@ float computeDofCoc(float z, bool isBg) {
     float focusDist = max(uFocusDistance, 0.5);
     float focusRange = computeDofFocusRange(focusDist);
     float raw = isBg ? 1.0 : clamp(abs(z - focusDist) / focusRange, 0.0, 1.0);
-    return smoothstep(0.22, 1.0, raw);
+    return smoothstep(0.10, 0.85, raw);
 }
 
 // Single-pass 24-tap Vogel-disk depth-aware DoF blur using bilinear scene color fetches.
 vec3 computeDofColor(vec2 uv, float zC, bool bgC, float cocC, vec3 centerColor) {
     float dpi = max(uEffectParams.w, 1.0);
     float normDof = clamp(uDofStrength / 4.0, 0.0, 1.0);
-    float maxBlurPx = clamp(14.0 * pow(normDof, 1.15) * dpi, 0.0, 30.0);
+    float maxBlurPx = clamp(24.0 * pow(normDof, 0.72) * dpi, 0.0, 36.0);
     if (maxBlurPx < 0.35 || (cocC < 0.005 && bgC)) {
         return centerColor;
     }
@@ -304,8 +359,8 @@ vec3 computeDofColor(vec2 uv, float zC, bool bgC, float cocC, vec3 centerColor) 
     float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     float rotAngle = ign * 6.2831853;
 
-    // Balance center weight against the 24 disk taps so low CoC values transition smoothly instead of jumping to blur.
-    float centerWeight = mix(16.0, 1.0, cocC);
+    // Keep the center pixel dominant only at very low CoC so out-of-focus tilt-shift bands blur decisively.
+    float centerWeight = mix(10.0, 0.5, smoothstep(0.0, 0.5, cocC));
     vec3 accum = centerColor * centerWeight;
     float weightSum = centerWeight;
     // Keep a small probe radius on sharp pixels solely so closer out-of-focus foreground occluders feather smoothly.
@@ -428,5 +483,8 @@ void main() {
         color *= 1.0 - vig * clamp(uVignette * 0.45, 0.0, 0.92);
     }
 
-    oColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+    vec3 finalRgb = clamp(color, 0.0, 1.0);
+    // Pack perceptual Rec. 709 luma into alpha for the subsequent post-composite FXAA 3.11 edge-span pass.
+    float luma = dot(sqrt(finalRgb), vec3(0.299, 0.587, 0.114));
+    oColor = vec4(finalRgb, luma);
 }

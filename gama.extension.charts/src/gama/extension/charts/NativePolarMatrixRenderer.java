@@ -28,6 +28,9 @@ import gama.api.ui.displays.IChartPainter;
  */
 final class NativePolarMatrixRenderer {
 
+	private final NativeChartLayout.StableExtent heatLeftTickExtent = new NativeChartLayout.StableExtent();
+	private final NativeChartLayout.StableExtent heatZTickExtent = new NativeChartLayout.StableExtent();
+
 	private static final float TWO_PI = (float) (Math.PI * 2.0);
 	private static final float HALF_PI = (float) (Math.PI * 0.5);
 
@@ -133,9 +136,11 @@ final class NativePolarMatrixRenderer {
 
 		final float cx = chrome.contentX() + chrome.contentW() * 0.5f;
 		final float cy = chrome.contentY() + chrome.contentH() * (is3D ? 0.47f : 0.5f);
-		final float calloutMarginX = showCallouts && maxCalloutW > 0f
-				? Math.clamp(maxCalloutW + 18f, 36f, chrome.contentW() * 0.36f)
-				: (showCallouts ? Math.min(chrome.contentW() * 0.27f, 110f) : 14f);
+		// The callout reserve depends only on the nominal font size and the content box, never on the label texts:
+		// otherwise the pie radius pulses whenever values (and thus label widths) change between steps. Labels that
+		// do not fit are shrunk (then elided) instead.
+		final float calloutMarginX = showCallouts
+				? Math.clamp(tickSize * 11f + 18f, 36f, Math.max(36f, chrome.contentW() * 0.32f)) : 14f;
 		final float calloutMarginY = showCallouts ? 22f : 10f;
 		final float maxRx = Math.max(12f, (chrome.contentW() * 0.5f - calloutMarginX) / (isExploded ? 1.16f : 1f));
 		final float maxRy = Math.max(12f, (chrome.contentH() * 0.5f - calloutMarginY) / (isExploded ? 1.16f : 1f));
@@ -229,7 +234,10 @@ final class NativePolarMatrixRenderer {
 
 		// Pass 3: External callout labels with vertical anti-overlap relaxation & horizontal bounds elision
 		if (showCallouts) {
-			final float lineH = painter.measureTextHeight(tickFace, tickStyle, tickSize) + 4f;
+			final float shelfReach = rx * (isExploded ? 1.24f : 1.12f) + 4f;
+			final float labelAvailW = chrome.contentW() * 0.5f - shelfReach - 2f;
+			final float labelSize = fitFontSize(tickSize, maxCalloutW, labelAvailW);
+			final float lineH = painter.measureTextHeight(tickFace, tickStyle, labelSize) + 4f;
 			final int linkRgba = NativeChartTheme.resolveAxisLineColor(props.getAxesColor(), bgRgba);
 			final int lblTextRgba = NativeChartTheme.pack(props.getLabelTextColor(), textRgba);
 			final int lblBgRgba = NativeChartTheme.pack(props.getLabelBackgroundColor());
@@ -277,15 +285,15 @@ final class NativePolarMatrixRenderer {
 					final float maxAvailW = co.rightSide
 							? (chrome.contentX() + chrome.contentW() - 2f - tx)
 							: (tx - chrome.contentX() - 2f);
-					final String drawStr = elideCalloutText(painter, co.text, maxAvailW, tickFace, tickStyle, tickSize);
+					final String drawStr = elideCalloutText(painter, co.text, maxAvailW, tickFace, tickStyle, labelSize);
 					if (drawStr.isEmpty()) continue;
-					final float tw = painter.measureTextWidth(drawStr, tickFace, tickStyle, tickSize);
+					final float tw = painter.measureTextWidth(drawStr, tickFace, tickStyle, labelSize);
 					if (NativeChartTheme.alpha(lblBgRgba) > 0) {
 						final float pillCx = co.rightSide ? tx + tw * 0.5f : tx - tw * 0.5f;
 						painter.drawRectSdf(pillCx, co.labelY, tw * 0.5f + 4f, lineH * 0.46f, 4f, lblBgRgba, 0f, 0);
 					}
 					painter.drawText(drawStr, tx, co.labelY, co.rightSide ? 0f : 1f, 0.5f, 0f, tickFace, tickStyle,
-							tickSize, lblTextRgba);
+							labelSize, lblTextRgba);
 				}
 			}
 		}
@@ -307,6 +315,21 @@ final class NativePolarMatrixRenderer {
 				}
 			}
 		};
+	}
+
+	/** Smallest font size used when shrinking labels to fit; below it, labels are elided instead. */
+	private static final float MIN_FITTED_FONT_SIZE = 6f;
+
+	/**
+	 * Returns the font size at which text measuring {@code widestAtNominal} pixels (at {@code nominal} size) fits in
+	 * {@code availW} pixels, never larger than {@code nominal}. Quantized to half points so labels do not shimmer on
+	 * tiny value changes.
+	 */
+	static float fitFontSize(final float nominal, final float widestAtNominal, final float availW) {
+		if (widestAtNominal <= 0f || widestAtNominal <= availW) return nominal;
+		if (availW <= 0f) return Math.min(nominal, MIN_FITTED_FONT_SIZE);
+		final float fitted = (float) Math.floor(nominal * availW / widestAtNominal * 2f) / 2f;
+		return Math.clamp(fitted, Math.min(nominal, MIN_FITTED_FONT_SIZE), nominal);
 	}
 
 	private static void relaxCallouts(final List<Callout> list, final float minGap, final float minY,
@@ -414,10 +437,14 @@ final class NativePolarMatrixRenderer {
 				}
 			}
 		}
-		final float padX = Math.clamp(Math.max(lblH + 18f, maxSideSpokeW + 14f), 20f, chrome.contentW() * 0.36f);
+		// Reserve label room from the nominal font size only (see renderPie): side labels shrink to fit instead of
+		// resizing the web whenever category names change.
+		final float padX = Math.clamp(Math.max(lblH + 18f, lblSize * 8f + 14f), 20f,
+				Math.max(20f, chrome.contentW() * 0.36f));
 		final float padY = lblH + 18f;
 		final float radius = Math.max(12f,
 				Math.min(chrome.contentW() * 0.5f - padX, chrome.contentH() * 0.5f - padY));
+		final float spokeLblSize = fitFontSize(lblSize, maxSideSpokeW, chrome.contentW() * 0.5f - radius - 9f);
 
 		final int gridRgba = NativeChartTheme.resolveGridColor(props.getAxesColor(), bgRgba);
 		final int spokeRgba = NativeChartTheme.resolveAxisLineColor(props.getAxesColor(), bgRgba);
@@ -460,9 +487,9 @@ final class NativePolarMatrixRenderer {
 							: ax == 1f ? (lx - chrome.contentX() - 2f)
 									: Math.min(lx - chrome.contentX(), chrome.contentX() + chrome.contentW() - lx) * 2f - 4f;
 					final String drawSpoke = elideTextToWidth(painter, catLabel, maxSpokeAvail, lblFace, lblStyle,
-							lblSize);
+							spokeLblSize);
 					if (!drawSpoke.isEmpty()) {
-						painter.drawText(drawSpoke, lx, ly, ax, ay, 0f, lblFace, lblStyle, lblSize, textRgba);
+						painter.drawText(drawSpoke, lx, ly, ax, ay, 0f, lblFace, lblStyle, spokeLblSize, textRgba);
 					}
 				}
 			}
@@ -611,8 +638,10 @@ final class NativePolarMatrixRenderer {
 						null, null)
 				: List.of();
 
-		final float maxLeftTickW = NativeChartLayout.measureMaxTickWidth(painter, horizontal ? xTicks : yTicks, props);
-		final float maxZTickW = NativeChartLayout.measureMaxTickWidth(painter, zTicks, props);
+		final float maxLeftTickW = heatLeftTickExtent.update(
+				NativeChartLayout.measureMaxTickWidth(painter, horizontal ? xTicks : yTicks, props), width, height);
+		final float maxZTickW = heatZTickExtent.update(NativeChartLayout.measureMaxTickWidth(painter, zTicks, props),
+				width, height);
 		final String serieTitle = activeSerie != null && activeSerie.getSerieLegend(scope) != null
 				? activeSerie.getSerieLegend(scope).toString() : "";
 

@@ -164,10 +164,14 @@ experiment Simulation mode: gui {
 	    }
 	        
 	    display chart background: paper refresh: every(10#cycles) renderer: 3d {
-			chart "Susceptible" kind: series background: paper axes: rgb(57, 66, 61) style: exploded {
-				data "susceptible" value: Host count (each.is_susceptible) color: susceptible_ink;
-				data "infected" value: Host count (each.is_infected) color: infected_ink;
-				data "immune" value: Host count (each.is_immune) color: immune_ink;
+			chart "SIR Population Dynamics" kind: series background: paper axes: rgb(57, 66, 61)
+				x_label: "Cycle" y_label: "Hosts" series_label_position: onchart {
+				data "Susceptible" value: Host count (each.is_susceptible) color: susceptible_ink
+					style: area marker: false thickness: 2.2;
+				data "Infected" value: Host count (each.is_infected) color: infected_ink
+					style: area marker: false thickness: 2.2;
+				data "Immune" value: Host count (each.is_immune) color: immune_ink
+					style: area marker: false thickness: 2.2;
 			}
 		}
 			

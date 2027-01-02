@@ -330,12 +330,21 @@ public class LayeredDisplayMultiListener {
 	 *            the y
 	 */
 	public void menuDetected(final int x, final int y) {
-		if (inMenu) return;
-		// DEBUG.LOG("Menu detected on " + view.getPartName());
+		// Suppress duplicate menu triggers only while the popup menu is actively open; clear inMenu on menuHidden so
+		// consecutive right-clicks work without requiring an intermediate left-click or focus cycle.
+		if (inMenu && view != null && view.menuManager != null && view.menuManager.isMenuOpen()) return;
+		if (view != null && view.menuManager != null) {
+			view.menuManager.setOnMenuHidden(this::menuClosed);
+		}
 		inMenu = surface.canTriggerContextualMenu();
 		setMousePosition(x, y);
 		surface.dispatchMouseEvent(SWT.MenuDetect, x, y);
 		if (inMenu) { surface.selectAgentsAroundMouse(); }
+	}
+
+	/** Clears menu-active tracking as soon as the context menu closes. */
+	public void menuClosed() {
+		inMenu = false;
 	}
 
 	/**

@@ -78,9 +78,9 @@ import gama.core.outputs.layers.AbstractLayerStatement.OpenGLSpecificLayerValida
 						doc = @doc ("Enables weighted blended order-independent transparency (WBOIT). Inactive when `map_order: true`.")),
 				@facet (
 						name = IKeyword.SPECULAR,
-						type = IType.BOOL,
+						type = { IType.BOOL, IType.FLOAT },
 						optional = true,
-						doc = @doc ("Enables subtle specular lighting highlights. Defaults to the 'pref_display_opengl4_specular' preference.")),
+						doc = @doc ("Enables specular lighting highlights. `true` uses default intensity 1.0; a float sets intensity in [0.0, 4.0]. Defaults to the 'pref_display_opengl4_specular' preference.")),
 				@facet (
 						name = IKeyword.OUTLINES,
 						type = { IType.BOOL, IType.COLOR },
@@ -196,7 +196,7 @@ public class EffectsStatement extends AbstractLayerStatement {
 			data.setOit(Cast.asBool(scope, oitExpr.value(scope)));
 		}
 		if (specularExpr != null && (initial || !specularExpr.isConst() || dynamicExpr != null)) {
-			data.setSpecular(Cast.asBool(scope, specularExpr.value(scope)));
+			data.setSpecularIntensity(castIntensity(scope, specularExpr, 1.0d, 4.0d));
 		}
 		if (outlinesExpr != null && (initial || !outlinesExpr.isConst() || dynamicExpr != null)) {
 			data.setOutlineColor(castOutlineColor(scope, outlinesExpr));

@@ -112,6 +112,7 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 	private final GL4Engine engine;
 	private final GL4Canvas canvas;
 	private final GL4CameraController cameraController;
+	private final GL4Chart3DController chart3DController;
 
 	private final AtomicBoolean alreadyUpdating = new AtomicBoolean();
 	private final AtomicBoolean retryPending = new AtomicBoolean();
@@ -185,8 +186,14 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 				!LaunchingOverlay.isLaunchOverlayVisible());
 		this.cameraController = new GL4CameraController(output.getData(), engine, canvas, this::zoomFit,
 				this::isArrowRedefined, this::isEscRedefined, this::isOverDisplayControl, this::selectionIn);
+		this.chart3DController = new GL4Chart3DController(engine, canvas);
+		this.cameraController.setChart3DController(chart3DController);
+		this.graphics.setChart3DController(chart3DController);
 		this.graphics.setSurfaceStateProvider(cameraController::getOverlayState);
-		this.canvas.setBeforeFrameCallback(cameraController::tickAnimation);
+		this.canvas.setBeforeFrameCallback(() -> {
+			cameraController.tickAnimation();
+			chart3DController.tickAnimation();
+		});
 		this.canvas.setWorkCheckers(this::hasPendingAnimatorWork, engine::hasUrgentWork);
 		this.mailbox.setOnPublishListener(canvas::requestFrame);
 		this.cameraController.hook();
@@ -393,7 +400,7 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 	 */
 	private boolean hasPendingAnimatorWork() {
 		if (disposed) return false;
-		if (engine.hasPendingWork() || cameraController.isAnimating()) return true;
+		if (engine.hasPendingWork() || cameraController.isAnimating() || chart3DController.isAnimating()) return true;
 		if (throttledUpdatePending.get() && (GAMA.isPaused() || output.isPaused())) {
 			onSceneConsumed();
 		}
@@ -577,14 +584,14 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 
 	@Override
 	public void zoomIn() {
-		if (output.getData().isCameraLocked()) return;
+		if (output.getData().isCameraLocked() || output.getData().isCameraDynamic()) return;
 		cameraController.zoom(true);
 		invalidateVisibleRegions();
 	}
 
 	@Override
 	public void zoomOut() {
-		if (output.getData().isCameraLocked()) return;
+		if (output.getData().isCameraLocked() || output.getData().isCameraDynamic()) return;
 		cameraController.zoom(false);
 		invalidateVisibleRegions();
 	}
@@ -680,6 +687,11 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 
 	@Override
 	public void getModelCoordinatesInfo(final StringBuilder sb) {
+		final String hover3D = chart3DController != null ? chart3DController.getLatestHoverText() : "";
+		if (hover3D != null && !hover3D.isEmpty()) {
+			sb.append(hover3D);
+			return;
+		}
 		if (!getManager().isProvidingCoordinates() || !getManager().isProvidingWorldCoordinates()) {
 			sb.append("No world coordinates");
 			return;
@@ -755,7 +767,11 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 				ag = attributes.getAgentIdentifier();
 			}
 		}
-		openAgentMenu((int) windowPosition.getX(), (int) windowPosition.getY(), ag, withHighlight);
+		final int logicalX = (int) windowPosition.getX();
+		final int logicalY = (int) windowPosition.getY();
+		final int[] phys = canvas.toPhysicalPixels(logicalX, logicalY);
+		openAgentMenu(logicalX, logicalY, cameraController.getForwardModelPositionFrom(phys[0], phys[1]), null, ag,
+				withHighlight);
 	}
 
 	@Override
@@ -778,30 +794,35 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 				WorkbenchHelper.asyncRun(() -> {
 					if (disposed || menuManager == null) return;
 					IAgent agent = null;
+					ILayer pickedLayer = null;
 					boolean withHighlight = true;
-					if (error == null && pick != null && pick.hit() && pick.layerId() != PickResult.LAYER_NONE
-							&& pick.localPickId() > 0) {
-						final PickTable.PickTarget target = graphics.resolvePick(pick.layerId(), pick.localPickId());
-						if (target != null) {
-							if (target.agent() != null) {
-								agent = target.agent();
-							} else if (target.speciesName() != null && scope != null && scope.getRoot() != null) {
-								withHighlight = false;
-								final IPopulation<? extends IAgent> pop = scope.getRoot()
-										.getPopulationFor(target.speciesName());
-								if (pop != null) {
-									agent = pop.getAgent(scope,
-											GamaPointFactory.create(pick.worldX(), -pick.worldY()));
+					if (error == null && pick != null && pick.hit() && pick.layerId() != PickResult.LAYER_NONE) {
+						pickedLayer = graphics.resolveLayer(pick.layerId());
+						if (pick.localPickId() > 0) {
+							final PickTable.PickTarget target =
+									graphics.resolvePick(pick.layerId(), pick.localPickId());
+							if (target != null) {
+								if (target.agent() != null) {
+									agent = target.agent();
+								} else if (target.speciesName() != null && scope != null && scope.getRoot() != null) {
+									withHighlight = false;
+									final IPopulation<? extends IAgent> pop =
+											scope.getRoot().getPopulationFor(target.speciesName());
+									if (pop != null) {
+										agent = pop.getAgent(scope,
+												GamaPointFactory.create(pick.worldX(), -pick.worldY()));
+									}
 								}
 							}
 						}
 					}
-					openAgentMenu(logicalX, logicalY, agent, withHighlight);
+					final IPoint forwardWorld = cameraController.getForwardModelPositionFrom(phys[0], phys[1]);
+					openAgentMenu(logicalX, logicalY, forwardWorld, pickedLayer, agent, withHighlight);
 				}));
 	}
 
-	private void openAgentMenu(final int logicalX, final int logicalY, final IAgent agent,
-			final boolean withHighlight) {
+	private void openAgentMenu(final int logicalX, final int logicalY, final IPoint worldPos, final ILayer pickedLayer,
+			final IAgent agent, final boolean withHighlight) {
 		if (disposed || menuManager == null) return;
 		final Runnable cleanup = agent != null ? () -> {} : () -> {
 			if (!disposed) {
@@ -809,9 +830,10 @@ public class GL4DisplaySurface implements IDisplaySurface.OpenGL {
 			}
 		};
 		if (withHighlight) {
-			menuManager.buildMenu(logicalX, logicalY, agent, cleanup, AgentsMenu.getHighlightActionFor(agent));
+			menuManager.buildMenu(logicalX, logicalY, worldPos, pickedLayer, agent, cleanup,
+					AgentsMenu.getHighlightActionFor(agent));
 		} else {
-			menuManager.buildMenu(logicalX, logicalY, agent, cleanup);
+			menuManager.buildMenu(logicalX, logicalY, worldPos, pickedLayer, agent, cleanup);
 		}
 	}
 

@@ -51,7 +51,7 @@ public final class UniformBuffers {
 	public static final int MAX_SHADOWS = 4;
 
 	/** Exact {@code std140} byte size of {@code FrameUBO}. */
-	public static final int FRAME_UBO_SIZE = 352;
+	public static final int FRAME_UBO_SIZE = 368;
 
 	/** Exact {@code std140} byte size of one {@code LightEntry} struct ({@code 5 x vec4}). */
 	public static final int LIGHT_ENTRY_SIZE = 80;
@@ -100,6 +100,7 @@ public final class UniformBuffers {
 	private static final int FRAME_OFF_EFFECT_PARAMS = 304;
 	private static final int FRAME_OFF_WORLD_DIMS = 320;
 	private static final int FRAME_OFF_GROUND_TOON = 336;
+	private static final int FRAME_OFF_EXTRA_EFFECTS = 352;
 
 	// LightsUBO std140 byte offsets
 	private static final int LIGHTS_OFF_COUNTS = 0;
@@ -300,6 +301,11 @@ public final class UniformBuffers {
 		frameBuffer.putFloat(FRAME_OFF_GROUND_TOON + 4, ((groundRgba >>> 8) & 0xFF) / 255f);
 		frameBuffer.putFloat(FRAME_OFF_GROUND_TOON + 8, ((groundRgba >>> 16) & 0xFF) / 255f);
 		frameBuffer.putFloat(FRAME_OFF_GROUND_TOON + 12, effects.toonBands());
+
+		frameBuffer.putFloat(FRAME_OFF_EXTRA_EFFECTS, effects.specularIntensity());
+		frameBuffer.putFloat(FRAME_OFF_EXTRA_EFFECTS + 4, 0f);
+		frameBuffer.putFloat(FRAME_OFF_EXTRA_EFFECTS + 8, 0f);
+		frameBuffer.putFloat(FRAME_OFF_EXTRA_EFFECTS + 12, 0f);
 
 		frameBuffer.position(0).limit(FRAME_UBO_SIZE);
 		gl.glBindBuffer(GL2ES3.GL_UNIFORM_BUFFER, ubos[BINDING_FRAME]);

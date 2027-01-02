@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
 import com.jogamp.opengl.GL2ES2;
@@ -122,6 +123,15 @@ public final class ShaderLibrary {
 			final int loc = uniform(gl, uniformName);
 			if (loc >= 0) {
 				gl.glUniform4f(loc, x, y, z, w);
+			}
+		}
+
+		/** Sets a {@code mat3} uniform using the reusable scratch array to avoid per-call allocation. */
+		public void setMat3(final GL4 gl, final String uniformName, final Matrix3f matrix) {
+			final int loc = uniform(gl, uniformName);
+			if (loc >= 0) {
+				matrix.get(mat4Scratch);
+				gl.glUniformMatrix3fv(loc, 1, false, mat4Scratch, 0);
 			}
 		}
 

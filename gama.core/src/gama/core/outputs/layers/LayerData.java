@@ -121,6 +121,13 @@ public class LayerData extends AttributeHolder implements ILayerData {
 	/** The visible. */
 	Attribute<Boolean> visible;
 
+	/**
+	 * Optional interactive menu override for layer visibility; clears automatically when a dynamic GAML {@code visible:}
+	 * expression subsequently changes value.
+	 */
+	private volatile Boolean userVisibleOverride;
+	private volatile Boolean gamlVisibleAtOverride;
+
 	/** Whether interactive screen-space mouse move/resize is disabled on this layer. */
 	Attribute<Boolean> fixed;
 
@@ -183,6 +190,13 @@ public class LayerData extends AttributeHolder implements ILayerData {
 		final LayerCoordinates previous = g.setCoordinateSystem(coordinates);
 		try {
 			this.refresh(scope);
+			if (userVisibleOverride != null) {
+				final Boolean currentGaml = visible.get();
+				if (visible.changed() && !java.util.Objects.equals(currentGaml, gamlVisibleAtOverride)) {
+					userVisibleOverride = null;
+					gamlVisibleAtOverride = null;
+				}
+			}
 			if (coordinates == LayerCoordinates.SCREEN && getRotation() != 0d) {
 				throw GamaRuntimeException.error("Rotating screen layers is not supported; rotate individual drawings instead", scope);
 			}
@@ -190,7 +204,7 @@ public class LayerData extends AttributeHolder implements ILayerData {
 		} finally {
 			g.setCoordinateSystem(previous);
 		}
-		if (!isVisible()) {
+		if (!Boolean.TRUE.equals(isVisible())) {
 			hiddenSinceLastVisibleUpdate.set(true);
 			return false;
 		}
@@ -454,8 +468,8 @@ public class LayerData extends AttributeHolder implements ILayerData {
 	 */
 	@Override
 	public Boolean isVisible() {
-		return visible.get();
-
+		final Boolean override = userVisibleOverride;
+		return override != null ? override : visible.get();
 	}
 
 	/**
@@ -466,10 +480,15 @@ public class LayerData extends AttributeHolder implements ILayerData {
 	 */
 	@Override
 	public void setVisible(final Boolean b) {
-		// TODO AD We should maybe force it to a constant ?
-		if (isVisible() != b) {
-			if (!b) { hiddenSinceLastVisibleUpdate.set(true); }
-			visible = create(VISIBLE, BOOL, b);
+		final boolean next = Boolean.TRUE.equals(b);
+		final boolean current = Boolean.TRUE.equals(isVisible());
+		// Store an explicit override rather than re-reading the GAML visible: facet, so menu Hide/Show works on both
+		// constant and dynamic visible: layers while clearing if GAML later flips its own visible: expression.
+		userVisibleOverride = next;
+		gamlVisibleAtOverride = visible.get();
+		if (current != next) {
+			if (!next) { hiddenSinceLastVisibleUpdate.set(true); }
+			structuralChangeByUser = true;
 		}
 	}
 

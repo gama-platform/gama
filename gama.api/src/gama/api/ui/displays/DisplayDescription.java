@@ -49,7 +49,7 @@ import gama.api.ui.IOutput;
  *     openglCreator, 
  *     OpenGLDisplaySurface.class, 
  *     "opengl", 
- *     "gama.ui.display.opengl"
+ *     "gama.ui.display.opengl4"
  * );
  * // Registered in GamaAdditionRegistry for discovery
  * }</pre>

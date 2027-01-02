@@ -11,7 +11,9 @@
 package gama.ui.display.opengl4.renderer;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -41,6 +43,7 @@ import gama.ui.display.opengl4.gpu.TextureAtlasManager;
 import gama.ui.display.opengl4.gpu.UniformBuffers;
 import gama.ui.display.opengl4.protocol.CameraSnapshot;
 import gama.ui.display.opengl4.protocol.CameraState;
+import gama.ui.display.opengl4.protocol.Chart3DViewState;
 import gama.ui.display.opengl4.protocol.FrameDescriptor;
 import gama.ui.display.opengl4.protocol.PickResult;
 import gama.ui.display.opengl4.protocol.SceneDelta;
@@ -114,6 +117,7 @@ public final class GL4Engine implements GLEventListener {
 	private final Vector4f scratchClip1 = new Vector4f();
 	private final List<ViewportCommand.RequestPick> pendingPicks = new ArrayList<>();
 	private final List<ViewportCommand.RequestSnapshot> pendingSnapshots = new ArrayList<>();
+	private final Map<Integer, Chart3DViewState> chart3DViews = new HashMap<>();
 
 	private final IPreferenceAfterChangeListener<Integer> slicesChanged = newValue -> {
 		if (newValue != null) {
@@ -144,6 +148,14 @@ public final class GL4Engine implements GLEventListener {
 	private int physH = 1;
 	private float effectiveZNear = 0.1f;
 	private long startTimeNanos;
+
+	// Optional live rotation-helper override from ViewportCommand.UpdateRotationHelper (keeps pivot helper responsive on pause).
+	private boolean hasLiveRotationHelper;
+	private boolean liveRotHelperActive;
+	private float liveRotHelperX;
+	private float liveRotHelperY;
+	private float liveRotHelperZ;
+	private float liveRotHelperRadius;
 
 	/**
 	 * Creates a standalone GL4 rendering engine consuming scenes from {@code mailbox}.
@@ -376,7 +388,7 @@ public final class GL4Engine implements GLEventListener {
 			}
 
 			drawable.setAutoSwapBufferMode(true);
-			final FrameDescriptor frame = sceneStore.getCurrentFrame();
+			final FrameDescriptor frame = applyLiveOverlays(sceneStore.getCurrentFrame());
 			final CameraState cam = effectiveCamera(frame);
 			final int lw = Math.max(1, logicalW > 0 ? logicalW : physW);
 			final int lh = Math.max(1, logicalH > 0 ? logicalH : physH);
@@ -397,6 +409,7 @@ public final class GL4Engine implements GLEventListener {
 					meshLibrary, textureAtlas, framebufferPool, sceneStore, frame, cam, viewMat, projMat, viewProjMat,
 					invViewProjMat, physW, physH, lw, lh, dpiScale, timeSeconds);
 			renderContext.setEffectiveZNear(effectiveZNear);
+			renderContext.setChart3DViews(chart3DViews);
 
 			renderGraph.renderFrame(renderContext);
 
@@ -487,10 +500,40 @@ public final class GL4Engine implements GLEventListener {
 				case ViewportCommand.UpdateKeystone ks ->
 					renderGraph.updateKeystone(ks.corners8(), ks.showHelper(), ks.selectedCorner(),
 							ks.hoveredCorner());
+				case ViewportCommand.UpdateRotationHelper rh -> {
+					hasLiveRotationHelper = true;
+					liveRotHelperActive = rh.active();
+					liveRotHelperX = rh.x();
+					liveRotHelperY = rh.y();
+					liveRotHelperZ = rh.z();
+					liveRotHelperRadius = rh.radius();
+				}
 				case ViewportCommand.RequestPick pick -> pendingPicks.add(pick);
 				case ViewportCommand.RequestSnapshot snap -> pendingSnapshots.add(snap);
+				case ViewportCommand.UpdateChart3DView c3d -> {
+					if (c3d.state() != null) {
+						chart3DViews.put(c3d.state().layerId(), c3d.state());
+					}
+				}
 			}
 		}
+	}
+
+	private FrameDescriptor applyLiveOverlays(final FrameDescriptor base) {
+		if (base == null || !hasLiveRotationHelper) return base;
+		if (base.drawRotationHelper() == liveRotHelperActive
+				&& (!liveRotHelperActive || (Float.compare(base.rotHelperX(), liveRotHelperX) == 0
+						&& Float.compare(base.rotHelperY(), liveRotHelperY) == 0
+						&& Float.compare(base.rotHelperZ(), liveRotHelperZ) == 0
+						&& Float.compare(base.rotHelperRadius(), liveRotHelperRadius) == 0))) {
+			return base;
+		}
+		return new FrameDescriptor(base.bgRgba(), base.ambientR(), base.ambientG(), base.ambientB(), base.worldWidth(),
+				base.worldHeight(), base.maxEnvDim(), base.lightingEnabled(), base.wireframe(), base.mapOrder(),
+				base.ortho(), base.antialias(), base.showFps(), base.drawEnv(), base.zFactor(),
+				base.zFightingEnabled(), base.lights(), base.effects(), base.keystoneActive(), base.keystoneCorners8(),
+				base.drawRoi(), base.roiMinX(), base.roiMinY(), base.roiMaxX(), base.roiMaxY(), base.roiMaxZ(),
+				liveRotHelperActive, liveRotHelperX, liveRotHelperY, liveRotHelperZ, liveRotHelperRadius);
 	}
 
 	private static boolean isUrgentCommand(final ViewportCommand cmd) {

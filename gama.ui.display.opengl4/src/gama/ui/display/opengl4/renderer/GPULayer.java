@@ -25,6 +25,7 @@ import com.jogamp.opengl.GL4;
 import gama.ui.display.opengl4.gpu.GPUMemoryArena;
 import gama.ui.display.opengl4.gpu.StreamingRingBuffer;
 import gama.ui.display.opengl4.gpu.VertexLayouts;
+import gama.ui.display.opengl4.protocol.Chart3DScene;
 import gama.ui.display.opengl4.protocol.LayerDescriptor;
 import gama.ui.display.opengl4.protocol.LayerPacket;
 
@@ -86,6 +87,7 @@ public final class GPULayer {
 		final LayerPacket.FieldData[] fields;
 		final LayerPacket.TextCommand[] texts;
 		final LayerPacket.ImageQuad[] imageQuads;
+		final Chart3DScene chart3D;
 		final boolean hasOpaqueHaloOrSelection;
 		final boolean hasTransparentHaloOrSelection;
 		final boolean hasOpaqueGlow;
@@ -95,9 +97,9 @@ public final class GPULayer {
 		UploadedSlice(final long revision, final List<UploadedMesh> meshes, final List<UploadedInstances> instances,
 				final List<UploadedPolylines> polylines, final List<UploadedSdf2D> sdf2Ds,
 				final LayerPacket.FieldData[] fields, final LayerPacket.TextCommand[] texts,
-				final LayerPacket.ImageQuad[] imageQuads, final boolean hasOpaqueHaloOrSelection,
-				final boolean hasTransparentHaloOrSelection, final boolean hasOpaqueGlow,
-				final boolean hasTransparentGlow, final List<ReusableVbo> borrowedVbos) {
+				final LayerPacket.ImageQuad[] imageQuads, final Chart3DScene chart3D,
+				final boolean hasOpaqueHaloOrSelection, final boolean hasTransparentHaloOrSelection,
+				final boolean hasOpaqueGlow, final boolean hasTransparentGlow, final List<ReusableVbo> borrowedVbos) {
 			this.revision = revision;
 			this.meshes = meshes;
 			this.instances = instances;
@@ -106,6 +108,7 @@ public final class GPULayer {
 			this.fields = fields;
 			this.texts = texts;
 			this.imageQuads = imageQuads;
+			this.chart3D = chart3D;
 			this.hasOpaqueHaloOrSelection = hasOpaqueHaloOrSelection;
 			this.hasTransparentHaloOrSelection = hasTransparentHaloOrSelection;
 			this.hasOpaqueGlow = hasOpaqueGlow;
@@ -129,6 +132,8 @@ public final class GPULayer {
 
 		public LayerPacket.ImageQuad[] imageQuads() { return imageQuads; }
 
+		public Chart3DScene chart3D() { return chart3D; }
+
 		/** Returns {@code true} if any opaque instance or SDF2D primitive in this slice emits halo/selection. */
 		public boolean hasOpaqueHaloOrSelection() { return hasOpaqueHaloOrSelection; }
 
@@ -143,7 +148,8 @@ public final class GPULayer {
 
 		public boolean isEmpty() {
 			return meshes.isEmpty() && instances.isEmpty() && polylines.isEmpty() && sdf2Ds.isEmpty()
-					&& fields.length == 0 && texts.length == 0 && imageQuads.length == 0;
+					&& fields.length == 0 && texts.length == 0 && imageQuads.length == 0
+					&& (chart3D == null || chart3D.isEmpty());
 		}
 
 		/** Frees every arena slice and deletes every slice-owned static VBO. */
@@ -390,6 +396,7 @@ public final class GPULayer {
 					packet.fields() != null ? packet.fields() : new LayerPacket.FieldData[0],
 					packet.texts() != null ? packet.texts() : new LayerPacket.TextCommand[0],
 					packet.imageQuads() != null ? packet.imageQuads() : new LayerPacket.ImageQuad[0],
+					packet.chart3D(),
 					hasOpaqueHaloOrSelection, hasTransparentHaloOrSelection, hasOpaqueGlow, hasTransparentGlow,
 					borrowedVbos);
 			slices.addLast(slice);
@@ -402,7 +409,7 @@ public final class GPULayer {
 			if (!success) {
 				final UploadedSlice partial = new UploadedSlice(packet.revision(), uploadedMeshes, uploadedInstances,
 						uploadedPolylines, uploadedSdfs, new LayerPacket.FieldData[0], new LayerPacket.TextCommand[0],
-						new LayerPacket.ImageQuad[0], false, false, false, false, borrowedVbos);
+						new LayerPacket.ImageQuad[0], null, false, false, false, false, borrowedVbos);
 				disposeSlice(gl, arena, partial);
 			}
 		}

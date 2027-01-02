@@ -124,10 +124,13 @@ experiment Simulation mode: gui {
 	        species Host aspect: basic;
 	    }
 	        
-	    display chart refresh: every(10#cycles)  renderer: 3d  {
-			chart "Susceptible" kind: series background: #white style: exploded {
-				data "susceptible" value: Host count (each.is_susceptible) color: rgb(46,204,113);
-				data "infected" value: Host count (each.is_infected) color: rgb(231,76,60);
+	    display chart refresh: every(10#cycles) renderer: 3d {
+			chart "SI Population Dynamics" kind: series background: #white
+				x_label: "Cycle" y_label: "Hosts" series_label_position: onchart {
+				data "Susceptible" value: Host count (each.is_susceptible) color: rgb(46, 204, 113)
+					style: area marker: false thickness: 2.2;
+				data "Infected" value: Host count (each.is_infected) color: rgb(231, 76, 60)
+					style: area marker: false thickness: 2.2;
 			}
 		}
 			

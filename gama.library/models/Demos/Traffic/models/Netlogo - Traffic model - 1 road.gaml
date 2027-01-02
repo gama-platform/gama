@@ -126,11 +126,12 @@ experiment NetlogoTrafficmodel mode: gui {
 			
 		}
 		
-		display sp  renderer: 3d {
-			chart "speed" kind: series {
-				data "red car" value: sample_car.speed * max_speed color: #red;
-				data "min speed" value: car min_of(each.speed) * max_speed color: #blue;
-				data "max speed" value: car max_of(each.speed) * max_speed color: #green;
+		display sp renderer: 3d {
+			chart "Vehicle Speed Over Time" kind: series background: #white
+				x_label: "Cycle" y_label: "Speed" series_label_position: onchart {
+				data "Red car" value: sample_car.speed * max_speed color: rgb(239, 68, 68) style: spline marker: false thickness: 2.2;
+				data "Min speed" value: car min_of(each.speed) * max_speed color: rgb(37, 99, 235) style: spline marker: false thickness: 2.0;
+				data "Max speed" value: car max_of(each.speed) * max_speed color: rgb(16, 185, 129) style: spline marker: false thickness: 2.0;
 			}
 		}
 	}

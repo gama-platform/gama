@@ -266,7 +266,7 @@ global {
 		sun_dir <- {0.72, 0.48, -0.50};
 		sun_color <- rgb(255, 216, 162);
 		cam_exposure <- 1.08;
-		use_dof <- true; dof_strength <- 0.80;
+		use_dof <- true; dof_strength <- 1.40;
 
 		use_shadows <- true;
 		use_ao <- true; ao_strength <- 0.65;
@@ -394,7 +394,7 @@ experiment "3D Traffic" mode: gui autorun: true {
 	output synchronized: true {
 		layout #none parameters: false consoles: false toolbars: false tabs: false tray: false navigator: false editors: false;
 
-		display "City Traffic" renderer: 3d background: bg_color camera: (swap_cameras ? "chase" : "overview") axes: false {
+		display "City Traffic" renderer: 3d background: bg_color camera: (swap_cameras ? "chase" : "overview") axes: true {
 			camera "overview" location: {445.0, 745.0, 145.0} target: {430.0, 560.0, 0.0}
 				exposure: cam_exposure dof: (use_dof ? dof_strength * style_intensity : 0.0);
 			camera "chase" dynamic: true

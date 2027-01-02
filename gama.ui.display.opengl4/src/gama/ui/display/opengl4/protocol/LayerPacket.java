@@ -110,6 +110,7 @@ public final class LayerPacket {
 	private final FieldData[] fields;
 	private final TextCommand[] texts;
 	private final ImageQuad[] imageQuads;
+	private final Chart3DScene chart3D;
 	private final Runnable releaseCallback;
 	private final AtomicBoolean released = new AtomicBoolean(false);
 
@@ -120,6 +121,18 @@ public final class LayerPacket {
 			final InstanceBucket[] instanceBuckets, final MeshBatch[] meshBatches,
 			final PolylineBatch[] polylineBatches, final Sdf2DBatch[] sdf2DBatches, final FieldData[] fields,
 			final TextCommand[] texts, final ImageQuad[] imageQuads, final Runnable releaseCallback) {
+		this(layerId, revision, appendTrace, instanceBuckets, meshBatches, polylineBatches, sdf2DBatches, fields,
+				texts, imageQuads, null, releaseCallback);
+	}
+
+	/**
+	 * Creates a new immutable {@link LayerPacket} with an optional 3D chart payload.
+	 */
+	public LayerPacket(final int layerId, final long revision, final boolean appendTrace,
+			final InstanceBucket[] instanceBuckets, final MeshBatch[] meshBatches,
+			final PolylineBatch[] polylineBatches, final Sdf2DBatch[] sdf2DBatches, final FieldData[] fields,
+			final TextCommand[] texts, final ImageQuad[] imageQuads, final Chart3DScene chart3D,
+			final Runnable releaseCallback) {
 		this.layerId = layerId;
 		this.revision = revision;
 		this.appendTrace = appendTrace;
@@ -130,6 +143,7 @@ public final class LayerPacket {
 		this.fields = fields;
 		this.texts = texts;
 		this.imageQuads = imageQuads;
+		this.chart3D = chart3D;
 		this.releaseCallback = releaseCallback;
 	}
 
@@ -152,6 +166,8 @@ public final class LayerPacket {
 	public TextCommand[] texts() { return texts; }
 
 	public ImageQuad[] imageQuads() { return imageQuads; }
+
+	public Chart3DScene chart3D() { return chart3D; }
 
 	public Runnable releaseCallback() { return releaseCallback; }
 

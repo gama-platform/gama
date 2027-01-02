@@ -95,7 +95,8 @@ vec3 computeFragmentLighting(vec3 baseRgb, vec3 worldPos, vec3 worldNormal, bool
 
     vec3 illum = ambientCol;
     vec3 spec = vec3(0.0);
-    bool doSpec = isSpecularOn();
+    float specStrength = getSpecularIntensity();
+    bool doSpec = specStrength > 0.0;
     float toonBands = uGroundToon.w;
     bool doToon = toonBands >= 2.0;
     vec3 V = vec3(0.0, 0.0, 1.0);
@@ -164,7 +165,7 @@ vec3 computeFragmentLighting(vec3 baseRgb, vec3 worldPos, vec3 worldNormal, bool
                     vec3 H = hVec * inversesqrt(hLenSq);
                     float rawSpec = pow(max(dot(N, H), 0.0), 32.0);
                     float s = doToon ? smoothstep(0.10, 0.14, rawSpec) * 0.30 : rawSpec * 0.25;
-                    spec += light.colorKind.rgb * (s * factor);
+                    spec += light.colorKind.rgb * (s * specStrength * factor);
                 }
             }
         }

@@ -25,6 +25,7 @@ final class NativeChartRenderer {
 	private NativeCartesianRenderer cartesian;
 	private NativeCategoryRenderer category;
 	private NativePolarMatrixRenderer polarMatrix;
+	private Native3DChartRenderer chart3D;
 	private volatile NativeChartLayout.HoverTarget lastHover;
 
 	static boolean isEnabled(final int chartKind) {
@@ -47,6 +48,13 @@ final class NativeChartRenderer {
 
 		painter.beginChart(width, height);
 		try {
+			if (Native3DChartRenderer.shouldRender3D(painter, chart)) {
+				if (chart3D == null) chart3D = new Native3DChartRenderer();
+				if (chart3D.render(scope, painter, chart, width, height)) {
+					lastHover = null;
+					return true;
+				}
+			}
 			lastHover = switch (kind) {
 				case ChartOutput.SERIES_CHART, ChartOutput.XY_CHART, ChartOutput.SCATTER_CHART -> {
 					if (cartesian == null) cartesian = new NativeCartesianRenderer();

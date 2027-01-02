@@ -95,29 +95,39 @@ void main() {
         }
     }
 
-    // Evaluate derivatives before any discard so screen-space AA stays in uniform control flow.
-    float aa = max(0.5, fwidth(sdf) * 0.5);
+    // Evaluate isotropic Euclidean screen-space gradient before any discard so line thickness and AA feather width
+    // stay invariant across all orientations (avoiding fwidth's 41% L1 diagonal widening and shallow-angle beading).
+    vec2 gradSdf = vec2(dFdx(sdf), dFdy(sdf));
+    float aa = max(0.75, length(gradSdf) * 0.75);
     float coverage = 1.0 - smoothstep(-aa, aa, sdf);
 
     if (style == POLY_STYLE_DASHED) {
         float distPx = vDistWorld * pxPerWorld;
         float period = max(halfW * 10.0, 12.0);
         float dashLen = period * 0.6;
+        float distDeriv = max(length(vec2(dFdx(distPx), dFdy(distPx))), 1.0);
+        float dashAa = distDeriv * 0.75;
         float m = mod(distPx, period);
         float dDash = (m <= dashLen) ? -min(m, dashLen - m) : min(m - dashLen, period - m);
-        coverage *= 1.0 - smoothstep(-0.5, 0.5, dDash);
+        float dashCov = 1.0 - smoothstep(-dashAa, dashAa, dDash);
+        // Band-limit heavily foreshortened or distant dashes toward their duty-cycle mean to prevent moire sparkling.
+        float bandFade = smoothstep(period * 0.22, period * 0.48, distDeriv);
+        coverage *= mix(dashCov, 0.6, bandFade);
     } else if (style == POLY_STYLE_DOTTED) {
         float distPx = vDistWorld * pxPerWorld;
         float period = max(halfW * 5.0, 6.0);
+        float distDeriv = max(length(vec2(dFdx(distPx), dFdy(distPx))), 1.0);
+        float dotAa = max(aa, distDeriv * 0.75);
         float m = mod(distPx, period) - period * 0.5;
         float dotSdf = length(vec2(m, y)) - halfW;
-        coverage = min(coverage, 1.0 - smoothstep(-aa, aa, dotSdf));
+        float dotCov = 1.0 - smoothstep(-dotAa, dotAa, dotSdf);
+        float bandFade = smoothstep(period * 0.22, period * 0.48, distDeriv);
+        coverage = min(coverage, mix(dotCov, 0.45, bandFade));
     }
 
     // Multiply layer opacity (layerAlpha * sliceFadeAlpha) strictly once per fragment.
-    // Discard near-zero AA fringe fragments (<= 0.02) so non-blended MRT normal/halo outputs and depth stay clean.
     float alpha = effectiveAlpha * coverage;
-    if (coverage <= 0.02 || alpha <= 0.02) {
+    if (coverage <= 0.003 || alpha <= 0.003) {
         discard;
     }
 

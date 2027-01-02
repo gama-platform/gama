@@ -305,7 +305,7 @@ public class GamaBundleLoader {
 
 	/** The Constant GAMA_CORE_DISPLAY_PLUGINS. */
 	private static final Set<String> GAMA_CORE_DISPLAY_PLUGINS =
-			Set.of("gama.ui.display.java2d", "gama.ui.display.opengl");
+			Set.of("gama.ui.display.java2d", "gama.ui.display.opengl4");
 
 	/** The Constant GAMA_DIAGRAM_EDITOR_PLUGIN. */
 	private static final String GAMA_DIAGRAM_EDITOR_PLUGIN = "gama.ui.diagram";
@@ -335,7 +335,7 @@ public class GamaBundleLoader {
 	 * </ol>
 	 *
 	 * <p>
-	 * In headless mode, display plugins (gama.ui.display.java2d, gama.ui.display.opengl) are automatically excluded
+	 * In headless mode, display plugins (gama.ui.display.java2d, gama.ui.display.opengl4) are automatically excluded
 	 * from loading to prevent UI dependencies.
 	 *
 	 * <p>
@@ -954,7 +954,7 @@ public class GamaBundleLoader {
 	 * outputs in GAMA simulations.
 	 *
 	 * <p>
-	 * This includes both core display plugins (gama.ui.display.java2d, gama.ui.display.opengl) and any additional
+	 * This includes both core display plugins (gama.ui.display.java2d, gama.ui.display.opengl4) and any additional
 	 * display plugins registered through {@link #addDisplayPlugin(String)}.
 	 *
 	 * @param s

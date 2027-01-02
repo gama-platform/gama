@@ -10,6 +10,8 @@
  ********************************************************************************************************/
 package gama.ui.experiment.views.displays;
 
+import java.awt.Point;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -38,9 +40,12 @@ import gama.api.GAMA;
 import gama.api.gaml.types.Types;
 import gama.api.kernel.agent.IAgent;
 import gama.api.runtime.SystemInfo;
+import gama.api.types.geometry.GamaPointFactory;
+import gama.api.types.geometry.IPoint;
 import gama.api.types.list.IList;
 import gama.api.ui.displays.IDisplaySurface;
 import gama.api.ui.layers.ILayer;
+import gama.api.ui.layers.ILayerData;
 import gama.api.ui.layers.LayerCoordinates;
 import gama.api.ui.layers.ILayerStatement;
 import gama.core.outputs.layers.AgentLayer;
@@ -50,6 +55,7 @@ import gama.core.outputs.layers.GridLayer;
 import gama.core.outputs.layers.GridLayerStatement;
 import gama.core.outputs.layers.HexagonalGridLayer;
 import gama.core.outputs.layers.ImageLayer;
+import gama.core.outputs.layers.LayerData;
 import gama.core.outputs.layers.MeshLayer;
 import gama.core.outputs.layers.OverlayLayer;
 import gama.core.outputs.layers.SpeciesLayer;
@@ -74,21 +80,101 @@ public class DisplaySurfaceMenu {
 	/** The layer images. */
 	public static final Map<Class<? extends ILayer>, Image> layer_images = new LinkedHashMap<>();
 
-	static {
-		layer_images.put(GridLayer.class, GamaIcon.named(IGamaIcons.LAYER_GRID).image());
-		layer_images.put(HexagonalGridLayer.class, GamaIcon.named(IGamaIcons.LAYER_GRID).image());
-		layer_images.put(MeshLayer.class, GamaIcon.named(IGamaIcons.LAYER_GRID).image());
-		layer_images.put(AgentLayer.class, GamaIcon.named(IGamaIcons.LAYER_AGENTS).image());
-		layer_images.put(ImageLayer.class, GamaIcon.named(IGamaIcons.LAYER_IMAGE).image());
-		layer_images.put(OverlayLayer.class, GamaIcon.named(IGamaIcons.LAYER_IMAGE).image());
-		layer_images.put(SpeciesLayer.class, GamaIcon.named(IGamaIcons.LAYER_SPECIES).image());
-		layer_images.put(ILayer.Chart.class, GamaIcon.named(IGamaIcons.LAYER_CHART).image());
-		layer_images.put(GraphicLayer.class, GamaIcon.named(IGamaIcons.LAYER_GRAPHICS).image());
-		layer_images.put(EventLayer.class, GamaIcon.named(IGamaIcons.LAYER_EVENT).image());
+	private static void putLayerIcon(final Class<? extends ILayer> cls, final String iconName) {
+		final GamaIcon icon = GamaIcon.named(iconName);
+		if (icon != null) { layer_images.put(cls, icon.image()); }
+	}
+
+	private static void ensureLayerImages() {
+		if (!layer_images.isEmpty()) return;
+		putLayerIcon(GridLayer.class, IGamaIcons.LAYER_GRID);
+		putLayerIcon(HexagonalGridLayer.class, IGamaIcons.LAYER_GRID);
+		putLayerIcon(MeshLayer.class, IGamaIcons.LAYER_GRID);
+		putLayerIcon(AgentLayer.class, IGamaIcons.LAYER_AGENTS);
+		putLayerIcon(ImageLayer.class, IGamaIcons.LAYER_IMAGE);
+		putLayerIcon(OverlayLayer.class, IGamaIcons.LAYER_IMAGE);
+		putLayerIcon(SpeciesLayer.class, IGamaIcons.LAYER_SPECIES);
+		putLayerIcon(ILayer.Chart.class, IGamaIcons.LAYER_CHART);
+		putLayerIcon(GraphicLayer.class, IGamaIcons.LAYER_GRAPHICS);
+		putLayerIcon(EventLayer.class, IGamaIcons.LAYER_EVENT);
+	}
+
+	private static Image imageForLayer(final ILayer layer) {
+		ensureLayerImages();
+		Image img = layer_images.get(layer.getClass());
+		if (img == null && layer instanceof ILayer.Chart) { img = layer_images.get(ILayer.Chart.class); }
+		return img;
+	}
+
+	/**
+	 * Controllable layers resolved for a right-click display menu: visible layers directly under the cursor (ordered
+	 * topmost-first, i.e. reverse draw order) plus any hidden controllable layers so they can always be re-shown even
+	 * when display toolbars are hidden.
+	 */
+	public record LayersAtCursor(List<ILayer> underCursor, List<ILayer> hiddenLayers) {
+
+		public boolean isEmpty() {
+			return underCursor.isEmpty() && hiddenLayers.isEmpty();
+		}
+	}
+
+	/**
+	 * Resolves the controllable layers intersecting the mouse position {@code (screenX, screenY)} in logical viewport
+	 * pixels and {@code worldPos} in model coordinates, plus any currently hidden controllable layers.
+	 */
+	public static LayersAtCursor resolveLayersAt(final List<ILayer> allLayers, final int screenX, final int screenY,
+			final IPoint worldPos, final ILayer pickedLayer, final double envWidth, final double envHeight) {
+		if (allLayers == null || allLayers.isEmpty()) return new LayersAtCursor(List.of(), List.of());
+		final List<ILayer> under = new ArrayList<>();
+		final List<ILayer> hidden = new ArrayList<>();
+		// Traverse in reverse draw order so the topmost visual layer under the mouse appears first.
+		for (int i = allLayers.size() - 1; i >= 0; i--) {
+			final ILayer layer = allLayers.get(i);
+			if (layer == null || !Boolean.TRUE.equals(layer.isControllable())) { continue; }
+			final ILayerData data = layer.getData();
+			if (data == null) { continue; }
+			if (!Boolean.TRUE.equals(data.isVisible())) {
+				hidden.add(layer);
+			} else if (isLayerUnderCursor(layer, data, screenX, screenY, worldPos, pickedLayer, envWidth, envHeight)) {
+				under.add(layer);
+			}
+		}
+		return new LayersAtCursor(List.copyOf(under), List.copyOf(hidden));
+	}
+
+	private static boolean isLayerUnderCursor(final ILayer layer, final ILayerData data, final int screenX,
+			final int screenY, final IPoint worldPos, final ILayer pickedLayer, final double envWidth,
+			final double envHeight) {
+		if (layer == pickedLayer) return true;
+		if (data.getCoordinates() == LayerCoordinates.SCREEN) {
+			final Point p = data.getPositionInPixels();
+			final Point s = data.getSizeInPixels();
+			if (p == null || s == null) return false;
+			final boolean defaultSize = data instanceof LayerData ld && ld.isDefaultSize();
+			// Default-size screen layers and zero-size borderless overlays span the viewport unclipped.
+			if (defaultSize || layer instanceof OverlayLayer && s.x == 0 && s.y == 0) {
+				return screenX >= 0 && screenY >= 0;
+			}
+			return s.x > 0 && s.y > 0 && screenX >= p.x && screenX <= p.x + s.x && screenY >= p.y
+					&& screenY <= p.y + s.y;
+		}
+		if (worldPos == null || !Double.isFinite(worldPos.getX()) || !Double.isFinite(worldPos.getY())) return false;
+		final IPoint pos = data.getPosition();
+		final double minX = pos != null ? pos.getX() : 0d;
+		final double minY = pos != null ? pos.getY() : 0d;
+		final boolean defaultSize = !(data instanceof LayerData ld) || ld.isDefaultSize();
+		final IPoint sz = data.getSize();
+		final double w = defaultSize ? envWidth : sz != null ? sz.getX() : envWidth;
+		final double h = defaultSize ? envHeight : sz != null ? sz.getY() : envHeight;
+		return w >= 0d && h >= 0d && worldPos.getX() >= minX && worldPos.getX() <= minX + w && worldPos.getY() >= minY
+				&& worldPos.getY() <= minY + h;
 	}
 
 	/** The menu. */
 	Menu menu;
+
+	/** Optional callback invoked when the popup menu closes so listeners can clear menu-open state. */
+	private volatile Runnable onMenuHidden;
 
 	/** The surface. */
 	private final IDisplaySurface surface;
@@ -184,18 +270,37 @@ public class DisplaySurfaceMenu {
 
 	public void buildMenu(final int mousex, final int mousey, final int screenX, final int screenY, final int worldX,
 			final int worldY, final List<ILayer> displays) {
-		if (displays.isEmpty()) return;
 		final Set<IAgent> all = new LinkedHashSet<>();
-		for (final ILayer display : displays) {
-			if (display.getData().isSelectable()) {
-				final boolean screenLayer = display.getData().getCoordinates() == LayerCoordinates.SCREEN;
-				final Set<IAgent> agents = display.collectAgentsAt(screenLayer ? screenX : worldX,
-						screenLayer ? screenY : worldY, surface);
-				if (agents.isEmpty()) { continue; }
-				all.addAll(agents);
+		if (displays != null) {
+			for (final ILayer display : displays) {
+				if (display.getData().isSelectable()) {
+					final boolean screenLayer = display.getData().getCoordinates() == LayerCoordinates.SCREEN;
+					final Set<IAgent> agents = display.collectAgentsAt(screenLayer ? screenX : worldX,
+							screenLayer ? screenY : worldY, surface);
+					if (!agents.isEmpty()) { all.addAll(agents); }
+				}
 			}
 		}
-		buildMenu(false, mousex, mousey, all, null);
+		IPoint worldPos = null;
+		if (surface != null) {
+			final double dw = surface.getDisplayWidth();
+			final double dh = surface.getDisplayHeight();
+			worldPos = dw > 0d && dh > 0d
+					? GamaPointFactory.create(worldX * surface.getEnvWidth() / dw,
+							worldY * surface.getEnvHeight() / dh)
+					: surface.getModelCoordinates();
+		}
+		buildContextMenu(mousex, mousey, screenX, screenY, worldPos, null, all, null);
+	}
+
+	/** Registers a listener invoked whenever the context menu is dismissed. */
+	public void setOnMenuHidden(final Runnable callback) {
+		this.onMenuHidden = callback;
+	}
+
+	/** Returns {@code true} while the popup menu exists and is currently visible on screen. */
+	public boolean isMenuOpen() {
+		return menu != null && !menu.isDisposed() && menu.isVisible();
 	}
 
 	/**
@@ -229,50 +334,43 @@ public class DisplaySurfaceMenu {
 	 */
 	public void buildMenu(final int mousex, final int mousey, final IAgent agent, final Runnable cleanup,
 			final MenuAction... actions) {
-		// cleanup is an optional runnable to do whatever is necessary after the menu has disappeared
-		buildMenu(false, mousex, mousey, agent == null ? Collections.EMPTY_LIST : Collections.singleton(agent), cleanup,
+		buildMenu(mousex, mousey, surface != null ? surface.getModelCoordinates() : null, null, agent, cleanup,
 				actions);
 	}
 
 	/**
-	 * Builds the menu.
-	 *
-	 * @param byLayer
-	 *            the by layer
-	 * @param mousex
-	 *            the mousex
-	 * @param mousey
-	 *            the mousey
-	 * @param agents
-	 *            the agents
-	 * @param cleanup
-	 *            the cleanup
-	 * @param actions
-	 *            the actions
+	 * Builds the display context menu with explicit model coordinates and an optional GPU/CPU-picked layer so the
+	 * unified {@code Layers} submenu lists all controllable layers under the mouse cursor.
 	 */
-	private void buildMenu(final boolean byLayer, final int mousex, final int mousey, final Collection<IAgent> agents,
-			final Runnable cleanup, final MenuAction... actions) {
+	public void buildMenu(final int mousex, final int mousey, final IPoint worldPos, final ILayer pickedLayer,
+			final IAgent agent, final Runnable cleanup, final MenuAction... actions) {
+		buildContextMenu(mousex, mousey, mousex, mousey, worldPos, pickedLayer,
+				agent == null ? Collections.emptyList() : Collections.singleton(agent), cleanup, actions);
+	}
+
+	private void buildContextMenu(final int mousex, final int mousey, final int screenX, final int screenY,
+			final IPoint worldPos, final ILayer pickedLayer, final Collection<IAgent> agents, final Runnable cleanup,
+			final MenuAction... actions) {
+		final Runnable notifyClose = () -> {
+			final Runnable hiddenHook = onMenuHidden;
+			if (hiddenHook != null) { hiddenHook.run(); }
+			if (cleanup != null) { cleanup.run(); }
+		};
 		WorkbenchHelper.asyncRun(() -> {
-			// DEBUG.OUT("Preparing the menu");
 			prepareNewMenu(swtControl, mousex, mousey, true);
-			if (cleanup != null) {
-				menu.addMenuListener(new MenuAdapter() {
+			menu.addMenuListener(new MenuAdapter() {
 
-					@Override
-					public void menuHidden(final MenuEvent e) {
-						// DEBUG.OUT("Menu hidden");
-						menu.removeMenuListener(this);
-						cleanup.run();
-					}
-
-				});
-			}
-			fill(menu, -1, true, byLayer, agents, actions);
-			// DEBUG.OUT("Making the menu visible");
+				@Override
+				public void menuHidden(final MenuEvent e) {
+					if (!menu.isDisposed()) { menu.removeMenuListener(this); }
+					notifyClose.run();
+				}
+			});
+			fillContextMenu(menu, screenX, screenY, worldPos, pickedLayer, agents, actions);
 			menu.setVisible(true);
-			fixForLinux(menu, 10, cleanup);
+			fixForLinux(menu, 10, notifyClose);
 		});
-		fixForWindows(cleanup);
+		fixForWindows(notifyClose);
 	}
 
 	/**
@@ -327,6 +425,139 @@ public class DisplaySurfaceMenu {
 		});
 	}
 
+	private void fillContextMenu(final Menu menu, final int screenX, final int screenY, final IPoint worldPos,
+			final ILayer pickedLayer, final Collection<IAgent> filteredList, final MenuAction... actions) {
+		if (surface != null && surface.getScope() != null && surface.getScope().getSimulation() != null) {
+			AgentsMenu.cascadingAgentMenuItem(menu, surface.getScope().getSimulation(), "World", actions);
+		}
+		if (surface != null && surface.getManager() != null) {
+			final LayersAtCursor resolved = resolveLayersAt(surface.getManager().getItems(), screenX, screenY, worldPos,
+					pickedLayer, surface.getEnvWidth(), surface.getEnvHeight());
+			if (!resolved.isEmpty()) {
+				final Menu layersMenu = GamaMenu.sub(menu, "Layers", "", IGamaIcons.LAYERS_MENU);
+				for (final ILayer layer : resolved.underCursor()) {
+					populateLayerSubmenu(layersMenu, layer, null);
+				}
+				if (!resolved.hiddenLayers().isEmpty()) {
+					GamaMenu.separate(layersMenu, "Hidden");
+					for (final ILayer hidden : resolved.hiddenLayers()) {
+						populateLayerSubmenu(layersMenu, hidden, null);
+					}
+				}
+			}
+		}
+		if (filteredList == null || filteredList.isEmpty() || surface != null && surface.getScope() != null
+				&& filteredList.size() == 1 && filteredList.contains(surface.getScope().getSimulation()))
+			return;
+		GamaMenu.separate(menu);
+		fillAgentsSection(menu, filteredList, actions);
+	}
+
+	private void fillAgentsSection(final Menu menu, final Collection<IAgent> filteredList,
+			final MenuAction... actions) {
+		final FocusOnSelection adapter = new FocusOnSelection(surface);
+		final GamaIcon focusIcon = GamaIcon.named(IGamaIcons.MENU_FOCUS);
+		final MenuAction focus =
+				new MenuAction(adapter, focusIcon != null ? focusIcon.image() : null, "Focus on this display");
+		final MenuAction[] actions2 = new MenuAction[actions.length + 1];
+		for (int i = 0; i < actions.length; i++) { actions2[i + 1] = actions[i]; }
+		actions2[0] = focus;
+		AgentsMenu.fillPopulationSubMenu(menu, filteredList, actions2);
+	}
+
+	private void populateLayerSubmenu(final Menu parentMenu, final ILayer layer,
+			final Collection<IAgent> filteredList) {
+		if (layer == null || !Boolean.TRUE.equals(layer.isControllable())) return;
+		final ILayerData data = layer.getData();
+		final boolean select = Boolean.TRUE.equals(data.isSelectable());
+		final boolean visible = Boolean.TRUE.equals(data.isVisible());
+		final ILayerStatement definition = layer.getDefinition();
+
+		IList<? extends IAgent> pop = layer.getAgentsForMenu(surface.getScope());
+		pop = pop.listValue(null, Types.AGENT, false);
+		if (filteredList != null) { pop.retainAll(filteredList); }
+
+		final MenuItem layerMenu = new MenuItem(parentMenu, SWT.CASCADE);
+		layerMenu.setText(layer.getType() + ": " + layer.getName());
+		layerMenu.setImage(imageForLayer(layer));
+		final Menu submenu = new Menu(layerMenu);
+		layerMenu.setMenu(submenu);
+		GamaMenu.separate(submenu, "Actions");
+		GamaMenu.action(submenu, visible ? "Hide" : "Show", t -> {
+			data.setVisible(!visible);
+			surface.layersChanged();
+			surface.updateDisplay(true);
+		}, IGamaIcons.MENU_INSPECT);
+		if (!pop.isEmpty()) {
+			GamaMenu.action(submenu, select ? "Forbid selection" : "Allow selection", t -> {
+				data.setSelectable(!select);
+				surface.layersChanged();
+				surface.updateDisplay(true);
+			}, IGamaIcons.LAYER_SELECTION);
+		}
+		final Menu transparency = GamaMenu.sub(submenu, "Transparency", "", IGamaIcons.LAYER_TRANSPARENCY);
+		final Double td = data.getTransparency(surface.getScope() != null ? surface.getScope() : GAMA.getRuntimeScope());
+		final int ti = (int) (td == null ? 0 : Math.round(td * 10) * 10);
+		for (int i = 0; i <= 100; i += 10) {
+			final double value = i;
+			GamaMenu.check(transparency, " " + i + "%", ti == i, t -> {
+				data.setTransparency(value / 100d);
+				layer.forceRedrawingOnce();
+				surface.layersChanged();
+				surface.updateDisplay(true);
+			}, null);
+		}
+		if (data instanceof LayerData ld && ld.getCoordinates() == LayerCoordinates.SCREEN && !ld.isDefaultSize()
+				&& (ld.getSizeInPixels().x > 0 || ld.getSizeInPixels().y > 0)) {
+			final boolean locked = Boolean.TRUE.equals(ld.isFixed());
+			GamaMenu.check(submenu, "Lock position and size", locked, t -> {
+				ld.setFixed(!locked);
+				surface.updateDisplay(false);
+			}, null);
+			if (ld.hasUserScreenBounds()) {
+				GamaMenu.action(submenu, "Reset position and size", t -> {
+					ld.resetUserScreenBounds();
+					layer.forceRedrawingOnce();
+					surface.layersChanged();
+					surface.updateDisplay(true);
+				}, null);
+			}
+		}
+		if (definition instanceof SpeciesLayerStatement spec) {
+			final Menu aspectMenu = GamaMenu.sub(submenu, "Aspect", "", IGamaIcons.MENU_AGENT);
+			final String current = spec.getAspectName();
+			for (final String aspect : spec.getAspects()) {
+				GamaMenu.check(aspectMenu, aspect, aspect.equals(current), t -> {
+					spec.setAspect(aspect);
+					layer.forceRedrawingOnce();
+					surface.layersChanged();
+					surface.updateDisplay(true);
+				}, null);
+			}
+		} else if (definition instanceof ILayerStatement.Chart chart) {
+			if (chart.keepsHistory()) {
+				GamaMenu.action(submenu, "Save history...", t -> chart.saveHistory(), IGamaIcons.MENU_BROWSE);
+			}
+		} else if (definition instanceof GridLayerStatement) {
+			final boolean lines = data.drawLines();
+			GamaMenu.action(submenu, lines ? "Hide lines" : "Draw lines", t -> {
+				data.setDrawLines(!lines);
+				layer.forceRedrawingOnce();
+				surface.layersChanged();
+				surface.updateDisplay(true);
+			}, IGamaIcons.MENU_BROWSE);
+		}
+		if (select && !pop.isEmpty()) {
+			final FocusOnSelection adapter = new FocusOnSelection(surface);
+			final GamaIcon focusIcon = GamaIcon.named(IGamaIcons.MENU_FOCUS);
+			final MenuAction focus =
+					new MenuAction(adapter, focusIcon != null ? focusIcon.image() : null, "Focus on this display");
+			final MenuAction[] actions2 = { focus };
+			final Menu agentsMenu = GamaMenu.sub(submenu, "Agents", "", IGamaIcons.MENU_POPULATION);
+			AgentsMenu.fillPopulationSubMenu(agentsMenu, pop, actions2);
+		}
+	}
+
 	/**
 	 * Fill.
 	 *
@@ -352,92 +583,17 @@ public class DisplaySurfaceMenu {
 			if (byLayer) { GamaMenu.separate(menu, "Layers"); }
 		}
 		if (!byLayer) {
-			// If the list is null or empty, no need to display anything more
-			// If only the world is selected, no need to display anything more
 			if (filteredList == null || filteredList.isEmpty()
 					|| filteredList.size() == 1 && filteredList.contains(surface.getScope().getSimulation()))
 				return;
-			final FocusOnSelection adapter = new FocusOnSelection(surface);
-			final MenuAction focus =
-					new MenuAction(adapter, GamaIcon.named(IGamaIcons.MENU_FOCUS).image(), "Focus on this display");
-			final MenuAction[] actions2 = new MenuAction[actions.length + 1];
-			for (int i = 0; i < actions.length; i++) { actions2[i + 1] = actions[i]; }
-			actions2[0] = focus;
-			AgentsMenu.fillPopulationSubMenu(menu, filteredList, actions2);
+			fillAgentsSection(menu, filteredList, actions);
 		} else {
 			for (final ILayer layer : surface.getManager().getItems()) {
-				boolean select = layer.getData().isSelectable();
-				boolean visible = layer.getData().isVisible();
-				final ILayerStatement definition = layer.getDefinition();
-
-				IList<? extends IAgent> pop = layer.getAgentsForMenu(surface.getScope());
-				pop = pop.listValue(null, Types.AGENT, false);
-				// if (pop.isEmpty()) { continue; }
-
-				if (filteredList != null) { pop.retainAll(filteredList); }
-				// if (pop.isEmpty()) { continue; }
-				if (!layer.isControllable()) { continue; }
-				final MenuItem layerMenu = new MenuItem(menu, SWT.CASCADE);
-				layerMenu.setText(layer.getType() + ": " + layer.getName());
-				Image layerImage = layer_images.get(layer.getClass());
-				if (layerImage == null && layer instanceof ILayer.Chart)
-					layerImage = layer_images.get(ILayer.Chart.class);
-				layerMenu.setImage(layerImage);
-				final Menu submenu = new Menu(layerMenu);
-				layerMenu.setMenu(submenu);
-				GamaMenu.separate(submenu, "Actions");
-				GamaMenu.action(submenu, visible ? "Hide" : "Show", t -> {
-					layer.getData().setVisible(!visible);
-					surface.updateDisplay(true);
-				}, IGamaIcons.MENU_INSPECT);
-				if (!pop.isEmpty()) {
-					GamaMenu.action(submenu, select ? "Forbid selection" : "Allow selection",
-							t -> layer.getData().setSelectable(!select), IGamaIcons.LAYER_SELECTION);
-				}
-				Menu transparency = GamaMenu.sub(submenu, "Transparency", "", IGamaIcons.LAYER_TRANSPARENCY);
-				transparency.setEnabled(layer.getData().isDynamic());
-				Double td = layer.getData().getTransparency(GAMA.getRuntimeScope());
-				int ti = (int) (td == null ? 0 : Math.round(td * 10) * 10);
-				for (int i = 0; i <= 100; i += 10) {
-					double value = i;
-					GamaMenu.check(transparency, " " + i + "%", ti == i, t -> {
-						layer.getData().setTransparency(value / 100d);
-						surface.updateDisplay(true);
-					}, null);
-				}
-				if (definition instanceof SpeciesLayerStatement spec) {
-					Menu aspectMenu = GamaMenu.sub(submenu, "Aspect", "", IGamaIcons.MENU_AGENT);
-					aspectMenu.setEnabled(layer.getData().isDynamic());
-					String current = spec.getAspectName();
-					for (String aspect : spec.getAspects()) {
-						GamaMenu.check(aspectMenu, aspect, aspect.equals(current), t -> {
-							spec.setAspect(aspect);
-							surface.updateDisplay(true);
-						}, null);
-					}
-				} else if (definition instanceof ILayerStatement.Chart chart) {
-					if (chart.keepsHistory()) {
-						GamaMenu.action(submenu, "Save history...", t -> chart.saveHistory(), IGamaIcons.MENU_BROWSE);
-					}
-				} else if (definition instanceof GridLayerStatement) {
-					boolean lines = layer.getData().drawLines();
-					GamaMenu.action(submenu, lines ? "Hide lines" : "Draw lines", t -> {
-						layer.getData().setDrawLines(!lines);
-						surface.updateDisplay(true);
-					}, IGamaIcons.MENU_BROWSE);
-				}
-				if (select) {
-					final FocusOnSelection adapter = new FocusOnSelection(surface);
-					final MenuAction focus = new MenuAction(adapter, GamaIcon.named(IGamaIcons.MENU_FOCUS).image(),
-							"Focus on this display");
-					final MenuAction[] actions2 = { focus };
-					Menu agentsMenu = GamaMenu.sub(submenu, "Agents", "", IGamaIcons.MENU_POPULATION);
-					AgentsMenu.fillPopulationSubMenu(agentsMenu, pop, actions2);
-				}
+				populateLayerSubmenu(menu, layer, filteredList);
 			}
-			Iterable<EventLayer> eventLayers = Iterables.filter(surface.getManager().getItems(), EventLayer.class);
+			final Iterable<EventLayer> eventLayers = Iterables.filter(surface.getManager().getItems(), EventLayer.class);
 			if (Iterables.size(eventLayers) > 0) {
-				Menu mm = GamaMenu.sub(menu, "Event Layers", "", IGamaIcons.LAYER_EVENT);
+				final Menu mm = GamaMenu.sub(menu, "Event Layers", "", IGamaIcons.LAYER_EVENT);
 				for (final ILayer layer : eventLayers) {
 					final MenuItem layerMenu = new MenuItem(mm, SWT.CASCADE);
 					layerMenu.setText(layer.getType() + ": " + layer.getName());

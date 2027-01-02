@@ -173,8 +173,9 @@ experiment sugarscape mode: gui{
 			}
 		}
 		display chart2 refresh: every(5#cycles) renderer: 3d background: backdrop {
-			chart "Sugar reserve / agent counts" kind: histogram background: backdrop color: lettering axes: lettering
-				label_background_color: backdrop label_text_color: lettering gap: 0.2 y_label: "Agents" {
+			chart "Sugar reserve / agent counts" kind: histogram flat: true background: backdrop color: lettering axes: lettering
+				label_background_color: backdrop label_text_color: lettering gap: 0.2
+				series_label_position: xaxis x_label: "Sugar Reserve" y_label: "Agents" {
 				data "Reserve > 8" value: (animal as list) count (each.sugar > 8) color: strong_color;
 				data "Reserve <= 8" value: (animal as list) count (each.sugar < 9) color: weak_color;
 			}

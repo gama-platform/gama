@@ -54,6 +54,7 @@ public final class CompositeKeystonePass implements GL4RenderGraph.ScenePass {
 
 	private GL4StateTracker stateTracker;
 	private ShaderLibrary.Program compositeProgram;
+	private ShaderLibrary.Program fxaaProgram;
 	private ShaderLibrary.Program keystoneProgram;
 
 	private int emptyVao;
@@ -61,7 +62,13 @@ public final class CompositeKeystonePass implements GL4RenderGraph.ScenePass {
 	private int dummyBlackTex;
 	private int dummyNormalTex;
 
-	// Intermediate composited target used only when projective keystone warping is active.
+	// Persistent post-composite RGBA8 (RGB + luma in A) target fed into the FXAA 3.11 edge-span pass.
+	private int fxaaSrcFbo;
+	private int fxaaSrcColorTex;
+	private int fxaaSrcW;
+	private int fxaaSrcH;
+
+	// Intermediate anti-aliased target used only when projective keystone warping is active.
 	private int keystoneFbo;
 	private int keystoneColorTex;
 	private int keystoneW;
@@ -93,6 +100,10 @@ public final class CompositeKeystonePass implements GL4RenderGraph.ScenePass {
 		compositeProgram.setInt(gl, "uBloomTex", TEX_UNIT_BLOOM);
 		compositeProgram.setInt(gl, "uNormalTex", TEX_UNIT_NORMAL);
 		compositeProgram.setInt(gl, "uDepthTex", TEX_UNIT_DEPTH);
+
+		fxaaProgram = shaders.getOrLoad(gl, "fxaa", "fullscreen.vert", "fxaa.frag");
+		state.bindProgram(fxaaProgram.id());
+		fxaaProgram.setInt(gl, "uSourceTex", TEX_UNIT_SCENE);
 
 		keystoneProgram = shaders.getOrLoad(gl, "keystone", "keystone.vert", "keystone.frag");
 		state.bindProgram(keystoneProgram.id());
@@ -162,7 +173,9 @@ public final class CompositeKeystonePass implements GL4RenderGraph.ScenePass {
 		state.setBlend(false, GL.GL_ONE, GL.GL_ZERO);
 
 		if (!keystoneActive) {
-			bindAndComposite(ctx, targetFbo, targetW, targetH, sceneTex);
+			ensureFxaaSourceBuffer(gl, state, mainW, mainH);
+			bindAndComposite(ctx, fxaaSrcFbo, mainW, mainH, sceneTex);
+			applyFxaa(gl, state, fxaaSrcColorTex, mainW, mainH, targetFbo, targetW, targetH);
 			if (postCompositeOverlay != null) {
 				state.bindFramebuffer(GL.GL_FRAMEBUFFER, targetFbo);
 				state.setViewport(0, 0, targetW, targetH);
@@ -178,10 +191,12 @@ public final class CompositeKeystonePass implements GL4RenderGraph.ScenePass {
 			return;
 		}
 
-		// Two-step keystone: composite into persistent intermediate texture, draw HUD overlays cleanly, then
+		// Two-step keystone: composite -> FXAA into intermediate keystone texture, draw HUD overlays cleanly, then
 		// projective-warp into targetFbo.
+		ensureFxaaSourceBuffer(gl, state, mainW, mainH);
 		ensureKeystoneBuffer(gl, state, mainW, mainH);
-		bindAndComposite(ctx, keystoneFbo, mainW, mainH, sceneTex);
+		bindAndComposite(ctx, fxaaSrcFbo, mainW, mainH, sceneTex);
+		applyFxaa(gl, state, fxaaSrcColorTex, mainW, mainH, keystoneFbo, mainW, mainH);
 		if (postCompositeOverlay != null) {
 			state.bindFramebuffer(GL.GL_FRAMEBUFFER, keystoneFbo);
 			state.setViewport(0, 0, mainW, mainH);
@@ -223,6 +238,7 @@ public final class CompositeKeystonePass implements GL4RenderGraph.ScenePass {
 	@Override
 	public void dispose(final GL4 gl) {
 		if (gl != null) {
+			deleteFxaaSourceBuffer(gl, stateTracker);
 			deleteKeystoneBuffer(gl, stateTracker);
 			if (emptyVao != 0) {
 				singleId[0] = emptyVao;
@@ -237,11 +253,31 @@ public final class CompositeKeystonePass implements GL4RenderGraph.ScenePass {
 		dummyBlackTex = 0;
 		dummyNormalTex = 0;
 		compositeProgram = null;
+		fxaaProgram = null;
 		keystoneProgram = null;
 		stateTracker = null;
 		cornersLoc = -1;
 		uvQLoc = -1;
 		initialized = false;
+	}
+
+	private void applyFxaa(final GL4 gl, final GL4StateTracker state, final int srcTex, final int srcW,
+			final int srcH, final int targetFbo, final int targetW, final int targetH) {
+		state.disableScissor();
+		state.setPolygonMode(com.jogamp.opengl.GL2GL3.GL_FILL);
+		state.setCull(false, GL.GL_BACK, GL.GL_CCW);
+		state.setDepth(false, false, GL.GL_LEQUAL);
+		state.setBlend(false, GL.GL_ONE, GL.GL_ZERO);
+
+		state.bindFramebuffer(GL.GL_FRAMEBUFFER, targetFbo);
+		state.setViewport(0, 0, targetW, targetH);
+		gl.glDrawBuffer(targetFbo == 0 ? GL.GL_BACK : GL.GL_COLOR_ATTACHMENT0);
+
+		state.bindTexture(TEX_UNIT_SCENE, GL.GL_TEXTURE_2D, srcTex);
+		state.bindProgram(fxaaProgram.id());
+		fxaaProgram.setVec2(gl, "uInvTexSize", 1f / Math.max(1, srcW), 1f / Math.max(1, srcH));
+		state.bindVao(emptyVao);
+		gl.glDrawArrays(GL.GL_TRIANGLES, 0, 3);
 	}
 
 	private void bindAndComposite(final GL4RenderGraph.RenderContext ctx, final int targetFbo, final int width,
@@ -433,6 +469,54 @@ public final class CompositeKeystonePass implements GL4RenderGraph.ScenePass {
 		outUvQ[9] = q3;
 		outUvQ[10] = 0f;
 		outUvQ[11] = q3;
+	}
+
+	private void ensureFxaaSourceBuffer(final GL4 gl, final GL4StateTracker state, final int width, final int height) {
+		if (fxaaSrcFbo != 0 && fxaaSrcW == width && fxaaSrcH == height) return;
+		deleteFxaaSourceBuffer(gl, state);
+
+		fxaaSrcW = width;
+		fxaaSrcH = height;
+
+		gl.glGenTextures(1, singleId, 0);
+		fxaaSrcColorTex = singleId[0];
+		state.bindTexture(TEX_UNIT_SCENE, GL.GL_TEXTURE_2D, fxaaSrcColorTex);
+		gl.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA8, width, height, 0, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, null);
+		gl.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR);
+		gl.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR);
+		gl.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE);
+		gl.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_T, GL.GL_CLAMP_TO_EDGE);
+
+		gl.glGenFramebuffers(1, singleId, 0);
+		fxaaSrcFbo = singleId[0];
+		state.bindFramebuffer(GL.GL_FRAMEBUFFER, fxaaSrcFbo);
+		gl.glFramebufferTexture2D(GL.GL_FRAMEBUFFER, GL.GL_COLOR_ATTACHMENT0, GL.GL_TEXTURE_2D, fxaaSrcColorTex, 0);
+		gl.glDrawBuffers(1, SINGLE_DRAW_BUFFER, 0);
+		final int status = gl.glCheckFramebufferStatus(GL.GL_FRAMEBUFFER);
+		if (status != GL.GL_FRAMEBUFFER_COMPLETE) {
+			throw new GLException("fxaaSrcFbo incomplete: status=0x" + Integer.toHexString(status));
+		}
+	}
+
+	private void deleteFxaaSourceBuffer(final GL4 gl, final GL4StateTracker state) {
+		if (fxaaSrcFbo != 0) {
+			singleId[0] = fxaaSrcFbo;
+			gl.glDeleteFramebuffers(1, singleId, 0);
+			if (state != null) {
+				state.onFramebufferDeleted(fxaaSrcFbo);
+			}
+			fxaaSrcFbo = 0;
+		}
+		if (fxaaSrcColorTex != 0) {
+			singleId[0] = fxaaSrcColorTex;
+			gl.glDeleteTextures(1, singleId, 0);
+			if (state != null) {
+				state.onTextureDeleted(fxaaSrcColorTex);
+			}
+			fxaaSrcColorTex = 0;
+		}
+		fxaaSrcW = 0;
+		fxaaSrcH = 0;
 	}
 
 	private void ensureKeystoneBuffer(final GL4 gl, final GL4StateTracker state, final int width, final int height) {

@@ -16,7 +16,8 @@ import java.util.concurrent.CompletableFuture;
  * Pure-data interactive viewport commands sent from the UI/surface to the GPU engine.
  */
 public sealed interface ViewportCommand permits ViewportCommand.RequestPick, ViewportCommand.RequestSnapshot,
-		ViewportCommand.UpdateCamera, ViewportCommand.UpdateKeystone {
+		ViewportCommand.UpdateCamera, ViewportCommand.UpdateKeystone, ViewportCommand.UpdateRotationHelper,
+		ViewportCommand.UpdateChart3DView {
 
 	/**
 	 * Requests color-buffer picking at physical framebuffer coordinates {@code (physX, physY)}.
@@ -67,5 +68,31 @@ public sealed interface ViewportCommand permits ViewportCommand.RequestPick, Vie
 	 */
 	record UpdateKeystone(float[] corners8, boolean showHelper, int selectedCorner, int hoveredCorner)
 			implements ViewportCommand {
+	}
+
+	/**
+	 * Updates the interactive 3D rotation pivot helper live on the GL thread (including while the simulation is paused).
+	 *
+	 * @param active
+	 *            whether the 6-axis rotation helper should be rendered
+	 * @param x
+	 *            pivot X in Y-negated renderer world space
+	 * @param y
+	 *            pivot Y in Y-negated renderer world space
+	 * @param z
+	 *            pivot Z in renderer world space
+	 * @param radius
+	 *            arm radius of the 6-axis helper in world units
+	 */
+	record UpdateRotationHelper(boolean active, float x, float y, float z, float radius) implements ViewportCommand {
+	}
+
+	/**
+	 * Updates an interactive 3D chart layer's camera and hover toolbar state live on the GL thread.
+	 *
+	 * @param state
+	 *            updated 3D chart view state
+	 */
+	record UpdateChart3DView(Chart3DViewState state) implements ViewportCommand {
 	}
 }

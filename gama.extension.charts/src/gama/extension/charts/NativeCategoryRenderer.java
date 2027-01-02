@@ -31,6 +31,8 @@ import gama.api.ui.displays.IChartPainter;
  */
 final class NativeCategoryRenderer {
 
+	private final NativeChartLayout.StableExtent yTickExtent = new NativeChartLayout.StableExtent();
+
 	private final float[] markerScratch8 = new float[8];
 	private float[] lineScratchXY = new float[128];
 
@@ -176,7 +178,8 @@ final class NativeCategoryRenderer {
 		final int estYTicks = Math.max(2, (int) ((horizontal ? chrome.contentW() : chrome.contentH()) / 42f));
 		final List<NativeChartScale.Tick> yTicks = NativeChartScale.generateTicks(yBounds[0], yBounds[1],
 				props.isYLogscale(), props.getYTickUnit(), estYTicks, null, null);
-		final float maxYTickW = NativeChartLayout.measureMaxTickWidth(painter, yTicks, props);
+		final float maxYTickW = yTickExtent.update(NativeChartLayout.measureMaxTickWidth(painter, yTicks, props),
+				width, height);
 
 		float maxDomLabelW = 0f;
 		if (props.isXTickValueVisible()) {

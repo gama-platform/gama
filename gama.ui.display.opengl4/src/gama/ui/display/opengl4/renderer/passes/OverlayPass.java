@@ -60,7 +60,15 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 	private static final int WHITE_RGBA = VertexLayouts.packRgba8(255, 255, 255, 255);
 	private static final int ROI_FILL_RGBA = VertexLayouts.packRgba8(0, 128, 0, 38); // (0, 0.5, 0, 0.15)
 	private static final int ROI_BORDER_RGBA = VertexLayouts.packRgba8(0, 0, 0, 255);
-	private static final int ROT_HELPER_RGBA = VertexLayouts.packRgba8(128, 128, 128, 90);
+	private static final int ROT_HUB_RGBA = VertexLayouts.packRgba8(216, 224, 236, 138);
+	private static final int ROT_AXIS_POS_X_RGBA = VertexLayouts.packRgba8(224, 76, 38, 168);
+	private static final int ROT_AXIS_NEG_X_RGBA = VertexLayouts.packRgba8(224, 92, 58, 108);
+	private static final int ROT_AXIS_POS_Y_RGBA = VertexLayouts.packRgba8(246, 168, 42, 168);
+	private static final int ROT_AXIS_NEG_Y_RGBA = VertexLayouts.packRgba8(246, 178, 68, 108);
+	private static final int ROT_AXIS_POS_Z_RGBA = VertexLayouts.packRgba8(36, 132, 214, 168);
+	private static final int ROT_AXIS_NEG_Z_RGBA = VertexLayouts.packRgba8(62, 152, 224, 108);
+	private static final float HALF_PI = (float) (Math.PI * 0.5);
+	private static final float PI = (float) Math.PI;
 	private static final int FPS_BG_RGBA = VertexLayouts.packRgba8(16, 16, 16, 180);
 	private static final int KS_SELECTED_RGBA = VertexLayouts.packRgba8(217, 64, 64, 210);
 	private static final int KS_HOVERED_RGBA = VertexLayouts.packRgba8(51, 128, 217, 210);
@@ -103,6 +111,7 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 	}
 
 	private final TextPass textPass;
+	private final Chart3DPass chart3DPass;
 	private final Map<Integer, InstancedSlabVao> instancedVaos = new HashMap<>();
 	private final int[] singleId = new int[1];
 
@@ -136,12 +145,16 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 	private final Matrix4f identityMat4 = new Matrix4f();
 	private final Matrix4f modelMat = new Matrix4f();
 	private final Matrix4f quadMat = new Matrix4f();
+	private final Matrix4f scratchViewModel = new Matrix4f();
 	private final Matrix3f normalMat = new Matrix3f();
 	private final Vector4f scratchClip = new Vector4f();
+	private final int[] gizmoOrder = new int[7];
+	private final float[] gizmoViewZ = new float[7];
 
 	/** Creates an overlay pass delegating screen and HUD text rendering to {@code textPass}. */
 	public OverlayPass(final TextPass textPass) {
 		this.textPass = textPass;
+		this.chart3DPass = new Chart3DPass(textPass);
 	}
 
 	/** Compiles the lightweight {@code overlay} shader and allocates shared overlay helper VAOs/buffers. */
@@ -187,7 +200,8 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 		updateFps(ctx.timeSeconds());
 
 		final List<GPULayer> screenLayers = ctx.scene().getVisibleScreenLayers();
-		final boolean drawAxisLabels = frame.drawEnv() && textPass != null;
+		// Axis labels follow the world axes, which are hidden while the six-axis rotation helper is displayed.
+		final boolean drawAxisLabels = frame.drawEnv() && textPass != null && !frame.drawRotationHelper();
 		final boolean drawAny = frame.drawRoi() || frame.drawRotationHelper() || drawAxisLabels
 				|| !screenLayers.isEmpty() || frame.showFps() || ctx.keystoneShowHelper();
 		if (!drawAny) return;
@@ -202,7 +216,7 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 			drawRoiBox(ctx, frame);
 		}
 		if (frame.drawRotationHelper()) {
-			drawRotationHelperSphere(ctx, frame);
+			drawRotationHelperAxes(ctx, frame);
 		}
 
 		final int logicalW = Math.max(1, ctx.logicalW());
@@ -273,6 +287,10 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 							drawScreenImageQuad(ctx, quad, effectiveAlpha);
 						}
 					}
+
+					if (slice.chart3D() != null && !slice.chart3D().isEmpty()) {
+						chart3DPass.render(ctx, desc, slice.chart3D(), this);
+					}
 				}
 
 				if (textPass != null) {
@@ -313,6 +331,7 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 
 	@Override
 	public void dispose(final GL4 gl) {
+		chart3DPass.dispose(gl);
 		if (gl != null) {
 			for (final InstancedSlabVao entry : instancedVaos.values()) {
 				deleteVao(gl, entry.vao);
@@ -390,29 +409,132 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 		gl.glDrawArrays(GL.GL_LINES, 0, UNIT_BOX_EDGES.length / 3);
 	}
 
-	private void drawRotationHelperSphere(final GL4RenderGraph.RenderContext ctx, final FrameDescriptor frame) {
+	/**
+	 * Renders a semi-transparent six-axis 3D coordinate figure ({@code +X, -X, +Y, -Y, +Z, -Z}) with cylindrical shafts,
+	 * outward-pointing cone arrowheads, and a central pivot hub sphere at the camera rotation target, sorted
+	 * back-to-front in view space so all six translucent arms layer cleanly over one another from any viewing angle.
+	 */
+	private void drawRotationHelperAxes(final GL4RenderGraph.RenderContext ctx, final FrameDescriptor frame) {
 		final float r = frame.rotHelperRadius();
 		if (r <= 0f) return;
 
-		final MeshLibrary.GPUMesh sphere = ctx.meshes().getBuiltIn(MeshLibrary.MESH_SPHERE);
-		if (sphere == null || sphere.parts() == null || sphere.parts().length == 0) return;
-		final GPUMemoryArena.ArenaSlice s = sphere.parts()[0].slice();
-		if (s == null || s.indexCount() <= 0) return;
+		final MeshLibrary.GPUMesh cylMesh = ctx.meshes().getBuiltIn(MeshLibrary.MESH_CYLINDER);
+		final MeshLibrary.GPUMesh coneMesh = ctx.meshes().getBuiltIn(MeshLibrary.MESH_CONE);
+		final MeshLibrary.GPUMesh sphereMesh = ctx.meshes().getBuiltIn(MeshLibrary.MESH_SPHERE);
+		if (cylMesh == null || coneMesh == null) return;
 
-		// MeshLibrary.MESH_SPHERE rests on z = 0 centered at (0, 0, 1); shift by -r so center sits at rotHelperZ.
-		modelMat.identity().translate(frame.rotHelperX(), frame.rotHelperY(), frame.rotHelperZ() - r).scale(r, r, r);
+		final float ox = frame.rotHelperX();
+		final float oy = frame.rotHelperY();
+		final float oz = frame.rotHelperZ();
+		final float shaftLen = r * 0.76f;
+		final float coneOffset = r * 0.74f;
+		final float coneLen = r * 0.26f;
+		final float shaftR = Math.max(1e-4f, r * 0.034f);
+		final float coneR = Math.max(1e-4f, r * 0.098f);
+		final float hubR = Math.max(1e-4f, r * 0.068f);
+
+		// Compute view-space Z of the 6 arm midpoints (0..5) and central hub (6), then insertion-sort farthest-first.
+		final Matrix4f view = ctx.view();
+		final float mid = r * 0.5f;
+		for (int i = 0; i < 7; i++) {
+			float mx = ox, my = oy, mz = oz;
+			switch (i) {
+				case 0 -> mx += mid;  // +X
+				case 1 -> mx -= mid;  // -X
+				case 2 -> my -= mid;  // GAMA +Y (GL -Y)
+				case 3 -> my += mid;  // GAMA -Y (GL +Y)
+				case 4 -> mz += mid;  // +Z
+				case 5 -> mz -= mid;  // -Z
+				default -> {}         // 6: central hub
+			}
+			gizmoOrder[i] = i;
+			gizmoViewZ[i] = view.m02() * mx + view.m12() * my + view.m22() * mz + view.m32();
+		}
+		for (int i = 1; i < 7; i++) {
+			final int keyIdx = gizmoOrder[i];
+			final float keyZ = gizmoViewZ[keyIdx];
+			int j = i - 1;
+			while (j >= 0 && gizmoViewZ[gizmoOrder[j]] > keyZ) {
+				gizmoOrder[j + 1] = gizmoOrder[j];
+				j--;
+			}
+			gizmoOrder[j + 1] = keyIdx;
+		}
 
 		final GL4 gl = ctx.gl();
 		final GL4StateTracker state = ctx.state();
 		bindOverlayDefaultTextures(state, ctx.textures());
 		state.bindProgram(overlayProgram.id());
 		overlayProgram.setMat4(gl, "uViewProj", ctx.viewProj());
-		overlayProgram.setMat4(gl, "uModel", modelMat);
-		overlayProgram.setInt(gl, "uMode", 0);
-		setColorUniform(gl, overlayProgram, "uColor", ROT_HELPER_RGBA);
-		state.bindVao(s.vao());
-		gl.glDrawElementsBaseVertex(GL.GL_TRIANGLES, s.indexCount(), GL.GL_UNSIGNED_INT,
-				(long) s.firstIndex() * Integer.BYTES, s.baseVertex());
+		overlayProgram.setInt(gl, "uMode", 4);
+		// Cull back-faces so each semi-transparent cylinder, cone, and hub draws only its front hemisphere.
+		state.setCull(true, GL.GL_BACK, GL.GL_CCW);
+		try {
+			for (int k = 0; k < 7; k++) {
+				switch (gizmoOrder[k]) {
+					case 0 -> drawGizmoArm(ctx, cylMesh, coneMesh, ox, oy, oz, 1f, 0f, 0f, 0f, HALF_PI, shaftR,
+							shaftLen, coneOffset, coneR, coneLen, ROT_AXIS_POS_X_RGBA);
+					case 1 -> drawGizmoArm(ctx, cylMesh, coneMesh, ox, oy, oz, -1f, 0f, 0f, 0f, -HALF_PI, shaftR,
+							shaftLen, coneOffset, coneR, coneLen, ROT_AXIS_NEG_X_RGBA);
+					case 2 -> drawGizmoArm(ctx, cylMesh, coneMesh, ox, oy, oz, 0f, -1f, 0f, HALF_PI, 0f, shaftR,
+							shaftLen, coneOffset, coneR, coneLen, ROT_AXIS_POS_Y_RGBA);
+					case 3 -> drawGizmoArm(ctx, cylMesh, coneMesh, ox, oy, oz, 0f, 1f, 0f, -HALF_PI, 0f, shaftR,
+							shaftLen, coneOffset, coneR, coneLen, ROT_AXIS_NEG_Y_RGBA);
+					case 4 -> drawGizmoArm(ctx, cylMesh, coneMesh, ox, oy, oz, 0f, 0f, 1f, 0f, 0f, shaftR, shaftLen,
+							coneOffset, coneR, coneLen, ROT_AXIS_POS_Z_RGBA);
+					case 5 -> drawGizmoArm(ctx, cylMesh, coneMesh, ox, oy, oz, 0f, 0f, -1f, PI, 0f, shaftR, shaftLen,
+							coneOffset, coneR, coneLen, ROT_AXIS_NEG_Z_RGBA);
+					default -> {
+						if (sphereMesh != null) {
+							// MESH_SPHERE rests on z = 0 centered at (0, 0, 1); shift by -hubR to center on (ox, oy, oz).
+							modelMat.identity().translate(ox, oy, oz - hubR).scale(hubR, hubR, hubR);
+							drawOverlayShadedMesh(ctx, sphereMesh, modelMat, ROT_HUB_RGBA);
+						}
+					}
+				}
+			}
+		} finally {
+			state.setCull(false, GL.GL_BACK, GL.GL_CCW);
+		}
+	}
+
+	private void drawGizmoArm(final GL4RenderGraph.RenderContext ctx, final MeshLibrary.GPUMesh cylMesh,
+			final MeshLibrary.GPUMesh coneMesh, final float ox, final float oy, final float oz, final float dx,
+			final float dy, final float dz, final float rotX, final float rotY, final float shaftR,
+			final float shaftLen, final float coneOffset, final float coneR, final float coneLen, final int rgba) {
+		modelMat.identity().translate(ox, oy, oz);
+		if (rotX != 0f) modelMat.rotateX(rotX);
+		if (rotY != 0f) modelMat.rotateY(rotY);
+		modelMat.scale(shaftR, shaftR, shaftLen);
+		drawOverlayShadedMesh(ctx, cylMesh, modelMat, rgba);
+
+		modelMat.identity().translate(ox + dx * coneOffset, oy + dy * coneOffset, oz + dz * coneOffset);
+		if (rotX != 0f) modelMat.rotateX(rotX);
+		if (rotY != 0f) modelMat.rotateY(rotY);
+		modelMat.scale(coneR, coneR, coneLen);
+		drawOverlayShadedMesh(ctx, coneMesh, modelMat, rgba);
+	}
+
+	private void drawOverlayShadedMesh(final GL4RenderGraph.RenderContext ctx, final MeshLibrary.GPUMesh mesh,
+			final Matrix4f model, final int rgba) {
+		if (mesh == null || mesh.parts() == null) return;
+		final GL4 gl = ctx.gl();
+		final GL4StateTracker state = ctx.state();
+		scratchViewModel.set(ctx.view()).mul(model);
+		scratchViewModel.normal(normalMat);
+		if (!Float.isFinite(normalMat.m00) || !Float.isFinite(normalMat.m11) || !Float.isFinite(normalMat.m22)) {
+			normalMat.identity();
+		}
+		overlayProgram.setMat4(gl, "uModel", model);
+		overlayProgram.setMat3(gl, "uViewNormalMat", normalMat);
+		setColorUniform(gl, overlayProgram, "uColor", rgba);
+		for (final MeshLibrary.MeshPart part : mesh.parts()) {
+			if (part == null || part.slice() == null || part.slice().indexCount() <= 0) continue;
+			final GPUMemoryArena.ArenaSlice s = part.slice();
+			state.bindVao(s.vao());
+			gl.glDrawElementsBaseVertex(GL.GL_TRIANGLES, s.indexCount(), GL.GL_UNSIGNED_INT,
+					(long) s.firstIndex() * Integer.BYTES, s.baseVertex());
+		}
 	}
 
 	private void drawWorldAxisLabels(final GL4RenderGraph.RenderContext ctx, final FrameDescriptor frame,
@@ -421,16 +543,11 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 				: Math.max(frame.worldWidth(), frame.worldHeight());
 		if (maxDim <= 0f) return;
 
-		final boolean rotMode = frame.drawRotationHelper() && frame.rotHelperRadius() > 0f;
-		final float ox = rotMode ? frame.rotHelperX() : 0f;
-		final float oy = rotMode ? frame.rotHelperY() : 0f;
-		final float oz = rotMode ? frame.rotHelperZ() : 0f;
-		final float axisScale = rotMode ? (frame.rotHelperRadius() * 2f) / Math.max(1e-4f, maxDim) : DEFAULT_AXIS_SCALE;
-		final float labelDist = Math.max(1e-3f, maxDim * 0.5f * axisScale * 1.3f);
+		final float labelDist = Math.max(1e-3f, maxDim * 0.5f * DEFAULT_AXIS_SCALE * 1.3f);
 
-		drawProjectedAxisLabel(ctx, "X", ox + labelDist, oy, oz, AXIS_X_RGBA, logicalW, logicalH);
-		drawProjectedAxisLabel(ctx, "Y", ox, oy - labelDist, oz, AXIS_Y_RGBA, logicalW, logicalH);
-		drawProjectedAxisLabel(ctx, "Z", ox, oy, oz + labelDist, AXIS_Z_RGBA, logicalW, logicalH);
+		drawProjectedAxisLabel(ctx, "X", labelDist, 0f, 0f, AXIS_X_RGBA, logicalW, logicalH);
+		drawProjectedAxisLabel(ctx, "Y", 0f, -labelDist, 0f, AXIS_Y_RGBA, logicalW, logicalH);
+		drawProjectedAxisLabel(ctx, "Z", 0f, 0f, labelDist, AXIS_Z_RGBA, logicalW, logicalH);
 	}
 
 	private void drawProjectedAxisLabel(final GL4RenderGraph.RenderContext ctx, final String label, final float wx,
@@ -450,6 +567,12 @@ public final class OverlayPass implements GL4RenderGraph.ScenePass {
 	// -------------------------------------------------------------------------
 	// Screen panels, images, geometry & keystone marks
 	// -------------------------------------------------------------------------
+
+	void drawRoundedPanelPublic(final GL4RenderGraph.RenderContext ctx, final float x, final float y, final float w,
+			final float h, final int bgRgba, final int borderRgba, final float cornerRadius,
+			final float borderWidthPx) {
+		drawRoundedPanel(ctx, x, y, w, h, bgRgba, borderRgba, cornerRadius, borderWidthPx);
+	}
 
 	private void drawRoundedPanel(final GL4RenderGraph.RenderContext ctx, final float x, final float y, final float w,
 			final float h, final int bgRgba, final int borderRgba, final float cornerRadius,

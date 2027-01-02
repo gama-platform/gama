@@ -23,6 +23,7 @@ import org.joml.Matrix4f;
 
 import gama.api.ui.layers.IDrawingAttributes;
 import gama.ui.display.opengl4.gpu.VertexLayouts;
+import gama.ui.display.opengl4.protocol.Chart3DScene;
 import gama.ui.display.opengl4.protocol.LayerPacket;
 
 /**
@@ -264,6 +265,10 @@ public final class LayerBuilder {
 	private final List<LayerPacket.FieldData> fields = new ArrayList<>();
 	private final List<LayerPacket.TextCommand> texts = new ArrayList<>();
 	private final List<LayerPacket.ImageQuad> imageQuads = new ArrayList<>();
+	private Chart3DScene chart3D;
+
+	/** Attaches an optional interactive 3D chart payload to the current layer revision. */
+	public void setChart3D(final Chart3DScene scene) { this.chart3D = scene; }
 	private final PickTable pickTable = new PickTable();
 
 	private boolean selectable;
@@ -614,7 +619,7 @@ public final class LayerBuilder {
 				: imageQuads.toArray(LayerPacket.ImageQuad[]::new);
 
 		return new LayerPacket(layerId, revision, appendTrace, builtInstances, builtMeshes, builtPolylines, builtSdf,
-				builtFields, builtTexts, builtImages, releaseCallback);
+				builtFields, builtTexts, builtImages, chart3D, releaseCallback);
 	}
 
 	/** Resets all counts and clears object lists while retaining allocated primitive arrays for steady-state reuse. */
@@ -655,6 +660,7 @@ public final class LayerBuilder {
 		fields.clear();
 		texts.clear();
 		imageQuads.clear();
+		chart3D = null;
 		pickTable.clear();
 		selectable = false;
 		preserveDrawOrder = false;

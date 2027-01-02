@@ -12,7 +12,8 @@ layout(std140) uniform FrameUBO {
     vec4 uEffectParams;    // offset 304: (aoIntensity, bloomIntensity, shadowResolution, dpiScale)
     vec4 uWorldDims;       // offset 320: (worldW, worldH, maxEnvDim, zNear)
     vec4 uGroundToon;      // offset 336: (groundAmbientR, groundAmbientG, groundAmbientB, toonBands)
-};                         // total 352 B
+    vec4 uExtraEffects;    // offset 352: (specularIntensity, 0, 0, 0)
+};                         // total 368 B
 
 struct LightEntry {
     vec4 position;         // offset +0:  (px/dx, py/dy, pz/dz, 0=directional / 1=positional)
@@ -80,6 +81,10 @@ bool isShadowsOn() {
 
 bool isSpecularOn() {
     return (frameFlags() & FRAME_FLAG_SPECULAR) != 0u;
+}
+
+float getSpecularIntensity() {
+    return isSpecularOn() ? max(uExtraEffects.x, 0.0) : 0.0;
 }
 
 bool isPickingPass() {

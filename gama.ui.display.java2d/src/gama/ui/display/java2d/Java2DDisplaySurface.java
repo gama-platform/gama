@@ -971,14 +971,19 @@ public class Java2DDisplaySurface extends JPanel implements IDisplaySurface {
 
 	@Override
 	public void selectAgentsAroundMouse() {
-		final int mousex = getMousePosition().x;
-		final int mousey = getMousePosition().y;
+		final Point mp = getMousePosition();
+		if (mp == null || menuManager == null) return;
+		final int mousex = mp.x;
+		final int mousey = mp.y;
 		final Point origin = getOrigin();
 		final List<ILayer> layers = getLayersIntersectingAt(mousex, mousey);
-		if (layers.isEmpty()) return;
-		// Modified for Issue #3404 -- now calls the menu asynchronously
-		EventQueue.invokeLater(() -> menuManager.buildMenu(mousex, mousey, mousex, mousey, mousex - origin.x,
-				mousey - origin.y, layers));
+		// Modified for Issue #3404 -- calls the menu asynchronously, including when all layers are hidden so they can
+		// be restored from the right-click Layers submenu.
+		EventQueue.invokeLater(() -> {
+			if (!disposed && menuManager != null) {
+				menuManager.buildMenu(mousex, mousey, mousex, mousey, mousex - origin.x, mousey - origin.y, layers);
+			}
+		});
 
 	}
 

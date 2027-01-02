@@ -72,29 +72,50 @@ experiment maths mode: gui {
 	parameter "Integration time step of the third chart " var:  integration_time_step3 <- 0.01  min: 0.0 max: 1.0 category: "Integration time steps"; 	// the user defines the value of the third integration step he wants to compare, the default value is 0.01 and this value must be between 0 and 1
 		
 	output {		
- 		display TimeSeries  renderer: 3d  {	// creation of a display to show time series of the model, values are plotted at every step. Since there is more than one chart plotted in one display, every chart has a position and a size
-			chart "Lotka Volterra Time Series - Integration time step = 1 " coordinates: #screen kind: series background: #white position: {0,0} size:{#display_width,0.33} x_range: 1000 { 		// one chart, of type 'serie', is named Lotka Volterra Time Series - Integration time step = 1, it shows quantities according to time, and the background is white
-				data 'Number of preys' value: first(LotkaVolterra_agent where (each.integration_time_step = 1.0)).nb_prey color: #green ;			// number of preys in the case where the integration time step is 1 is plotted in green		
-				data 'Number of predators' value: first(LotkaVolterra_agent where (each.integration_time_step = 1.0)).nb_predator color: #red ; 	// number of predators in the case where the integration time step is 1 is plotted in red	
+ 		display TimeSeries renderer: 3d {	// creation of a display to show time series of the model, values are plotted at every step. Since there is more than one chart plotted in one display, every chart has a position and a size
+			chart "Lotka-Volterra Time Series (dt = 1.0)" coordinates: #screen kind: series background: #white
+				position: {0, 0} size: {#display_width, 0.33} x_range: 1000
+				x_label: "Cycle" y_label: "Population" series_label_position: onchart {
+				data 'Prey' value: first(LotkaVolterra_agent where (each.integration_time_step = 1.0)).nb_prey
+					color: rgb(16, 185, 129) style: spline marker: false thickness: 2.0;
+				data 'Predators' value: first(LotkaVolterra_agent where (each.integration_time_step = 1.0)).nb_predator
+					color: rgb(239, 68, 68) style: spline marker: false thickness: 2.0;
 			}
-			chart "Lotka Volterra Time Series - Integration time step = 0.1 " coordinates: #screen kind: series background: #white position: {0,0.33} size:{#display_width,0.33} x_range: 1000{
-				data 'Number of preys' value: first(LotkaVolterra_agent where (each.integration_time_step = 0.1)).nb_prey color: #green ;				
-				data 'Number of predators' value: first(LotkaVolterra_agent where (each.integration_time_step = 0.1)).nb_predator color: #red ;
+			chart "Lotka-Volterra Time Series (dt = 0.1)" coordinates: #screen kind: series background: #white
+				position: {0, 0.33} size: {#display_width, 0.33} x_range: 1000
+				x_label: "Cycle" y_label: "Population" series_label_position: onchart {
+				data 'Prey' value: first(LotkaVolterra_agent where (each.integration_time_step = 0.1)).nb_prey
+					color: rgb(16, 185, 129) style: spline marker: false thickness: 2.0;
+				data 'Predators' value: first(LotkaVolterra_agent where (each.integration_time_step = 0.1)).nb_predator
+					color: rgb(239, 68, 68) style: spline marker: false thickness: 2.0;
 			}
-			chart "Lotka Volterra Time Series - Integration time step = 0.01 " coordinates: #screen kind: series background: #white position: {0,0.66} size:{#display_width,0.33}x_range: 1000{
-				data 'Number of preys' value: first(LotkaVolterra_agent where (each.integration_time_step = 0.01)).nb_prey color: #green ;				
-				data 'Number of predators' value: first(LotkaVolterra_agent where (each.integration_time_step = 0.01)).nb_predator color: #red ;
+			chart "Lotka-Volterra Time Series (dt = 0.01)" coordinates: #screen kind: series background: #white
+				position: {0, 0.66} size: {#display_width, 0.34} x_range: 1000
+				x_label: "Cycle" y_label: "Population" series_label_position: onchart {
+				data 'Prey' value: first(LotkaVolterra_agent where (each.integration_time_step = 0.01)).nb_prey
+					color: rgb(16, 185, 129) style: spline marker: false thickness: 2.0;
+				data 'Predators' value: first(LotkaVolterra_agent where (each.integration_time_step = 0.01)).nb_predator
+					color: rgb(239, 68, 68) style: spline marker: false thickness: 2.0;
 			}
 		}
-		display PhasePortrait  renderer: 3d {			
-			chart "Lotka Volterra Phase Portrait - Integration time step = 1" coordinates: #screen kind: xy background: #white position: {0,0} size:{#display_width,0.33} {		// creation of a display to show phase portrait of the model, values are plotted at every step. Since there is more than one chart plotted in one display, every chart has a position and a size
-			data 'Number of preys according to number of predators' value:{LV_agents[0].nb_prey, LV_agents[0].nb_predator} color: #black ;	// number of predators are plotted in black according to the number of preys in the case where the integration time step is 1		
+		display PhasePortrait renderer: 3d {			
+			chart "Phase Portrait (dt = 1.0)" coordinates: #screen kind: xy background: #white
+				position: {0, 0} size: {#display_width, 0.33}
+				x_label: "Prey" y_label: "Predators" legend_font_size: 10 {
+				data 'Orbit' value: {LV_agents[0].nb_prey, LV_agents[0].nb_predator}
+					color: rgb(37, 99, 235) style: spline marker: false thickness: 2.0;
 			}
-			chart "Lotka Volterra Phase Portrait - Integration time step = 0.1" coordinates: #screen kind: xy background: #white position: {0,0.33} size:{#display_width,0.33}{
-			data 'Number of preys according to number of predators' value:{LV_agents[1].nb_prey, LV_agents[1].nb_predator} color: #black ;				
+			chart "Phase Portrait (dt = 0.1)" coordinates: #screen kind: xy background: #white
+				position: {0, 0.33} size: {#display_width, 0.33}
+				x_label: "Prey" y_label: "Predators" legend_font_size: 10 {
+				data 'Orbit' value: {LV_agents[1].nb_prey, LV_agents[1].nb_predator}
+					color: rgb(124, 58, 237) style: spline marker: false thickness: 2.0;
 			}
-			chart "Lotka Volterra Phase Portrait - Integration time step = 0.01" coordinates: #screen kind: xy background: #white position: {0,0.66} size:{#display_width,0.33} {
-			data 'Number of preys according to number of predators' value:{LV_agents[1].nb_prey, LV_agents[1].nb_predator} color: #black ;				
+			chart "Phase Portrait (dt = 0.01)" coordinates: #screen kind: xy background: #white
+				position: {0, 0.66} size: {#display_width, 0.34}
+				x_label: "Prey" y_label: "Predators" legend_font_size: 10 {
+				data 'Orbit' value: {LV_agents[2].nb_prey, LV_agents[2].nb_predator}
+					color: rgb(15, 118, 110) style: spline marker: false thickness: 2.0;
 			}
 		}
 	}

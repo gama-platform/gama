@@ -276,14 +276,17 @@ experiment "3 Simulations" mode: gui  parent:base{
 
 
 	permanent {
-		display Comparison background: #white renderer:opengl4{
-			chart "Food Gathered" kind: series {
-			loop s over: simulations {
-				if (!dead(s)) {
-					data "Food " + int(s) value: s.food_gathered color: s.color marker: false style: line thickness: 5;
-				}}
-		}
-
+		display Comparison background: #white renderer: opengl4 {
+			chart "Food Gathered Across Colonies" kind: series background: #white
+				x_label: "Cycle" y_label: "Food Gathered"
+				series_label_position: onchart {
+				loop s over: simulations {
+					if (!dead(s)) {
+						data "Colony " + int(s) value: s.food_gathered color: s.color
+							marker: false style: spline thickness: 2.5;
+					}
+				}
+			}
 		}
 	}
 

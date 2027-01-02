@@ -591,12 +591,16 @@ public final class OpaquePass {
 		gl.glDrawArrays(GL.GL_LINES, 0, ENV_VERTEX_COUNT);
 		ctx.diagnostics().recordDraw(GL4Diagnostics.PassKind.OPAQUE, 1);
 
-		drawWorldAxes(ctx, frame, program, maxDim);
+		// The six-axis rotation helper already shows orientation; hiding the world axes while it is visible avoids two
+		// overlapping axis gizmos competing at the same pivot.
+		if (!frame.drawRotationHelper()) {
+			drawWorldAxes(ctx, frame, program, maxDim);
+		}
 	}
 
 	/**
 	 * Renders GAMA's 3D XYZ arrows (gamared +X, gamaorange GAMA +Y / GL -Y, gamablue +Z) with outward-pointing cones,
-	 * matching {@code AxesLayerObject} proportions and moving to the camera pivot during rotation mode.
+	 * matching {@code AxesLayerObject} proportions; hidden while the six-axis rotation helper is displayed.
 	 */
 	private void drawWorldAxes(final GL4RenderGraph.RenderContext ctx, final FrameDescriptor frame,
 			final ShaderLibrary.Program program, final float maxDim) {
@@ -605,16 +609,10 @@ public final class OpaquePass {
 		if (cylMesh == null || coneMesh == null) return;
 
 		final GL4StateTracker state = ctx.state();
-		final boolean rotMode = frame.drawRotationHelper() && frame.rotHelperRadius() > 0f;
-		final float ox = rotMode ? frame.rotHelperX() : 0f;
-		final float oy = rotMode ? frame.rotHelperY() : 0f;
-		final float oz = rotMode ? frame.rotHelperZ() : 0f;
-		final float axisScale = rotMode ? (frame.rotHelperRadius() * 2f) / Math.max(1e-4f, maxDim) : DEFAULT_AXIS_SCALE;
-
-		final float axisLen = Math.max(1e-3f, maxDim * 0.5f * axisScale);
-		final float shaftR = Math.max(1e-4f, (maxDim / 60f) * axisScale);
-		final float coneR = Math.max(1e-4f, (maxDim / 20f) * axisScale);
-		final float coneLen = Math.max(1e-4f, (maxDim / 8f) * axisScale);
+		final float axisLen = Math.max(1e-3f, maxDim * 0.5f * DEFAULT_AXIS_SCALE);
+		final float shaftR = Math.max(1e-4f, (maxDim / 60f) * DEFAULT_AXIS_SCALE);
+		final float coneR = Math.max(1e-4f, (maxDim / 20f) * DEFAULT_AXIS_SCALE);
+		final float coneLen = Math.max(1e-4f, (maxDim / 8f) * DEFAULT_AXIS_SCALE);
 		final float tipOffset = axisLen * 0.98f;
 
 		if (frame.wireframe()) {
@@ -622,21 +620,21 @@ public final class OpaquePass {
 		}
 		try {
 			// X axis (+X, gamared): R_y(+90 deg) maps unit +Z to +X.
-			quadModel.identity().translate(ox, oy, oz).rotateY(HALF_PI).scale(shaftR, shaftR, axisLen);
+			quadModel.identity().rotateY(HALF_PI).scale(shaftR, shaftR, axisLen);
 			drawAxisMesh(ctx, program, cylMesh, quadModel, AXIS_X_RGBA);
-			quadModel.identity().translate(ox + tipOffset, oy, oz).rotateY(HALF_PI).scale(coneR, coneR, coneLen);
+			quadModel.identity().translate(tipOffset, 0f, 0f).rotateY(HALF_PI).scale(coneR, coneR, coneLen);
 			drawAxisMesh(ctx, program, coneMesh, quadModel, AXIS_X_RGBA);
 
 			// Y axis (GAMA +Y = GL -Y, gamaorange): R_x(+90 deg) maps unit +Z to -Y.
-			quadModel.identity().translate(ox, oy, oz).rotateX(HALF_PI).scale(shaftR, shaftR, axisLen);
+			quadModel.identity().rotateX(HALF_PI).scale(shaftR, shaftR, axisLen);
 			drawAxisMesh(ctx, program, cylMesh, quadModel, AXIS_Y_RGBA);
-			quadModel.identity().translate(ox, oy - tipOffset, oz).rotateX(HALF_PI).scale(coneR, coneR, coneLen);
+			quadModel.identity().translate(0f, -tipOffset, 0f).rotateX(HALF_PI).scale(coneR, coneR, coneLen);
 			drawAxisMesh(ctx, program, coneMesh, quadModel, AXIS_Y_RGBA);
 
 			// Z axis (+Z, gamablue): unit cylinder and cone already point along +Z.
-			quadModel.identity().translate(ox, oy, oz).scale(shaftR, shaftR, axisLen);
+			quadModel.identity().scale(shaftR, shaftR, axisLen);
 			drawAxisMesh(ctx, program, cylMesh, quadModel, AXIS_Z_RGBA);
-			quadModel.identity().translate(ox, oy, oz + tipOffset).scale(coneR, coneR, coneLen);
+			quadModel.identity().translate(0f, 0f, tipOffset).scale(coneR, coneR, coneLen);
 			drawAxisMesh(ctx, program, coneMesh, quadModel, AXIS_Z_RGBA);
 		} finally {
 			if (frame.wireframe()) {

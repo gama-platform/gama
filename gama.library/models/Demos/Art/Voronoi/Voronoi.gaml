@@ -20,9 +20,9 @@ global {
 	bool show_seeds <- false;
 	bool show_partition <- false;
 	float transparency <- 0.18 min: 0.0 max: 0.8;
-	float spacing <- 0.06 min: 0.0 max: 0.25;
+	float spacing <- 0.15 min: 0.0 max: 0.25;
 	float smoothing <- 0.3 min: 0.0 max: 1.0;
-	float elevation <- 8.0 min: 0.0 max: 20.0;
+	float elevation <- 1.0 min: 0.0 max: 20.0;
 	rgb backdrop <- rgb(19, 28, 43);
 	rgb outline <- rgb(202, 220, 232);
 	geometry shape <- rectangle(env_width, env_height);
@@ -108,8 +108,7 @@ experiment voronoi mode: gui autorun: true {
 	parameter "Show seeds" var: show_seeds category: "Geometry" <- true;
 	parameter "Show exact partition" var: show_partition category: "Geometry" <- true;
 
-	float minimum_cycle_duration <- 0.05#s;
-	output {
+	output synchronized: true {
 		layout #split navigator: false tray: false consoles: false editors: false;
 		display "Voronoi - glass islands" background: backdrop renderer: 3d axes: false {
 			//camera 'default' location: {120.848,142.658,66.9886} target: {51.4698,55.4377,0.0};

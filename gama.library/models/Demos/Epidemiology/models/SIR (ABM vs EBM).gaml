@@ -147,20 +147,22 @@ experiment Simulation_ABM_EBM mode: gui {
 			}
 		}
 		display EBM  renderer: 3d  { 
-			chart "Population" kind: series background: #white {
-				data 'S' value: first(node_agent).S color: rgb(46,204,113) marker: false;
-				data 'I' value: first(node_agent).I color: rgb(231,76,60) marker: false;
-				data 'R' value: first(node_agent).R color: rgb(52,152,219) marker: false;
+			chart "EBM Population" kind: series background: #white
+				x_label: "Cycle" y_label: "Hosts" series_label_position: onchart {
+				data 'S (EBM)' value: first(node_agent).S color: rgb(46, 204, 113) style: spline marker: false thickness: 2.2;
+				data 'I (EBM)' value: first(node_agent).I color: rgb(231, 76, 60) style: spline marker: false thickness: 2.2;
+				data 'R (EBM)' value: first(node_agent).R color: rgb(52, 152, 219) style: spline marker: false thickness: 2.2;
 			}
 		}
-		display ABM_EBM   renderer: 3d  { 
-			chart 'Population' kind: series background: #white style: exploded {
-				data 'susceptible' value: (Host as list) count (each.is_susceptible) color: rgb(39,174,96) marker_size: 0.5;
-				data 'infected' value: (Host as list) count (each.is_infected) color: rgb(192,57,43) marker_size: 0.5;
-				data 'immune' value: (Host as list) count (each.is_immune) color: rgb(41,128,185) marker_size: 0.5;
-				data 'S' value: first(node_agent).S color: rgb(46,204,113) marker: false;
-				data 'I' value: first(node_agent).I color: rgb(231,76,60) marker: false;
-				data 'R' value: first(node_agent).R color: rgb(52,152,219) marker: false;
+		display ABM_EBM renderer: 3d { 
+			chart 'ABM vs EBM Comparison' kind: series background: #white
+				x_label: "Cycle" y_label: "Hosts" series_label_position: onchart {
+				data 'S (ABM)' value: (Host as list) count (each.is_susceptible) color: rgb(22, 163, 74) style: line marker_size: 0.6 thickness: 1.5;
+				data 'I (ABM)' value: (Host as list) count (each.is_infected) color: rgb(185, 28, 28) style: line marker_size: 0.6 thickness: 1.5;
+				data 'R (ABM)' value: (Host as list) count (each.is_immune) color: rgb(29, 78, 216) style: line marker_size: 0.6 thickness: 1.5;
+				data 'S (EBM)' value: first(node_agent).S color: rgb(46, 204, 113) style: spline marker: false thickness: 2.4;
+				data 'I (EBM)' value: first(node_agent).I color: rgb(231, 76, 60) style: spline marker: false thickness: 2.4;
+				data 'R (EBM)' value: first(node_agent).R color: rgb(52, 152, 219) style: spline marker: false thickness: 2.4;
 			}
 		}
 	}

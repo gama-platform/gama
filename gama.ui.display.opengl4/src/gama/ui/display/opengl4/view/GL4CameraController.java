@@ -101,6 +101,11 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	private final IPoint up = GamaPointFactory.create(0d, 1d, 0d);
 	private volatile double resizeScaleFactor = 1.0;
 	private CameraState lastPublishedState;
+	private boolean lastRotHelperActive;
+	private float lastRotHelperX;
+	private float lastRotHelperY;
+	private float lastRotHelperZ;
+	private float lastRotHelperRadius;
 
 	// Mouse coordinates are tracked in physical framebuffer pixels matching NEWT MouseEvent coordinates.
 	private final IPoint mousePosition = GamaPointFactory.create(0d, 0d, 0d);
@@ -147,6 +152,12 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	private volatile int keystoneSelectedCorner = -1;
 	private volatile int keystoneHoveredCorner = -1;
 	private volatile boolean disposed;
+	private volatile GL4Chart3DController chart3DController;
+
+	/** Attaches the per-chart 3D manipulation controller so 3D chart viewports intercept orbit/zoom/pan directly. */
+	public void setChart3DController(final GL4Chart3DController controller) {
+		this.chart3DController = controller;
+	}
 
 	/**
 	 * Creates a camera controller driving {@code engine} from NEWT input received on {@code canvas}.
@@ -246,7 +257,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 				? Math.clamp((nowNanos - lastTickNanos) * 1e-9d, 1e-4d, 0.05d)
 				: 1.0d / 60.0d;
 		lastTickNanos = nowNanos;
-		if (disposed || data.isCameraLocked() || keystoneMode) {
+		if (disposed || isCameraInteractionLocked() || keystoneMode) {
 			cancelZoomAnimation();
 			return;
 		}
@@ -366,7 +377,16 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 		}
 	}
 
-	public boolean isRotating() { return ctrlPressed && mouseLeftPressed && !data.isCameraLocked(); }
+	public boolean isRotating() { return ctrlPressed && mouseLeftPressed && !isCameraInteractionLocked(); }
+
+	/**
+	 * Returns {@code true} when interactive camera controls (orbit, pan, zoom, reset) are disabled — either because
+	 * the camera is explicitly {@code locked: true} or because it is GAML-driven ({@code dynamic: true}), where
+	 * {@link gama.core.outputs.layers.properties.CameraDefinition} rejects interactive location/target writes.
+	 */
+	private boolean isCameraInteractionLocked() {
+		return data.isCameraLocked() || data.isCameraDynamic();
+	}
 
 	public boolean isKeystoneMode() { return keystoneMode; }
 
@@ -405,12 +425,47 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 		final boolean rotating = isRotating()
 				&& Boolean.TRUE.equals(GamaPreferences.Displays.DRAW_ROTATE_HELPER.getValue());
 		final IPoint target = data.getCameraTarget();
-		final float radius = (float) (getMaxEnvDim() * 0.05d);
+		final float radius = computeRotationHelperRadius();
 		return new GL4Graphics.SurfaceOverlayState(rotating,
 				target != null ? (float) target.getX() : 0f,
 				target != null ? (float) target.getY() : 0f,
 				target != null ? (float) target.getZ() : 0f,
 				radius, keystoneMode);
+	}
+
+	private float computeRotationHelperRadius() {
+		final double maxDim = Math.max(1e-3d, getMaxEnvDim());
+		final double dist = data.getCameraDistance();
+		if (dist > 0d && Double.isFinite(dist)) {
+			return (float) Math.min(maxDim * 0.22d, Math.max(maxDim * 0.004d, dist * 0.14d));
+		}
+		return (float) (maxDim * 0.10d);
+	}
+
+	private void syncRotationHelper() {
+		if (engine == null || disposed) return;
+		final GL4Graphics.SurfaceOverlayState s = getOverlayState();
+		final boolean active = s.drawRotationHelper();
+		if (active == lastRotHelperActive
+				&& (!active || (Float.compare(s.rotHelperX(), lastRotHelperX) == 0
+						&& Float.compare(s.rotHelperY(), lastRotHelperY) == 0
+						&& Float.compare(s.rotHelperZ(), lastRotHelperZ) == 0
+						&& Float.compare(s.rotHelperRadius(), lastRotHelperRadius) == 0))) {
+			return;
+		}
+		lastRotHelperActive = active;
+		lastRotHelperX = s.rotHelperX();
+		lastRotHelperY = s.rotHelperY();
+		lastRotHelperZ = s.rotHelperZ();
+		lastRotHelperRadius = s.rotHelperRadius();
+		engine.enqueueCommand(new ViewportCommand.UpdateRotationHelper(active, s.rotHelperX(), s.rotHelperY(),
+				s.rotHelperZ(), s.rotHelperRadius()));
+		if (canvas != null) {
+			final GL4Animator anim = canvas.getAnimator();
+			if (anim == null || anim.isPaused()) {
+				canvas.requestFrame();
+			}
+		}
 	}
 
 	public synchronized Double zoomLevel() {
@@ -430,7 +485,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	}
 
 	public synchronized void zoom(final boolean in) {
-		if (disposed || keystoneMode || data.isCameraLocked()) return;
+		if (disposed || keystoneMode || isCameraInteractionLocked()) return;
 		applyZoomImpulse(in ? 1.0d : -1.0d, false, false, Double.NaN, Double.NaN);
 	}
 
@@ -479,6 +534,29 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 		}
 	}
 
+	/**
+	 * Intersects the forward camera ray through {@code (physX, physY)} with the {@code z = 0} ground plane in GAMA
+	 * model coordinates ({@code +Y} down), returning {@code null} when the ray points at or above the horizon.
+	 */
+	public IPoint getForwardModelPositionFrom(final double physX, final double physY) {
+		final CameraSnapshot snap = engine != null ? engine.getCameraSnapshot() : null;
+		if (snap == null) return null;
+		synchronized (scratchNear) {
+			if (!snap.unproject((float) physX, (float) physY, -1.0f, scratchNear)
+					|| !snap.unproject((float) physX, (float) physY, 1.0f, scratchFar)) {
+				return null;
+			}
+			final double dz = scratchFar[2] - scratchNear[2];
+			if (Math.abs(dz) < 1e-8d || !Double.isFinite(dz)) return null;
+			final double t = -scratchNear[2] / dz;
+			if (t <= 0d) return null;
+			final double wx = scratchNear[0] + t * (scratchFar[0] - scratchNear[0]);
+			final double wy = scratchNear[1] + t * (scratchFar[1] - scratchNear[1]);
+			if (!Double.isFinite(wx) || !Double.isFinite(wy)) return null;
+			return GamaPointFactory.create(wx, -wy, 0d);
+		}
+	}
+
 	/** Cancels in-progress mouse/keyboard gestures whose release may have occurred outside the canvas. */
 	public synchronized void cancelInteraction() {
 		controlGesture = false;
@@ -492,6 +570,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 		strafeRight = false;
 		roiCurrentlyDrawn = false;
 		cancelROI();
+		syncRotationHelper();
 	}
 
 	// -------------------------------------------------------------------------
@@ -539,7 +618,9 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 
 	@Override
 	public void mouseWheelMoved(final MouseEvent e) {
-		if (disposed || keystoneMode || data.isCameraLocked()) return;
+		if (disposed) return;
+		if (chart3DController != null && chart3DController.handleMouseWheelMoved(e)) return;
+		if (keystoneMode || isCameraInteractionLocked()) return;
 		final float[] rot = e.getRotation();
 		if (rot != null && rot.length > 1 && rot[1] != 0f && Float.isFinite(rot[1])) {
 			internalMouseWheel(rot[1], e.getX(), e.getY());
@@ -547,7 +628,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	}
 
 	private synchronized void internalMouseWheel(final double wheelDelta, final int physX, final int physY) {
-		if (disposed || keystoneMode || data.isCameraLocked()) return;
+		if (disposed || keystoneMode || isCameraInteractionLocked()) return;
 		mousePosition.setLocation(physX, physY, 0d);
 		applyZoomImpulse(wheelDelta, true, isZoomOnCursor(), physX, physY);
 	}
@@ -555,18 +636,28 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 	@Override
 	public void mouseMoved(final MouseEvent e) {
 		if (disposed || controlGesture) return;
+		if (chart3DController != null) {
+			if (GL4InputController.button(e) > 0) {
+				if (chart3DController.handleMouseDragged(e)) return;
+			} else if (chart3DController.handleMouseMoved(e)) {
+				return;
+			}
+		}
 		final int button = GL4InputController.button(e);
 		internalMouseMove(e.getX(), e.getY(), button, button > 0, isControlDown(e), e.isShiftDown());
 	}
 
 	@Override
 	public void mouseDragged(final MouseEvent e) {
+		if (disposed || controlGesture) return;
+		if (chart3DController != null && chart3DController.handleMouseDragged(e)) return;
 		mouseMoved(e);
 	}
 
 	@Override
 	public void mouseClicked(final MouseEvent e) {
 		if (disposed || isOverDisplayControl(e)) return;
+		if (chart3DController != null && chart3DController.handleMouseClicked(e)) return;
 		if (e.getClickCount() == 2) {
 			if (keystoneMode) {
 				final int corner = hitTestKeystoneCorner(e.getX(), e.getY());
@@ -586,6 +677,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 			controlGesture = true;
 			return;
 		}
+		if (chart3DController != null && chart3DController.handleMousePressed(e)) return;
 		internalMouseDown(e.getX(), e.getY(), e.getButton(), isControlDown(e), e.isShiftDown());
 	}
 
@@ -596,6 +688,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 			controlGesture = false;
 			return;
 		}
+		if (chart3DController != null && chart3DController.handleMouseReleased(e)) return;
 		internalMouseUp(e.getButton(), e.isShiftDown());
 	}
 
@@ -604,6 +697,9 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 
 	@Override
 	public void mouseExited(final MouseEvent e) {
+		if (chart3DController != null) {
+			chart3DController.handleMouseExited();
+		}
 		cancelInteraction();
 	}
 
@@ -637,13 +733,14 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 				onRoiSelected.accept(roiEnvelope);
 			}
 			// Picking and standard context menu are handled via GL4InputController -> GL4DisplaySurface.
-		} else if (button == 2 && !data.isCameraLocked()) {
+		} else if (button == 2 && !isCameraInteractionLocked()) {
 			initialize();
 		} else if (isShift && button == 1) {
 			defineROI(firstMousePressedPosition.getX(), firstMousePressedPosition.getY(), physX, physY);
 			roiCurrentlyDrawn = true;
 		}
 		mouseLeftPressed = button == 1;
+		syncRotationHelper();
 	}
 
 	private synchronized void internalMouseMove(final int physX, final int physY, final int button,
@@ -687,7 +784,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 		final double dxLogical = (physX - lastMousePressedPosition.getX()) * invDpr;
 		final double dyLogical = (physY - lastMousePressedPosition.getY()) * invDpr;
 
-		if (!data.isCameraLocked() && isCtrl) {
+		if (!isCameraInteractionLocked() && isCtrl) {
 			cancelZoomAnimation();
 			lastMousePressedPosition.setLocation(physX, physY, 0d);
 			final double sens = getMouseSensitivity();
@@ -709,7 +806,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 			final IEnvelope current = roiEnvelope;
 			roiEnvelope = GamaEnvelopeFactory.of(current.getMinX() + dx, current.getMaxX() + dx,
 					current.getMinY() + dy, current.getMaxY() + dy, current.getMinZ(), current.getMaxZ());
-		} else if (!data.isCameraLocked()) {
+		} else if (!isCameraInteractionLocked()) {
 			cancelZoomAnimation();
 			final double panX = flipped ? -dxLogical : dxLogical;
 			final double panY = flipped ? -dyLogical : dyLogical;
@@ -728,6 +825,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 		if (button == 1) {
 			mouseLeftPressed = false;
 		}
+		syncRotationHelper();
 	}
 
 	// -------------------------------------------------------------------------
@@ -781,11 +879,12 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 			}
 			if (keystoneMode) return;
 
-			final boolean canMove = !data.isCameraLocked();
+			final boolean canMove = !isCameraInteractionLocked();
 			final boolean arrowsFree = arrowKeysRedefined == null || !arrowKeysRedefined.getAsBoolean()
 					|| isControlDown(e) || e.isShiftDown();
 			ctrlPressed = isControlDown(e);
 			shiftPressed = e.isShiftDown();
+			syncRotationHelper();
 
 			switch (e.getKeyCode()) {
 				case KeyEvent.VK_SPACE -> {
@@ -922,6 +1021,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 				}
 				default -> {}
 			}
+			syncRotationHelper();
 		}
 	}
 
@@ -1285,6 +1385,7 @@ public final class GL4CameraController implements ICameraHelper, MouseListener, 
 			lastPublishedState = state;
 			engine.enqueueCommand(new ViewportCommand.UpdateCamera(state));
 		}
+		syncRotationHelper();
 		if (requestFrameIfPaused && canvas != null) {
 			final GL4Animator anim = canvas.getAnimator();
 			if (anim == null || anim.isPaused()) {

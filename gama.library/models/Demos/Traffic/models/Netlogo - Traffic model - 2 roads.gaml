@@ -158,10 +158,11 @@ experiment NetlogoTrafficmodel mode: gui {
 			
 		}
 
-		display sp  renderer: 3d {
-			chart "speed" kind: series {
-				data "red car" value: sample_car1.speed * max_speed color: sample_car1.color;
-				data "blue car" value: sample_car2.speed * max_speed color: sample_car2.color;
+		display sp renderer: 3d {
+			chart "Vehicle Speeds (2 Roads)" kind: series background: #white
+				x_label: "Cycle" y_label: "Speed" series_label_position: onchart {
+				data "Red car" value: sample_car1.speed * max_speed color: sample_car1.color style: spline marker: false thickness: 2.2;
+				data "Blue car" value: sample_car2.speed * max_speed color: sample_car2.color style: spline marker: false thickness: 2.2;
 			}
 		}
 	}

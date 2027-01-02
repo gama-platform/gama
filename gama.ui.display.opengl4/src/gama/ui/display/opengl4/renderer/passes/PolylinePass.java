@@ -116,20 +116,19 @@ public final class PolylinePass implements GL4RenderGraph.LayeredPass {
 		state.setPolygonMode(GL2GL3.GL_FILL);
 		state.setCull(false, GL.GL_BACK, GL.GL_CCW);
 		if (!wboitMode) {
-			if (mapOrder) {
-				state.setDepth(false, false, GL.GL_LEQUAL);
-			} else if (transparentPass) {
-				state.setDepth(true, false, GL.GL_LEQUAL);
-			} else {
-				state.setDepth(true, true, GL.GL_LEQUAL);
-			}
+			// Depth-test against opaque 3D geometry without writing depth on anti-aliased stroke fringes: prevents
+			// corner/join self-notching between adjacent segments and preserves pure surface depth for SSAO/DoF/outlines.
+			state.setDepth(!mapOrder, false, GL.GL_LEQUAL);
 
-			// Enable straight-alpha blending on color attachment 0 only so AA fringes blend cleanly without corrupting
-			// MRT normal (1) or halo-mask (2) attachments.
+			// Blend straight alpha onto color attachment 0 only, and mask off MRT normal (1) and halo-mask (2) writes
+			// so polyline AA quads never overwrite underlying 3D surface normals (which caused jagged double outlines)
+			// or erase object halo masks.
 			state.setBlend(true, GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA, GL.GL_SRC_ALPHA,
 					GL.GL_ONE_MINUS_SRC_ALPHA);
 			gl.glDisablei(GL.GL_BLEND, 1);
 			gl.glDisablei(GL.GL_BLEND, 2);
+			gl.glColorMaski(1, false, false, false, false);
+			gl.glColorMaski(2, false, false, false, false);
 		}
 
 		try {
@@ -178,6 +177,8 @@ public final class PolylinePass implements GL4RenderGraph.LayeredPass {
 			}
 		} finally {
 			if (!wboitMode) {
+				gl.glColorMaski(1, true, true, true, true);
+				gl.glColorMaski(2, true, true, true, true);
 				gl.glEnablei(GL.GL_BLEND, 1);
 				gl.glEnablei(GL.GL_BLEND, 2);
 			}

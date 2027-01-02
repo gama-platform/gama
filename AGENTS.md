@@ -72,9 +72,9 @@ Use current package and bundle names; do not use legacy `msi.gama.*` or
   contributions can cause startup to exit with code 42.
 - Declare bundle dependencies and package visibility in the relevant
   `META-INF/MANIFEST.MF`, and ensure third-party dependencies are available in
-  the target platform. In particular, OpenGL4 receives JOGL through
-  `gama.ui.display.opengl` exports: export any newly used `com.jogamp` package
-  there as well.
+  the target platform. In particular, `gama.ui.display.opengl4` bundles and
+  exports JOGL (`com.jogamp.*` / `jogamp.*`) for both OpenGL4 and the optional
+  `gama.ui.display.legacy.opengl` plugin.
 
 ## GAML and runtime
 

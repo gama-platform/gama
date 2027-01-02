@@ -3,7 +3,7 @@
 uniform sampler2D uTexture;
 uniform sampler2DArray uAtlasTexture;
 
-uniform int uMode; // 0 = solid color, 1 = rounded-rect SDF panel, 2 = textured quad, 3 = rounded-rect textured PiP
+uniform int uMode; // 0 = solid color, 1 = rounded-rect SDF panel, 2 = textured quad, 3 = rounded-rect textured PiP, 4 = shaded 3D gizmo
 uniform int uUseAtlas;
 uniform float uAtlasLayer;
 uniform vec4 uColor;
@@ -14,6 +14,7 @@ uniform float uBorderWidthPx;
 
 in vec2 vUv;
 in vec2 vPanelPos;
+in vec3 vViewNormal;
 
 layout(location = 0) out vec4 oColor;
 
@@ -23,6 +24,20 @@ void main() {
             discard;
         }
         oColor = uColor;
+        return;
+    }
+
+    if (uMode == 4) {
+        if (uColor.a <= 0.004) {
+            discard;
+        }
+        float nLenSq = dot(vViewNormal, vViewNormal);
+        vec3 n = nLenSq > 1e-6 ? vViewNormal * inversesqrt(nLenSq) : vec3(0.0, 0.0, 1.0);
+        vec3 l = normalize(vec3(0.36, 0.52, 0.77));
+        float ndl = max(dot(n, l), 0.0);
+        float shade = 0.68 + 0.38 * ndl;
+        float spec = pow(max(dot(n, normalize(l + vec3(0.0, 0.0, 1.0))), 0.0), 22.0) * 0.14;
+        oColor = vec4(clamp(uColor.rgb * shade + vec3(spec), 0.0, 1.0), uColor.a);
         return;
     }
 

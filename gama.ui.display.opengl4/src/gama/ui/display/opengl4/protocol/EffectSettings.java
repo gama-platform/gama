@@ -53,10 +53,10 @@ package gama.ui.display.opengl4.protocol;
  * @param groundAmbientRgba
  *            packed RGBA8 ground-bounce color used when {@code hemisphere} is active
  */
-public record EffectSettings(boolean shadows, float aoIntensity, float bloomIntensity, boolean oit, boolean specular,
-		int shadowResolution, int outlineRgba, float outlineWidthPx, float fogDensity, int fogRgba, boolean tonemap,
-		int toonBands, float rimIntensity, int rimRgba, float vignette, float exposure, float dofStrength,
-		boolean hemisphere, int groundAmbientRgba) {
+public record EffectSettings(boolean shadows, float aoIntensity, float bloomIntensity, boolean oit,
+		float specularIntensity, int shadowResolution, int outlineRgba, float outlineWidthPx, float fogDensity,
+		int fogRgba, boolean tonemap, int toonBands, float rimIntensity, int rimRgba, float vignette, float exposure,
+		float dofStrength, boolean hemisphere, int groundAmbientRgba) {
 
 	/** Default dark charcoal outline color (little-endian RGBA8: {@code rgb(30, 34, 42, 220)}). */
 	public static final int DEFAULT_OUTLINE_RGBA = 30 | (34 << 8) | (42 << 16) | (220 << 24);
@@ -68,8 +68,13 @@ public record EffectSettings(boolean shadows, float aoIntensity, float bloomInte
 	public static final int DEFAULT_GROUND_AMBIENT_RGBA = 135 | (118 << 8) | (98 << 16) | (255 << 24);
 
 	/** Default effect settings with all optional effects disabled, exposure 1.0, and a 2048px shadow map. */
-	public static final EffectSettings DEFAULT = new EffectSettings(false, 0f, 0f, false, false, 2048, 0, 1f, 0f, 0,
+	public static final EffectSettings DEFAULT = new EffectSettings(false, 0f, 0f, false, 0f, 2048, 0, 1f, 0f, 0,
 			false, 0, 0f, 0, 0f, 1f, 0f, false, DEFAULT_GROUND_AMBIENT_RGBA);
+
+	/** Returns {@code true} when specular highlights are enabled with non-zero intensity. */
+	public boolean specular() {
+		return specularIntensity > 0f;
+	}
 
 	/** Returns {@code true} when screen-space architectural outlines are enabled with non-zero alpha. */
 	public boolean outlines() {
@@ -102,91 +107,95 @@ public record EffectSettings(boolean shadows, float aoIntensity, float bloomInte
 	}
 
 	public EffectSettings withShadows(final boolean value) {
-		return new EffectSettings(value, aoIntensity, bloomIntensity, oit, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(value, aoIntensity, bloomIntensity, oit, specularIntensity, shadowResolution, outlineRgba,
 				outlineWidthPx, fogDensity, fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, exposure,
 				dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withAoIntensity(final float value) {
-		return new EffectSettings(shadows, value, bloomIntensity, oit, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(shadows, value, bloomIntensity, oit, specularIntensity, shadowResolution, outlineRgba,
 				outlineWidthPx, fogDensity, fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, exposure,
 				dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withBloomIntensity(final float value) {
-		return new EffectSettings(shadows, aoIntensity, value, oit, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(shadows, aoIntensity, value, oit, specularIntensity, shadowResolution, outlineRgba,
 				outlineWidthPx, fogDensity, fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, exposure,
 				dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withOit(final boolean value) {
-		return new EffectSettings(shadows, aoIntensity, bloomIntensity, value, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(shadows, aoIntensity, bloomIntensity, value, specularIntensity, shadowResolution, outlineRgba,
 				outlineWidthPx, fogDensity, fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, exposure,
 				dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withSpecular(final boolean value) {
-		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, value, shadowResolution, outlineRgba,
-				outlineWidthPx, fogDensity, fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, exposure,
-				dofStrength, hemisphere, groundAmbientRgba);
+		return withSpecularIntensity(value ? 1f : 0f);
+	}
+
+	public EffectSettings withSpecularIntensity(final float value) {
+		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, Math.clamp(value, 0f, 4f), shadowResolution,
+				outlineRgba, outlineWidthPx, fogDensity, fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette,
+				exposure, dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withOutlineRgba(final int rgba) {
-		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specular, shadowResolution, rgba,
+		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specularIntensity, shadowResolution, rgba,
 				outlineWidthPx, fogDensity, fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, exposure,
 				dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withOutlineWidthPx(final float widthPx) {
-		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specularIntensity, shadowResolution, outlineRgba,
 				widthPx, fogDensity, fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, exposure,
 				dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withFog(final float density, final int rgba) {
-		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specularIntensity, shadowResolution, outlineRgba,
 				outlineWidthPx, density, rgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, exposure,
 				dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withTonemap(final boolean value) {
-		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specularIntensity, shadowResolution, outlineRgba,
 				outlineWidthPx, fogDensity, fogRgba, value, toonBands, rimIntensity, rimRgba, vignette, exposure,
 				dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withToonBands(final int bands) {
-		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specularIntensity, shadowResolution, outlineRgba,
 				outlineWidthPx, fogDensity, fogRgba, tonemap, bands, rimIntensity, rimRgba, vignette, exposure,
 				dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withRim(final float intensity, final int rgba) {
-		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specularIntensity, shadowResolution, outlineRgba,
 				outlineWidthPx, fogDensity, fogRgba, tonemap, toonBands, intensity, rgba, vignette, exposure,
 				dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withVignette(final float value) {
-		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specularIntensity, shadowResolution, outlineRgba,
 				outlineWidthPx, fogDensity, fogRgba, tonemap, toonBands, rimIntensity, rimRgba, value, exposure,
 				dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withExposure(final float value) {
-		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specularIntensity, shadowResolution, outlineRgba,
 				outlineWidthPx, fogDensity, fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, value,
 				dofStrength, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withDofStrength(final float value) {
-		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specularIntensity, shadowResolution, outlineRgba,
 				outlineWidthPx, fogDensity, fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, exposure,
 				value, hemisphere, groundAmbientRgba);
 	}
 
 	public EffectSettings withHemisphere(final boolean enabled, final int groundRgba) {
-		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specular, shadowResolution, outlineRgba,
+		return new EffectSettings(shadows, aoIntensity, bloomIntensity, oit, specularIntensity, shadowResolution, outlineRgba,
 				outlineWidthPx, fogDensity, fogRgba, tonemap, toonBands, rimIntensity, rimRgba, vignette, exposure,
 				dofStrength, enabled, groundRgba);
 	}
