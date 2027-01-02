@@ -25,6 +25,7 @@ import gama.api.GAMA;
 import gama.api.additions.IGamaGetter;
 import gama.api.additions.IGamaHelper;
 import gama.api.compilation.IVarAndActionSupport;
+import gama.api.compilation.acceleration.ExecutionAcceleration;
 import gama.api.compilation.acceleration.ICompiledExpression;
 import gama.api.compilation.acceleration.ICompiledStatement;
 import gama.api.compilation.descriptions.ISpeciesDescription;
@@ -1098,7 +1099,8 @@ public final class BytecodeRuntime {
 		final boolean useTargetScope = object instanceof ISimulationAgent && scope.getRoot() instanceof IExperimentAgent;
 		if (!useTargetScope && !(object instanceof IAgent a && a.dead()) && !scope.interrupted()
 				&& !GAMA.isBenchmarking() && !scope.isTracing()) {
-			if (executer instanceof gama.api.gaml.statements.ActionStatement action) {
+			if (executer instanceof gama.api.gaml.statements.ActionStatement action
+					&& ExecutionAcceleration.isActive(scope, context)) {
 				final CompiledAction ca = GamlBytecodeCompiler.getOrCompileDirectAction(action, context,
 						scope.getModel());
 				if (ca != null) {

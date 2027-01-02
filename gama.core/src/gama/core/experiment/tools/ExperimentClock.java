@@ -61,8 +61,7 @@ public class ExperimentClock extends SimulationClock {
 	@Override
 	public void setStartingDate(final IDate starting_date) {
 		this.startingDate = starting_date;
-		this.currentDate = starting_date;
 		this.elapsedMillis = 0L;
-		this.cachedDateMillis = 0L;
+		this.cachedDate = starting_date == null ? null : new CachedDate(starting_date, 0L, starting_date);
 	}
 }

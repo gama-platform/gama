@@ -307,6 +307,9 @@ public class GridPopulation extends AbstractPopulation<IAgent> implements IPopul
 	/** The Constant EMPTY. */
 	private static final IAgent[] EMPTY = {};
 
+	/** Cached compacted snapshot of living cells for non-rectangular grids (whose raw matrix has null holes). */
+	private volatile IShape[] compactLivingAgents;
+
 	@Override
 	public IAgent[] toArray() {
 		if (agentsContainer == null || agentsContainer.matrix == null) return EMPTY;
@@ -316,7 +319,19 @@ public class GridPopulation extends AbstractPopulation<IAgent> implements IPopul
 	@Override
 	public IShape[] toLivingAgentsArray() {
 		if (agentsContainer == null || agentsContainer.matrix == null) return EMPTY;
-		return agentsContainer.matrix;
+		final IShape[] raw = agentsContainer.matrix;
+		final int liveCount = agentsContainer.actualNumberOfCells;
+		if (liveCount == raw.length) return raw;
+		IShape[] compacted = compactLivingAgents;
+		if (compacted != null && compacted.length == liveCount) return compacted;
+		compacted = new IShape[liveCount];
+		int write = 0;
+		for (final IShape cell : raw) {
+			if (cell != null) { compacted[write++] = cell; }
+		}
+		if (write != liveCount) { compacted = Arrays.copyOf(compacted, write); }
+		compactLivingAgents = compacted;
+		return compacted;
 	}
 
 	/**

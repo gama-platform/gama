@@ -68,6 +68,7 @@ species walker {
 
 experiment "Dark Dashboard & Multi-Backend" mode: gui {
 	output {
+		layout #split consoles: false parameters: false;
 		display "Dark OpenGL4 Dashboard" renderer: 3d background: rgb(15, 23, 42) axes: false {
 			species walker aspect: three_d position: {0, 0} size: {0.5, 0.5};
 

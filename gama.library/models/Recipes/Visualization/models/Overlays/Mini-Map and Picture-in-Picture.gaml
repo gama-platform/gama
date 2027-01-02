@@ -71,7 +71,7 @@ experiment "Mini-Map & Picture-in-Picture" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.03;
 
 	output synchronized: true {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "3D Scene + Picture-in-Picture" renderer: 3d background: rgb(232, 238, 246)
 			camera: (swap_main_and_pip ? "rover_cam" : "overview") axes: false {

@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 
 import gama.api.GAMA;
+import gama.api.compilation.acceleration.ExecutionAcceleration;
 import gama.api.exceptions.GamaRuntimeException;
 import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.statements.ActionStatement;
@@ -312,11 +313,12 @@ public final class CompiledAction {
 			return fresh;
 		}
 
-		private static boolean canRunDirect(final IScope scope, final IObject object, final boolean isSimClass) {
+		private static boolean canRunDirect(final IScope scope, final IObject object, final IClass cls,
+				final boolean isSimClass) {
 			if (object instanceof IAgent a && a.dead()) return false;
 			if (isSimClass && object instanceof ISimulationAgent && scope.getRoot() instanceof IExperimentAgent)
 				return false;
-			return !scope.interrupted() && !GAMA.isBenchmarking() && !scope.isTracing();
+			return !scope.interrupted() && ExecutionAcceleration.isActive(scope, cls);
 		}
 
 		public Object invoke0(final IScope scope, final Object targetObj) {
@@ -324,7 +326,7 @@ public final class CompiledAction {
 				final IClass cls = object.getSpecies();
 				if (cls != null) {
 					final Entry e = lookup(scope, cls);
-					if (e != null && canRunDirect(scope, object, e.isSimClass)) {
+					if (e != null && canRunDirect(scope, object, cls, e.isSimClass)) {
 						final CompiledAction ca = e.action;
 						final int k = e.formalCount;
 						final boolean pushed = object != scope.getCurrentObjectOrAgent() && scope.push(object);
@@ -356,7 +358,7 @@ public final class CompiledAction {
 				final IClass cls = object.getSpecies();
 				if (cls != null) {
 					final Entry e = lookup(scope, cls);
-					if (e != null && canRunDirect(scope, object, e.isSimClass)) {
+					if (e != null && canRunDirect(scope, object, cls, e.isSimClass)) {
 						final CompiledAction ca = e.action;
 						final int k = e.formalCount;
 						final int i0 = e.argToFormal[0];
@@ -395,7 +397,7 @@ public final class CompiledAction {
 				final IClass cls = object.getSpecies();
 				if (cls != null) {
 					final Entry e = lookup(scope, cls);
-					if (e != null && canRunDirect(scope, object, e.isSimClass)) {
+					if (e != null && canRunDirect(scope, object, cls, e.isSimClass)) {
 						final CompiledAction ca = e.action;
 						final int k = e.formalCount;
 						final int i0 = e.argToFormal[0];
@@ -437,7 +439,7 @@ public final class CompiledAction {
 				final IClass cls = object.getSpecies();
 				if (cls != null) {
 					final Entry e = lookup(scope, cls);
-					if (e != null && canRunDirect(scope, object, e.isSimClass)) {
+					if (e != null && canRunDirect(scope, object, cls, e.isSimClass)) {
 						final CompiledAction ca = e.action;
 						final int k = e.formalCount;
 						final int n = argValues.length;

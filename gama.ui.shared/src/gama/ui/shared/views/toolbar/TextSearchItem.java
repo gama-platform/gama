@@ -167,20 +167,22 @@ public final class TextSearchItem {
 			part.getSite().getPage().activate(part);
 			part.setFocus();
 			final Color background = editorBackground();
-			if (overlay != null && !overlay.getContainerControl().isDisposed()
-					&& !background.getRGB().equals(popupBackground)) {
-				close(null);
-			}
 			if (overlay == null || overlay.getContainerControl().isDisposed()) {
+				// Reuse a single overlay per view: FindReplaceOverlay registers a viewer dispose listener
+				// that stays attached until the viewer is disposed, and disposing a resize-hidden overlay
+				// leaves its focus listener referencing disposed search widgets.
 				overlay = new FindReplaceOverlay(part, target);
-				popupBackground = background.getRGB();
+				popupBackground = null;
 				final Composite control = overlay.getContainerControl();
 				// The native overlay positions itself over the viewer, not in the console's layout.
 				final GridData layoutData = new GridData();
 				layoutData.exclude = true;
 				control.setLayoutData(layoutData);
-				setFindBackground(control, background);
 				control.addListener(SWT.Hide, event -> target.endSession());
+			}
+			if (!background.getRGB().equals(popupBackground)) {
+				popupBackground = background.getRGB();
+				setFindBackground(overlay.getContainerControl(), background);
 			}
 			target.beginSession();
 			overlay.open();
@@ -208,12 +210,8 @@ public final class TextSearchItem {
 			try {
 				if (!overlay.getContainerControl().isDisposed()) {
 					overlay.close();
-					// Native close only hides the controls; release their command contexts before forgetting them.
-					overlay.getContainerControl().dispose();
 				}
 				target.endSession();
-				popupBackground = null;
-				overlay = null;
 				if (restoreFocus != null && restoreFocus != part) {
 					part.getSite().getPage().activate(restoreFocus);
 					restoreFocus.setFocus();

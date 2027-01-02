@@ -39,6 +39,7 @@ global {
 
 experiment main {
 	output {
+		layout #split consoles: false parameters: false;
 		display charts  renderer: 3d {
 			//chart displaying the values of serie_y according to serie_x (for i from 0 to 100, x = serie_x[i], y = serie_y[i])
 			chart "serie_x and serie_y" coordinates: #screen kind: xy size: {#display_width,0.5}{

@@ -17,6 +17,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Set;
 
 import gama.api.types.map.IMap;
@@ -182,13 +183,27 @@ public final class SlottedAttributesMap extends AbstractMap<String, Object> {
 		public String getKey() { return slot.name(); }
 
 		@Override
-		public Object getValue() { return owner.getSlotBoxed(slot); }
+		public Object getValue() {
+			// Read through getAttribute so a retained entry sees overflow values after a primitive slot is cleared.
+			return owner.getAttribute(slot.name());
+		}
 
 		@Override
 		public Object setValue(final Object value) {
-			final Object old = owner.getSlotBoxed(slot);
+			final Object old = owner.getAttribute(slot.name());
 			owner.setAttribute(slot.name(), value);
 			return old;
+		}
+
+		@Override
+		public boolean equals(final Object o) {
+			if (!(o instanceof Entry<?, ?> other)) return false;
+			return Objects.equals(getKey(), other.getKey()) && Objects.equals(getValue(), other.getValue());
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hashCode(getKey()) ^ Objects.hashCode(getValue());
 		}
 	}
 }

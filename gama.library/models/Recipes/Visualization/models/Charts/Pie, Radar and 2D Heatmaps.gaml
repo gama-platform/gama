@@ -57,6 +57,7 @@ global {
 
 experiment "Pie, Radar & 2D Heatmap" mode: gui {
 	output {
+		layout #split consoles: false parameters: false;
 		display "Polar & Matrix Charts" renderer: 3d {
 			chart "Land Use — Ring (Donut) Pie" kind: pie style: ring
 				position: {0, 0} size: {0.5, 0.5}

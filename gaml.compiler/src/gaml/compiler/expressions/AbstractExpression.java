@@ -14,6 +14,7 @@ import java.util.Set;
 
 import gama.api.GAMA;
 import gama.api.compilation.acceleration.CompiledDelegate;
+import gama.api.compilation.acceleration.ExecutionAcceleration;
 import gama.api.compilation.acceleration.ICompiledExpression;
 import gama.api.compilation.acceleration.IExecutionAccelerator;
 import gama.api.gaml.GAML;
@@ -299,13 +300,17 @@ public abstract class AbstractExpression<T> implements IExpression<T> {
 	 */
 	private volatile CompiledDelegate<ICompiledExpression> compiledExpr;
 
+	/** Owner species/class for which {@link #compiledExpr} was precompiled, used to honor per-species disable flags. */
+	private volatile IClass compiledOwner;
+
 	@Override
 	public final T value(final IScope scope) {
 		// Keep value() below HotSpot's inline threshold when benchmarking is inactive.
 		if (!GAMA.isBenchmarking()) {
 			final CompiledDelegate<ICompiledExpression> c = compiledExpr;
 			final ICompiledExpression ce = c == null ? null : c.compiled();
-			if (ce != null && scope != null) return compiledValue(ce, scope);
+			if (ce != null && scope != null && ExecutionAcceleration.isActive(scope, compiledOwner))
+				return compiledValue(ce, scope);
 			return _value(scope);
 		}
 		return valueBenchmarked(scope);
@@ -325,6 +330,7 @@ public abstract class AbstractExpression<T> implements IExpression<T> {
 	@Override
 	public void precompile(final IClass ownerClass, final IClass modelSpecies) {
 		if (compiledExpr != null) return;
+		compiledOwner = ownerClass;
 		final CompiledDelegate<ICompiledExpression> c = new CompiledDelegate<>();
 		c.getForOwner(ownerClass, modelSpecies, this, IExecutionAccelerator::compileExpression);
 		compiledExpr = c;
@@ -333,6 +339,7 @@ public abstract class AbstractExpression<T> implements IExpression<T> {
 	@Override
 	public void dispose() {
 		compiledExpr = null;
+		compiledOwner = null;
 	}
 
 	private T valueBenchmarked(final IScope scope) {

@@ -11,6 +11,7 @@
 package gama.core.topology.grid;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Set;
 
 import gama.api.kernel.agent.IAgent;
@@ -87,6 +88,14 @@ public abstract class GridNeighborhood implements INeighborhood {
 		int size = buffer.length;
 		final int[] indexes = Arrays.copyOf(neighborsIndexes[placeIndex], end);
 		int completed = begin - 1;
+		// Hexagonal getNeighborsAtRadius returns all cells up to radius, and torus grids can wrap onto earlier rings;
+		// deduplicate against prior rings and placeIndex to preserve unique-agent semantics.
+		final boolean needDedup = end > 1 || matrix.isTorus || matrix.isHexagon;
+		final Set<Integer> seen = needDedup ? new HashSet<>(Math.max(16, size * 2)) : null;
+		if (seen != null) {
+			seen.add(placeIndex);
+			for (int k = 0; k < size; k++) { seen.add(buffer[k]); }
+		}
 		try {
 			for (int i = begin; i <= end; i++) {
 				final Set<Integer> list = getNeighborsAtRadius(placeIndex, i);
@@ -96,8 +105,14 @@ public abstract class GridNeighborhood implements INeighborhood {
 							: Math.max(required, buffer.length + (buffer.length >> 1) + 1));
 				}
 				int index = size;
-				for (final Integer neighbor : list) { buffer[index++] = neighbor.intValue(); }
-				size = required;
+				if (seen != null) {
+					for (final Integer neighbor : list) {
+						if (seen.add(neighbor)) { buffer[index++] = neighbor.intValue(); }
+					}
+				} else {
+					for (final Integer neighbor : list) { buffer[index++] = neighbor.intValue(); }
+				}
+				size = index;
 				indexes[i - 1] = size;
 				completed = i;
 			}

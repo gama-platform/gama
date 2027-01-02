@@ -109,7 +109,7 @@ experiment Replications mode: batch repeat: 3 keep_seed: true parallel: false
 
 	parameter "Load level (factor 2^level)" var: load_level among: [0, 1, 2, 3, 4, 5];
 	parameter "Load axis" var: load_axis <- "size";
-	parameter "Pause at completion" var: pause_at_end <- false;
+	parameter "Pause at completion" var: pause_at_end <- false explore: false;
 	parameter "Execution mode" var: execution_mode <- "batch";
 }
 

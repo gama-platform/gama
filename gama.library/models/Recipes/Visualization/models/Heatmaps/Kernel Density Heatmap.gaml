@@ -74,7 +74,7 @@ experiment "Kernel Density Heatmap" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.03;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "Live Density Field" renderer: 3d background: rgb(14, 18, 28) axes: false {
 			camera #default location: {50.0, 148.0, 92.0} target: {50.0, 50.0, 4.0};

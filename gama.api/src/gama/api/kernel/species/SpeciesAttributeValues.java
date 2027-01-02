@@ -92,7 +92,8 @@ public final class SpeciesAttributeValues {
 				throw GamaRuntimeException.error("List elements are incompatible with species attribute '" + name + "'", scope);
 			final var items = new ArrayList<>(values);
 			for (int i = 0; i < agents.size(); i++) {
-				variable.setVal(scope, agents.get(i), items.get(i));
+				if (scope.interrupted()) return;
+				writeAgentVariable(scope, variable, agents.get(i), items.get(i));
 			}
 			return;
 		}
@@ -108,10 +109,27 @@ public final class SpeciesAttributeValues {
 			throw GamaRuntimeException.error("Matrix elements are incompatible with grid attribute '" + name + "'", scope);
 		for (int row = 0; row < rows; row++) {
 			for (int col = 0; col < cols; col++) {
+				if (scope.interrupted()) return;
 				final IShape shape = grid.get(scope, col, row);
-				if (shape != null && shape.getAgent() != null)
-					variable.setVal(scope, shape.getAgent(), matrix.get(scope, col, row));
+				if (shape != null && shape.getAgent() != null) {
+					writeAgentVariable(scope, variable, shape.getAgent(), matrix.get(scope, col, row));
+				}
 			}
+		}
+	}
+
+	/**
+	 * Writes {@code value} to {@code variable} on {@code agent} with dead-agent guarding and balanced target scoping so
+	 * setters and {@code on_change:} listeners run with {@code self} bound to {@code agent}.
+	 */
+	private static void writeAgentVariable(final IScope scope, final IVariable variable, final IAgent agent,
+			final Object value) {
+		if (agent == null || agent.dead()) return;
+		final boolean pushed = scope.push(agent);
+		try {
+			variable.setVal(scope, agent, value);
+		} finally {
+			if (pushed) { scope.pop(agent); }
 		}
 	}
 }

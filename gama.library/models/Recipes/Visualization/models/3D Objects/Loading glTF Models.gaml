@@ -100,7 +100,7 @@ experiment "glTF Showroom" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.03;
 
 	output synchronized: true {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "glTF 2.0 Showroom" renderer: 3d
 			background: (night_showroom ? rgb(14, 18, 30) : rgb(238, 242, 248)) axes: false {

@@ -299,8 +299,10 @@ public class OrdinalAttributeDeclaration<T extends Comparable, Step extends Comp
 	@Override
 	public boolean isInlineClampedSlotWritable() {
 		final byte sk = getSlotKind();
-		return (min != null || max != null) && !isConstant && setter == null && !hasChangeListeners()
-				&& amongExpression == null
+		// Restrict inline clamping to constant bounds so dynamic min:/max: expressions (e.g. with rnd()) still
+		// go through checkMinMax(), which short-circuits max evaluation when the value is below min.
+		return (min != null || max != null) && (min == null || min.isConst()) && (max == null || max.isConst())
+				&& !isConstant && setter == null && !hasChangeListeners() && amongExpression == null
 				&& (sk == gama.api.kernel.object.AttributeLayout.SLOT_INT
 						|| sk == gama.api.kernel.object.AttributeLayout.SLOT_DOUBLE);
 	}

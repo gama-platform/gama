@@ -116,6 +116,7 @@ experiment Heatmap mode: gui
 {
 	output synchronized: true
 	{
+		layout #split consoles: false parameters: false;
 		display "list_heatmap" renderer: 3d antialias:false
 		{
 			chart "list_heatmap" kind: heatmap

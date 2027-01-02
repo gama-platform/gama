@@ -31,6 +31,7 @@ global {
 
 experiment "Long series" mode: gui {
 	output synchronized: true {
+		layout #split consoles: false parameters: false;
 		display "long_series" renderer: 3d {
 			chart "Long series values" kind: series x_label: "#points to draw at each step" memorize: false {
 				data "Cosinus" value: coslist color: #blue marker: false style: line;

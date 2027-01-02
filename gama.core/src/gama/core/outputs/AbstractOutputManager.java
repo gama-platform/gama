@@ -245,7 +245,7 @@ public abstract class AbstractOutputManager extends Symbol implements IOutputMan
 		}
 
 		@Override
-		public void clear() {
+		public synchronized void clear() {
 			outputNames.clear();
 			actualOutputs.clear();
 			orderedSnapshot = EMPTY_SNAPSHOT;

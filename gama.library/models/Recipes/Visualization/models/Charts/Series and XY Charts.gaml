@@ -47,6 +47,7 @@ global {
 
 experiment "Series & XY Showcase" mode: gui {
 	output {
+		layout #split consoles: false parameters: false;
 		display "OpenGL4 — Series & XY Dashboard" renderer: 3d {
 			chart "Spline, Line, Step & Zero-Crossing Area" kind: series
 				position: {0, 0} size: {0.5, 0.5}

@@ -56,6 +56,7 @@ global {
 
 experiment "Interactive 3D Scatter & Trajectories" mode: gui {
 	output {
+		layout #split consoles: false parameters: false;
 		display "3D Phase Space & Clouds (Drag Each Panel)" renderer: 3d {
 			chart "Lorenz Attractor — 3D Trajectory" kind: xy style: 3d
 				position: {0, 0} size: {0.5, 0.55}

@@ -20,7 +20,7 @@ experiment "Different radars" mode: gui
 
 	output synchronized: true
 	{
-		layout #split;
+		layout #split consoles: false parameters: false;
 		display "nice_radar_chart"  renderer: 3d 
 		{
 			chart "Nice Cumulative Radar Chart" kind: radar background: # darkblue color: # lightgreen axes: # lightgreen title_font: font('Serif', 10 #italic)

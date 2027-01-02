@@ -71,7 +71,7 @@ experiment "Hemisphere Ambient Lighting" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.04;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "Sky & Ground Ambient" renderer: 3d background: bg_color axes: false {
 			camera #default location: {1180.0, 50.0, 640.0} target: {430.0, 495.0, 25.0};

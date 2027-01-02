@@ -236,7 +236,7 @@ experiment "Effects Studio" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.03;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "Effects Studio" renderer: 3d background: bg_color axes: false {
 			camera #default location: {1220.0, 40.0, 680.0} target: {430.0, 495.0, 25.0}

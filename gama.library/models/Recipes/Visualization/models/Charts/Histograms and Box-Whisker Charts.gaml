@@ -55,6 +55,7 @@ global {
 
 experiment "Histograms & Box-Whisker" mode: gui {
 	output {
+		layout #split consoles: false parameters: false;
 		display "Category & Statistical Charts" renderer: 3d {
 			chart "Flat Micro-Rounded Grouped Histogram" kind: histogram flat: true
 				position: {0, 0} size: {0.5, 0.5}

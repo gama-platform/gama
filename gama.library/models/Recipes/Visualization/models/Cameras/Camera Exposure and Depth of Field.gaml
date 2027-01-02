@@ -27,7 +27,7 @@ experiment "Camera Exposure & Depth of Field" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.04;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "Camera Optics" renderer: opengl4 background: rgb(228, 236, 245) camera: active_cam axes: false {
 			camera "diorama" location: {1150.0, 40.0, 560.0} target: {430.0, 495.0, 30.0} lens: 42.0

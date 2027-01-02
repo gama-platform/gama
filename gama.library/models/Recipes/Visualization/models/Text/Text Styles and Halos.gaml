@@ -21,7 +21,7 @@ experiment "Text Styles & Halos" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.04;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "Typography & Readability" renderer: 3d background: rgb(32, 40, 54) axes: false {
 			camera #default location: {60.0, 128.0, 84.0} target: {60.0, 42.0, 2.0};

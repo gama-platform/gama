@@ -47,7 +47,7 @@ experiment "Bloom & Emissive Glow" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.03;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "Night Bloom City" renderer: opengl4 background: rgb(10, 14, 24) axes: false {
 			camera #default location: {1220.0, 50.0, 620.0} target: {430.0, 495.0, 30.0} exposure: cam_exposure;

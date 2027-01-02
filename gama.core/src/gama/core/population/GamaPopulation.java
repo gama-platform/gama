@@ -103,7 +103,8 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 	}
 
 	private int getSlot(final Object o) {
-		if (o instanceof gama.core.agent.MinimalAgent ma) return ma.getPopulationSlot();
+		if (o instanceof gama.core.agent.MinimalAgent ma)
+			return ma.getPopulation() == this ? ma.getPopulationSlot() : -1;
 		if (agentSlots == null) return -1;
 		final Integer idx = agentSlots.get(o);
 		return idx == null ? -1 : idx;
@@ -111,6 +112,8 @@ public class GamaPopulation<T extends IAgent> extends AbstractPopulation<T> {
 
 	private int removeSlot(final Object o) {
 		if (o instanceof gama.core.agent.MinimalAgent ma) {
+			// Do not clear a foreign agent's slot if it belongs to another population.
+			if (ma.getPopulation() != this) return -1;
 			final int idx = ma.getPopulationSlot();
 			ma.setPopulationSlot(-1);
 			return idx;

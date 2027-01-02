@@ -3972,20 +3972,22 @@ public final class GamlBytecodeCompiler {
 		private void emitSpeciesVarUpdate(final CodeBuilder cb, final IVariable v, final IExpression<?> updateExpr) {
 			final byte sk = v.getSlotKind();
 			if (soaActive && !v.hasChangeListeners()) {
-				if (IKeyword.GRID_VALUE.equals(v.getName()) && soaGridValueSlot >= 0) {
+				final IExpression<?> soaMinExpr = v.getMinExpression();
+				final IExpression<?> soaMaxExpr = v.getMaxExpression();
+				final boolean constBounds = (soaMinExpr == null || soaMinExpr.isConst())
+						&& (soaMaxExpr == null || soaMaxExpr.isConst());
+				if (IKeyword.GRID_VALUE.equals(v.getName()) && soaGridValueSlot >= 0 && constBounds) {
 					final int tmp = allocLocal(JvmKind.DOUBLE);
 					emitExprAs(cb, updateExpr, JvmKind.DOUBLE);
-					final IExpression<?> minExpr = v.getMinExpression();
-					final IExpression<?> maxExpr = v.getMaxExpression();
-					if (minExpr != null && maxExpr != null) {
-						emitExprAs(cb, minExpr, JvmKind.DOUBLE);
-						emitExprAs(cb, maxExpr, JvmKind.DOUBLE);
+					if (soaMinExpr != null && soaMaxExpr != null) {
+						emitExprAs(cb, soaMinExpr, JvmKind.DOUBLE);
+						emitExprAs(cb, soaMaxExpr, JvmKind.DOUBLE);
 						cb.invokestatic(CD_RUNTIME, "clampDouble", MTD_CLAMP_DDD);
-					} else if (minExpr != null) {
-						emitExprAs(cb, minExpr, JvmKind.DOUBLE);
+					} else if (soaMinExpr != null) {
+						emitExprAs(cb, soaMinExpr, JvmKind.DOUBLE);
 						cb.invokestatic(CD_RUNTIME, "clampDoubleMin", MTD_DD_D);
-					} else if (maxExpr != null) {
-						emitExprAs(cb, maxExpr, JvmKind.DOUBLE);
+					} else if (soaMaxExpr != null) {
+						emitExprAs(cb, soaMaxExpr, JvmKind.DOUBLE);
 						cb.invokestatic(CD_RUNTIME, "clampDoubleMax", MTD_DD_D);
 					}
 					cb.dstore(tmp);
@@ -9154,21 +9156,56 @@ public final class GamlBytecodeCompiler {
 				cb.astore(targetSlot);
 			}
 
-			// Evaluate every matched argument ONCE in the caller's scope before entering the callee or fallback.
+			// Evaluate call-site supplied arguments ONCE in call-site order (matching ActionCallOperator.getRuntimeArgs)
+			// before filling omitted compile-time-constant defaults. Fallbacks receive only supplied arguments so
+			// overriding child actions still apply their own defaults for omitted parameters.
 			final int n = rac.formalNames().length;
 			final LocalSlot[] argSlots = new LocalSlot[n];
+			final String[] rawPassedNames = ac.getArgNames();
+			final IExpression<?>[] passedExprs = ac.getArgExprs();
+			final int passedCount = rawPassedNames == null ? 0 : rawPassedNames.length;
+			final String[] suppliedNames = passedCount == 0 ? new String[0] : rawPassedNames;
+			final LocalSlot[] suppliedSlots = new LocalSlot[passedCount];
+			for (int p = 0; p < passedCount; p++) {
+				final String passedName = suppliedNames[p];
+				int fi = -1;
+				for (int j = 0; j < n; j++) {
+					if (rac.formalNames()[j].equals(passedName)) {
+						fi = j;
+						break;
+					}
+				}
+				final IType<?> formalType = rac.formalTypes()[fi];
+				final JvmKind k = JvmKind.ofType(formalType);
+				final LocalSlot slot = new LocalSlot(allocLocal(k), k);
+				argSlots[fi] = slot;
+				suppliedSlots[p] = slot;
+				final IExpression<?> argExpr = passedExprs[p];
+				emitExprAs(cb, argExpr, k);
+				if (k == JvmKind.REF && formalType != null && formalType.id() != IType.NONE
+						&& !formalType.equals(argExpr.getGamlType())) {
+					final int tmp = allocLocal(JvmKind.REF);
+					cb.astore(tmp);
+					cb.aload(SCOPE_SLOT);
+					emitLoadConst(cb, formalType, CD_ITYPE);
+					cb.aload(tmp);
+					cb.invokestatic(CD_RUNTIME, "castLocal", MTD_CAST_LOCAL);
+				}
+				storeLocal(cb, slot);
+			}
 			for (int i = 0; i < n; i++) {
+				if (argSlots[i] != null) { continue; }
 				final IType<?> formalType = rac.formalTypes()[i];
 				final JvmKind k = JvmKind.ofType(formalType);
 				final LocalSlot slot = new LocalSlot(allocLocal(k), k);
 				argSlots[i] = slot;
-				final IExpression<?> argExpr = rac.matchedArgs()[i];
-				if (argExpr == null) {
+				final IExpression<?> defExpr = rac.matchedArgs()[i];
+				if (defExpr == null) {
 					emitDefaultForLocal(cb, formalType, slot);
 				} else {
-					emitExprAs(cb, argExpr, k);
+					emitExprAs(cb, defExpr, k);
 					if (k == JvmKind.REF && formalType != null && formalType.id() != IType.NONE
-							&& !formalType.equals(argExpr.getGamlType())) {
+							&& !formalType.equals(defExpr.getGamlType())) {
 						final int tmp = allocLocal(JvmKind.REF);
 						cb.astore(tmp);
 						cb.aload(SCOPE_SLOT);
@@ -9182,12 +9219,12 @@ public final class GamlBytecodeCompiler {
 			invalidateSlotCache();
 
 			if (isSelfCall) {
-				final JvmKind inlined = tryInlineSelfActionCall(cb, ac, rac, argSlots);
+				final JvmKind inlined = tryInlineSelfActionCall(cb, ac, rac, argSlots, suppliedNames, suppliedSlots);
 				if (inlined != null) return inlined;
 			} else if (hasSubSpecies(rac.targetSpecies(), modelSpecies)) {
 				// Polymorphic remote call target: skip the dead monomorphic canDirectRemoteCall guard and dispatch
 				// directly through PolyCache, which caches concrete subspecies in volatile inline-cache slots.
-				emitInvokeActionFallback(cb, targetSlot, ac.getActionName(), rac.formalNames(), argSlots);
+				emitInvokeActionFallback(cb, targetSlot, ac.getActionName(), suppliedNames, suppliedSlots);
 				return JvmKind.REF;
 			}
 
@@ -9196,7 +9233,7 @@ public final class GamlBytecodeCompiler {
 			// If direct compilation was skipped (e.g. active recursive cycle), dispatch via fallback with already-
 			// evaluated arguments so caller locals still never escape or double-evaluate.
 			if (ca == null) {
-				emitInvokeActionFallback(cb, targetSlot, ac.getActionName(), rac.formalNames(), argSlots);
+				emitInvokeActionFallback(cb, targetSlot, ac.getActionName(), suppliedNames, suppliedSlots);
 				return JvmKind.REF;
 			}
 
@@ -9272,7 +9309,7 @@ public final class GamlBytecodeCompiler {
 
 			// Polymorphic / dead / cross-scope fallback path
 			cb.labelBinding(fallbackLabel);
-			emitInvokeActionFallback(cb, targetSlot, ac.getActionName(), rac.formalNames(), argSlots);
+			emitInvokeActionFallback(cb, targetSlot, ac.getActionName(), suppliedNames, suppliedSlots);
 			convertKind(cb, JvmKind.REF, retKind);
 			storeLocal(cb, resSlot);
 
@@ -9286,7 +9323,8 @@ public final class GamlBytecodeCompiler {
 		 * keeping a monomorphic {@code canDirectSelfCall} guard so sub-species overrides still dispatch cleanly.
 		 */
 		private JvmKind tryInlineSelfActionCall(final CodeBuilder cb, final IExpression.ActionCall ac,
-				final ResolvedActionCall rac, final LocalSlot[] argSlots) {
+				final ResolvedActionCall rac, final LocalSlot[] argSlots, final String[] suppliedNames,
+				final LocalSlot[] suppliedSlots) {
 			final ActionStatement action = rac.action();
 			if (outlineClassDesc != null) return null;
 			if (action == null || rac.targetSpecies() != ownerClass || ownerClass == null) return null;
@@ -9412,7 +9450,7 @@ public final class GamlBytecodeCompiler {
 			}
 
 			cb.labelBinding(fallbackLabel);
-			emitInvokeActionFallback(cb, SELF_SLOT, ac.getActionName(), formalNames, argSlots);
+			emitInvokeActionFallback(cb, SELF_SLOT, ac.getActionName(), suppliedNames, suppliedSlots);
 			convertKind(cb, JvmKind.REF, retKind);
 			storeLocal(cb, resSlot);
 
@@ -11197,7 +11235,9 @@ public final class GamlBytecodeCompiler {
 					}
 				}
 				case "<", "<=", ">", ">=" -> {
-					if (retId == IType.BOOL && bothNum) {
+					// Comparison.* returns false when either operand is nil; only inline unboxed comparisons when
+					// both operands are guaranteed non-null so nil is never coerced to 0/0.0.
+					if (retId == IType.BOOL && bothNum && isGuaranteedNonNull(a0) && isGuaranteedNonNull(a1)) {
 						return emitNumericComparison(cb, name, a0, a1, bothInt);
 					}
 				}

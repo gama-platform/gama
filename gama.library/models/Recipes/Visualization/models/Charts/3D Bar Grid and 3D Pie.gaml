@@ -27,6 +27,7 @@ global {
 
 experiment "Interactive 3D Bar Grid & 3D Pie" mode: gui {
 	output {
+		layout #split consoles: false parameters: false;
 		display "3D Bars & 3D Pie (Drag Each Panel)" renderer: 3d {
 			chart "Quarterly Sector Output — 3D Bar Grid" kind: histogram style: 3d
 				position: {0, 0} size: {0.55, #display_height}

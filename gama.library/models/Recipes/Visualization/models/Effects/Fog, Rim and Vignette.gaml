@@ -51,7 +51,7 @@ experiment "Fog, Rim & Vignette" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.03;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "Atmospheric Depth & Rim" renderer:3d background: bg_color axes: false {
 			camera #default location: {1240.0, 20.0, 420.0} target: {430.0, 495.0, 35.0};

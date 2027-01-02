@@ -49,6 +49,7 @@ global {
 
 experiment "Interactive 3D Surfaces" mode: gui {
 	output {
+		layout #split consoles: false parameters: false;
 		display "OpenGL4 — Interactive 3D Surfaces (Drag to Orbit)" renderer: 3d {
 			chart "Radial Wave Interference — 3D Surface" kind: heatmap style: 3d
 				position: {0, 0} size: {0.5, #display_height}

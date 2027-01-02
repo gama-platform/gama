@@ -22,7 +22,7 @@ experiment "Ambient Occlusion (SSAO)" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.04;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "SSAO Urban Canyons" renderer: 3d background: rgb(238, 242, 246) axes: false {
 			camera #default location: {1050.0, 120.0, 520.0} target: {430.0, 495.0, 35.0};

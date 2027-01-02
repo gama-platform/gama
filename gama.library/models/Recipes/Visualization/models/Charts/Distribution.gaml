@@ -96,7 +96,7 @@ global {
 
 experiment "Example of Distribution" mode: gui autorun:true {
 	output {
-		layout #split;
+		layout #split consoles: false parameters: false;
 		display "Gauss Distribution"  renderer: 3d {
 			chart "Gauss Distribution" kind: histogram {
 				datalist legend: (gauss_distrib at "legend") value: (gauss_distrib at "values");

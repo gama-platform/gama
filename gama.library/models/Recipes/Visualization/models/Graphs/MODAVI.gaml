@@ -290,7 +290,8 @@ experiment MODAVI mode: gui {
 	float minimum_cycle_duration <- 0.2#s;
 	
 	
-	output synchronized: true {			
+	output synchronized: true {
+		layout #split consoles: false parameters: false;			
 		display MODAVI renderer:3d axes:false {
 //			camera #default location:{world.shape.width*1.5, world.shape.height,world.shape.width*4} target:{world.shape.width*1.5, world.shape.height,0};
 			camera 'default' location: {150.0,100,300} target: {150.0,100.0,0.0};

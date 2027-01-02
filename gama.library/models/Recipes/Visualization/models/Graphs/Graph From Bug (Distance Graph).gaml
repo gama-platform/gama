@@ -52,7 +52,8 @@ experiment spatialGraph mode: gui {
 	
 	float minimum_cycle_duration <- 0.05#s;
 	
-	output {	
+	output {
+		layout #split consoles: false parameters: false;	
 		display graph_view renderer: 3d {
 			camera 'default' location: {-15.7912,153.2715,67.8712} target: {50.0,50.0,0.0};
 	 	    species bug aspect:base;

@@ -103,6 +103,9 @@ public class MonitorOutput extends AbstractValuedDisplayOutput implements IExper
 	/** Maximum retained history entries per monitor to prevent unbounded memory growth on long simulations. */
 	private static final int MAX_HISTORY_SIZE = 100_000;
 
+	/** Sentinel for {@code null} monitor values, since {@link java.util.ArrayDeque} rejects {@code null}. */
+	private static final Object NULL_VALUE = new Object();
+
 	/** The history (bounded ring buffer). */
 	protected java.util.ArrayDeque<Object> history;
 
@@ -203,7 +206,7 @@ public class MonitorOutput extends AbstractValuedDisplayOutput implements IExper
 					lastValue = getValue().value(getScope());
 					if (history != null) {
 						if (history.size() >= MAX_HISTORY_SIZE) { history.pollFirst(); }
-						history.addLast(lastValue);
+						history.addLast(lastValue == null ? NULL_VALUE : lastValue);
 					}
 				} catch (final GamaRuntimeException e) {
 					lastValue = IItemList.ERROR_CODE + e.getMessage();

@@ -158,7 +158,10 @@ public class SimulationRunner implements ISimulationRunner {
 	private void wakeNextPermitWaiter() {
 		SimulationThread next;
 		while ((next = waitingForPermit.poll()) != null) {
-			if (next.awaitingPermit && next.post(WAKEUP)) return;
+			if (next.awaitingPermit) {
+				next.wakeUp();
+				return;
+			}
 		}
 	}
 
@@ -279,6 +282,14 @@ public class SimulationRunner implements ISimulationRunner {
 			if (terminated) return false;
 			mailbox.add(task);
 			return true;
+		}
+
+		/**
+		 * Enqueues an internal wakeup signal even after termination so in-flight {@link #helpUntil} and permit waits
+		 * can finish draining after consuming {@link #POISON}.
+		 */
+		void wakeUp() {
+			mailbox.add(WAKEUP);
 		}
 
 		/** Prevents new tasks from being posted. The tasks already posted are still run before the thread ends. */
@@ -592,7 +603,7 @@ public class SimulationRunner implements ISimulationRunner {
 		final FutureTask<T> future = new FutureTask<>(task::get) {
 			@Override
 			protected void done() {
-				if (current instanceof SimulationThread other) { other.post(WAKEUP); }
+				if (current instanceof SimulationThread other) { other.wakeUp(); }
 			}
 		};
 		if (!t.post(future)) return task.get();

@@ -86,11 +86,11 @@ public class SimulationClock implements IClock {
 	/** The starting date. */
 	protected volatile IDate startingDate = null;
 
-	/** Lazily materialized current date corresponding to {@link #cachedDateMillis}. */
-	protected volatile IDate currentDate = null;
+	/** Immutable pair so concurrent UI readers never observe a date paired with a different elapsed-time marker. */
+	public record CachedDate(IDate startingDate, long elapsedMillis, IDate date) {}
 
-	/** Elapsed milliseconds corresponding to {@link #currentDate}. */
-	protected volatile long cachedDateMillis = 0L;
+	/** Lazily materialized current date paired atomically with its starting date and elapsed milliseconds. */
+	protected volatile CachedDate cachedDate = null;
 
 	/** The output current date as duration. */
 	private final boolean outputAsDuration;
@@ -155,8 +155,7 @@ public class SimulationClock implements IClock {
 		cycle = 0;
 		elapsedMillis = 0L;
 		startingDate = null;
-		currentDate = null;
-		cachedDateMillis = 0L;
+		cachedDate = null;
 	}
 
 	/**
@@ -381,12 +380,12 @@ public class SimulationClock implements IClock {
 	@Override
 	public IDate getCurrentDate() {
 		final long elapsed = elapsedMillis;
-		final IDate cached = currentDate;
-		if (cached != null && cachedDateMillis == elapsed) return cached;
 		final IDate startDate = getStartingDate();
+		final CachedDate cached = cachedDate;
+		if (cached != null && cached.elapsedMillis() == elapsed && cached.startingDate() == startDate)
+			return cached.date();
 		final IDate computed = elapsed == 0L ? startDate : startDate.plus(elapsed, 1, ChronoUnit.MILLIS);
-		cachedDateMillis = elapsed;
-		currentDate = computed;
+		cachedDate = new CachedDate(startDate, elapsed, computed);
 		return computed;
 	}
 
@@ -410,9 +409,8 @@ public class SimulationClock implements IClock {
 	@Override
 	public void setStartingDate(final IDate starting_date) {
 		this.startingDate = starting_date;
-		this.currentDate = starting_date;
 		this.elapsedMillis = 0L;
-		this.cachedDateMillis = 0L;
+		this.cachedDate = starting_date == null ? null : new CachedDate(starting_date, 0L, starting_date);
 		this.cycle = 0;
 	}
 
@@ -425,13 +423,13 @@ public class SimulationClock implements IClock {
 	@Override
 	public void setCurrentDate(final IDate date) {
 		if (date == null) {
-			currentDate = null;
+			cachedDate = null;
 			return;
 		}
-		final long ms = getStartingDate().until(date, ChronoUnit.MILLIS);
+		final IDate startDate = getStartingDate();
+		final long ms = startDate.until(date, ChronoUnit.MILLIS);
 		elapsedMillis = ms;
-		cachedDateMillis = ms;
-		currentDate = date;
+		cachedDate = new CachedDate(startDate, ms, date);
 	}
 
 }

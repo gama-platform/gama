@@ -392,7 +392,7 @@ species vehicle skills: [moving] {
 
 experiment "3D Traffic" mode: gui autorun: true {
 	output synchronized: true {
-		layout #none parameters: false consoles: false toolbars: false tabs: false tray: false navigator: false editors: false;
+		layout #split parameters: false consoles: false toolbars: false tabs: false tray: false navigator: false editors: false;
 
 		display "City Traffic" renderer: 3d background: bg_color camera: (swap_cameras ? "chase" : "overview") axes: true {
 			camera "overview" location: {445.0, 745.0, 145.0} target: {430.0, 560.0, 0.0}

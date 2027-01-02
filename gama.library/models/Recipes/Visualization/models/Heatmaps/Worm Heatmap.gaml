@@ -39,7 +39,7 @@ experiment "Show heatmap" mode: gui {
 
 	
 	output {
-		layout #split;
+		layout #split consoles: false parameters: false;
 		
 		display Heatmap renderer: 3d background: #black {
 			// The display is 2D only, and defining a fixed palette makes the color slowly slide as the values increase

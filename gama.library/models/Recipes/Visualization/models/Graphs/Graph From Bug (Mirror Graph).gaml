@@ -78,6 +78,7 @@ experiment AdvancedView mode: gui {
 	float minimum_cycle_duration <- 0.05#s;
 	
 	output {
+		layout #split consoles: false parameters: false;
 		display graph_plus_bug_layered renderer: 3d {
 			camera 'default' location: {-9.2599,157.3601,111.6399} target: {52.0223,44.4922,0.0}; 
 			species bug aspect: base;

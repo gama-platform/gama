@@ -47,7 +47,7 @@ experiment "Shadows & Contact Shadows" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.03;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "Real-Time Shadows" renderer: 3d background: rgb(232, 238, 245) axes: false {
 			camera #default location: {1220.0, 50.0, 680.0} target: {430.0, 495.0, 20.0};

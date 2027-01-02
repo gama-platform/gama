@@ -120,7 +120,7 @@ experiment Replications mode: batch repeat: 3 keep_seed: true parallel: false un
 	float minimum_cycle_duration <- 0.0;
 	parameter "Level" var: load_level among: [0, 1, 2, 3];
 	parameter "Axis" var: load_axis <- "size";
-	parameter "Pause" var: pause_at_end <- false;
+	parameter "Pause" var: pause_at_end <- false explore: false;
 	parameter "Mode" var: execution_mode <- "batch";
 }
 

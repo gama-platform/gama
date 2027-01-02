@@ -29,7 +29,7 @@ experiment "Terrain Isolines" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.04;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "Volcano Contour Isolines" renderer: 3d background: rgb(224, 234, 244) axes: false {
 			camera #default location: #from_up_front;

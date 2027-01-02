@@ -42,6 +42,7 @@ species boat skills: [moving]{
 
 experiment Display  mode: gui {
 	output synchronized: true {
+		layout #split consoles: false parameters: false;
 		display ComplexObject renderer: 3d background: rgb(184, 198, 210) axes: false {
 			camera 'default' location: {-34.826, 115.0892, 54.4789} target: {50.0, 50.0, 0.0};
 			light #ambient intensity: rgb(175, 192, 208) ground: rgb(62, 84, 102);

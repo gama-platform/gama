@@ -10,7 +10,7 @@ import "Benchmark Protocol.gaml"
 
 global {
 
-	string dataset_path <- "../../Data Importation/includes/buildings_simple.shp";
+	string dataset_path <- "../../../Data/Data Importation/includes/buildings_simple.shp";
 	file dataset <- file(dataset_path);
 	// Establish the GIS projection/world envelope before init and feature creation.
 	geometry shape <- envelope(dataset);
@@ -110,7 +110,7 @@ experiment Replications mode: batch repeat: 3 keep_seed: true parallel: false un
 	float minimum_cycle_duration <- 0.0;
 	parameter "Level" var: load_level among: [0, 1, 2, 3];
 	parameter "Axis" var: load_axis <- "operations" among: ["operations"];
-	parameter "Pause" var: pause_at_end <- false;
+	parameter "Pause" var: pause_at_end <- false explore: false;
 	parameter "Mode" var: execution_mode <- "batch";
 }
 

@@ -23,7 +23,7 @@ experiment "Different series" mode: gui
 	
 	output synchronized: true
 	{
-		layout #split toolbars: false;
+		layout #split consoles: false parameters: false toolbars: false;
 		display "data_cumulative_serie_spline_chart" renderer: 3d
 		{
 			chart "Nice cumulative series chart" kind: series background: # darkblue color: # lightgreen axes: # lightgreen title_font: font( 'Serif' , 32.0, #italic)

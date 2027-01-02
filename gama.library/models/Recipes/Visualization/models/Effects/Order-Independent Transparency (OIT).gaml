@@ -122,7 +122,7 @@ experiment "Order-Independent Transparency" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.03;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false toolbars: false tabs: false tray: false;
+		layout #split parameters: false consoles: false toolbars: false tabs: false tray: false;
 
 		display "WBOIT Glass Showcase" renderer: 3d background: rgb(22, 28, 40) axes: false {
 			camera #default location: {60.0, 172.0, 76.0} target: {60.0, 60.0, 26.0} lens: 42.0;

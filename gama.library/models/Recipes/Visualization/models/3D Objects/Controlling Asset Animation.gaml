@@ -27,7 +27,7 @@ experiment "Asset Animation Control" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.03;
 
 	output synchronized: true {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "animation: true vs false" renderer: 3d background: rgb(234, 240, 248) axes: false {
 			camera #default location: {60.0, 134.0, 56.0} target: {60.0, 46.0, 3.0};

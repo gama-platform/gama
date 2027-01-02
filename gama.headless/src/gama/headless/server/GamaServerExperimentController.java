@@ -163,8 +163,11 @@ public class GamaServerExperimentController extends AbstractExperimentController
 					}
 				}
 				while (experimentAlive) {
-					if (!stepAndCheckContinue()) {
-						if (experimentAlive && hasReachedStopCondition()) { notifySimulationEnded(); }
+					final StepOutcome outcome = stepAndCheckContinue();
+					if (outcome != StepOutcome.CONTINUE) {
+						if (experimentAlive && outcome == StepOutcome.REACHED_STOP_CONDITION) {
+							notifySimulationEnded();
+						}
 						break;
 					}
 				}
@@ -241,6 +244,12 @@ public class GamaServerExperimentController extends AbstractExperimentController
 					if (executionFinished || hasReachedStopCondition()) return i > 0;
 					final java.util.concurrent.CountDownLatch stepDone = new java.util.concurrent.CountDownLatch(1);
 					stepLatch = stepDone;
+					// Re-check after publishing stepLatch so a runner finishing between the earlier check and this
+					// assignment cannot miss releasing stepDone and leave _STEP blocked forever.
+					if (executionFinished) {
+						stepLatch = null;
+						return i > 0 || (experiment.isBatch() && hasReachedStopCondition());
+					}
 					// A batch step runs its entire exploration, whose simulation runners must not remain paused.
 					paused = !experiment.isBatch();
 					lock.release();
@@ -366,29 +375,35 @@ public class GamaServerExperimentController extends AbstractExperimentController
 		return res;
 	}
 
+	private enum StepOutcome {
+		CONTINUE, STOPPED, REACHED_STOP_CONDITION
+	}
+
 	/**
 	 * Executes one step under a single {@link #executionLock} acquisition and evaluates the stop condition once after
 	 * the step, avoiding the double lock and double stop-condition evaluation per cycle.
 	 *
-	 * @return {@code true} if the execution loop should continue, {@code false} if stopped/ended
+	 * @return {@link StepOutcome#CONTINUE} if the execution loop should continue, {@link StepOutcome#REACHED_STOP_CONDITION}
+	 *         if the stop condition was met, or {@link StepOutcome#STOPPED} if interrupted/stopped
 	 */
-	private boolean stepAndCheckContinue() {
+	private StepOutcome stepAndCheckContinue() {
 		if (paused && !lock.acquire()) {
 			releaseStepWaiter();
-			return false;
+			return StepOutcome.STOPPED;
 		}
 		try {
 			synchronized (executionLock) {
-				if (!experimentAlive || executionFinished) return false;
-				if (!experiment.isBatch() && _job.simulator.isInterrupted()) return false;
+				if (!experimentAlive || executionFinished) return StepOutcome.STOPPED;
+				if (!experiment.isBatch() && _job.simulator.isInterrupted()) return StepOutcome.STOPPED;
 				_job.doStep();
-				if (!experimentAlive || (!experiment.isBatch() && _job.simulator.isInterrupted())) return false;
-				return !hasReachedStopCondition();
+				if (!experimentAlive || (!experiment.isBatch() && _job.simulator.isInterrupted()))
+					return StepOutcome.STOPPED;
+				return hasReachedStopCondition() ? StepOutcome.REACHED_STOP_CONDITION : StepOutcome.CONTINUE;
 			}
 		} catch (Throwable e) {
 			serverConfiguration.socket()
 					.send(GAMA.getJsonEncoder().valueOf(new GamaServerMessage(MessageType.RuntimeError, e)).toString());
-			return experimentAlive;
+			return experimentAlive ? StepOutcome.CONTINUE : StepOutcome.STOPPED;
 		} finally {
 			releaseStepWaiter();
 		}

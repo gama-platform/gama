@@ -42,6 +42,7 @@ import com.google.inject.Inject;
 
 import gama.annotations.constants.IKeyword;
 import gaml.compiler.EGaml;
+import gaml.compiler.prototypes.OperatorArtefact;
 import gaml.compiler.gaml.Access;
 import gaml.compiler.gaml.ActionRef;
 import gaml.compiler.gaml.ArgumentDefinition;
@@ -536,7 +537,9 @@ public class GamlScopeProvider extends org.eclipse.xtext.scoping.impl.SimpleLoca
 
 	private S_Species enclosingIteratorSpecies(final EObject context) {
 		for (EObject current = context; current != null; current = current.eContainer()) {
-			if (current instanceof BinaryOperator binary && isContainedIn(context, binary.getRight())) {
+			// Only infer `each`'s species from actual iterator operators, not arbitrary binary operators like `contains`.
+			if (current instanceof BinaryOperator binary && OperatorArtefact.isIterator(binary.getOp())
+					&& isContainedIn(context, binary.getRight())) {
 				final S_Species elem =
 						elementSpeciesOf(binary.getLeft(), Collections.newSetFromMap(new IdentityHashMap<>()));
 				if (elem != null) return elem;

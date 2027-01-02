@@ -20,14 +20,15 @@ public final class CommandProcessManager {
 	public static void register(final IAgent agent, final Process process) {
 		if (agent == null) return;
 		final boolean disposed;
+		// Increment before reading agent.dead() so a concurrent dispose() cannot take the zero-count fast path
+		// after setting dead = true while register() still observes dead == false.
+		ACTIVE_COUNT.incrementAndGet();
+		boolean added = false;
 		synchronized (PROCESSES) {
 			disposed = agent.dead();
-			if (!disposed) {
-				if (PROCESSES.computeIfAbsent(agent, ignored -> new HashSet<>()).add(process)) {
-					ACTIVE_COUNT.incrementAndGet();
-				}
-			}
+			if (!disposed) { added = PROCESSES.computeIfAbsent(agent, ignored -> new HashSet<>()).add(process); }
 		}
+		if (!added) { ACTIVE_COUNT.decrementAndGet(); }
 		if (disposed) {
 			terminate(process);
 			return;

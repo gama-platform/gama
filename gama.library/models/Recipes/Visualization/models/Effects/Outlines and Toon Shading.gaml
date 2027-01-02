@@ -30,7 +30,7 @@ experiment "Outlines & Toon Shading" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.03;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "Architectural Illustration" renderer: 3d background: rgb(246, 244, 236) axes: false {
 			camera #default location: {1180.0, 60.0, 640.0} target: {430.0, 495.0, 25.0};

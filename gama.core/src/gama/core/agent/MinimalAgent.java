@@ -1183,9 +1183,19 @@ public class MinimalAgent implements IAgent, Comparable<IAgent> {
 		if (p != null && !p.isDisposing()) { p.removeValue(null, this); }
 		final IShape s = this.geometry;
 		if (s != null) { s.dispose(); }
+		if (objSlots != null) {
+			Arrays.fill(objSlots, null);
+		} else if (attributeLayout != null && attributeLayout.objCount() > 0) {
+			// Generated agent subclasses leave objSlots null and store references in inline _o* fields;
+			// clear them via the virtual clearSlot() so retained dead agents do not pin object graphs.
+			final int total = attributeLayout.totalCount();
+			for (int i = 0; i < total; i++) {
+				final AttributeLayout.Slot slot = attributeLayout.getByBit(i);
+				if (slot != null && slot.kind() == AttributeLayout.SLOT_OBJECT) { clearSlot(slot); }
+			}
+		}
 		initMask = 0L;
 		if (extraInitMask != null) { Arrays.fill(extraInitMask, 0L); }
-		if (objSlots != null) { Arrays.fill(objSlots, null); }
 		@SuppressWarnings ("unchecked") final IMap<String, Object> attrs =
 				(IMap<String, Object>) ATTRIBUTES_HANDLE.getAndSet(this, null);
 		if (attrs != null) { attrs.clear(); }

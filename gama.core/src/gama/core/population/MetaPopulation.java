@@ -202,18 +202,23 @@ public class MetaPopulation implements IContainer.ToGet<Integer, IAgent>, IPopul
 	 */
 	@Override
 	public IAgent get(final IScope scope, final Integer index) throws GamaRuntimeException {
-		if (index == null || index < 0) return null;
+		if (index == null || index < 0)
+			throw GamaRuntimeException.error("List index " + index + " is out of bounds for a list of size "
+					+ length(scope), scope);
 		int remaining = index;
 		for (final IPopulationSet<? extends IAgent> pop : populationSets) {
 			final int len = pop.length(scope);
 			if (remaining < len) {
+				// GridPopulation.get() indexes the raw spatial matrix (including null holes); use its compacted array.
+				if (pop instanceof IPopulation.Grid gp) return gp.toLivingAgentsArray()[remaining].getAgent();
 				if (pop instanceof IPopulation<?> p) return p.get(scope, remaining);
 				if (pop instanceof MetaPopulation mp) return mp.get(scope, remaining);
 				return pop.listValue(scope, Types.NO_TYPE, false).get(scope, remaining);
 			}
 			remaining -= len;
 		}
-		return null;
+		throw GamaRuntimeException.error("List index " + index + " is out of bounds for a list of size "
+				+ length(scope), scope);
 	}
 
 	/**

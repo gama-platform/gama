@@ -661,7 +661,16 @@ public class ExecutionContext implements IExecutionContext {
 		final ExecutionContext r = create(newScope, outer, command);
 		final ConcurrentHashMap<String, Object> cm = concurrentLocal;
 		if (cm != null) {
-			if (!cm.isEmpty()) { r.local = new HashMap<>(cm); }
+			if (!cm.isEmpty()) {
+				final HashMap<String, Object> copy = new HashMap<>(cm);
+				// Retained frames store myself inside concurrentLocal, whereas unshared contexts read it from
+				// hasMyself/myself before consulting local.
+				if (copy.containsKey(IKeyword.MYSELF)) {
+					r.hasMyself = true;
+					r.myself = decode(copy.remove(IKeyword.MYSELF));
+				}
+				if (!copy.isEmpty()) { r.local = copy; }
+			}
 			return r;
 		}
 		if (hasMyself) {

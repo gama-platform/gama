@@ -92,6 +92,15 @@ public class OperatorArtefact extends AbstractArtefact implements IArtefact.Oper
 	}
 
 	/**
+	 * Returns {@code true} if any registered GAML iterator has the given operator {@code name}.
+	 */
+	public static boolean isIterator(final String name) {
+		if (name == null) return false;
+		final Set<Signature> signatures = ITERATORS.get(name);
+		return signatures != null && !signatures.isEmpty();
+	}
+
+	/**
 	 * Returns {@code true} if the given name is a registered GAML iterator.
 	 *
 	 * @param name

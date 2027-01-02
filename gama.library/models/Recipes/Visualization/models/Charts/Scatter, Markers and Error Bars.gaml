@@ -40,6 +40,7 @@ global {
 
 experiment "Scatter, Markers & Error Bars" mode: gui {
 	output {
+		layout #split consoles: false parameters: false;
 		display "Markers, Bubbles & Error Bars" renderer: 3d {
 			chart "Built-In Marker Shapes (Filled & Hollow)" kind: scatter
 				position: {0, 0} size: {0.5, 0.5}

@@ -72,7 +72,7 @@ experiment "Dynamic HUD Overlay" mode: gui autorun: true {
 	float minimum_cycle_duration <- 0.04;
 
 	output synchronized: false {
-		layout #none parameters: false consoles: false;
+		layout #split parameters: false consoles: false;
 
 		display "SIR Simulation + Multi-Panel HUD" renderer: 3d background: rgb(22, 28, 40) axes: false {
 			camera #default location: {50.0, 145.0, 95.0} target: {50.0, 50.0, 0.0};
