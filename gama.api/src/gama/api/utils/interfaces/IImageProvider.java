@@ -63,6 +63,14 @@ public interface IImageProvider extends IEnvelopeProvider, IAsset {
 	BufferedImage getImage(final IScope scope, final boolean useCache);
 
 	/**
+	 * Returns the image provided by this provider, optionally freezing animated sources (such as GIFs) on their
+	 * initial frame when {@code animated} is {@code false}.
+	 */
+	default BufferedImage getImage(final IScope scope, final boolean useCache, final boolean animated) {
+		return getImage(scope, useCache);
+	}
+
+	/**
 	 * Gets the image. Default is to use whatever cache is provided
 	 *
 	 * @param scope

@@ -45,7 +45,7 @@ experiment "Ambient Occlusion (SSAO)" mode: gui autorun: true {
 				draw "Ambient Occlusion (SSAO)" at: {14, 12} anchor: #top_left
 					font: font("Helvetica", 14, #bold) color: rgb(25, 35, 50);
 				ui_switch "Enable SSAO" var: use_ao at: {14, 42} size: {232, 26} accent: #teal;
-				ui_slider "AO intensity" var: ao_intensity min: 0.0 max: 1.0 step: 0.05 continuous: true
+				ui_slider "AO intensity" var: ao_intensity min: 0.0 max: 2.0 step: 0.05 continuous: true
 					active: use_ao at: {14, 74} size: {232, 42} accent: #teal;
 				ui_switch "Combine with Shadows" var: use_shadows at: {14, 124} size: {232, 26} accent: #steelblue;
 				ui_switch "Hemisphere Ambient" var: use_hemisphere at: {14, 156} size: {232, 26} accent: #goldenrod;

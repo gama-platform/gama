@@ -327,7 +327,7 @@ public final class CompositeKeystonePass implements GL4RenderGraph.ScenePass {
 		}
 		compositeProgram.setFloat(gl, "uVignette", vignette);
 		compositeProgram.setFloat(gl, "uDofStrength", useDof ? effects.dofStrength() : 0f);
-		if (useDof) {
+		if (useDof || useFog) {
 			final CameraState cam = ctx.camera();
 			float focusDist = Math.max(ctx.frame().maxEnvDim(), 10f);
 			if (cam != null) {

@@ -51,7 +51,9 @@ public interface IDrawingAttributes {
 		/** The With text. */
 		WithText,
 		/** The Perspective. */
-		Perspective
+		Perspective,
+		/** Disables animation playback for animated assets (GIF, glTF/GLB), freezing on frame 0 / rest pose. */
+		AnimationDisabled
 	}
 
 	/**
@@ -338,6 +340,12 @@ public interface IDrawingAttributes {
 	 * @return true, if is animated
 	 */
 	boolean isAnimated();
+
+	/** Whether animation playback is enabled for this drawing ({@code animation:} facet, default {@code true}). */
+	default boolean isAnimationEnabled() { return true; }
+
+	/** Enables or disables animation playback for animated assets drawn with these attributes. */
+	default void setAnimationEnabled(final boolean enabled) {}
 
 	/**
 	 * Checks if is lighting.

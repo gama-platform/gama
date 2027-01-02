@@ -354,7 +354,8 @@ public class AWTDisplayGraphics extends AbstractDisplayGraphics implements Image
 	@Override
 	public Rectangle2D drawAsset(final IAsset file, final IDrawingAttributes attributes) {
 		final IScope scope = surface.getScope();
-		if (file instanceof IImageProvider im) return drawImage(im.getImage(scope, attributes.useCache()), attributes);
+		if (file instanceof IImageProvider im)
+			return drawImage(im.getImage(scope, attributes.useCache(), attributes.isAnimationEnabled()), attributes);
 		if (!(file instanceof GamaGeometryFile)) return null;
 		IShape shape = GamaShapeFactory.castToShape(scope, file, false);
 		if (shape == null) return null;

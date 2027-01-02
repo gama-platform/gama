@@ -47,12 +47,12 @@ public final class ChartPreferences {
 			true).in(NAME, CHARTS_GROUP).inPlayer(false);
 
 	/**
-	 * Whether charts displayed on hardware-accelerated OpenGL4 surfaces render directly via GPU vector/SDF primitives
-	 * instead of rasterizing JFreeChart images on the CPU.
+	 * Whether charts render through GAMA's native vector chart pipeline (GPU primitives on OpenGL4, {@code Graphics2D}
+	 * vector drawing on Java2D, legacy OpenGL, and headless image exports) instead of JFreeChart.
 	 */
-	public static final Pref<Boolean> CHART_NATIVE_OPENGL = create("pref_chart_native_opengl",
-			"Render charts natively on GPU in OpenGL displays", true, IType.BOOL, true).in(NAME, CHARTS_GROUP)
-					.inPlayer(true).onChange(v -> {
+	public static final Pref<Boolean> CHART_NATIVE_RENDERER = create("pref_chart_native_renderer",
+			"Use native vector chart renderer (instead of JFreeChart)", true, IType.BOOL, true).in(NAME, CHARTS_GROUP)
+					.inPlayer(true).onChange(_ -> {
 						if (GAMA.getExperiment() != null) { GAMA.getExperiment().refreshAllOutputs(); }
 					});
 

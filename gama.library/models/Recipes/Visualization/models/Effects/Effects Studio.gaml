@@ -182,7 +182,7 @@ global {
 		use_rim <- false;
 		use_vignette <- true; vignette_strength <- 0.35;
 		cam_exposure <- 1.1;
-		use_dof <- true; dof_strength <- 1.25;
+		use_dof <- true; dof_strength <- 1.1;
 		use_hemisphere <- true;
 		sky_ambient <- rgb(195, 215, 238);
 		ground_ambient <- rgb(145, 128, 105);
@@ -293,27 +293,27 @@ experiment "Effects Studio" mode: gui autorun: true {
 				ui_switch "Adaptive Outlines" var: use_outlines at: {12, 236} size: {238, 24} accent: #teal;
 
 				ui_switch "Ambient Occlusion (SSAO)" var: use_ao at: {12, 266} size: {238, 24} accent: #teal;
-				ui_slider "AO intensity" var: ao_strength min: 0.0 max: 1.0 step: 0.05 continuous: true
+				ui_slider "AO intensity" var: ao_strength min: 0.0 max: 2.0 step: 0.05 continuous: true
 					active: use_ao at: {12, 292} size: {238, 36} accent: #teal;
 
 				ui_switch "Bloom / Glow" var: use_bloom at: {12, 332} size: {238, 24} accent: #orange;
-				ui_slider "Bloom intensity" var: bloom_strength min: 0.0 max: 2.0 step: 0.05 continuous: true
+				ui_slider "Bloom intensity" var: bloom_strength min: 0.0 max: 4.0 step: 0.05 continuous: true
 					active: use_bloom at: {12, 358} size: {238, 36} accent: #orange;
 
 				ui_switch "Atmospheric Fog" var: use_fog at: {12, 398} size: {238, 24} accent: #steelblue;
-				ui_slider "Fog density" var: fog_density min: 0.0 max: 2.0 step: 0.05 continuous: true
+				ui_slider "Fog density" var: fog_density min: 0.0 max: 4.0 step: 0.05 continuous: true
 					active: use_fog at: {12, 424} size: {238, 36} accent: #steelblue;
 
 				ui_switch "Toon Shading" var: use_toon at: {12, 464} size: {238, 24} accent: #purple;
-				ui_slider "Toon bands" var: toon_bands min: 2 max: 8 step: 1 continuous: true
+				ui_slider "Toon bands" var: toon_bands min: 2 max: 12 step: 1 continuous: true
 					active: use_toon at: {12, 490} size: {238, 36} accent: #purple;
 
 				ui_switch "Rim Highlight" var: use_rim at: {12, 530} size: {238, 24} accent: #goldenrod;
-				ui_slider "Rim intensity" var: rim_strength min: 0.0 max: 1.5 step: 0.05 continuous: true
+				ui_slider "Rim intensity" var: rim_strength min: 0.0 max: 4.0 step: 0.05 continuous: true
 					active: use_rim at: {12, 556} size: {238, 36} accent: #goldenrod;
 
 				ui_switch "Vignette" var: use_vignette at: {12, 596} size: {238, 24} accent: #dimgray;
-				ui_slider "Vignette" var: vignette_strength min: 0.0 max: 1.0 step: 0.05 continuous: true
+				ui_slider "Vignette" var: vignette_strength min: 0.0 max: 2.0 step: 0.05 continuous: true
 					active: use_vignette at: {12, 620} size: {238, 24} accent: #dimgray;
 			}
 
@@ -330,10 +330,10 @@ experiment "Effects Studio" mode: gui autorun: true {
 				ui_slider "Sun elevation" var: sun_elevation min: 10.0 max: 85.0 step: 2.0 continuous: true
 					at: {12, 134} size: {222, 38} accent: #goldenrod;
 
-				ui_slider "Camera exposure" var: cam_exposure min: 0.3 max: 2.5 step: 0.05 continuous: true
+				ui_slider "Camera exposure" var: cam_exposure min: 0.2 max: 4.0 step: 0.05 continuous: true
 					at: {12, 180} size: {222, 38} accent: #teal;
 				ui_switch "Depth of Field (Camera)" var: use_dof at: {12, 224} size: {222, 24} accent: #teal;
-				ui_slider "DoF strength" var: dof_strength min: 0.0 max: 2.0 step: 0.05 continuous: true
+				ui_slider "DoF strength" var: dof_strength min: 0.0 max: 4.0 step: 0.05 continuous: true
 					active: use_dof at: {12, 250} size: {222, 38} accent: #teal;
 
 				ui_switch "Auto-rotate scene" var: auto_rotate at: {12, 296} size: {222, 24} accent: #seagreen;

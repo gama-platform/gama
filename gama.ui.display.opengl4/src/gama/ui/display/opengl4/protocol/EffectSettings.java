@@ -58,8 +58,8 @@ public record EffectSettings(boolean shadows, float aoIntensity, float bloomInte
 		int toonBands, float rimIntensity, int rimRgba, float vignette, float exposure, float dofStrength,
 		boolean hemisphere, int groundAmbientRgba) {
 
-	/** Default dark charcoal outline color (little-endian RGBA8: {@code rgb(30, 30, 30, 255)}). */
-	public static final int DEFAULT_OUTLINE_RGBA = 30 | (30 << 8) | (30 << 16) | (255 << 24);
+	/** Default dark charcoal outline color (little-endian RGBA8: {@code rgb(30, 34, 42, 220)}). */
+	public static final int DEFAULT_OUTLINE_RGBA = 30 | (34 << 8) | (42 << 16) | (220 << 24);
 
 	/** Default pure white rim highlight color (little-endian RGBA8: {@code rgb(255, 255, 255, 255)}). */
 	public static final int DEFAULT_RIM_RGBA = 0xFFFFFFFF;

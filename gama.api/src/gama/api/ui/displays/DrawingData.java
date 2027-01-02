@@ -114,6 +114,9 @@ public class DrawingData extends AttributeHolder {
 	/** Line corner join constant (OpenGL4). */
 	public final Attribute<Integer> lineJoin;
 
+	/** Whether animated assets (GIF, glTF/GLB) advance their animation when drawn. */
+	public final Attribute<Boolean> animation;
+
 	/**
 	 * Instantiates a new drawing data.
 	 *
@@ -143,6 +146,7 @@ public class DrawingData extends AttributeHolder {
 		this.lineStyle = create(IKeyword.LINE_STYLE, Types.INT, GamlCoreConstants.solid);
 		this.lineCap = create(IKeyword.LINE_CAP, Types.INT, GamlCoreConstants.round);
 		this.lineJoin = create(IKeyword.LINE_JOIN, Types.INT, GamlCoreConstants.round);
+		this.animation = create("animation", Types.BOOL, true);
 	}
 
 	/** Uses the geometry's lighting default unless the draw statement explicitly supplies lighted:. */
@@ -292,6 +296,8 @@ public class DrawingData extends AttributeHolder {
 		if (cap != null) { attributes.setLineCap(cap); }
 		final Integer join = lineJoin.get();
 		if (join != null) { attributes.setLineJoin(join); }
+		final Boolean anim = animation.get();
+		if (anim != null) { attributes.setAnimationEnabled(anim); }
 	}
 
 	private IPoint resolvedLocation, resolvedSize;

@@ -78,13 +78,13 @@ experiment "Bloom & Emissive Glow" mode: gui autorun: true {
 					font: font("Helvetica", 13, #bold) color: #white;
 				ui_switch "Enable Bloom" var: use_bloom at: {14, 42} size: {232, 26}
 					color: #white accent: #orange;
-				ui_slider "Bloom intensity" var: bloom_intensity min: 0.0 max: 3.0 step: 0.05 continuous: true
+				ui_slider "Bloom intensity" var: bloom_intensity min: 0.0 max: 4.0 step: 0.05 continuous: true
 					active: use_bloom at: {14, 72} size: {232, 40} color: #white accent: #orange;
-				ui_slider "Emissive glow:" var: glow_power min: 0.0 max: 6.0 step: 0.2 continuous: true
+				ui_slider "Emissive glow:" var: glow_power min: 0.0 max: 8.0 step: 0.2 continuous: true
 					at: {14, 118} size: {232, 40} color: #white accent: #gold;
 				ui_switch "ACES Tone Mapping" var: use_tonemap at: {14, 164} size: {232, 26}
 					color: #white accent: #cyan;
-				ui_slider "Camera exposure" var: cam_exposure min: 0.4 max: 2.5 step: 0.05 continuous: true
+				ui_slider "Camera exposure" var: cam_exposure min: 0.2 max: 4.0 step: 0.05 continuous: true
 					at: {14, 194} size: {232, 40} color: #white accent: #cyan;
 				ui_switch "Night Atmospheric Fog" var: use_fog at: {14, 242} size: {232, 26}
 					color: #white accent: #steelblue;

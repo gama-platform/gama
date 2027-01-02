@@ -224,12 +224,13 @@ float computeScreenOutline(vec2 uv, float dC, bool bgC, float zC, vec3 nC) {
         creaseRaw = max(creaseRaw, max(0.0, lenDf - smoothCont));
     }
 
-    float creaseEdge = smoothstep(0.45, 0.78, creaseRaw);
+    float creaseEdge = smoothstep(0.48, 0.82, creaseRaw);
     if (creaseEdge > 0.001) {
         vec2 distParams = adaptiveDistanceParams(zC, maxRadiusPx);
         float interiorSize = probeInteriorSize(uv, zC, creaseThresh * 2.5, texel, dpi);
         float sizeAlpha = mix(0.40, 1.0, interiorSize);
-        creaseEdge *= distParams.y * sizeAlpha;
+        // Keep interior creases lighter than outer silhouettes for cleaner technical linework on small 3D objects.
+        creaseEdge *= 0.72 * distParams.y * sizeAlpha;
     }
 
     return max(silEdge, creaseEdge);
@@ -272,38 +273,49 @@ float computeContactShadow(vec2 uv, float dC, float zC, vec3 nC) {
         }
     }
     float fade = smoothstep(0.05, 0.25, nDotL);
-    return mix(1.0, 0.58, occ * fade);
+    return mix(1.0, 0.76, occ * fade);
+}
+
+// Compute focal depth half-span around uFocusDistance; widens at gentle uDofStrength and narrows gradually toward 4.0.
+float computeDofFocusRange(float focusDist) {
+    float normDof = clamp(uDofStrength / 4.0, 0.0, 1.0);
+    float apertureSpan = mix(0.85, 0.24, normDof);
+    return max(focusDist * apertureSpan, max(uWorldDims.z * (0.35 * apertureSpan), 2.0));
 }
 
 // Compute circle of confusion in [0, 1] around the active camera's target focus distance.
 float computeDofCoc(float z, bool isBg) {
     float focusDist = max(uFocusDistance, 0.5);
-    float focusRange = max(focusDist * 0.14, max(uWorldDims.z * 0.035, 1.0));
+    float focusRange = computeDofFocusRange(focusDist);
     float raw = isBg ? 1.0 : clamp(abs(z - focusDist) / focusRange, 0.0, 1.0);
-    return smoothstep(0.08, 1.0, raw);
+    return smoothstep(0.22, 1.0, raw);
 }
 
 // Single-pass 24-tap Vogel-disk depth-aware DoF blur using bilinear scene color fetches.
 vec3 computeDofColor(vec2 uv, float zC, bool bgC, float cocC, vec3 centerColor) {
     float dpi = max(uEffectParams.w, 1.0);
-    float maxBlurPx = clamp(uDofStrength * 16.0 * dpi, 1.0, 36.0);
-    if (cocC < 0.01 && bgC) {
+    float normDof = clamp(uDofStrength / 4.0, 0.0, 1.0);
+    float maxBlurPx = clamp(14.0 * pow(normDof, 1.15) * dpi, 0.0, 30.0);
+    if (maxBlurPx < 0.35 || (cocC < 0.005 && bgC)) {
         return centerColor;
     }
     vec2 texel = 1.0 / max(uViewportDpi.xy, vec2(1.0));
-    float focusRange = max(uFocusDistance * 0.14, max(uWorldDims.z * 0.035, 1.0));
+    float focusRange = computeDofFocusRange(max(uFocusDistance, 0.5));
     float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     float rotAngle = ign * 6.2831853;
 
-    float centerWeight = mix(1.0, 0.15, cocC);
+    // Balance center weight against the 24 disk taps so low CoC values transition smoothly instead of jumping to blur.
+    float centerWeight = mix(16.0, 1.0, cocC);
     vec3 accum = centerColor * centerWeight;
     float weightSum = centerWeight;
+    // Keep a small probe radius on sharp pixels solely so closer out-of-focus foreground occluders feather smoothly.
+    float diskRadiusPx = max(cocC, 0.25) * maxBlurPx;
     for (int i = 0; i < 24; i++) {
         float fi = float(i) + 0.5;
         float rNorm = sqrt(fi / 24.0);
         float theta = fi * 2.39996323 + rotAngle;
         vec2 dir = vec2(cos(theta), sin(theta));
-        float radiusPx = max(cocC, 0.12) * maxBlurPx * rNorm;
+        float radiusPx = diskRadiusPx * rNorm;
         vec2 sUv = clamp(uv + dir * radiusPx * texel, vec2(0.0), vec2(1.0));
 
         float dS = texture(uDepthTex, sUv).r;
@@ -311,9 +323,10 @@ vec3 computeDofColor(vec2 uv, float zC, bool bgC, float cocC, vec3 centerColor) 
         float zS = bgS ? 1e6 : linearViewZ(sUv, dS);
         float cocS = computeDofCoc(zS, bgS);
 
-        // Allow out-of-focus foreground to feather over sharp backgrounds, while preventing sharp foregrounds from
-        // bleeding halos into blurred backgrounds.
-        float sampleWeight = (zS < zC - focusRange * 0.15) ? cocS : max(cocC * 0.75, min(cocC, cocS));
+        // Allow out-of-focus foreground to feather over sharp backgrounds, while keeping in-focus pixels (cocC ~ 0)
+        // untouched by same-depth or farther taps.
+        bool isCloserFg = zS < zC - focusRange * 0.15;
+        float sampleWeight = isCloserFg ? (cocS * 0.65) : ((cocC < 0.005) ? 0.0 : max(cocC * 0.75, min(cocC, cocS)));
         if (sampleWeight > 0.001) {
             accum += texture(uSceneColor, sUv).rgb * sampleWeight;
             weightSum += sampleWeight;
@@ -346,8 +359,8 @@ void main() {
     }
 
     if (uUseSsao != 0 && !bgC) {
-        float ssao = texture(uSsaoTex, vUv).r;
-        color *= mix(1.0, ssao, clamp(uAoIntensity, 0.0, 1.0));
+        float ssao = clamp(texture(uSsaoTex, vUv).r, 0.08, 1.0);
+        color *= pow(ssao, clamp(uAoIntensity, 0.0, 2.0));
     }
 
     if (uUseContactShadows != 0 && !bgC) {
@@ -374,13 +387,13 @@ void main() {
     }
 
     if (uRimIntensity > 0.0 && !bgC) {
-        float rim = pow(clamp(1.0 - abs(nC.z), 0.0, 1.0), 3.0);
-        color += uRimColor * (rim * uRimIntensity * (1.0 - coc * 0.7));
+        float rim = pow(clamp(1.0 - abs(nC.z), 0.0, 1.0), 4.5);
+        color += uRimColor * (rim * uRimIntensity * 0.48 * (1.0 - coc * 0.7));
     }
 
     vec3 bloomAdd = vec3(0.0);
     if (uUseBloom != 0) {
-        bloomAdd = texture(uBloomTex, vUv).rgb * uBloomIntensity;
+        bloomAdd = texture(uBloomTex, vUv).rgb * (uBloomIntensity * 0.55);
         color += bloomAdd;
     }
 
@@ -396,9 +409,10 @@ void main() {
     }
 
     if (uFogDensity > 0.0 && !bgC) {
-        float fogDist = zC / max(uWorldDims.z, 1.0);
-        float dFog = max(fogDist - 0.15, 0.0) * uFogDensity;
-        float fogFactor = clamp(1.0 - exp(-(dFog * dFog) * 1.15), 0.0, 0.96);
+        float refSpan = max(uWorldDims.z, max(uFocusDistance * 1.15, 1.0));
+        float fogDist = zC / refSpan;
+        float dFog = max(fogDist - 0.30, 0.0) * uFogDensity;
+        float fogFactor = clamp(1.0 - exp(-(dFog * dFog) * 0.32), 0.0, 0.96);
         color = mix(color, uFogColor, fogFactor);
     }
 
@@ -410,8 +424,8 @@ void main() {
     if (uVignette > 0.0) {
         vec2 centered = vUv * 2.0 - 1.0;
         float distSq = dot(centered, centered);
-        float vig = smoothstep(0.45, 1.95, distSq);
-        color *= 1.0 - vig * clamp(uVignette, 0.0, 1.0) * 0.72;
+        float vig = smoothstep(0.68, 2.20, distSq);
+        color *= 1.0 - vig * clamp(uVignette * 0.45, 0.0, 0.92);
     }
 
     oColor = vec4(clamp(color, 0.0, 1.0), 1.0);

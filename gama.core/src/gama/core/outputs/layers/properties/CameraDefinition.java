@@ -84,7 +84,7 @@ public class CameraDefinition extends AbstractCameraDefinition {
 			final Object val = exp.value(scope);
 			if (val instanceof Boolean b) return b ? 0.5d : 0.0d;
 			final double v = Cast.asFloat(scope, val);
-			return Double.isFinite(v) ? Math.clamp(v, 0.0d, 2.0d) : 0.0d;
+			return Double.isFinite(v) ? Math.clamp(v, 0.0d, 4.0d) : 0.0d;
 		}, Types.FLOAT, 0.0d);
 	}
 
@@ -210,12 +210,12 @@ public class CameraDefinition extends AbstractCameraDefinition {
 	@Override
 	public double getDof() {
 		final Double v = dof.get();
-		return v != null && Double.isFinite(v) ? Math.clamp(v, 0.0d, 2.0d) : 0.0d;
+		return v != null && Double.isFinite(v) ? Math.clamp(v, 0.0d, 4.0d) : 0.0d;
 	}
 
 	@Override
 	public void setDof(final double value) {
-		this.dof = new ConstantAttribute<>(Double.isFinite(value) ? Math.clamp(value, 0.0d, 2.0d) : 0.0d);
+		this.dof = new ConstantAttribute<>(Double.isFinite(value) ? Math.clamp(value, 0.0d, 4.0d) : 0.0d);
 	}
 
 	@Override

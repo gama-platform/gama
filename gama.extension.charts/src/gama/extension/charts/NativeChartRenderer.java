@@ -27,16 +27,19 @@ final class NativeChartRenderer {
 	private NativePolarMatrixRenderer polarMatrix;
 	private volatile NativeChartLayout.HoverTarget lastHover;
 
+	static boolean isEnabled(final int chartKind) {
+		return supportsKind(chartKind) && Boolean.TRUE.equals(ChartPreferences.CHART_NATIVE_RENDERER.getValue());
+	}
+
 	static boolean isEnabledOn(final IDisplaySurface surface, final int chartKind) {
-		return supportsKind(chartKind) && Boolean.TRUE.equals(ChartPreferences.CHART_NATIVE_OPENGL.getValue())
-				&& surface != null && surface.getIGraphics() != null
+		return isEnabled(chartKind) && surface != null && surface.getIGraphics() != null
 				&& surface.getIGraphics().getChartPainter() != null;
 	}
 
 	boolean render(final IScope scope, final IChartPainter painter, final ChartOutput chart, final int width,
 			final int height) {
 		if (painter == null || chart == null || width <= 0 || height <= 0
-				|| !Boolean.TRUE.equals(ChartPreferences.CHART_NATIVE_OPENGL.getValue())) {
+				|| !Boolean.TRUE.equals(ChartPreferences.CHART_NATIVE_RENDERER.getValue())) {
 			return false;
 		}
 		final int kind = chart.getChartType();

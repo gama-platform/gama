@@ -82,15 +82,15 @@ experiment "Fog, Rim & Vignette" mode: gui autorun: true {
 				ui_button "Dusk" at: {172, 38} size: {74, 24} accent: #navy action: mood_dusk;
 
 				ui_switch "Atmospheric Fog" var: use_fog at: {14, 72} size: {232, 24} accent: #steelblue;
-				ui_slider "Fog density" var: fog_density min: 0.0 max: 2.0 step: 0.05 continuous: true
+				ui_slider "Fog density" var: fog_density min: 0.0 max: 4.0 step: 0.05 continuous: true
 					active: use_fog at: {14, 100} size: {232, 38} accent: #steelblue;
 
 				ui_switch "Fresnel Rim Highlight" var: use_rim at: {14, 146} size: {232, 24} accent: #goldenrod;
-				ui_slider "Rim intensity" var: rim_intensity min: 0.0 max: 1.5 step: 0.05 continuous: true
+				ui_slider "Rim intensity" var: rim_intensity min: 0.0 max: 4.0 step: 0.05 continuous: true
 					active: use_rim at: {14, 174} size: {232, 38} accent: #goldenrod;
 
 				ui_switch "Viewport Vignette" var: use_vignette at: {14, 220} size: {232, 24} accent: #dimgray;
-				ui_slider "Vignette strength" var: vignette_strength min: 0.0 max: 1.0 step: 0.05 continuous: true
+				ui_slider "Vignette strength" var: vignette_strength min: 0.0 max: 2.0 step: 0.05 continuous: true
 					active: use_vignette at: {14, 248} size: {232, 38} accent: #dimgray;
 			}
 		}

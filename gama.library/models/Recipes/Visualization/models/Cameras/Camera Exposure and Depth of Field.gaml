@@ -58,12 +58,12 @@ experiment "Camera Exposure & Depth of Field" mode: gui autorun: true {
 				ui_button "Street" at: {93, 40} size: {74, 24} accent: #steelblue action: view_street;
 				ui_button "Skyline" at: {172, 40} size: {74, 24} accent: #orange action: view_skyline;
 
-				ui_slider "Camera exposure:" var: cam_exposure min: 0.3 max: 2.5 step: 0.05 continuous: true
+				ui_slider "Camera exposure:" var: cam_exposure min: 0.2 max: 4.0 step: 0.05 continuous: true
 					at: {14, 74} size: {232, 40} accent: #goldenrod;
 				ui_switch "ACES Tone Mapping" var: use_tonemap at: {14, 120} size: {232, 24} accent: #steelblue;
 
 				ui_switch "Depth of Field (dof:)" var: use_dof at: {14, 150} size: {232, 24} accent: #teal;
-				ui_slider "DoF blur strength" var: dof_strength min: 0.0 max: 2.0 step: 0.05 continuous: true
+				ui_slider "DoF blur strength" var: dof_strength min: 0.0 max: 4.0 step: 0.05 continuous: true
 					active: use_dof at: {14, 178} size: {232, 40} accent: #teal;
 
 				draw "Focus tracks the camera target automatically." at: {14, 226}

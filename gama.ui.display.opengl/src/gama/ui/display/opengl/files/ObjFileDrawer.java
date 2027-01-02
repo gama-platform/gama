@@ -68,18 +68,12 @@ public class ObjFileDrawer {
 					final float[] color = file.materials.getKd(nextmatname);
 					gl.setCurrentColor(color[0], color[1], color[2], file.materials.getd(nextmatname));
 
-					final String mapKa = file.materials.getMapKa(nextmatname);
-					final String mapKd = file.materials.getMapKd(nextmatname);
-					final String mapd = file.materials.getMapd(nextmatname);
-					if (mapKa != null || mapKd != null || mapd != null) {
-						File f = new File(file.mtlPath);
-						StringBuilder path = new StringBuilder().append(f.getAbsolutePath().replace(f.getName(), ""));
-						if (mapd != null) {
-							path.append(mapd);
-						} else if (mapKa != null) {
-							path.append(mapKa);
-						} else if (mapKd != null) { path.append(mapKd); }
-						GamaImageFile asset = new GamaImageFile(null, path.toString());
+					final String map = file.materials.getPreferredTextureMap(nextmatname);
+					if (map != null && file.mtlPath != null) {
+						final File mtlFile = new File(file.mtlPath);
+						final File parent = mtlFile.getParentFile();
+						final File resolved = parent != null ? new File(parent, map) : new File(map);
+						GamaImageFile asset = new GamaImageFile(null, resolved.getAbsolutePath());
 						if (asset.exists(null)) {
 							// Solves Issue #1951. Asynchronous loading of textures
 							// was not possible when displaying the file

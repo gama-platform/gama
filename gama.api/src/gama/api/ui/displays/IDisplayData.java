@@ -703,7 +703,7 @@ public interface IDisplayData {
 	/** Cel/toon shading quantization band count ({@code 0} disables toon shading) on OpenGL displays. */
 	default int getToonBands() { return 0; }
 
-	/** Sets cel/toon shading band count ({@code 0} disables toon shading; active values are 2..8). */
+	/** Sets cel/toon shading band count ({@code 0} disables toon shading; active values are 2..12). */
 	default void setToonBands(final int bands) {}
 
 	/** Fresnel rim highlight intensity ({@code 0.0} disables rim highlighting) on OpenGL displays. */

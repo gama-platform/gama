@@ -203,7 +203,12 @@ import gama.gaml.statements.draw.DrawStatement.DrawValidator;
 						name = IKeyword.LINE_JOIN,
 						type = IType.INT,
 						optional = true,
-						doc = @doc ("Line corner join style on OpenGL4 displays: #round (1), #miter (4), or #bevel (5). Ignored safely on other renderers. Default is #round.")), },
+						doc = @doc ("Line corner join style on OpenGL4 displays: #round (1), #miter (4), or #bevel (5). Ignored safely on other renderers. Default is #round.")),
+				@facet (
+						name = DrawStatement.ANIMATION,
+						type = IType.BOOL,
+						optional = true,
+						doc = @doc ("Whether animated assets (such as animated GIF images or animated glTF/GLB 3D models) play their animation when drawn. Default is true; set to false to freeze on the initial frame or rest pose.")), },
 
 		omissible = IKeyword.GEOMETRY)
 @inside (
@@ -339,6 +344,9 @@ public class DrawStatement extends AbstractStatementSequence implements IStateme
 
 	/** The Constant BEGIN_ARROW. */
 	public static final String BEGIN_ARROW = "begin_arrow";
+
+	/** Facet controlling whether animated assets (GIF, glTF/GLB) advance their animation. */
+	public static final String ANIMATION = "animation";
 
 	/** The delegate. */
 	private IDrawDelegate delegate;

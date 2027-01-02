@@ -95,7 +95,7 @@ import gama.core.outputs.layers.AbstractLayerStatement.OpenGLSpecificLayerValida
 						name = IKeyword.DOF,
 						type = { IType.BOOL, IType.FLOAT },
 						optional = true,
-						doc = @doc ("Enables depth-of-field (tilt-shift) blur focused on this camera's target distance on OpenGL displays. `true` uses strength 0.5; a float sets strength in [0.0, 2.0]. Inactive when `map_order: true`.")), },
+						doc = @doc ("Enables depth-of-field (tilt-shift) blur focused on this camera's target distance on OpenGL displays. `true` uses strength 0.5; a float sets strength in [0.0, 4.0]. Inactive when `map_order: true`.")), },
 		omissible = IKeyword.NAME)
 @doc (
 		value = "`" + IKeyword.CAMERA

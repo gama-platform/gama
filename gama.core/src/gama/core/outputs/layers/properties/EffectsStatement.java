@@ -65,7 +65,7 @@ import gama.core.outputs.layers.AbstractLayerStatement.OpenGLSpecificLayerValida
 						name = IKeyword.AO,
 						type = { IType.BOOL, IType.FLOAT },
 						optional = true,
-						doc = @doc ("Enables screen-space ambient occlusion (SSAO). `true` uses intensity 0.65; a float sets intensity in [0.0, 1.0]. Inactive when `map_order: true`.")),
+						doc = @doc ("Enables screen-space ambient occlusion (SSAO). `true` uses intensity 0.65; a float sets intensity in [0.0, 2.0]. Inactive when `map_order: true`.")),
 				@facet (
 						name = IKeyword.BLOOM,
 						type = { IType.BOOL, IType.FLOAT },
@@ -100,17 +100,17 @@ import gama.core.outputs.layers.AbstractLayerStatement.OpenGLSpecificLayerValida
 						name = IKeyword.TOON,
 						type = { IType.BOOL, IType.INT },
 						optional = true,
-						doc = @doc ("Enables cel/toon shading by quantizing diffuse lighting into discrete bands. `true` uses 4 bands; an `int` sets the band count in [2, 8] (`<= 1` disables).")),
+						doc = @doc ("Enables cel/toon shading by quantizing diffuse lighting into discrete bands. `true` uses 4 bands; an `int` sets the band count in [2, 12] (`<= 1` disables).")),
 				@facet (
 						name = IKeyword.RIM,
 						type = { IType.BOOL, IType.FLOAT, IType.COLOR, IType.PAIR },
 						optional = true,
-						doc = @doc ("Enables Fresnel rim highlighting along grazing 3D edges. Accepts `true` (white at intensity 0.45), a float intensity in [0.0, 2.0], an `rgb` tint, or a `color::intensity` pair. Inactive when `map_order: true`.")),
+						doc = @doc ("Enables Fresnel rim highlighting along grazing 3D edges. Accepts `true` (white at intensity 0.45), a float intensity in [0.0, 4.0], an `rgb` tint, or a `color::intensity` pair. Inactive when `map_order: true`.")),
 				@facet (
 						name = IKeyword.VIGNETTE,
 						type = { IType.BOOL, IType.FLOAT },
 						optional = true,
-						doc = @doc ("Enables subtle viewport corner darkening. `true` uses strength 0.35; a float sets strength in [0.0, 1.0].")) })
+						doc = @doc ("Enables subtle viewport corner darkening. `true` uses strength 0.35; a float sets strength in [0.0, 2.0].")) })
 @doc (
 		value = "`effects` configures display-wide OpenGL visual and shading effects (shadows, ambient occlusion, bloom, order-independent transparency, specular highlights, adaptive outlines, depth fog, HDR tone mapping, toon shading, Fresnel rim highlights, and vignette) for the enclosing `display`.",
 		see = { IKeyword.DISPLAY, IKeyword.CAMERA, "light", IKeyword.ROTATION })
@@ -118,7 +118,7 @@ import gama.core.outputs.layers.AbstractLayerStatement.OpenGLSpecificLayerValida
 public class EffectsStatement extends AbstractLayerStatement {
 
 	/** Default dark charcoal outline color used when {@code outlines: true} is specified. */
-	private static final IColor DEFAULT_OUTLINE_COLOR = GamaColorFactory.createWithRGBA(30, 30, 30, 255);
+	private static final IColor DEFAULT_OUTLINE_COLOR = GamaColorFactory.createWithRGBA(30, 34, 42, 220);
 
 	private final IExpression<?> dynamicExpr;
 	private final IExpression<?> shadowsExpr;
@@ -187,7 +187,7 @@ public class EffectsStatement extends AbstractLayerStatement {
 			data.setShadows(Cast.asBool(scope, shadowsExpr.value(scope)));
 		}
 		if (aoExpr != null && (initial || !aoExpr.isConst() || dynamicExpr != null)) {
-			data.setAoIntensity(castIntensity(scope, aoExpr, 0.65d, 1d));
+			data.setAoIntensity(castIntensity(scope, aoExpr, 0.65d, 2d));
 		}
 		if (bloomExpr != null && (initial || !bloomExpr.isConst() || dynamicExpr != null)) {
 			data.setBloomIntensity(castIntensity(scope, bloomExpr, 0.5d, 4d));
@@ -211,10 +211,10 @@ public class EffectsStatement extends AbstractLayerStatement {
 			data.setToonBands(castToonBands(scope, toonExpr));
 		}
 		if (rimExpr != null && (initial || !rimExpr.isConst() || dynamicExpr != null)) {
-			applyColorIntensity(scope, rimExpr, 0.45d, 2d, data::setRimColor, data::setRimIntensity);
+			applyColorIntensity(scope, rimExpr, 0.45d, 4d, data::setRimColor, data::setRimIntensity);
 		}
 		if (vignetteExpr != null && (initial || !vignetteExpr.isConst() || dynamicExpr != null)) {
-			data.setVignette(castIntensity(scope, vignetteExpr, 0.35d, 1d));
+			data.setVignette(castIntensity(scope, vignetteExpr, 0.35d, 2d));
 		}
 	}
 
@@ -280,7 +280,7 @@ public class EffectsStatement extends AbstractLayerStatement {
 		final Object value = expr.value(scope);
 		if (value instanceof Boolean b) return b ? 4 : 0;
 		final int raw = Cast.asInt(scope, value);
-		return raw <= 1 ? 0 : Math.clamp(raw, 2, 8);
+		return raw <= 1 ? 0 : Math.clamp(raw, 2, 12);
 	}
 
 	private static void applyColorIntensity(final IScope scope, final IExpression<?> expr, final double defaultStrength,

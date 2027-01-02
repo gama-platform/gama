@@ -262,8 +262,12 @@ public class GamaImageFile extends GamaFile<IMatrix<Integer>, Integer>
 	 * @return the buffered image
 	 */
 	protected BufferedImage loadImage(final IScope scope, final boolean useCache) {
+		return loadImage(scope, useCache, true);
+	}
+
+	protected BufferedImage loadImage(final IScope scope, final boolean useCache, final boolean animated) {
 		final BufferedImage image =
-				ImageCache.getInstance().getImageFromFile(scope, getPath(scope), useCache, null, extension);
+				ImageCache.getInstance().getImageFromFile(scope, getPath(scope), useCache, null, extension, animated);
 		if (image == null) {
 			if (isRemote())
 				throw GamaRuntimeException.error(
@@ -288,7 +292,12 @@ public class GamaImageFile extends GamaFile<IMatrix<Integer>, Integer>
 	 */
 	@Override
 	public BufferedImage getImage(final IScope scope, final boolean useCache) {
-		return loadImage(scope, useCache);
+		return loadImage(scope, useCache, true);
+	}
+
+	@Override
+	public BufferedImage getImage(final IScope scope, final boolean useCache, final boolean animated) {
+		return loadImage(scope, useCache, animated);
 	}
 
 	/**

@@ -1177,7 +1177,7 @@ public class LayeredDisplayData implements IDisplayData {
 
 	@Override
 	public void setAoIntensity(final double ao) {
-		this.aoIntensity = Double.isFinite(ao) ? Math.clamp(ao, 0d, 1d) : 0d;
+		this.aoIntensity = Double.isFinite(ao) ? Math.clamp(ao, 0d, 2d) : 0d;
 	}
 
 	@Override
@@ -1228,13 +1228,15 @@ public class LayeredDisplayData implements IDisplayData {
 	public int getToonBands() { return toonBands; }
 
 	@Override
-	public void setToonBands(final int bands) { this.toonBands = bands <= 1 ? 0 : Math.clamp(bands, 2, 8); }
+	public void setToonBands(final int bands) { this.toonBands = bands <= 1 ? 0 : Math.clamp(bands, 2, 12); }
 
 	@Override
 	public double getRimIntensity() { return rimIntensity; }
 
 	@Override
-	public void setRimIntensity(final double intensity) { this.rimIntensity = Math.clamp(intensity, 0d, 2d); }
+	public void setRimIntensity(final double intensity) {
+		this.rimIntensity = Double.isFinite(intensity) ? Math.clamp(intensity, 0d, 4d) : 0d;
+	}
 
 	@Override
 	public IColor getRimColor() { return rimColor; }
@@ -1246,6 +1248,8 @@ public class LayeredDisplayData implements IDisplayData {
 	public double getVignette() { return vignette; }
 
 	@Override
-	public void setVignette(final double vignette) { this.vignette = Math.clamp(vignette, 0d, 1d); }
+	public void setVignette(final double vignette) {
+		this.vignette = Double.isFinite(vignette) ? Math.clamp(vignette, 0d, 2d) : 0d;
+	}
 
 }

@@ -23,7 +23,6 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,7 +32,7 @@ import gama.api.ui.displays.PixelDrawing;
 import gama.api.utils.geometry.IEnvelope;
 import gama.api.utils.interfaces.IImageProvider;
 import gama.core.util.file.GamaGeometryFile;
-import gama.core.util.file.GamaObjFile;
+import gama.core.util.file.MeshSceneData;
 import gama.core.util.matrix.GamaField;
 import gama.core.util.matrix.GamaFloatMatrix;
 import gama.extension.image.GamaImageFile;
@@ -44,17 +43,11 @@ import gama.ui.display.opengl4.protocol.AssetUpload;
  * Producer-side asset decoder and integer ID registry with zero OpenGL, JOGL, or SWT dependencies.
  *
  * <p>
- * Tracks uploaded revisions for static textures and OBJ meshes so unchanged assets emit zero {@link AssetUpload}
- * commands across frames. Volatile textures (per-frame {@link BufferedImage} and {@link PixelDrawing} snapshots) are
- * reference-counted across all active layers (including FIFO trace histories) and unowned registrations so a
- * {@link AssetUpload.ReleaseAsset} is emitted only when the last reference disappears.
- * </p>
- *
- * <p>
- * <b>Consumer ordering contract:</b> {@code GL4SceneStore} must apply {@link AssetUpload.TextureAsset} and
- * {@link AssetUpload.MeshAsset} uploads <b>before</b> applying {@code changedPackets}, and apply
- * {@link AssetUpload.ReleaseAsset} <b>after</b> applying {@code changedPackets}, so same-frame texture/mesh
- * replacements never leave a live packet referencing a deleted GPU resource.
+ * Tracks uploaded revisions for static textures and 3D meshes ({@link MeshSceneData.I3DAssetProvider}: {@code .obj} and
+ * {@code .glb}/{@code .gltf}) so unchanged assets emit zero {@link AssetUpload} commands across frames. Volatile
+ * textures (per-frame {@link BufferedImage} and {@link PixelDrawing} snapshots) are reference-counted across all active
+ * layers (including FIFO trace histories) and unowned registrations so a {@link AssetUpload.ReleaseAsset} is emitted
+ * only when the last reference disappears.
  * </p>
  */
 public final class AssetRegistry {
@@ -63,24 +56,107 @@ public final class AssetRegistry {
 	private static final int WHITE_RGBA = VertexLayouts.packRgba8(255, 255, 255, 255);
 	private static final int NO_LAYER = Integer.MIN_VALUE;
 
-	private record TextureKey(String id, boolean smooth, boolean repeating) {
-	}
+	/**
+	 * Cached GPU upload descriptor for a 3D asset ({@code .obj}, {@code .glb}, {@code .gltf}), supporting static
+	 * multi-material meshes, memoized rigid node animations, and pre-baked vertex animation pose loops.
+	 */
+	public static final class Resolved3DAsset {
+		private final int[] partMeshAssetIds;
+		private final int[] partLogicalNodeIndices;
+		private final boolean[] partTranslucent;
+		private final float[] partEmissiveGlow;
+		private final float[][] restTransforms;
+		private final MeshSceneData.RigidTransformEvaluator rigidAnimator;
+		private final int[][] poseFrameMeshAssetIds;
+		private final double clipDurationSeconds;
+		private final boolean hasMaterials;
 
-	private record FrameImageEntry(int assetId, boolean smooth, boolean repeating) {
-	}
+		private double memoizedTimeSeconds = Double.NaN;
+		private float[][] memoizedTransforms;
 
-	private record VertexKey(int posIdx, int normIdx, int texIdx) {
-	}
-
-	private static final class MeshEntry {
-		final int assetId;
-		long contentsRevision;
-		boolean hasMaterials;
-
-		MeshEntry(final int assetId, final long contentsRevision, final boolean hasMaterials) {
-			this.assetId = assetId;
-			this.contentsRevision = contentsRevision;
+		public Resolved3DAsset(final int[] partMeshAssetIds, final int[] partLogicalNodeIndices,
+				final boolean[] partTranslucent, final float[] partEmissiveGlow, final float[][] restTransforms,
+				final MeshSceneData.RigidTransformEvaluator rigidAnimator, final int[][] poseFrameMeshAssetIds,
+				final double clipDurationSeconds, final boolean hasMaterials) {
+			this.partMeshAssetIds = partMeshAssetIds;
+			this.partLogicalNodeIndices = partLogicalNodeIndices;
+			this.partTranslucent = partTranslucent;
+			this.partEmissiveGlow = partEmissiveGlow;
+			this.restTransforms = restTransforms;
+			this.rigidAnimator = rigidAnimator;
+			this.poseFrameMeshAssetIds = poseFrameMeshAssetIds;
+			this.clipDurationSeconds = clipDurationSeconds;
 			this.hasMaterials = hasMaterials;
+		}
+
+		public int[] partMeshAssetIds() { return partMeshAssetIds; }
+
+		public int[] partLogicalNodeIndices() { return partLogicalNodeIndices; }
+
+		public boolean[] partTranslucent() { return partTranslucent; }
+
+		public float[] partEmissiveGlow() { return partEmissiveGlow; }
+
+		public float[][] restTransforms() { return restTransforms; }
+
+		public MeshSceneData.RigidTransformEvaluator rigidAnimator() { return rigidAnimator; }
+
+		public int[][] poseFrameMeshAssetIds() { return poseFrameMeshAssetIds; }
+
+		public double clipDurationSeconds() { return clipDurationSeconds; }
+
+		public boolean hasMaterials() { return hasMaterials; }
+
+		/**
+		 * Selects the GPU {@code MeshAsset} IDs to draw at {@code timeSeconds} according to {@code animationEnabled}.
+		 */
+		public int[] selectPartMeshIds(final boolean animationEnabled, final double timeSeconds) {
+			if (poseFrameMeshAssetIds != null && poseFrameMeshAssetIds.length > 0) {
+				if (!animationEnabled || clipDurationSeconds <= 1e-6d || !Double.isFinite(timeSeconds)
+						|| timeSeconds <= 0d) {
+					return poseFrameMeshAssetIds[0];
+				}
+				double wrapped = timeSeconds % clipDurationSeconds;
+				if (wrapped < 0d) { wrapped += clipDurationSeconds; }
+				final int frameIdx = Math.clamp(
+						(int) Math.floor((wrapped / clipDurationSeconds) * poseFrameMeshAssetIds.length), 0,
+						poseFrameMeshAssetIds.length - 1);
+				return poseFrameMeshAssetIds[frameIdx];
+			}
+			return partMeshAssetIds;
+		}
+
+		/**
+		 * Selects the column-major 4x4 local-to-asset node transforms at {@code timeSeconds} according to
+		 * {@code animationEnabled}, memoizing the latest frame evaluation so hundreds of instances sharing one asset
+		 * evaluate the hierarchy only once per frame.
+		 */
+		public synchronized float[][] selectPartTransforms(final boolean animationEnabled, final double timeSeconds) {
+			if (animationEnabled && rigidAnimator != null && clipDurationSeconds > 1e-6d) {
+				if (Double.doubleToRawLongBits(timeSeconds) == Double.doubleToRawLongBits(memoizedTimeSeconds)
+						&& memoizedTransforms != null) {
+					return memoizedTransforms;
+				}
+				final float[][] evaluated = rigidAnimator.evaluatePartTransforms(timeSeconds);
+				memoizedTimeSeconds = timeSeconds;
+				memoizedTransforms = evaluated;
+				return evaluated;
+			}
+			return restTransforms;
+		}
+	}
+
+	private record TextureKey(String id, boolean smooth, boolean repeating, boolean staticFrame0) {}
+
+	private record FrameImageEntry(int assetId, boolean smooth, boolean repeating) {}
+
+	private static final class MeshAssetEntry {
+		long contentsRevision;
+		Resolved3DAsset resolved;
+
+		MeshAssetEntry(final long contentsRevision, final Resolved3DAsset resolved) {
+			this.contentsRevision = contentsRevision;
+			this.resolved = resolved;
 		}
 	}
 
@@ -94,67 +170,12 @@ public final class AssetRegistry {
 		}
 	}
 
-	private static final class SubMeshBuilder {
-		final int materialTextureAssetId;
-		final int materialRgba;
-		final Map<VertexKey, Integer> vertexMap = new HashMap<>();
-		ByteBuffer vertices = ByteBuffer.allocate(64 * VertexLayouts.MESH_STRIDE).order(ByteOrder.nativeOrder());
-		int vertexCount;
-		int[] indices = new int[192];
-		int indexCount;
-
-		SubMeshBuilder(final int materialTextureAssetId, final int materialRgba) {
-			this.materialTextureAssetId = materialTextureAssetId;
-			this.materialRgba = materialRgba;
-		}
-
-		int addVertex(final int posIdx, final int normIdx, final int texIdx, final float x, final float y,
-				final float z, final float nx, final float ny, final float nz, final float u, final float v) {
-			final VertexKey key = new VertexKey(posIdx, normIdx, texIdx);
-			final Integer existing = vertexMap.get(key);
-			if (existing != null) return existing.intValue();
-			ensureVertexCapacity(vertexCount + 1);
-			final int index = vertexCount++;
-			VertexLayouts.writeMeshVertex(vertices, x, y, z, nx, ny, nz, WHITE_RGBA, u, v);
-			vertexMap.put(key, index);
-			return index;
-		}
-
-		void addTriangle(final int i0, final int i1, final int i2) {
-			ensureIndexCapacity(indexCount + 3);
-			indices[indexCount++] = i0;
-			indices[indexCount++] = i1;
-			indices[indexCount++] = i2;
-		}
-
-		AssetUpload.SubMesh build() {
-			final int vertexBytes = vertexCount * VertexLayouts.MESH_STRIDE;
-			final byte[] vData = Arrays.copyOf(vertices.array(), vertexBytes);
-			final int[] iData = Arrays.copyOf(indices, indexCount);
-			return new AssetUpload.SubMesh(materialTextureAssetId, materialRgba, vData, vertexCount, iData, indexCount);
-		}
-
-		private void ensureVertexCapacity(final int needed) {
-			final int neededBytes = needed * VertexLayouts.MESH_STRIDE;
-			if (neededBytes <= vertices.capacity()) return;
-			final int newCap = Math.max(neededBytes, vertices.capacity() * 2);
-			final ByteBuffer grown = ByteBuffer.allocate(newCap).order(ByteOrder.nativeOrder());
-			grown.put(vertices.array(), 0, vertexCount * VertexLayouts.MESH_STRIDE);
-			vertices = grown;
-		}
-
-		private void ensureIndexCapacity(final int needed) {
-			if (needed <= indices.length) return;
-			indices = Arrays.copyOf(indices, Math.max(needed, indices.length * 2));
-		}
-	}
-
 	private int nextAssetId = 1;
 	private long nextUploadRevision = 1L;
 	private int activeLayerId = NO_LAYER;
 
 	private final Map<TextureKey, Integer> staticTextures = new HashMap<>();
-	private final Map<String, MeshEntry> staticMeshes = new HashMap<>();
+	private final Map<String, MeshAssetEntry> staticMeshes = new HashMap<>();
 	private final Map<String, EnvelopeEntry> envelopes = new HashMap<>();
 
 	private final Map<BufferedImage, FrameImageEntry> frameImages = new IdentityHashMap<>();
@@ -183,10 +204,7 @@ public final class AssetRegistry {
 		unownedNewVolatile.clear();
 	}
 
-	/**
-	 * Scopes volatile texture registrations to a non-trace {@code layerId} (retaining only the latest frame's volatile
-	 * textures for that layer).
-	 */
+	/** Scopes volatile texture registrations to a non-trace {@code layerId}. */
 	public synchronized void beginLayer(final int layerId) {
 		beginLayer(layerId, 0);
 	}
@@ -204,10 +222,7 @@ public final class AssetRegistry {
 		activeLayerNewVolatile = new HashSet<>();
 	}
 
-	/**
-	 * Finalizes volatile texture ownership for {@code layerId}, evicting the oldest FIFO set(s) beyond the layer's
-	 * retention capacity and emitting {@link AssetUpload.ReleaseAsset} only when a texture's refcount reaches zero.
-	 */
+	/** Finalizes volatile texture ownership for {@code layerId}. */
 	public synchronized void endLayer(final int layerId) {
 		if (activeLayerId != layerId) return;
 		final int maxLen = activeLayerMaxLen;
@@ -219,7 +234,6 @@ public final class AssetRegistry {
 				releaseVolatileSet(deque.pollFirst());
 			}
 		} else if (!deque.isEmpty()) {
-			// Keep FIFO frame count aligned with trace packets even when this frame drew no volatile textures.
 			deque.addLast(Set.of());
 		}
 		while (deque.size() > maxLen) {
@@ -233,10 +247,7 @@ public final class AssetRegistry {
 		activeLayerId = NO_LAYER;
 	}
 
-	/**
-	 * Aborts an in-progress layer scope, decrementing volatile refcounts acquired during it without evicting prior
-	 * committed frames for {@code layerId}.
-	 */
+	/** Aborts an in-progress layer scope. */
 	public synchronized void abortLayer(final int layerId) {
 		if (activeLayerId != layerId) return;
 		releaseVolatileSet(activeLayerNewVolatile);
@@ -255,12 +266,18 @@ public final class AssetRegistry {
 		}
 	}
 
-	/**
-	 * Registers an {@link IImageProvider} texture and returns its asset ID ({@code 0} if unavailable). Static cached
-	 * providers emit an upload only once until {@link #resetAll()}.
-	 */
 	public synchronized int registerImageProvider(final IScope scope, final IImageProvider provider,
 			final boolean useCache, final boolean smooth, final boolean repeating) {
+		return registerImageProvider(scope, provider, useCache, smooth, repeating, true);
+	}
+
+	/**
+	 * Registers an {@link IImageProvider} texture and returns its asset ID ({@code 0} if unavailable). When
+	 * {@code animated} is {@code false} on an animated image (e.g. {@code GamaGifFile}), freezes on frame 0 and caches
+	 * it as a static GPU texture separately from live animated draws of the same file.
+	 */
+	public synchronized int registerImageProvider(final IScope scope, final IImageProvider provider,
+			final boolean useCache, final boolean smooth, final boolean repeating, final boolean animated) {
 		if (provider == null) return 0;
 
 		if (provider instanceof PixelDrawing pd) {
@@ -283,12 +300,15 @@ public final class AssetRegistry {
 		}
 
 		final String id = provider.getId();
-		if (useCache && !provider.isAnimated() && id != null) {
-			final TextureKey key = new TextureKey(id, smooth, repeating);
+		final boolean providerAnimated = provider.isAnimated();
+		final boolean effectivelyAnimated = animated && providerAnimated;
+		final boolean staticFrame0 = !animated && providerAnimated;
+		if (useCache && !effectivelyAnimated && id != null) {
+			final TextureKey key = new TextureKey(id, smooth, repeating, staticFrame0);
 			final Integer cached = staticTextures.get(key);
 			if (cached != null) return cached.intValue();
 
-			final BufferedImage image = provider.getImage(scope, true);
+			final BufferedImage image = provider.getImage(scope, true, animated);
 			if (image == null) return 0;
 			final int[] bgra = extractBgra(image);
 			final int assetId = allocateAssetId();
@@ -298,22 +318,16 @@ public final class AssetRegistry {
 			return assetId;
 		}
 
-		final BufferedImage image = provider.getImage(scope, useCache);
+		final BufferedImage image = provider.getImage(scope, useCache, animated);
 		return registerBufferedImage(image, smooth, repeating);
 	}
 
-	/**
-	 * Registers a {@link BufferedImage} as a volatile texture, deduplicating repeated references within the current
-	 * frame via identity.
-	 */
+	/** Registers a {@link BufferedImage} as a volatile texture. */
 	public synchronized int registerBufferedImage(final BufferedImage img, final boolean smooth) {
 		return registerBufferedImage(img, smooth, false);
 	}
 
-	/**
-	 * Registers a {@link BufferedImage} as a volatile texture with explicit wrap mode, deduplicating within the current
-	 * frame via identity.
-	 */
+	/** Registers a {@link BufferedImage} as a volatile texture with explicit wrap mode. */
 	public synchronized int registerBufferedImage(final BufferedImage img, final boolean smooth,
 			final boolean repeating) {
 		if (img == null) return 0;
@@ -328,58 +342,274 @@ public final class AssetRegistry {
 		return assetId;
 	}
 
-	/**
-	 * Registers a {@link GamaGeometryFile} asset. {@link GamaObjFile} instances are converted into indexed,
-	 * vertex-deduplicated 24-byte {@link AssetUpload.MeshAsset} uploads with MTL textures registered automatically;
-	 * non-OBJ geometry files cache their envelope and return {@code 0}.
-	 */
-	public synchronized int registerGeometryFile(final IScope scope, final GamaGeometryFile file,
-			final String cacheKey) {
-		if (file == null) return 0;
-		final String key = cacheKey != null ? cacheKey : file.getDrawingCacheKey(scope);
-		getEnvelope(scope, file, key);
-
-		if (!(file instanceof GamaObjFile objFile)) {
-			return 0;
-		}
-
-		final long contentsRevision = objFile.getContentsRevision();
-		final MeshEntry existing = staticMeshes.get(key);
-		if (existing != null && existing.contentsRevision == contentsRevision) {
-			return existing.assetId;
-		}
-
-		objFile.loadObject(scope, true);
-		final boolean hasMaterials = objFile.materials != null && !objFile.matTimings.isEmpty();
-		final AssetUpload.SubMesh[] subMeshes = buildObjSubMeshes(scope, objFile);
-		final int assetId = existing != null ? existing.assetId : allocateAssetId();
-		final long uploadRev = nextUploadRevision++;
-		if (existing != null) {
-			existing.contentsRevision = contentsRevision;
-			existing.hasMaterials = hasMaterials;
-		} else {
-			staticMeshes.put(key, new MeshEntry(assetId, contentsRevision, hasMaterials));
-		}
-		pendingUploads.add(new AssetUpload.MeshAsset(assetId, uploadRev, subMeshes));
+	private int registerStaticEmbeddedImage(final String cacheId, final BufferedImage image, final boolean smooth,
+			final boolean repeating) {
+		if (image == null || cacheId == null) return -1;
+		final TextureKey key = new TextureKey(cacheId, smooth, repeating, false);
+		final Integer cached = staticTextures.get(key);
+		if (cached != null) return cached.intValue();
+		final int[] bgra = extractBgra(image);
+		final int assetId = allocateAssetId();
+		pendingUploads.add(new AssetUpload.TextureAsset(assetId, nextUploadRevision++, image.getWidth(),
+				image.getHeight(), bgra, smooth, repeating, false));
+		staticTextures.put(key, assetId);
 		return assetId;
 	}
 
 	/**
-	 * Returns whether the cached OBJ mesh for {@code cacheKey} defines MTL materials/textures. Used by
-	 * {@link GL4Graphics} so newly instantiated {@link GamaObjFile} wrappers (e.g. dynamic rotations) that hit the
-	 * mesh cache without reloading still preserve neutral white tint instead of falling back to {@code CORE_COLOR}.
+	 * Registers a {@link GamaGeometryFile} and returns its primary mesh asset ID ({@code 0} for non-3D files).
+	 */
+	public synchronized int registerGeometryFile(final IScope scope, final GamaGeometryFile file,
+			final String cacheKey) {
+		final Resolved3DAsset resolved = resolve3DAsset(scope, file, cacheKey);
+		if (resolved == null || resolved.partMeshAssetIds().length == 0) return 0;
+		return resolved.partMeshAssetIds()[0];
+	}
+
+	/**
+	 * Decodes and uploads any {@link MeshSceneData.I3DAssetProvider} ({@code GamaObjFile}, {@code GamaGltfFile}) into
+	 * persistent GPU mesh/texture assets, returning {@code null} for non-3D geometry files.
+	 */
+	public synchronized Resolved3DAsset resolve3DAsset(final IScope scope, final GamaGeometryFile file,
+			final String cacheKey) {
+		if (file == null) return null;
+		final String key = cacheKey != null ? cacheKey : file.getDrawingCacheKey(scope);
+		getEnvelope(scope, file, key);
+
+		if (!(file instanceof MeshSceneData.I3DAssetProvider provider)) return null;
+
+		final long contentsRevision = provider.getContentsRevision();
+		final MeshAssetEntry existing = staticMeshes.get(key);
+		if (existing != null && existing.contentsRevision == contentsRevision) {
+			return existing.resolved;
+		}
+
+		final Set<Integer> retiredMeshIds = existing != null ? collectOwnedMeshIds(existing.resolved) : null;
+
+		final MeshSceneData scene = provider.getMeshSceneData(scope);
+		if (scene == null || scene.parts() == null || scene.parts().length == 0) {
+			if (existing != null) {
+				staticMeshes.remove(key);
+				emitMeshReleases(retiredMeshIds);
+			}
+			return null;
+		}
+
+		final EncodedParts baseEncoded =
+				encodeNodeParts(scope, scene.parts(), existing != null ? existing.resolved : null);
+		if (baseEncoded.meshAssetIds.length == 0) {
+			if (existing != null) {
+				staticMeshes.remove(key);
+				emitMeshReleases(retiredMeshIds);
+			}
+			return null;
+		}
+
+		int[][] poseMeshIds = null;
+		if (scene.bakedPoseFrames() != null && scene.bakedPoseFrames().length > 0) {
+			final int frameCount = scene.bakedPoseFrames().length;
+			poseMeshIds = new int[frameCount][];
+			poseMeshIds[0] = baseEncoded.meshAssetIds;
+			for (int f = 1; f < frameCount; f++) {
+				final EncodedParts frameEncoded = encodeNodeParts(scope, scene.bakedPoseFrames()[f], null);
+				poseMeshIds[f] = frameEncoded.meshAssetIds.length > 0 ? frameEncoded.meshAssetIds
+						: baseEncoded.meshAssetIds;
+			}
+		}
+
+		final Resolved3DAsset resolved = new Resolved3DAsset(baseEncoded.meshAssetIds, baseEncoded.logicalNodeIndices,
+				baseEncoded.translucentFlags, baseEncoded.emissiveGlows, baseEncoded.restTransforms,
+				scene.rigidAnimator(), poseMeshIds, scene.clipDurationSeconds(), scene.hasMaterials());
+
+		if (existing != null) {
+			retiredMeshIds.removeAll(collectOwnedMeshIds(resolved));
+			emitMeshReleases(retiredMeshIds);
+			existing.contentsRevision = contentsRevision;
+			existing.resolved = resolved;
+		} else {
+			staticMeshes.put(key, new MeshAssetEntry(contentsRevision, resolved));
+		}
+		return resolved;
+	}
+
+	private static Set<Integer> collectOwnedMeshIds(final Resolved3DAsset asset) {
+		final Set<Integer> ids = new HashSet<>();
+		if (asset == null) return ids;
+		if (asset.partMeshAssetIds() != null) {
+			for (final int id : asset.partMeshAssetIds()) {
+				if (id > 0) { ids.add(id); }
+			}
+		}
+		if (asset.poseFrameMeshAssetIds() != null) {
+			for (final int[] frameIds : asset.poseFrameMeshAssetIds()) {
+				if (frameIds == null) continue;
+				for (final int id : frameIds) {
+					if (id > 0) { ids.add(id); }
+				}
+			}
+		}
+		return ids;
+	}
+
+	private void emitMeshReleases(final Set<Integer> retiredIds) {
+		if (retiredIds == null || retiredIds.isEmpty()) return;
+		for (final int id : retiredIds) {
+			pendingUploads.add(new AssetUpload.ReleaseAsset(id));
+		}
+	}
+
+	private record EncodedParts(int[] meshAssetIds, int[] logicalNodeIndices, boolean[] translucentFlags,
+			float[] emissiveGlows, float[][] restTransforms) {}
+
+	/**
+	 * Splits each {@link MeshSceneData.NodePart} into homogeneous rendering buckets (opaque body, translucent glass, or
+	 * self-illuminated emissive lights) so translucent windows route to WBOIT/alpha-blend and emissive headlights are
+	 * not darkened by body paint tinting.
+	 */
+	private EncodedParts encodeNodeParts(final IScope scope, final MeshSceneData.NodePart[] parts,
+			final Resolved3DAsset previousToReuse) {
+		final List<Integer> assetIds = new ArrayList<>(parts.length);
+		final List<Integer> nodeIndices = new ArrayList<>(parts.length);
+		final List<Boolean> transList = new ArrayList<>(parts.length);
+		final List<Float> glowList = new ArrayList<>(parts.length);
+		final float[][] restMats = new float[parts.length][];
+
+		int reuseSlot = 0;
+		final int[] prevIds = previousToReuse != null ? previousToReuse.partMeshAssetIds() : null;
+
+		for (int nodeIdx = 0; nodeIdx < parts.length; nodeIdx++) {
+			final MeshSceneData.NodePart part = parts[nodeIdx];
+			restMats[nodeIdx] = part.restTransformColMajor16() != null ? part.restTransformColMajor16()
+					: MeshSceneData.IDENTITY_MAT4;
+
+			final List<AssetUpload.SubMesh> opaqueSubs = new ArrayList<>();
+			final List<AssetUpload.SubMesh> translucentSubs = new ArrayList<>();
+			final List<AssetUpload.SubMesh> emissiveSubs = new ArrayList<>();
+			float maxEmissive = 0f;
+
+			for (final MeshSceneData.PrimitiveSlice prim : part.primitives()) {
+				final AssetUpload.SubMesh sub = packSubMesh(scope, prim);
+				if (sub == null || sub.indexCount() <= 0) continue;
+				final MeshSceneData.MaterialSlice mat = prim.material() != null ? prim.material()
+						: MeshSceneData.MaterialSlice.DEFAULT_WHITE;
+				final float em = Math.max(mat.emissiveR(), Math.max(mat.emissiveG(), mat.emissiveB()));
+				if (em > 0.02f) {
+					emissiveSubs.add(sub);
+					maxEmissive = Math.max(maxEmissive, Math.clamp(em * 1.5f, 0.2f, 4.0f));
+				} else if (mat.alphaBlend() || mat.a() < 0.995f) {
+					translucentSubs.add(sub);
+				} else {
+					opaqueSubs.add(sub);
+				}
+			}
+
+			if (!opaqueSubs.isEmpty()) {
+				final int id = (prevIds != null && reuseSlot < prevIds.length) ? prevIds[reuseSlot++]
+						: allocateAssetId();
+				pendingUploads.add(new AssetUpload.MeshAsset(id, nextUploadRevision++,
+						opaqueSubs.toArray(AssetUpload.SubMesh[]::new)));
+				assetIds.add(id);
+				nodeIndices.add(nodeIdx);
+				transList.add(Boolean.FALSE);
+				glowList.add(0f);
+			}
+			if (!emissiveSubs.isEmpty()) {
+				final int id = (prevIds != null && reuseSlot < prevIds.length) ? prevIds[reuseSlot++]
+						: allocateAssetId();
+				pendingUploads.add(new AssetUpload.MeshAsset(id, nextUploadRevision++,
+						emissiveSubs.toArray(AssetUpload.SubMesh[]::new)));
+				assetIds.add(id);
+				nodeIndices.add(nodeIdx);
+				transList.add(Boolean.FALSE);
+				glowList.add(maxEmissive);
+			}
+			if (!translucentSubs.isEmpty()) {
+				final int id = (prevIds != null && reuseSlot < prevIds.length) ? prevIds[reuseSlot++]
+						: allocateAssetId();
+				pendingUploads.add(new AssetUpload.MeshAsset(id, nextUploadRevision++,
+						translucentSubs.toArray(AssetUpload.SubMesh[]::new)));
+				assetIds.add(id);
+				nodeIndices.add(nodeIdx);
+				transList.add(Boolean.TRUE);
+				glowList.add(0f);
+			}
+		}
+
+		final int n = assetIds.size();
+		final int[] ids = new int[n];
+		final int[] nodes = new int[n];
+		final boolean[] trans = new boolean[n];
+		final float[] glows = new float[n];
+		for (int i = 0; i < n; i++) {
+			ids[i] = assetIds.get(i).intValue();
+			nodes[i] = nodeIndices.get(i).intValue();
+			trans[i] = transList.get(i).booleanValue();
+			glows[i] = glowList.get(i).floatValue();
+		}
+		return new EncodedParts(ids, nodes, trans, glows, restMats);
+	}
+
+	private AssetUpload.SubMesh packSubMesh(final IScope scope, final MeshSceneData.PrimitiveSlice prim) {
+		if (prim == null || prim.positions() == null || prim.indices() == null) return null;
+		final int vCount = prim.vertexCount();
+		if (vCount <= 0 || prim.indices().length < 3) return null;
+
+		final MeshSceneData.MaterialSlice mat =
+				prim.material() != null ? prim.material() : MeshSceneData.MaterialSlice.DEFAULT_WHITE;
+		final float em = Math.max(mat.emissiveR(), Math.max(mat.emissiveG(), mat.emissiveB()));
+		final float cr = em > 0.02f ? Math.clamp(Math.max(mat.r(), mat.emissiveR()), 0f, 1f) : mat.r();
+		final float cg = em > 0.02f ? Math.clamp(Math.max(mat.g(), mat.emissiveG()), 0f, 1f) : mat.g();
+		final float cb = em > 0.02f ? Math.clamp(Math.max(mat.b(), mat.emissiveB()), 0f, 1f) : mat.b();
+		final int matRgba = VertexLayouts.packRgba8(clampByte(cr * 255f), clampByte(cg * 255f), clampByte(cb * 255f),
+				clampByte(mat.a() * 255f));
+
+		int texAssetId = -1;
+		if (mat.embeddedTexture() != null && mat.textureCacheId() != null) {
+			texAssetId = registerStaticEmbeddedImage(mat.textureCacheId(), mat.embeddedTexture(), true, true);
+		} else if (mat.externalTexturePath() != null) {
+			final File f = new File(mat.externalTexturePath());
+			if (f.isFile()) {
+				final GamaImageFile imageFile = new GamaImageFile(null, f.getAbsolutePath());
+				if (imageFile.exists(null)) {
+					final int registered = registerImageProvider(scope, imageFile, true, true, true, true);
+					if (registered > 0) { texAssetId = registered; }
+				}
+			}
+		}
+
+		final float[] pos = prim.positions();
+		final float[] norm = prim.normals();
+		final float[] uv = prim.uvs();
+		final int[] col = prim.colorsRgba();
+
+		final ByteBuffer buf = ByteBuffer.allocate(vCount * VertexLayouts.MESH_STRIDE).order(ByteOrder.nativeOrder());
+		for (int v = 0; v < vCount; v++) {
+			final int p3 = v * 3;
+			final float nx = (norm != null && p3 + 2 < norm.length) ? norm[p3] : 0f;
+			final float ny = (norm != null && p3 + 2 < norm.length) ? norm[p3 + 1] : 0f;
+			final float nz = (norm != null && p3 + 2 < norm.length) ? norm[p3 + 2] : 1f;
+			final float u = (uv != null && v * 2 + 1 < uv.length) ? uv[v * 2] : 0f;
+			final float vt = (uv != null && v * 2 + 1 < uv.length) ? uv[v * 2 + 1] : 0f;
+			final int vRgba = (col != null && v < col.length) ? col[v] : WHITE_RGBA;
+			VertexLayouts.writeMeshVertex(buf, pos[p3], pos[p3 + 1], pos[p3 + 2], nx, ny, nz, vRgba, u, vt);
+		}
+		return new AssetUpload.SubMesh(texAssetId, matRgba, buf.array(), vCount, prim.indices(), prim.indices().length);
+	}
+
+	/**
+	 * Returns whether the cached 3D mesh for {@code cacheKey} defines surface materials or textures.
 	 */
 	public synchronized boolean hasMeshMaterials(final String cacheKey) {
 		if (cacheKey == null) return false;
-		final MeshEntry entry = staticMeshes.get(cacheKey);
-		return entry != null && entry.hasMaterials;
+		final MeshAssetEntry entry = staticMeshes.get(cacheKey);
+		return entry != null && entry.resolved != null && entry.resolved.hasMaterials();
 	}
 
-	/** Returns and caches the envelope of {@code file}, recomputing if an OBJ file's revision changed. */
+	/** Returns and caches the envelope of {@code file}, recomputing if a 3D file's revision changed. */
 	public synchronized IEnvelope getEnvelope(final IScope scope, final GamaGeometryFile file, final String cacheKey) {
 		if (file == null) return null;
 		final String key = cacheKey != null ? cacheKey : file.getDrawingCacheKey(scope);
-		final long rev = file instanceof GamaObjFile obj ? obj.getContentsRevision() : 0L;
+		final long rev = file instanceof MeshSceneData.I3DAssetProvider p ? p.getContentsRevision() : 0L;
 		final EnvelopeEntry cached = envelopes.get(key);
 		if (cached != null && cached.contentsRevision == rev) return cached.envelope;
 		final IEnvelope computed = file.computeEnvelope(scope);
@@ -397,10 +627,7 @@ public final class AssetRegistry {
 		return drained;
 	}
 
-	/**
-	 * Clears all cached upload state so subsequent frames re-upload assets cleanly after a full reload. Asset IDs stay
-	 * monotonic so in-flight references can never alias newly uploaded resources.
-	 */
+	/** Clears all cached upload state so subsequent frames re-upload assets cleanly after a full reload. */
 	public synchronized void resetAll() {
 		staticTextures.clear();
 		staticMeshes.clear();
@@ -429,7 +656,6 @@ public final class AssetRegistry {
 		final int[] raw = pd.getPixels();
 		final int[] bgra;
 		if (raw != null) {
-			// PixelDrawing arrays are immutable by contract, so pass directly without copying.
 			bgra = raw;
 		} else {
 			final double[] numeric = pd.getNumericPixels();
@@ -496,189 +722,6 @@ public final class AssetRegistry {
 			return Arrays.copyOfRange(data.getData(), offset, offset + size);
 		}
 		return image.getRGB(0, 0, w, h, new int[size], 0, w);
-	}
-
-	private AssetUpload.SubMesh[] buildObjSubMeshes(final IScope scope, final GamaObjFile file) {
-		final Map<String, SubMeshBuilder> groups = new LinkedHashMap<>();
-		final int totalMats = file.matTimings.size();
-		int matIdx = 0;
-		int nextMatFace = -1;
-		String nextMatName = null;
-		String currentMatName = null;
-
-		if (totalMats > 0 && file.materials != null) {
-			final String[] timing = file.matTimings.get(0);
-			nextMatName = timing[0];
-			nextMatFace = Integer.parseInt(timing[1]);
-		}
-
-		final int faceCount = file.faces.size();
-		for (int faceIndex = 0; faceIndex < faceCount; faceIndex++) {
-			while (faceIndex == nextMatFace) {
-				currentMatName = nextMatName;
-				matIdx++;
-				if (matIdx < totalMats) {
-					final String[] timing = file.matTimings.get(matIdx);
-					nextMatName = timing[0];
-					nextMatFace = Integer.parseInt(timing[1]);
-				} else {
-					nextMatFace = -1;
-				}
-			}
-
-			final int[] faceVerts = file.faces.get(faceIndex);
-			if (faceVerts.length < 3) continue;
-			final int[] faceNorms = file.facesNorms.get(faceIndex);
-			final int[] faceTexs = file.facesTexs.get(faceIndex);
-
-			final SubMeshBuilder builder = groups.computeIfAbsent(currentMatName,
-					name -> createObjSubMeshBuilder(scope, file, name));
-
-			boolean allHaveNormals = true;
-			for (int w = 0; w < faceVerts.length; w++) {
-				if (faceVerts[w] == 0 || faceNorms[w] == 0) {
-					allHaveNormals = false;
-					break;
-				}
-			}
-
-			float flatNx = 0f;
-			float flatNy = 0f;
-			float flatNz = 1f;
-			if (!allHaveNormals) {
-				final double[] n = computeFaceNormal(file, faceVerts);
-				flatNx = (float) n[0];
-				flatNy = (float) n[1];
-				flatNz = (float) n[2];
-			}
-
-			final int firstVert = emitObjCorner(file, builder, faceIndex, faceVerts[0], faceNorms[0], faceTexs[0],
-					allHaveNormals, flatNx, flatNy, flatNz);
-			if (firstVert < 0) continue;
-
-			for (int k = 1; k < faceVerts.length - 1; k++) {
-				final int v1 = emitObjCorner(file, builder, faceIndex, faceVerts[k], faceNorms[k], faceTexs[k],
-						allHaveNormals, flatNx, flatNy, flatNz);
-				final int v2 = emitObjCorner(file, builder, faceIndex, faceVerts[k + 1], faceNorms[k + 1],
-						faceTexs[k + 1], allHaveNormals, flatNx, flatNy, flatNz);
-				if (v1 >= 0 && v2 >= 0) {
-					builder.addTriangle(firstVert, v1, v2);
-				}
-			}
-		}
-
-		final List<AssetUpload.SubMesh> result = new ArrayList<>(groups.size());
-		for (final SubMeshBuilder builder : groups.values()) {
-			if (builder.indexCount > 0) {
-				result.add(builder.build());
-			}
-		}
-		return result.toArray(AssetUpload.SubMesh[]::new);
-	}
-
-	private SubMeshBuilder createObjSubMeshBuilder(final IScope scope, final GamaObjFile file, final String matName) {
-		int rgba = WHITE_RGBA;
-		int texAssetId = -1;
-		if (matName != null && file.materials != null) {
-			final float[] kd = file.materials.getKd(matName);
-			final float alpha = file.materials.getd(matName);
-			rgba = VertexLayouts.packRgba8(clampByte(kd[0] * 255f), clampByte(kd[1] * 255f), clampByte(kd[2] * 255f),
-					clampByte(alpha * 255f));
-			final String mapKa = file.materials.getMapKa(matName);
-			final String mapKd = file.materials.getMapKd(matName);
-			final String mapd = file.materials.getMapd(matName);
-			final String map = mapd != null ? mapd : mapKa != null ? mapKa : mapKd;
-			if (map != null && file.mtlPath != null) {
-				final File mtlFile = new File(file.mtlPath);
-				final File parent = mtlFile.getParentFile();
-				final File resolved = parent != null ? new File(parent, map) : new File(map);
-				if (resolved.isFile()) {
-					final GamaImageFile imageFile = new GamaImageFile(null, resolved.getAbsolutePath());
-					if (imageFile.exists(null)) {
-						final int registered = registerImageProvider(scope, imageFile, true, true, true);
-						if (registered > 0) {
-							texAssetId = registered;
-						}
-					}
-				}
-			}
-		}
-		return new SubMeshBuilder(texAssetId, rgba);
-	}
-
-	private static int emitObjCorner(final GamaObjFile file, final SubMeshBuilder builder, final int faceIndex,
-			final int posIdx, final int normIdx, final int texIdx, final boolean useVertexNormal, final float flatNx,
-			final float flatNy, final float flatNz) {
-		if (posIdx <= 0 || posIdx > file.setOfVertex.size()) return -1;
-		final double[] pos = file.setOfVertex.get(posIdx - 1);
-
-		final float nx;
-		final float ny;
-		final float nz;
-		final int dedupNormIdx;
-		if (useVertexNormal && normIdx > 0 && normIdx <= file.setOfVertexNormals.size()) {
-			final double[] norm = file.setOfVertexNormals.get(normIdx - 1);
-			nx = (float) norm[0];
-			ny = (float) norm[1];
-			nz = (float) norm[2];
-			dedupNormIdx = normIdx;
-		} else {
-			nx = flatNx;
-			ny = flatNy;
-			nz = flatNz;
-			// Negative face-scoped key prevents merging vertices from differently oriented flat-shaded faces.
-			dedupNormIdx = -faceIndex - 1;
-		}
-
-		float u = 0f;
-		float v = 0f;
-		if (texIdx > 0 && texIdx <= file.setOfVertexTextures.size()) {
-			final double[] tex = file.setOfVertexTextures.get(texIdx - 1);
-			u = (float) tex[0];
-			double tv = tex[1];
-			if (1d >= tv && -tv <= 0d) {
-				tv = 1d - tv;
-			} else {
-				tv = Math.abs(tv);
-			}
-			v = (float) tv;
-		}
-
-		return builder.addVertex(posIdx, dedupNormIdx, texIdx, (float) pos[0], (float) pos[1], (float) pos[2], nx, ny,
-				nz, u, v);
-	}
-
-	private static double[] computeFaceNormal(final GamaObjFile file, final int[] faceVerts) {
-		int valid0 = -1;
-		int valid1 = -1;
-		int valid2 = -1;
-		for (final int idx : faceVerts) {
-			if (idx <= 0 || idx > file.setOfVertex.size()) continue;
-			if (valid0 < 0) {
-				valid0 = idx - 1;
-			} else if (valid1 < 0) {
-				valid1 = idx - 1;
-			} else {
-				valid2 = idx - 1;
-				break;
-			}
-		}
-		if (valid2 < 0) return new double[] { 0d, 0d, 1d };
-		final double[] p0 = file.setOfVertex.get(valid0);
-		final double[] p1 = file.setOfVertex.get(valid1);
-		final double[] p2 = file.setOfVertex.get(valid2);
-		final double e1x = p1[0] - p0[0];
-		final double e1y = p1[1] - p0[1];
-		final double e1z = p1[2] - p0[2];
-		final double e2x = p2[0] - p0[0];
-		final double e2y = p2[1] - p0[1];
-		final double e2z = p2[2] - p0[2];
-		final double nx = e1y * e2z - e1z * e2y;
-		final double ny = e1z * e2x - e1x * e2z;
-		final double nz = e1x * e2y - e1y * e2x;
-		final double len = Math.sqrt(nx * nx + ny * ny + nz * nz);
-		if (len <= 1e-12 || !Double.isFinite(len)) return new double[] { 0d, 0d, 1d };
-		return new double[] { nx / len, ny / len, nz / len };
 	}
 
 	private static int clampByte(final float value) {

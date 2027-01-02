@@ -175,6 +175,11 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 	private final Map<Integer, PickTable.Snapshot> pendingPickTables = new HashMap<>();
 	private final Map<Integer, Long> pendingLayerRevisions = new HashMap<>();
 	private final Matrix4f scratchModel = new Matrix4f();
+	private final Matrix4f scratchNodeMat = new Matrix4f();
+	private final Matrix4f scratchPartModel = new Matrix4f();
+	private long lastAnimTickNanos;
+	private double animTimeSeconds;
+	private int lastAnimCycle = -1;
 	private final Vector3f scratchV0 = new Vector3f();
 	private final Vector3f scratchV1 = new Vector3f();
 	private final float[] scratchRingX = new float[24];
@@ -481,7 +486,7 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		final float vignette = (float) displayData.getVignette();
 
 		final float exposure = (float) Math.clamp(displayData.getCameraExposure(), 0.1d, 8d);
-		final float dofStrength = (float) Math.clamp(displayData.getCameraDof(), 0d, 2d);
+		final float dofStrength = (float) Math.clamp(displayData.getCameraDof(), 0d, 4d);
 
 		boolean hemisphere = false;
 		int groundRgba = EffectSettings.DEFAULT_GROUND_AMBIENT_RGBA;
@@ -611,6 +616,7 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		synchronized (lifecycleLock) {
 			if (disposed) return false;
 			encodeStartNanos = System.nanoTime();
+			updateAnimationClock(encodeStartNanos);
 			inFrame = true;
 			inOverlay = false;
 			frameBackgroundOverride = null;
@@ -1024,6 +1030,34 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		return rect;
 	}
 
+	private void updateAnimationClock(final long nowNanos) {
+		final boolean paused = GAMA.isPaused()
+				|| (surface != null && surface.getOutput() != null && surface.getOutput().isPaused());
+		final IScope scope = getScope();
+		final int cycle = (scope != null && scope.getClock() != null) ? scope.getClock().getCycle() : -1;
+		if (lastAnimTickNanos == 0L) {
+			lastAnimTickNanos = nowNanos;
+			lastAnimCycle = cycle;
+			return;
+		}
+		if (!paused) {
+			final double dt = (nowNanos - lastAnimTickNanos) * 1e-9d;
+			if (dt > 0d && dt < 0.5d) {
+				animTimeSeconds += dt;
+			}
+		} else if (cycle >= 0 && lastAnimCycle >= 0 && cycle != lastAnimCycle) {
+			// Advance smoothly on manual single-step while keeping paused camera orbits frozen.
+			animTimeSeconds += 1d / 24d;
+		}
+		lastAnimTickNanos = nowNanos;
+		lastAnimCycle = cycle;
+	}
+
+	private static boolean isIdentityMat4(final float[] m) {
+		return m[0] == 1f && m[5] == 1f && m[10] == 1f && m[15] == 1f && m[12] == 0f && m[13] == 0f && m[14] == 0f
+				&& m[1] == 0f && m[2] == 0f && m[4] == 0f && m[6] == 0f && m[8] == 0f && m[9] == 0f;
+	}
+
 	@Override
 	public Rectangle2D drawAsset(final IAsset file, final IDrawingAttributes attributes) {
 		final LayerBuilder builder = currentBuilder;
@@ -1034,27 +1068,57 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 
 		if (file instanceof GamaGeometryFile geomFile) {
 			final String cacheKey = geomFile.getDrawingCacheKey(scope);
-			final int meshAssetId = assetRegistry.registerGeometryFile(scope, geomFile, cacheKey);
-			if (meshAssetId > 0) {
+			final AssetRegistry.Resolved3DAsset resolved = assetRegistry.resolve3DAsset(scope, geomFile, cacheKey);
+			if (resolved != null && resolved.partMeshAssetIds().length > 0) {
 				final IEnvelope env = assetRegistry.getEnvelope(scope, geomFile, cacheKey);
 				buildAssetModelMatrix(scratchModel, attributes, geomFile.getInitRotation(), env, geomFile.is2D());
-				final int texId = resolveAttributeTexture(attributes, true);
-				if (attributes.getTextures() == null && assetRegistry.hasMeshMaterials(cacheKey)) {
-					// Preserve .mtl Kd/texture colors by preventing DrawingAttributes.getColor() from falling back
-					// to CORE_COLOR when no explicit color: was given — even when a freshly constructed GamaObjFile
-					// (e.g. with dynamic rotation) hits the mesh cache without reloading its own materials field.
+				final int explicitTexId = resolveAttributeTexture(attributes, true);
+				if (attributes.getTextures() == null && resolved.hasMaterials()) {
+					// Preserve .mtl / glTF base colors & textures by preventing DrawingAttributes.getColor() from
+					// falling back to CORE_COLOR when no explicit color: was given.
 					attributes.setTexture(geomFile);
 				}
 				final IColor fill = attributes.getColor();
-				final int fillRgba = fill != null ? packColor(fill, 1d) : WHITE_RGBA;
-				final boolean transparent = ((fillRgba >>> 24) & 0xFF) < 255;
-				final int flags = buildInstanceFlags(attributes, texId, transparent);
+				final int baseFillRgba = fill != null ? packColor(fill, 1d) : WHITE_RGBA;
+				final boolean baseTransparent = ((baseFillRgba >>> 24) & 0xFF) < 255;
 				final int haloRgba = gama.ui.display.opengl4.producer.GeometryEncoder.packHaloRgba(attributes);
 				final float haloWidthPx = haloRgba != 0
 						? gama.ui.display.opengl4.producer.GeometryEncoder.resolveHaloWidth(attributes) : 0f;
-				final float glow = gama.ui.display.opengl4.producer.GeometryEncoder.resolveGlow(attributes);
-				builder.addInstance(meshAssetId, MeshLibrary.MESH_NONE, texId, transparent, false, scratchModel,
-						fillRgba, haloRgba, haloWidthPx, glow, flags, pickId, 0f, 0f, 1f, 1f);
+				final float explicitGlow = gama.ui.display.opengl4.producer.GeometryEncoder.resolveGlow(attributes);
+
+				final boolean animEnabled = attributes.isAnimationEnabled();
+				final int[] meshIds = resolved.selectPartMeshIds(animEnabled, animTimeSeconds);
+				final float[][] partTransforms = resolved.selectPartTransforms(animEnabled, animTimeSeconds);
+				final int[] nodeMap = resolved.partLogicalNodeIndices();
+				final boolean[] partTrans = resolved.partTranslucent();
+				final float[] partGlow = resolved.partEmissiveGlow();
+
+				for (int i = 0; i < meshIds.length; i++) {
+					final int partMeshId = meshIds[i];
+					if (partMeshId <= 0) continue;
+					final int nodeIdx = (nodeMap != null && i < nodeMap.length) ? nodeMap[i] : 0;
+					final float[] localMat =
+							(partTransforms != null && nodeIdx < partTransforms.length) ? partTransforms[nodeIdx] : null;
+					final Matrix4f instanceMat;
+					if (localMat == null || isIdentityMat4(localMat)) {
+						instanceMat = scratchModel;
+					} else {
+						scratchNodeMat.set(localMat);
+						scratchModel.mul(scratchNodeMat, scratchPartModel);
+						instanceMat = scratchPartModel;
+					}
+					final boolean isEmissive = partGlow != null && i < partGlow.length && partGlow[i] > 0f;
+					// Self-illuminated sub-meshes (headlights, taillights) retain their authored emissive tint unless
+					// highlighted as selected.
+					final int slotFillRgba = (isEmissive && !attributes.isSelected())
+							? ((baseFillRgba & 0xFF000000) | 0x00FFFFFF) : baseFillRgba;
+					final boolean slotTransparent =
+							baseTransparent || (partTrans != null && i < partTrans.length && partTrans[i]);
+					final int flags = buildInstanceFlags(attributes, explicitTexId, slotTransparent);
+					final float slotGlow = explicitGlow > 0f ? explicitGlow : (isEmissive ? partGlow[i] : 0f);
+					builder.addInstance(partMeshId, MeshLibrary.MESH_NONE, explicitTexId, slotTransparent, false,
+							instanceMat, slotFillRgba, haloRgba, haloWidthPx, slotGlow, flags, pickId, 0f, 0f, 1f, 1f);
+				}
 				return rect;
 			}
 			final IShape geom = geomFile.getGeometry(scope);
@@ -1067,7 +1131,8 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 				attributes.setTexture(iip);
 			}
 			final boolean smooth = attributes.isSmoothTexture() || (data != null && data.isAntialias());
-			final int texId = assetRegistry.registerImageProvider(scope, iip, attributes.useCache(), smooth, false);
+			final int texId = assetRegistry.registerImageProvider(scope, iip, attributes.useCache(), smooth, false,
+					attributes.isAnimationEnabled());
 			if (texId > 0) {
 				emitImageQuad(builder, texId, iip.getCols(scope), iip.getRows(scope), attributes, smooth, pickId);
 			}
@@ -1303,7 +1368,8 @@ public class GL4Graphics extends AbstractDisplayGraphics implements IGraphics.Th
 		// Match legacy OpenGL texture filtering: use smooth/mipmapped sampling when antialiasing or smooth is active.
 		final boolean smooth = attributes.isSmoothTexture() || (data != null && data.isAntialias());
 		if (source instanceof IImageProvider provider) {
-			return assetRegistry.registerImageProvider(getScope(), provider, attributes.useCache(), smooth, repeating);
+			return assetRegistry.registerImageProvider(getScope(), provider, attributes.useCache(), smooth, repeating,
+					attributes.isAnimationEnabled());
 		}
 		if (source instanceof BufferedImage image) {
 			return assetRegistry.registerBufferedImage(image, smooth, repeating);

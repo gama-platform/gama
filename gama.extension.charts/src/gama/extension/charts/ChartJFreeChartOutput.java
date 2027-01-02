@@ -57,11 +57,8 @@ import gama.api.gaml.expressions.IExpression;
 import gama.api.gaml.types.Cast;
 import gama.api.runtime.scope.IScope;
 import gama.api.types.color.IColor;
-import gama.api.ui.IOutput;
 import gama.api.ui.displays.IChartPainter;
-import gama.api.ui.displays.IDisplayData;
 import gama.api.ui.displays.IDisplaySurface;
-import gama.core.outputs.LayeredDisplayOutput;
 import gama.gaml.operators.Colors;
 
 /**
@@ -75,6 +72,8 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	private final Object renderLock = new Object();
 	private final AtomicLong chartRevision = new AtomicLong();
 	private long renderedRevision = -1;
+	private boolean renderedNativeMode;
+	private final AWTChartPainter awtPainter = new AWTChartPainter();
 
 	/** The Constant defaultmarkers. */
 	public static final Shape[] defaultmarkers =
@@ -140,9 +139,11 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	}
 
 	private record CachedPixels(gama.api.ui.displays.PixelDrawing pixels, long revision, int width, int height,
-			int rasterWidth, int rasterHeight, boolean antiAlias) {
-		boolean matchesGeometry(final int w, final int h, final int rw, final int rh, final boolean aa) {
-			return width == w && height == h && rasterWidth == rw && rasterHeight == rh && antiAlias == aa;
+			int rasterWidth, int rasterHeight, boolean antiAlias, boolean nativeMode) {
+		boolean matchesGeometry(final int w, final int h, final int rw, final int rh, final boolean aa,
+				final boolean nativeRenderer) {
+			return width == w && height == h && rasterWidth == rw && rasterHeight == rh && antiAlias == aa
+					&& nativeMode == nativeRenderer;
 		}
 	}
 
@@ -204,29 +205,18 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 		}
 	}
 
+	/** Returns {@code true} when GAMA's native vector chart renderer is active for this chart kind. */
+	protected boolean isNativeRendererEnabled() {
+		return NativeChartRenderer.isEnabled(type);
+	}
+
 	/**
 	 * Returns {@code true} when JFreeChart construction and per-step dataset copying can be skipped because the chart
-	 * renders natively through {@link IChartPainter} on an OpenGL 4 display surface.
+	 * renders through GAMA's native vector pipeline ({@code GL4ChartPainter} on OpenGL4 or {@code AWTChartPainter} on
+	 * Java2D, legacy OpenGL, and headless image exports).
 	 */
 	protected boolean shouldDeferJFreeChart(final IScope scope) {
-		if (jfreeMaterializing) return false;
-		if (!NativeChartRenderer.supportsKind(type)
-				|| !Boolean.TRUE.equals(ChartPreferences.CHART_NATIVE_OPENGL.getValue())) {
-			return false;
-		}
-		if (GAMA.isInHeadLessMode()
-				|| (scope != null && scope.getExperiment() != null && scope.getExperiment().isHeadless())) {
-			return false;
-		}
-		if (hostDisplayOutput instanceof IOutput.Display disp) {
-			final IDisplaySurface surface = disp instanceof LayeredDisplayOutput ldo ? ldo.getSurface()
-					: (disp.getView() != null ? disp.getView().getDisplaySurface() : null);
-			if (surface != null) return rendersNativelyOn(surface);
-			final IDisplayData data = disp.getData();
-			return data != null && data.is3D() && !data.isOpenGL2() && !data.isWeb()
-					&& !"opengl_legacy".equals(data.getDisplayType());
-		}
-		return false;
+		return !jfreeMaterializing && isNativeRendererEnabled();
 	}
 
 	private IScope resolveFallbackScope(final IScope candidate) {
@@ -302,21 +292,22 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	@Override
 	public gama.api.ui.displays.PixelDrawing getPixelDrawing(final int sizeX, final int sizeY, final int rasterWidth,
 			final int rasterHeight, final boolean antiAlias, final boolean allowAsync) {
+		final boolean nativeMode = isNativeRendererEnabled();
 		final long rev = chartRevision.get();
 		final CachedPixels cached = cachedPixels;
 		if (cached != null && cached.revision() == rev
-				&& cached.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias))
+				&& cached.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias, nativeMode))
 			return cached.pixels();
 		if (allowAsync && cached != null
-				&& cached.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias)) {
-			scheduleAsyncRaster(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
+				&& cached.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias, nativeMode)) {
+			scheduleAsyncRaster(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias, nativeMode);
 			return cached.pixels();
 		}
 		return renderPixelsSync(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
 	}
 
 	private void scheduleAsyncRaster(final int sizeX, final int sizeY, final int rasterWidth, final int rasterHeight,
-			final boolean antiAlias) {
+			final boolean antiAlias, final boolean nativeMode) {
 		if (!asyncRasterPending.compareAndSet(false, true)) return;
 		final Runnable task = () -> {
 			try {
@@ -327,9 +318,10 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 				// Coalesce trailing updates: if the chart changed while we were rasterizing, schedule one more pass
 				// after the throttle window so paused simulations always display the latest revision without spinning.
 				final CachedPixels latest = cachedPixels;
-				if (chart != null && latest != null && latest.revision() != chartRevision.get()
-						&& latest.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias)) {
-					scheduleAsyncRaster(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
+				if ((chart != null || isNativeRendererEnabled()) && latest != null
+						&& latest.revision() != chartRevision.get()
+						&& latest.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias, nativeMode)) {
+					scheduleAsyncRaster(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias, nativeMode);
 				}
 			}
 		};
@@ -344,16 +336,18 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	private gama.api.ui.displays.PixelDrawing renderPixelsSync(final int sizeX, final int sizeY, final int rasterWidth,
 			final int rasterHeight, final boolean antiAlias) {
 		synchronized (renderLock) {
+			final boolean nativeMode = isNativeRendererEnabled();
 			final long beforeRev = chartRevision.get();
 			final CachedPixels cached = cachedPixels;
 			if (cached != null && cached.revision() == beforeRev
-					&& cached.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias))
+					&& cached.matchesGeometry(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias, nativeMode))
 				return cached.pixels();
 			final BufferedImage img = getImage(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
 			if (img == null) return null;
 			final gama.api.ui.displays.PixelDrawing pixels = gama.api.ui.displays.PixelDrawing.fromImage(img);
 			final long rev = renderedRevision >= 0 ? renderedRevision : beforeRev;
-			cachedPixels = new CachedPixels(pixels, rev, sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
+			cachedPixels = new CachedPixels(pixels, rev, sizeX, sizeY, rasterWidth, rasterHeight, antiAlias,
+					nativeMode);
 			return pixels;
 		}
 	}
@@ -367,18 +361,22 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	public BufferedImage getImage(final int sizeX, final int sizeY, final int rasterWidth, final int rasterHeight,
 			final boolean antiAlias) {
 		synchronized (renderLock) {
+			if (isNativeRendererEnabled()) {
+				return renderNativeImage(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias);
+			}
 			final JFreeChart renderingChart;
 			final long revision;
 			synchronized (lock) {
 				ensureJFreeChartReady(null);
 				if (chart == null) return null;
 				revision = chartRevision.get();
-				if (frontImage != null && renderedRevision == revision
+				if (frontImage != null && !renderedNativeMode && renderedRevision == revision
 						&& (int) area.getWidth() == sizeX && (int) area.getHeight() == sizeY
 						&& frontImage.getWidth() == rasterWidth && frontImage.getHeight() == rasterHeight
 						&& oldAntiAlias == antiAlias) return frontImage;
 				renderingChart = supportsRenderingSnapshot() ? createRenderingSnapshot() : chart;
 				renderedRevision = -1;
+				renderedNativeMode = false;
 				if (renderingChart == chart) {
 					adjustImage(sizeX, sizeY, rasterWidth, rasterHeight, antiAlias, renderingChart);
 				}
@@ -422,9 +420,79 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 		}
 	}
 
+	/**
+	 * Renders the chart via {@link AWTChartPainter} into {@link #backImage} and swaps to {@link #frontImage} for
+	 * legacy OpenGL2, headless {@code image}, and CPU snapshot callers. Must be called under {@link #renderLock}.
+	 */
+	private BufferedImage renderNativeImage(final int sizeX, final int sizeY, final int rasterWidth,
+			final int rasterHeight, final boolean antiAlias) {
+		if (sizeX <= 0 || sizeY <= 0 || rasterWidth <= 0 || rasterHeight <= 0) return null;
+		final long revision = chartRevision.get();
+		if (frontImage != null && renderedNativeMode && renderedRevision == revision
+				&& (int) area.getWidth() == sizeX && (int) area.getHeight() == sizeY
+				&& frontImage.getWidth() == rasterWidth && frontImage.getHeight() == rasterHeight
+				&& oldAntiAlias == antiAlias) {
+			return frontImage;
+		}
+		oldAntiAlias = antiAlias;
+		area.setRect(0, 0, sizeX, sizeY);
+		if (frontImage == null || frontImage.getWidth() != rasterWidth || frontImage.getHeight() != rasterHeight) {
+			frontImage = new BufferedImage(rasterWidth, rasterHeight, BufferedImage.TYPE_INT_ARGB);
+			backImage = new BufferedImage(rasterWidth, rasterHeight, BufferedImage.TYPE_INT_ARGB);
+		}
+		final Graphics2D g2D = backImage.createGraphics();
+		try {
+			g2D.setComposite(AlphaComposite.Clear);
+			g2D.fillRect(0, 0, rasterWidth, rasterHeight);
+			g2D.setComposite(AlphaComposite.SrcOver);
+			g2D.scale((double) rasterWidth / sizeX, (double) rasterHeight / sizeY);
+			applyAwtRenderingHints(g2D, antiAlias);
+			synchronized (lock) {
+				super.drawNative(resolveFallbackScope(null), awtPainter.attach(g2D), sizeX, sizeY, antiAlias);
+			}
+			final BufferedImage previous = frontImage;
+			frontImage = backImage;
+			backImage = previous;
+			renderedRevision = revision;
+			renderedNativeMode = true;
+		} finally {
+			g2D.dispose();
+		}
+		return frontImage;
+	}
+
+	private static void applyAwtRenderingHints(final Graphics2D g2D, final boolean antiAlias) {
+		if (antiAlias) {
+			g2D.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			g2D.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+			g2D.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+			g2D.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+			g2D.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+		} else {
+			g2D.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+			g2D.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+		}
+	}
+
 	@Override
 	public void draw(final Graphics2D graphics, final Rectangle2D area, final boolean antiAlias) {
+		if (graphics == null || area == null) return;
 		synchronized (renderLock) {
+			if (isNativeRendererEnabled()) {
+				final int w = Math.max(1, (int) Math.round(area.getWidth()));
+				final int h = Math.max(1, (int) Math.round(area.getHeight()));
+				final Graphics2D g2 = (Graphics2D) graphics.create();
+				try {
+					g2.translate(area.getX(), area.getY());
+					applyAwtRenderingHints(g2, antiAlias);
+					synchronized (lock) {
+						super.drawNative(resolveFallbackScope(null), awtPainter.attach(g2), w, h, antiAlias);
+					}
+				} finally {
+					g2.dispose();
+				}
+				return;
+			}
 			final JFreeChart renderingChart;
 			synchronized (lock) {
 				ensureJFreeChartReady(null);
@@ -493,10 +561,10 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	public void updateOutput(final IScope scope) {
 		if (shouldDeferJFreeChart(scope)) {
 			jfreeDirty = true;
-			cachedPixels = null;
-			frontImage = null;
-			backImage = null;
-			renderedRevision = -1;
+			final CachedPixels prevPixels = cachedPixels;
+			if (prevPixels != null && !prevPixels.nativeMode()) {
+				cachedPixels = null;
+			}
 			if (chartdataset != null) {
 				chartdataset.doResetAll(scope, lastUpdateCycle);
 				for (final var entry : chartdataset.getSerieRemovalDate().entrySet()) {
@@ -826,7 +894,7 @@ public class ChartJFreeChartOutput extends ChartOutput implements ChartProgressL
 	@Override
 	public void getModelCoordinatesInfo(final int xOnScreen, final int yOnScreen, final IDisplaySurface g,
 			final Point positionInPixels, final StringBuilder sb) {
-		if (rendersNativelyOn(g)) {
+		if (isNativeRendererEnabled()) {
 			synchronized (lock) {
 				super.getModelCoordinatesInfo(xOnScreen, yOnScreen, g, positionInPixels, sb);
 			}

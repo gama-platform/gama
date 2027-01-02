@@ -62,7 +62,7 @@ experiment "Outlines & Toon Shading" mode: gui autorun: true {
 				ui_button "Chalk White" at: {134, 102} size: {112, 24} accent: #gray action: set_ink_white;
 
 				ui_switch "Toon Shading" var: use_toon at: {14, 136} size: {232, 26} accent: #purple;
-				ui_slider "Shading bands" var: toon_bands min: 2 max: 8 step: 1 continuous: true
+				ui_slider "Shading bands" var: toon_bands min: 2 max: 12 step: 1 continuous: true
 					active: use_toon at: {14, 166} size: {232, 40} accent: #purple;
 				ui_switch "Shadows" var: use_shadows at: {14, 210} size: {232, 24} accent: #teal;
 				ui_switch "Specular Step" var: use_specular at: {14, 238} size: {232, 24} accent: #goldenrod;

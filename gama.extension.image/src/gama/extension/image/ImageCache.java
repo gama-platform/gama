@@ -99,15 +99,19 @@ public class ImageCache {
 	 */
 	public BufferedImage getImageFromFile(final IScope scope, final String fileName, final boolean useCache,
 			final IIOReadProgressListener listener, final String extension) {
+		return getImageFromFile(scope, fileName, useCache, listener, extension, true);
+	}
+
+	public BufferedImage getImageFromFile(final IScope scope, final String fileName, final boolean useCache,
+			final IIOReadProgressListener listener, final String extension, final boolean animated) {
 		if (useCache) {
 			final BufferedImage image = cache.getIfPresent(fileName);
 			if (image != null) return image;
 			final GifImageContainer gif = gifCache.getIfPresent(fileName);
-			if (gif != null) return gif.getImage();
+			if (gif != null) return animated ? gif.getImage() : gif.getFrame(0);
 		}
-		// final String s = scope != null ? FileUtils.constructAbsoluteFilePath(scope, fileName, true) : fileName;
 		final File f = new File(fileName);
-		final BufferedImage result = getImageFromFile(f, useCache, listener, extension);
+		final BufferedImage result = getImageFromFile(f, useCache, listener, extension, animated);
 		return result == getNoImage() ? null : result;
 	}
 
@@ -240,17 +244,21 @@ public class ImageCache {
 	 */
 	public BufferedImage getImageFromFile(final File file, final boolean useCache,
 			final IIOReadProgressListener listener, final String extension) {
+		return getImageFromFile(file, useCache, listener, extension, true);
+	}
+
+	public BufferedImage getImageFromFile(final File file, final boolean useCache,
+			final IIOReadProgressListener listener, final String extension, final boolean animated) {
 		final BufferedImage image;
 		String name, ext = "";
 		try {
 			name = file.getName();
 			if (name.contains(".")) { ext = name.substring(file.getName().lastIndexOf('.')); }
 			if (gifExt.contains(ext)) {
-				if (useCache) {
-					image = gifCache.get(file.getAbsolutePath(), () -> privateReadGifFromFile(file)).getImage();
-				} else {
-					image = privateReadGifFromFile(file).getImage();
-				}
+				final GifImageContainer gif = useCache
+						? gifCache.get(file.getAbsolutePath(), () -> privateReadGifFromFile(file))
+						: privateReadGifFromFile(file);
+				image = animated ? gif.getImage() : gif.getFrame(0);
 			} else if (useCache) {
 				image = cache.get(file.getAbsolutePath(), () -> privateReadFromFile(file, listener, extension));
 			} else {

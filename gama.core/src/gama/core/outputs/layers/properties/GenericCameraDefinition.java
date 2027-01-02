@@ -183,7 +183,7 @@ public class GenericCameraDefinition implements ICameraDefinition {
 
 	@Override
 	public void setDof(final double value) {
-		dof = Double.isFinite(value) ? Math.clamp(value, 0.0d, 2.0d) : 0.0d;
+		dof = Double.isFinite(value) ? Math.clamp(value, 0.0d, 4.0d) : 0.0d;
 	}
 
 	/**

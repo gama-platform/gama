@@ -46,7 +46,7 @@ experiment Display  mode: gui {
 			camera 'default' location: {-34.826, 115.0892, 54.4789} target: {50.0, 50.0, 0.0};
 			light #ambient intensity: rgb(175, 192, 208) ground: rgb(62, 84, 102);
 			light #default kind: #direction intensity: rgb(255, 244, 224) direction: {0.45, -0.55, -0.75} shadow: true;
-			effects shadows: true ao: 0.45 specular: true fog: (rgb(184, 198, 210)::0.60) rim: (rgb(225, 238, 250)::0.45) tonemap: true vignette: 0.30;
+			effects shadows: true ao: 0.45 specular: true rim: (rgb(225, 238, 250)::0.45) vignette: 0.30; //ao: 0.45 specular: true fog: (rgb(184, 198, 210)::0.60) rim: (rgb(225, 238, 250)::0.45) tonemap: true vignette: 0.30;
 			graphics seabed refresh: false {
 				draw world color: rgb(26, 48, 66);
 			}

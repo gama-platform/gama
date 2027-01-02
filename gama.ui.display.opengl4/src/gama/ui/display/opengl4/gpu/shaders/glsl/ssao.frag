@@ -78,7 +78,7 @@ void main() {
         occlusion += (sceneZ >= samplePos.z + bias ? 1.0 : 0.0) * rangeCheck;
     }
 
-    float ao = clamp(1.0 - occlusion * (1.8 / 16.0), 0.0, 1.0);
-    ao = pow(ao, 2.4);
+    float ao = clamp(1.0 - occlusion * (1.05 / 16.0), 0.08, 1.0);
+    ao = pow(ao, 1.25);
     oAo = vec4(ao, 0.0, 0.0, 1.0);
 }

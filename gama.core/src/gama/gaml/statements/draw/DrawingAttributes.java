@@ -524,10 +524,21 @@ public class DrawingAttributes implements IDrawingAttributes, Cloneable {
 	@Override
 	public boolean isAnimated() {
 		if (!useCache()) return true;
-		if (textures == null) return false;
+		if (textures == null || textures.isEmpty()) return false;
 		final Object o = textures.get(0);
+		// Volatile PixelDrawing buffers must always rebind even when user animation playback is disabled.
+		if (o instanceof gama.api.ui.displays.PixelDrawing) return true;
+		if (!isAnimationEnabled()) return false;
 		if (!(o instanceof IImageProvider iip)) return false;
 		return iip.isAnimated();
+	}
+
+	@Override
+	public boolean isAnimationEnabled() { return !isSet(Flag.AnimationDisabled); }
+
+	@Override
+	public void setAnimationEnabled(final boolean enabled) {
+		setFlag(Flag.AnimationDisabled, !enabled);
 	}
 
 	// /**

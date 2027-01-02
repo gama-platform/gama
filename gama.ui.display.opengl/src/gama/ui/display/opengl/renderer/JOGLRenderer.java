@@ -476,7 +476,7 @@ public class JOGLRenderer extends AbstractDisplayGraphics implements IOpenGLRend
 			scene.addGeometryFile(geometry, attributes, key);
 			openGL.cacheGeometry(geometry, key);
 		} else if (file instanceof IImageProvider iip) {
-			final IImageProvider captured = captureImage(iip, attributes.useCache());
+			final IImageProvider captured = captureImage(iip, attributes.useCache(), attributes.isAnimationEnabled());
 			if (attributes.useCache() && !(captured instanceof PixelDrawing)) {
 				openGL.cacheTexture(captured);
 			}
@@ -486,14 +486,17 @@ public class JOGLRenderer extends AbstractDisplayGraphics implements IOpenGLRend
 		return rect;
 	}
 
-	private IImageProvider captureImage(final IImageProvider source, final boolean useCache) {
-		if (source instanceof PixelDrawing || source instanceof IGamaFile) return source;
+	private IImageProvider captureImage(final IImageProvider source, final boolean useCache, final boolean animated) {
+		if (source instanceof PixelDrawing) return source;
+		// When animation: false is set on an animated file (e.g. GIF), freeze on frame 0 via a static snapshot
+		// instead of letting OpenGL's texture cache query the advancing GIF container.
+		if (source instanceof IGamaFile && (animated || !source.isAnimated())) return source;
 		if (source.getClass() == GamaFloatMatrix.class || source.getClass() == GamaField.class) {
 			final GamaFloatMatrix matrix = (GamaFloatMatrix) source;
 			return new PixelDrawing(matrix.getCols(getSurface().getScope()), matrix.getRows(getSurface().getScope()),
 					matrix.getMatrix());
 		}
-		final BufferedImage image = source.getImage(getSurface().getScope(), useCache);
+		final BufferedImage image = source.getImage(getSurface().getScope(), useCache, animated);
 		if (image == null) throw GamaRuntimeException.error(
 				"Unable to obtain the display image " + source.getId(), getSurface().getScope());
 		PixelDrawing cached = frameImageCache.get(image);
@@ -511,7 +514,7 @@ public class JOGLRenderer extends AbstractDisplayGraphics implements IOpenGLRend
 		for (int i = 0; i < textures.size(); i++) {
 			final Object source = textures.get(i);
 			final Object snapshot = source instanceof IImageProvider image
-					? captureImage(image, attributes.useCache())
+					? captureImage(image, attributes.useCache(), attributes.isAnimationEnabled())
 					: source instanceof BufferedImage image ? PixelDrawing.fromImage(image) : source;
 			if (snapshot != source) {
 				if (captured == null) { captured = new ArrayList<>(textures); }
@@ -638,8 +641,9 @@ public class JOGLRenderer extends AbstractDisplayGraphics implements IOpenGLRend
 		if (scene == null || chart == null) return null;
 		final int width = Math.max(1, Math.abs(getLayerWidth()));
 		final int height = Math.max(1, Math.abs(getLayerHeight()));
-		// Offload chart rasterization & skip pixel copies on live GUI ticks; keep snapshots/headless synchronous.
-		final boolean allowAsync = !data.isAutosave() && !gama.api.GAMA.isInHeadLessMode();
+		// Offload chart rasterization & skip pixel copies on live GUI ticks; keep snapshots/headless/paused synchronous.
+		final boolean allowAsync = !data.isAutosave() && !gama.api.GAMA.isInHeadLessMode()
+				&& !gama.api.GAMA.isPaused();
 		final PixelDrawing pixels =
 				chart.getPixelDrawing(width, height, rasterWidth, rasterHeight, antiAlias, allowAsync);
 		if (pixels == null) return null;

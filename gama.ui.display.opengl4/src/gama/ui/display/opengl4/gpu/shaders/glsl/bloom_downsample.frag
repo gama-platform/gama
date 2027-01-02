@@ -26,8 +26,8 @@ vec3 sampleInput(vec2 uv) {
     if (uBloomIntensity > 0.0) {
         vec3 hdr = max(texture(uSourceTex, cuv).rgb, vec3(0.0));
         float luma = dot(hdr, vec3(0.2126, 0.7152, 0.0722));
-        float threshold = 0.85;
-        float knee = 0.25;
+        float threshold = 1.02;
+        float knee = 0.16;
         float soft = clamp(luma - threshold + knee, 0.0, 2.0 * knee);
         soft = soft * soft / (4.0 * knee + 1e-4);
         float contribution = max(soft, luma - threshold) / max(luma, 1e-4);
